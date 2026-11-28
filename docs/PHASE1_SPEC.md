@@ -1,0 +1,205 @@
+# JARVIS — Phase 1 Technical Specification (Core MVP)
+
+## 1. Phase 1 Scope Boundary
+
+### Included in Phase 1
+- **Backend API (FastAPI + SQLAlchemy + Alembic):**
+  - Health check & version metadata.
+  - Local auth with First-Run Owner Setup, JWT Access/Refresh tokens, and `ALLOW_SIGNUP` gate.
+  - Dual-mode database support (SQLite default for zero-setup quick-start; PostgreSQL + `pgvector` via `docker-compose.yml`).
+  - Multi-provider BYOK LLM adapter (Gemini, OpenAI, Anthropic, OpenRouter, Ollama) with `fast` and `smart` slots + hybrid `.env` / encrypted DB configuration.
+  - Conversational AI with SSE streaming, tool-calling status events, and persistent conversation history.
+  - Personal Memory CRUD (`profile`, `persistent`, `contextual`) with active toggle, keyword/recency retrieval, and implicit memory proposal extraction.
+  - Task Management CRUD (status, priority, deadline, project tag, milestone breakdown proposal).
+  - Reminder Management CRUD synced to Android local notifications.
+  - Risk-tiered Autonomy & Action Approval Engine (`Approve`, `Edit`, `Reject`, `Undo`) + Audit Log.
+  - User Preferences (autonomy level overrides, timezone, language).
+- **Mobile Client (Flutter — Android First):**
+  - Server URL configuration + First-Run Setup / Login flow.
+  - 4-Tab Navigation: **Home (Command Center)**, **Chat**, **Tasks**, **Profile (Memory & Settings)**.
+  - Inline streaming chat with live tool execution status and interactive Action/Approval Cards.
+  - Local scheduled notifications for reminders (`flutter_local_notifications`).
+
+### Explicitly Excluded from Phase 1
+- Voice STT/TTS interaction (Phase 2).
+- Semantic vector embeddings / `pgvector` similarity search (Phase 2; schema column placeholder only).
+- Daily briefing & background proactive notifications / FCM / ntfy push (Phase 2).
+- Google Calendar, Gmail, Google Drive, Notion integrations (Phase 3).
+- Personal Finance & Camera visual input (Phase 4).
+
+---
+
+## 2. Backend API Contract (`/api/v1`)
+
+All protected endpoints require `Authorization: Bearer <access_token>`. Error responses follow a uniform JSON envelope:
+
+```json
+{
+  "error": {
+    "code": "STRING_ERROR_CODE",
+    "message": "Human-readable description",
+    "details": {}
+  }
+}
+```
+
+### 2.1 System & Auth
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/health` | Public | Returns `{ "status": "ok", "version": "0.1.0", "db": "sqlite\|postgresql" }`. |
+| `GET` | `/api/v1/auth/status` | Public | Returns `{ "needs_setup": bool, "allow_signup": bool }`. |
+| `POST` | `/api/v1/auth/setup` | Public (only when `needs_setup=true`) | Creates initial owner account; returns access & refresh tokens. Returns `409` if owner already exists. |
+| `POST` | `/api/v1/auth/register` | Public (only when `ALLOW_SIGNUP=true`) | Registers a standard user. Returns `403` when signup is disabled. |
+| `POST` | `/api/v1/auth/login` | Public | Authenticates email/username + password; returns JWT pair. |
+| `POST` | `/api/v1/auth/refresh` | Public (refresh token) | Rotates refresh token and issues new access token. |
+| `POST` | `/api/v1/auth/logout` | Bearer | Revokes active refresh token. |
+| `GET` | `/api/v1/auth/me` | Bearer | Returns current user profile. |
+
+### 2.2 Dashboard Summary
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/dashboard/summary` | Returns today's tasks, overdue count, upcoming reminders (next 48h), pending action approvals count, and active memory count. |
+
+### 2.3 Conversations & Streaming Chat
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/conversations` | Lists user conversations ordered by `last_message_at DESC`. |
+| `POST` | `/api/v1/conversations` | Creates a new conversation (optional `title`). |
+| `GET` | `/api/v1/conversations/{id}` | Returns conversation metadata + paginated messages. |
+| `DELETE` | `/api/v1/conversations/{id}` | Deletes a conversation and its messages. |
+| `POST` | `/api/v1/conversations/{id}/messages` | Sends a user message and responds with `text/event-stream` (SSE). |
+
+#### SSE Event Protocol (`POST /api/v1/conversations/{id}/messages`)
+
+| Event Name | Payload Shape | UI Behavior |
+|---|---|---|
+| `message_start` | `{ "conversation_id", "user_message_id", "assistant_message_id" }` | Creates assistant placeholder bubble. |
+| `tool_status` | `{ "tool", "state": "running\|completed\|failed", "summary" }` | Shows non-blocking inline progress pill (e.g. `"Checking tasks..."`). |
+| `token` | `{ "delta": "text chunk" }` | Appends streaming text to assistant bubble. |
+| `action_executed` | `{ "proposal_id", "action_type", "summary", "can_undo": true }` | Renders inline confirmation card with **Edit** and **Undo** buttons. |
+| `action_proposal` | `{ "proposal_id", "action_type", "risk_level", "summary", "payload" }` | Renders inline **Approval Card** with **Approve**, **Edit**, and **Reject** buttons. |
+| `done` | `{ "message_id", "usage": { "model", "prompt_tokens", "completion_tokens" } }` | Finalizes message state. |
+| `error` | `{ "code", "message" }` | Displays clear error banner without losing user input. |
+
+### 2.4 Action Proposals & Audit Trail
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/actions` | Lists proposals filterable by `status` (`pending`, `executed`, etc.). |
+| `POST` | `/api/v1/actions/{id}/approve` | Executes a `pending` proposal; accepts optional `payload_override` when user edits fields before approving. |
+| `POST` | `/api/v1/actions/{id}/reject` | Marks a `pending` proposal as `rejected` and records audit entry. |
+| `POST` | `/api/v1/actions/{id}/undo` | Reverts an `executed` Level 4 proposal using stored `undo_payload_json` (idempotent). |
+| `GET` | `/api/v1/audit-logs` | Paginated audit trail of assistant and user actions. |
+
+### 2.5 Tasks & Reminders
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/tasks` | Lists tasks with filters: `status`, `priority`, `project_tag`, `due_before`, `overdue_only`. |
+| `POST` | `/api/v1/tasks` | Creates a task. |
+| `GET` | `/api/v1/tasks/{id}` | Gets single task with subtasks and linked reminders. |
+| `PATCH` | `/api/v1/tasks/{id}` | Updates fields or transitions status. |
+| `DELETE` | `/api/v1/tasks/{id}` | Deletes task (and unlinks/deletes child reminders). |
+| `GET` | `/api/v1/reminders` | Lists reminders filterable by `status` and time range. |
+| `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id`). |
+| `PATCH` | `/api/v1/reminders/{id}` | Updates time, title, or status (`dismissed`/`completed`). |
+| `DELETE` | `/api/v1/reminders/{id}` | Deletes reminder. |
+
+### 2.6 Personal Memory
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/memories` | Lists memories with optional `category`, `is_active`, and `q` keyword query. |
+| `POST` | `/api/v1/memories` | Manually adds a memory (`category`, `content`, `tags`). |
+| `PATCH` | `/api/v1/memories/{id}` | Edits content, category, tags, or toggles `is_active`. |
+| `DELETE` | `/api/v1/memories/{id}` | Permanently deletes a memory. |
+
+### 2.7 Preferences & LLM Configuration
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/preferences` | Returns user preferences and autonomy level map. |
+| `PATCH` | `/api/v1/preferences` | Updates timezone, language, or autonomy rules per action category. |
+| `GET` | `/api/v1/llm-configs` | Lists `fast` and `smart` slot status (provider, model, `base_url`, masked key, source `db\|env\|unconfigured`). |
+| `PUT` | `/api/v1/llm-configs/{slot}` | Saves/updates encrypted provider config for `fast` or `smart`. |
+| `DELETE` | `/api/v1/llm-configs/{slot}` | Removes DB override for slot (reverts to `.env` fallback). |
+| `POST` | `/api/v1/llm-configs/{slot}/test` | Executes a minimal ping prompt to verify connectivity and credentials. |
+
+---
+
+## 3. Assistant Tool Specifications (Phase 1)
+
+| Tool Name | Autonomy Default | Input Summary | Output / Side Effect |
+|---|---|---|---|
+| `list_tasks` | Level 0 | `status?`, `priority?`, `overdue_only?`, `limit?` | Returns matching user tasks. |
+| `create_task` | Level 4 (Undo) | `title`, `description?`, `priority?`, `due_at?`, `project_tag?` | Persists task immediately + returns undoable `action_executed`. |
+| `update_task` | Level 4 (Undo) | `task_id`, partial fields | Updates task + stores previous state in `undo_payload_json`. |
+| `delete_task` | Level 3 (Approve) | `task_id`, `reason` | Creates `pending` proposal; executes only after user approves. |
+| `propose_task_breakdown` | Level 3 (Approve) | `project_title`, `tasks[]` | Creates single batch `pending` proposal for multiple tasks. |
+| `list_reminders` | Level 0 | `status?`, `upcoming_hours?` | Returns scheduled reminders. |
+| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
+| `delete_reminder` | Level 3 (Approve) | `reminder_id`, `reason` | Creates `pending` proposal. |
+| `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
+| `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
+| `delete_memory` | Level 3 (Approve) | `memory_id`, `reason` | Creates `pending` proposal. |
+
+---
+
+## 4. Context Assembly & Memory Lifecycle (Phase 1)
+
+On every chat turn, the Orchestrator constructs the LLM prompt in deterministic order:
+1. **System Core Instructions:** JARVIS persona, honesty rules (never fabricate personal data), autonomy protocol, current UTC + user local timestamp.
+2. **Active Profile Memory:** All active `profile` memories (capped at concise token budget).
+3. **Relevant Persistent & Contextual Memories:** Top-K active memories matched via keyword extraction / FTS + most recent contextual items.
+4. **Active Workload Snapshot (Compact):** Count of overdue tasks, top 5 due-soon tasks, and upcoming 24h reminders.
+5. **Recent Conversation History:** Sliding window of recent turns in the current conversation.
+
+After the assistant responds, an asynchronous `fast`-slot pass checks if the user shared durable personal facts not already stored; if found, it creates a Level 3 `save_memory` proposal rather than silently persisting.
+
+---
+
+## 5. Flutter Mobile Client Specification
+
+### 5.1 Screens & Navigation
+1. **Connection & Auth Gate:**
+   - Server URL input (persisted locally, validated via `GET /health`).
+   - Checks `GET /api/v1/auth/status`: shows **First-Run Owner Setup** when `needs_setup=true`, otherwise **Login** (plus **Register** link only if `allow_signup=true`).
+2. **Tab 1 — Home (Command Center):**
+   - Context-aware greeting + quick chat entry bar.
+   - Pending Approvals banner/cards (direct Approve/Reject from Home).
+   - Today's Tasks & Overdue indicator.
+   - Upcoming Reminders list.
+3. **Tab 2 — Chat:**
+   - Conversation switcher drawer + "New Chat" button.
+   - Streaming markdown message list with inline tool status indicators.
+   - Interactive **Action Executed Card** (`Undo`) and **Approval Card** (`Approve`, `Edit`, `Reject`).
+4. **Tab 3 — Tasks:**
+   - Segmented switch between **Tasks** and **Reminders**.
+   - Filter chips (`All`, `Todo`, `Overdue`, `Done`) + manual `+` creation modal.
+   - Direct checkbox completion and swipe/button delete.
+5. **Tab 4 — Profile:**
+   - **Personal Memory Manager:** Browse by category (`Profile`, `Persistent`, `Contextual`), search, toggle active/inactive, add, edit, delete.
+   - **AI Model Settings:** Configure `smart` and `fast` provider, model ID, optional custom `base_url`, API key, and "Test Connection".
+   - **Autonomy Settings:** Toggle each action category between `Approve` (Level 3) and `Auto + Undo` (Level 4).
+   - **Server & Account:** Current server URL, Audit Log viewer, Logout.
+
+### 5.2 Reminder Local Notification Sync
+- Whenever Flutter fetches `/api/v1/reminders` (app launch, Home refresh, Tasks tab) or receives an `action_executed` / approved `create_reminder` event, it reconciles local Android scheduled notifications (`flutter_local_notifications`) by reminder ID.
+- Dismissing or deleting a reminder cancels its corresponding local notification ID.
+
+---
+
+## 6. Phase 1 End-to-End Smoke Criteria
+
+A Phase 1 release is considered baseline-healthy when all flows pass against an isolated test database:
+1. `GET /health` returns HTTP 200 with active DB dialect.
+2. First-run owner setup creates owner account, issues JWT, and rejects a second setup call (`409`).
+3. Registration returns `403` when `ALLOW_SIGNUP=false`.
+4. Encrypted BYOK LLM config can be saved (`PUT /api/v1/llm-configs/smart`), never exposes plaintext key in `GET`, and is decrypted internally on chat call.
+5. Task & Reminder CRUD persists across sessions and filters overdue/upcoming accurately.
+6. Risk-tiered Autonomy: explicit single `create_task` executes immediately and `POST /api/v1/actions/{id}/undo` cleanly reverts it; `delete_task` creates a `pending` proposal that only deletes after `POST /api/v1/actions/{id}/approve`.
+7. Personal Memory CRUD works, toggling `is_active=false` excludes the memory from prompt context, and every mutation records an `audit_logs` entry.
+8. Flutter app builds cleanly (`flutter test` and `flutter analyze` exit 0) and connects to backend health/auth endpoints.

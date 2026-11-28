@@ -1,0 +1,68 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    jarvis_app_name: str = "JARVIS"
+    jarvis_version: str = "0.1.0"
+    jarvis_env: str = "development"
+    jarvis_host: str = "0.0.0.0"
+    jarvis_port: int = 8000
+    jarvis_cors_origins: str = "*"
+
+    database_url: str = "sqlite+aiosqlite:///./data/jarvis.db"
+
+    jarvis_jwt_secret: str = "dev-only-insecure-jwt-secret-change-in-production"
+    jarvis_jwt_access_expire_minutes: int = 30
+    jarvis_jwt_refresh_expire_days: int = 30
+    jarvis_encryption_key: str = ""
+    allow_signup: bool = False
+
+    jarvis_llm_smart_provider: str = "gemini"
+    jarvis_llm_smart_model: str = "gemini-2.5-flash"
+    jarvis_llm_smart_api_key: str = ""
+    jarvis_llm_smart_base_url: str = ""
+
+    jarvis_llm_fast_provider: str = "gemini"
+    jarvis_llm_fast_model: str = "gemini-2.5-flash-lite"
+    jarvis_llm_fast_api_key: str = ""
+    jarvis_llm_fast_base_url: str = ""
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        if self.jarvis_cors_origins.strip() == "*":
+            return ["*"]
+        return [o.strip() for o in self.jarvis_cors_origins.split(",") if o.strip()]
+
+    @property
+    def db_dialect(self) -> str:
+        url = self.database_url.lower()
+        if url.startswith("postgresql"):
+            return "postgresql"
+        if url.startswith("sqlite"):
+            return "sqlite"
+        return url.split(":", 1)[0]
+
+    def ensure_sqlite_dir(self) -> None:
+        if not self.database_url.startswith("sqlite"):
+            return
+        prefix = ":///"
+        idx = self.database_url.find(prefix)
+        if idx == -1:
+            return
+        db_path = self.database_url[idx + len(prefix) :]
+        if db_path and db_path != ":memory:":
+            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
