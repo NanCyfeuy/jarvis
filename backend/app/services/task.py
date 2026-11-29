@@ -1,0 +1,213 @@
+from datetime import UTC, datetime
+
+from fastapi import HTTPException, status
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.productivity import Reminder, Task
+from app.schemas.reminder import ReminderOut
+from app.schemas.task import TaskCreate, TaskDetailOut, TaskListResponse, TaskOut, TaskUpdate
+from app.services.common import ensure_utc
+
+
+async def list_tasks(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    status_filter: str | None = None,
+    priority: str | None = None,
+    project_tag: str | None = None,
+    due_before: datetime | None = None,
+    overdue_only: bool = False,
+    limit: int = 100,
+) -> TaskListResponse:
+    query = select(Task).where(Task.user_id == user_id)
+    count_query = select(func.count()).select_from(Task).where(Task.user_id == user_id)
+
+    if status_filter is not None:
+        query = query.where(Task.status == status_filter)
+        count_query = count_query.where(Task.status == status_filter)
+
+    if priority is not None:
+        query = query.where(Task.priority == priority)
+        count_query = count_query.where(Task.priority == priority)
+
+    if project_tag is not None:
+        query = query.where(Task.project_tag == project_tag)
+        count_query = count_query.where(Task.project_tag == project_tag)
+
+    if overdue_only:
+        now_utc = datetime.now(UTC)
+        overdue_filter = (
+            Task.due_at.is_not(None)
+            & (Task.due_at < now_utc)
+            & Task.status.not_in(["done", "archived"])
+        )
+        query = query.where(overdue_filter)
+        count_query = count_query.where(overdue_filter)
+
+    if due_before is not None:
+        due_filter = Task.due_at.is_not(None) & (Task.due_at <= ensure_utc(due_before))
+        query = query.where(due_filter)
+        count_query = count_query.where(due_filter)
+
+    total_result = await db.execute(count_query)
+    total = total_result.scalar() or 0
+
+    query = query.order_by(
+        Task.due_at.is_(None),
+        Task.due_at.asc(),
+        Task.created_at.desc(),
+    ).limit(limit)
+
+    result = await db.execute(query)
+    items = [TaskOut.model_validate(row) for row in result.scalars().all()]
+    return TaskListResponse(items=items, total=total)
+
+
+async def create_task(db: AsyncSession, user_id: str, req: TaskCreate) -> TaskOut:
+    if req.parent_task_id is not None:
+        parent_result = await db.execute(
+            select(Task).where(Task.id == req.parent_task_id, Task.user_id == user_id)
+        )
+        if parent_result.scalar_one_or_none() is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "TASK_NOT_FOUND",
+                    "message": "Parent task not found",
+                    "details": {},
+                },
+            )
+
+    task = Task(
+        user_id=user_id,
+        title=req.title,
+        description=req.description,
+        status=req.status,
+        priority=req.priority,
+        due_at=ensure_utc(req.due_at),
+        project_tag=req.project_tag,
+        parent_task_id=req.parent_task_id,
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+    return TaskOut.model_validate(task)
+
+
+async def get_task_detail(db: AsyncSession, user_id: str, task_id: str) -> TaskDetailOut:
+    result = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+    task = result.scalar_one_or_none()
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "TASK_NOT_FOUND",
+                "message": "Task not found",
+                "details": {},
+            },
+        )
+
+    sub_result = await db.execute(
+        select(Task)
+        .where(Task.parent_task_id == task_id, Task.user_id == user_id)
+        .order_by(Task.due_at.is_(None), Task.due_at.asc(), Task.created_at.desc())
+    )
+    subtasks = [TaskOut.model_validate(row) for row in sub_result.scalars().all()]
+
+    rem_result = await db.execute(
+        select(Reminder)
+        .where(Reminder.task_id == task_id, Reminder.user_id == user_id)
+        .order_by(Reminder.remind_at.asc())
+    )
+    reminders = [ReminderOut.model_validate(row) for row in rem_result.scalars().all()]
+
+    detail = TaskDetailOut.model_validate(task)
+    detail.subtasks = subtasks
+    detail.reminders = reminders
+    return detail
+
+
+async def update_task(
+    db: AsyncSession,
+    user_id: str,
+    task_id: str,
+    req: TaskUpdate,
+) -> TaskOut:
+    result = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+    task = result.scalar_one_or_none()
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "TASK_NOT_FOUND",
+                "message": "Task not found",
+                "details": {},
+            },
+        )
+
+    fields_to_set = req.model_fields_set
+    if "parent_task_id" in fields_to_set:
+        if req.parent_task_id == task_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_PARENT_TASK",
+                    "message": "Task cannot be parent of itself",
+                    "details": {},
+                },
+            )
+        if req.parent_task_id is not None:
+            parent_result = await db.execute(
+                select(Task).where(Task.id == req.parent_task_id, Task.user_id == user_id)
+            )
+            if parent_result.scalar_one_or_none() is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail={
+                        "code": "TASK_NOT_FOUND",
+                        "message": "Parent task not found",
+                        "details": {},
+                    },
+                )
+
+    non_nullable = {"title", "status", "priority"}
+    for field_name in fields_to_set:
+        val = getattr(req, field_name)
+        if val is None and field_name in non_nullable:
+            continue
+        if field_name == "due_at":
+            val = ensure_utc(val)
+        setattr(task, field_name, val)
+
+    await db.commit()
+    await db.refresh(task)
+    return TaskOut.model_validate(task)
+
+
+async def delete_task(db: AsyncSession, user_id: str, task_id: str) -> None:
+    result = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+    task = result.scalar_one_or_none()
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "TASK_NOT_FOUND",
+                "message": "Task not found",
+                "details": {},
+            },
+        )
+
+    await db.execute(
+        update(Task)
+        .where(Task.parent_task_id == task_id, Task.user_id == user_id)
+        .values(parent_task_id=None)
+    )
+    await db.execute(
+        update(Reminder)
+        .where(Reminder.task_id == task_id, Reminder.user_id == user_id)
+        .values(task_id=None)
+    )
+    await db.delete(task)
+    await db.commit()

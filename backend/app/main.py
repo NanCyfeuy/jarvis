@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -74,7 +75,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "error": {
                     "code": "VALIDATION_ERROR",
                     "message": "Invalid request payload",
-                    "details": {"errors": exc.errors()},
+                    "details": {
+                    "errors": jsonable_encoder(exc.errors(), custom_encoder={Exception: str})
+                },
                 }
             },
         )

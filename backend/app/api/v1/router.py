@@ -1,7 +1,12 @@
 from fastapi import APIRouter
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.llm_configs import router as llm_configs_router
+from app.api.v1.memories import router as memories_router
+from app.api.v1.preferences import router as preferences_router
+from app.api.v1.reminders import router as reminders_router
+from app.api.v1.tasks import router as tasks_router
 
 api_v1_router = APIRouter(prefix="/api/v1", tags=["v1"])
 
@@ -16,4 +21,10 @@ async def api_info() -> dict[str, str]:
 
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(llm_configs_router)
+api_v1_router.include_router(tasks_router)
+api_v1_router.include_router(reminders_router)
+api_v1_router.include_router(memories_router)
+api_v1_router.include_router(preferences_router)
+api_v1_router.include_router(dashboard_router)
+
 
