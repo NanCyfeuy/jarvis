@@ -1,0 +1,706 @@
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import HTTPException, status
+from fastapi.encoders import jsonable_encoder
+from pydantic import ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.autonomy import ActionProposal
+from app.models.memory import Memory
+from app.models.productivity import Reminder, Task
+from app.schemas.autonomy import (
+    ActionProposalListResponse,
+    ActionProposalOut,
+)
+from app.schemas.memory import MemoryCreate
+from app.schemas.reminder import ReminderCreate, ReminderOut
+from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
+from app.services.audit import record_audit_log
+from app.services.common import ensure_utc
+from app.services.memory import _to_memory_out, create_memory, delete_memory
+from app.services.preference import get_user_preferences
+from app.services.reminder import create_reminder, delete_reminder
+from app.services.task import create_task, delete_task, update_task
+
+ACTION_RISK_LEVEL: dict[str, str] = {
+    "create_task": "low",
+    "update_task": "low",
+    "create_reminder": "low",
+    "save_memory": "low",
+    "save_memory_explicit": "low",
+    "propose_task_breakdown": "medium",
+    "save_memory_implicit": "medium",
+    "delete_task": "high",
+    "delete_reminder": "high",
+    "delete_memory": "high",
+}
+
+
+def _resolve_rule_key(action_type: str, payload: dict[str, Any]) -> str:
+    if action_type == "save_memory":
+        is_explicit = bool(payload.get("explicit", True))
+        return "save_memory_explicit" if is_explicit else "save_memory_implicit"
+    return action_type
+
+
+def _sanitize_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    clean = dict(payload)
+    clean.pop("user_id", None)
+    return clean
+
+
+def _infer_target_type(action_type: str) -> str:
+    if "task" in action_type:
+        return "task"
+    if "reminder" in action_type:
+        return "reminder"
+    if "memory" in action_type:
+        return "memory"
+    return "unknown"
+
+
+def to_action_proposal_out(p: ActionProposal) -> ActionProposalOut:
+    can_undo = bool(p.status == "executed" and p.undo_payload_json)
+    payload = p.payload_json if isinstance(p.payload_json, dict) else {}
+    return ActionProposalOut(
+        id=p.id,
+        user_id=p.user_id,
+        conversation_id=p.conversation_id,
+        action_type=p.action_type,
+        risk_level=p.risk_level,
+        payload=payload,
+        status=p.status,  # type: ignore[arg-type]
+        result=p.result_json,
+        can_undo=can_undo,
+        created_at=p.created_at,
+        updated_at=p.updated_at,
+    )
+
+
+async def _execute_action(
+    db: AsyncSession,
+    user_id: str,
+    action_type: str,
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], str, str | None]:
+    try:
+        return await _execute_action_inner(db, user_id, action_type, payload)
+    except ValidationError as err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "INVALID_PAYLOAD",
+                "message": "Invalid action payload",
+                "details": {
+                    "errors": jsonable_encoder(err.errors(), custom_encoder={Exception: str})
+                },
+            },
+        ) from err
+
+
+async def _execute_action_inner(
+    db: AsyncSession,
+    user_id: str,
+    action_type: str,
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], str, str | None]:
+    if action_type == "create_task":
+        req = TaskCreate.model_validate(payload)
+        out = await create_task(db, user_id, req, record_audit=False)
+        result = {"task_id": out.id, "task": out.model_dump(mode="json")}
+        undo = {"undo_action": "delete_task", "task_id": out.id}
+        return result, undo, "task", out.id
+
+    if action_type == "update_task":
+        task_id = payload.get("task_id")
+        if not task_id or not isinstance(task_id, str):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_PAYLOAD", "message": "task_id is required", "details": {}},
+            )
+        res = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+        existing = res.scalar_one_or_none()
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "TASK_NOT_FOUND", "message": "Task not found", "details": {}},
+            )
+        prev_snapshot = TaskOut.model_validate(existing).model_dump(mode="json")
+        fields = {k: v for k, v in payload.items() if k != "task_id"}
+        req = TaskUpdate.model_validate(fields)
+        out = await update_task(db, user_id, task_id, req, record_audit=False)
+        result = {"task_id": out.id, "task": out.model_dump(mode="json")}
+        undo = {"undo_action": "restore_task", "task_id": out.id, "previous": prev_snapshot}
+        return result, undo, "task", out.id
+
+    if action_type == "delete_task":
+        task_id = payload.get("task_id")
+        if not task_id or not isinstance(task_id, str):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_PAYLOAD", "message": "task_id is required", "details": {}},
+            )
+        res = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+        existing = res.scalar_one_or_none()
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "TASK_NOT_FOUND", "message": "Task not found", "details": {}},
+            )
+        snapshot = TaskOut.model_validate(existing).model_dump(mode="json")
+        await delete_task(db, user_id, task_id, record_audit=False)
+        result = {"deleted_task_id": task_id}
+        undo = {"undo_action": "recreate_task", "task": snapshot}
+        return result, undo, "task", task_id
+
+    if action_type == "propose_task_breakdown":
+        tasks_data = payload.get("tasks")
+        if not tasks_data or not isinstance(tasks_data, list):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_PAYLOAD",
+                    "message": "tasks list is required",
+                    "details": {},
+                },
+            )
+        created_ids: list[str] = []
+        for item in tasks_data:
+            if not isinstance(item, dict):
+                continue
+            item_clean = _sanitize_payload(item)
+            if "project_tag" not in item_clean or not item_clean["project_tag"]:
+                if payload.get("project_tag"):
+                    item_clean["project_tag"] = payload["project_tag"]
+                elif payload.get("project_title"):
+                    item_clean["project_tag"] = payload["project_title"]
+            if "parent_task_id" not in item_clean or not item_clean["parent_task_id"]:
+                if payload.get("parent_task_id"):
+                    item_clean["parent_task_id"] = payload["parent_task_id"]
+            req = TaskCreate.model_validate(item_clean)
+            out = await create_task(db, user_id, req, record_audit=False)
+            created_ids.append(out.id)
+        result = {"created_task_ids": created_ids}
+        undo = {"undo_action": "delete_tasks", "task_ids": created_ids}
+        return result, undo, "task", None
+
+    if action_type == "create_reminder":
+        req = ReminderCreate.model_validate(payload)
+        out = await create_reminder(db, user_id, req, record_audit=False)
+        result = {"reminder_id": out.id, "reminder": out.model_dump(mode="json")}
+        undo = {"undo_action": "delete_reminder", "reminder_id": out.id}
+        return result, undo, "reminder", out.id
+
+    if action_type == "delete_reminder":
+        reminder_id = payload.get("reminder_id")
+        if not reminder_id or not isinstance(reminder_id, str):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_PAYLOAD",
+                    "message": "reminder_id is required",
+                    "details": {},
+                },
+            )
+        res = await db.execute(
+            select(Reminder).where(Reminder.id == reminder_id, Reminder.user_id == user_id)
+        )
+        existing = res.scalar_one_or_none()
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "REMINDER_NOT_FOUND",
+                    "message": "Reminder not found",
+                    "details": {},
+                },
+            )
+        snapshot = ReminderOut.model_validate(existing).model_dump(mode="json")
+        await delete_reminder(db, user_id, reminder_id, record_audit=False)
+        result = {"deleted_reminder_id": reminder_id}
+        undo = {"undo_action": "recreate_reminder", "reminder": snapshot}
+        return result, undo, "reminder", reminder_id
+
+    if action_type in ("save_memory", "save_memory_explicit", "save_memory_implicit"):
+        clean = {k: v for k, v in payload.items() if k != "explicit"}
+        req = MemoryCreate.model_validate(clean)
+        out = await create_memory(db, user_id, req, record_audit=False)
+        result = {"memory_id": out.id, "memory": out.model_dump(mode="json")}
+        undo = {"undo_action": "delete_memory", "memory_id": out.id}
+        return result, undo, "memory", out.id
+
+    if action_type == "delete_memory":
+        memory_id = payload.get("memory_id")
+        if not memory_id or not isinstance(memory_id, str):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_PAYLOAD",
+                    "message": "memory_id is required",
+                    "details": {},
+                },
+            )
+        res = await db.execute(
+            select(Memory).where(Memory.id == memory_id, Memory.user_id == user_id)
+        )
+        existing = res.scalar_one_or_none()
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "MEMORY_NOT_FOUND", "message": "Memory not found", "details": {}},
+            )
+        snapshot = _to_memory_out(existing).model_dump(mode="json")
+        await delete_memory(db, user_id, memory_id, record_audit=False)
+        result = {"deleted_memory_id": memory_id}
+        undo = {"undo_action": "recreate_memory", "memory": snapshot}
+        return result, undo, "memory", memory_id
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail={
+            "code": "UNSUPPORTED_ACTION_TYPE",
+            "message": f"Action type '{action_type}' is not supported",
+            "details": {},
+        },
+    )
+
+
+async def _perform_undo(
+    db: AsyncSession,
+    user_id: str,
+    undo_payload: dict[str, Any],
+) -> tuple[str, str | None]:
+    undo_action = undo_payload.get("undo_action")
+
+    if undo_action == "delete_task":
+        task_id = undo_payload.get("task_id")
+        if task_id:
+            res = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+            if res.scalar_one_or_none() is not None:
+                await delete_task(db, user_id, task_id, record_audit=False)
+        return "task", task_id
+
+    if undo_action == "restore_task":
+        task_id = undo_payload.get("task_id")
+        prev = undo_payload.get("previous", {})
+        if task_id:
+            res = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+            existing = res.scalar_one_or_none()
+            if existing is not None:
+                if "title" in prev:
+                    existing.title = prev["title"]
+                if "description" in prev:
+                    existing.description = prev["description"]
+                if "status" in prev:
+                    existing.status = prev["status"]
+                if "priority" in prev:
+                    existing.priority = prev["priority"]
+                if "due_at" in prev:
+                    due_val = prev["due_at"]
+                    existing.due_at = (
+                        ensure_utc(datetime.fromisoformat(due_val)) if due_val else None
+                    )
+                if "project_tag" in prev:
+                    existing.project_tag = prev["project_tag"]
+                if "parent_task_id" in prev:
+                    existing.parent_task_id = prev["parent_task_id"]
+        return "task", task_id
+
+    if undo_action == "recreate_task":
+        snap = undo_payload.get("task", {})
+        t_id = snap.get("id")
+        res = await db.execute(select(Task).where(Task.id == t_id, Task.user_id == user_id))
+        if res.scalar_one_or_none() is None:
+            due_val = snap.get("due_at")
+            due_dt = ensure_utc(datetime.fromisoformat(due_val)) if due_val else None
+            new_task = Task(
+                id=t_id,
+                user_id=user_id,
+                title=snap.get("title", "Untitled"),
+                description=snap.get("description"),
+                status=snap.get("status", "todo"),
+                priority=snap.get("priority", "medium"),
+                due_at=due_dt,
+                project_tag=snap.get("project_tag"),
+                parent_task_id=snap.get("parent_task_id"),
+            )
+            db.add(new_task)
+        return "task", t_id
+
+    if undo_action == "delete_tasks":
+        task_ids = undo_payload.get("task_ids", [])
+        for tid in task_ids:
+            res = await db.execute(select(Task).where(Task.id == tid, Task.user_id == user_id))
+            if res.scalar_one_or_none() is not None:
+                await delete_task(db, user_id, tid, record_audit=False)
+        return "task", None
+
+    if undo_action == "delete_reminder":
+        r_id = undo_payload.get("reminder_id")
+        if r_id:
+            res = await db.execute(
+                select(Reminder).where(Reminder.id == r_id, Reminder.user_id == user_id)
+            )
+            if res.scalar_one_or_none() is not None:
+                await delete_reminder(db, user_id, r_id, record_audit=False)
+        return "reminder", r_id
+
+    if undo_action == "recreate_reminder":
+        snap = undo_payload.get("reminder", {})
+        r_id = snap.get("id")
+        res = await db.execute(
+            select(Reminder).where(Reminder.id == r_id, Reminder.user_id == user_id)
+        )
+        if res.scalar_one_or_none() is None:
+            remind_val = snap.get("remind_at")
+            remind_dt = (
+                ensure_utc(datetime.fromisoformat(remind_val)) if remind_val else datetime.now(UTC)
+            )
+            new_rem = Reminder(
+                id=r_id,
+                user_id=user_id,
+                task_id=snap.get("task_id"),
+                title=snap.get("title", "Reminder"),
+                remind_at=remind_dt,
+                recurrence_rule=snap.get("recurrence_rule"),
+                status=snap.get("status", "scheduled"),
+            )
+            db.add(new_rem)
+        return "reminder", r_id
+
+    if undo_action == "delete_memory":
+        m_id = undo_payload.get("memory_id")
+        if m_id:
+            res = await db.execute(
+                select(Memory).where(Memory.id == m_id, Memory.user_id == user_id)
+            )
+            if res.scalar_one_or_none() is not None:
+                await delete_memory(db, user_id, m_id, record_audit=False)
+        return "memory", m_id
+
+    if undo_action == "recreate_memory":
+        snap = undo_payload.get("memory", {})
+        m_id = snap.get("id")
+        res = await db.execute(select(Memory).where(Memory.id == m_id, Memory.user_id == user_id))
+        if res.scalar_one_or_none() is None:
+            new_mem = Memory(
+                id=m_id,
+                user_id=user_id,
+                category=snap.get("category", "persistent"),
+                content=snap.get("content", ""),
+                tags_json=snap.get("tags", []),
+                is_active=snap.get("is_active", True),
+                source_message_id=snap.get("source_message_id"),
+            )
+            db.add(new_mem)
+        return "memory", m_id
+
+    return "unknown", None
+
+
+async def propose_or_execute_action(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    action_type: str,
+    payload: dict[str, Any],
+    conversation_id: str | None = None,
+    actor: str = "assistant",
+) -> ActionProposalOut:
+    if action_type not in ACTION_RISK_LEVEL:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "UNSUPPORTED_ACTION_TYPE",
+                "message": f"Action type '{action_type}' is not supported",
+                "details": {},
+            },
+        )
+
+    clean_payload = _sanitize_payload(payload)
+    rule_key = _resolve_rule_key(action_type, clean_payload)
+    risk_level = ACTION_RISK_LEVEL.get(rule_key, ACTION_RISK_LEVEL[action_type])
+
+    pref = await get_user_preferences(db, user_id)
+    level = pref.autonomy_rules.get(rule_key, 3)
+
+    if level <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "ACTION_NOT_PERMITTED",
+                "message": f"Autonomy level {level} does not permit '{action_type}'",
+                "details": {"action_type": action_type, "level": level},
+            },
+        )
+
+    if level >= 4:
+        result_json, undo_payload_json, target_type, target_id = await _execute_action(
+            db, user_id, action_type, clean_payload
+        )
+        proposal = ActionProposal(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            action_type=action_type,
+            risk_level=risk_level,
+            payload_json=clean_payload,
+            status="executed",
+            result_json=result_json,
+            undo_payload_json=undo_payload_json,
+        )
+        db.add(proposal)
+        await db.flush()
+        await record_audit_log(
+            db,
+            user_id,
+            actor=actor,
+            action_type=action_type,
+            target_type=target_type,
+            target_id=target_id,
+            status="executed",
+            details={"proposal_id": proposal.id, "auto_executed": True},
+            commit=False,
+        )
+        await db.commit()
+        await db.refresh(proposal)
+        return to_action_proposal_out(proposal)
+
+    # level in (2, 3): propose only
+    proposal = ActionProposal(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        action_type=action_type,
+        risk_level=risk_level,
+        payload_json=clean_payload,
+        status="pending",
+        result_json=None,
+        undo_payload_json=None,
+    )
+    db.add(proposal)
+    await db.flush()
+    target_type = _infer_target_type(action_type)
+    await record_audit_log(
+        db,
+        user_id,
+        actor=actor,
+        action_type=action_type,
+        target_type=target_type,
+        target_id=None,
+        status="proposed",
+        details={"proposal_id": proposal.id},
+        commit=False,
+    )
+    await db.commit()
+    await db.refresh(proposal)
+    return to_action_proposal_out(proposal)
+
+
+async def list_action_proposals(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    status_filter: str | None = None,
+    action_type: str | None = None,
+    limit: int = 100,
+) -> ActionProposalListResponse:
+    query = select(ActionProposal).where(ActionProposal.user_id == user_id)
+    count_query = (
+        select(func.count()).select_from(ActionProposal).where(ActionProposal.user_id == user_id)
+    )
+
+    if status_filter is not None:
+        query = query.where(ActionProposal.status == status_filter)
+        count_query = count_query.where(ActionProposal.status == status_filter)
+
+    if action_type is not None:
+        query = query.where(ActionProposal.action_type == action_type)
+        count_query = count_query.where(ActionProposal.action_type == action_type)
+
+    total = (await db.execute(count_query)).scalar() or 0
+    query = query.order_by(ActionProposal.created_at.desc(), ActionProposal.id.desc()).limit(limit)
+    rows = (await db.execute(query)).scalars().all()
+    items = [to_action_proposal_out(r) for r in rows]
+    return ActionProposalListResponse(items=items, total=total)
+
+
+async def approve_action_proposal(
+    db: AsyncSession,
+    user_id: str,
+    proposal_id: str,
+    payload_override: dict[str, Any] | None = None,
+) -> ActionProposalOut:
+    res = await db.execute(
+        select(ActionProposal).where(
+            ActionProposal.id == proposal_id,
+            ActionProposal.user_id == user_id,
+        )
+    )
+    proposal = res.scalar_one_or_none()
+    if proposal is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "PROPOSAL_NOT_FOUND",
+                "message": "Action proposal not found",
+                "details": {},
+            },
+        )
+    if proposal.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "INVALID_PROPOSAL_STATE",
+                "message": f"Proposal is in '{proposal.status}' state",
+                "details": {},
+            },
+        )
+
+    current_payload = dict(proposal.payload_json) if isinstance(proposal.payload_json, dict) else {}
+    if payload_override:
+        clean_override = _sanitize_payload(payload_override)
+        current_payload.update(clean_override)
+        proposal.payload_json = current_payload
+
+    result_json, undo_payload_json, target_type, target_id = await _execute_action(
+        db, user_id, proposal.action_type, current_payload
+    )
+
+    proposal.status = "executed"
+    proposal.result_json = result_json
+    proposal.undo_payload_json = undo_payload_json
+
+    await record_audit_log(
+        db,
+        user_id,
+        actor="user",
+        action_type=proposal.action_type,
+        target_type=target_type,
+        target_id=target_id,
+        status="approved_and_executed",
+        details={"proposal_id": proposal.id},
+        commit=False,
+    )
+    await db.commit()
+    await db.refresh(proposal)
+    return to_action_proposal_out(proposal)
+
+
+async def reject_action_proposal(
+    db: AsyncSession,
+    user_id: str,
+    proposal_id: str,
+    reason: str | None = None,
+) -> ActionProposalOut:
+    res = await db.execute(
+        select(ActionProposal).where(
+            ActionProposal.id == proposal_id,
+            ActionProposal.user_id == user_id,
+        )
+    )
+    proposal = res.scalar_one_or_none()
+    if proposal is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "PROPOSAL_NOT_FOUND",
+                "message": "Action proposal not found",
+                "details": {},
+            },
+        )
+    if proposal.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "INVALID_PROPOSAL_STATE",
+                "message": f"Proposal is in '{proposal.status}' state",
+                "details": {},
+            },
+        )
+
+    proposal.status = "rejected"
+    details: dict[str, Any] = {"proposal_id": proposal.id}
+    if reason:
+        details["reason"] = reason
+
+    target_type = _infer_target_type(proposal.action_type)
+    await record_audit_log(
+        db,
+        user_id,
+        actor="user",
+        action_type=proposal.action_type,
+        target_type=target_type,
+        target_id=None,
+        status="rejected",
+        details=details,
+        commit=False,
+    )
+    await db.commit()
+    await db.refresh(proposal)
+    return to_action_proposal_out(proposal)
+
+
+async def undo_action_proposal(
+    db: AsyncSession,
+    user_id: str,
+    proposal_id: str,
+) -> ActionProposalOut:
+    res = await db.execute(
+        select(ActionProposal).where(
+            ActionProposal.id == proposal_id,
+            ActionProposal.user_id == user_id,
+        )
+    )
+    proposal = res.scalar_one_or_none()
+    if proposal is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "PROPOSAL_NOT_FOUND",
+                "message": "Action proposal not found",
+                "details": {},
+            },
+        )
+
+    if proposal.status == "undone":
+        return to_action_proposal_out(proposal)
+
+    if proposal.status != "executed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "INVALID_PROPOSAL_STATE",
+                "message": f"Proposal is in '{proposal.status}' state",
+                "details": {},
+            },
+        )
+
+    if not proposal.undo_payload_json:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "ACTION_NOT_UNDOABLE",
+                "message": "Proposal has no undo information",
+                "details": {},
+            },
+        )
+
+    target_type, target_id = await _perform_undo(db, user_id, proposal.undo_payload_json)
+
+    proposal.status = "undone"
+
+    await record_audit_log(
+        db,
+        user_id,
+        actor="user",
+        action_type=f"undo:{proposal.action_type}",
+        target_type=target_type,
+        target_id=target_id,
+        status="undone",
+        details={"proposal_id": proposal.id},
+        commit=False,
+    )
+    await db.commit()
+    await db.refresh(proposal)
+    return to_action_proposal_out(proposal)

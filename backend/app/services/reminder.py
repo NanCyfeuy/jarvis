@@ -11,6 +11,7 @@ from app.schemas.reminder import (
     ReminderOut,
     ReminderUpdate,
 )
+from app.services.audit import record_audit_log
 from app.services.common import ensure_utc
 
 
@@ -61,6 +62,8 @@ async def create_reminder(
     db: AsyncSession,
     user_id: str,
     req: ReminderCreate,
+    *,
+    record_audit: bool = True,
 ) -> ReminderOut:
     if req.task_id is not None:
         task_result = await db.execute(
@@ -84,6 +87,19 @@ async def create_reminder(
         recurrence_rule=req.recurrence_rule,
     )
     db.add(reminder)
+    await db.flush()
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="create_reminder",
+            target_type="reminder",
+            target_id=reminder.id,
+            status="success",
+            details={"title": reminder.title},
+            commit=False,
+        )
     await db.commit()
     await db.refresh(reminder)
     return ReminderOut.model_validate(reminder)
@@ -94,6 +110,8 @@ async def update_reminder(
     user_id: str,
     reminder_id: str,
     req: ReminderUpdate,
+    *,
+    record_audit: bool = True,
 ) -> ReminderOut:
     result = await db.execute(
         select(Reminder).where(Reminder.id == reminder_id, Reminder.user_id == user_id)
@@ -133,6 +151,19 @@ async def update_reminder(
             val = ensure_utc(val)
         setattr(reminder, field_name, val)
 
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="update_reminder",
+            target_type="reminder",
+            target_id=reminder_id,
+            status="success",
+            details={"updated_fields": list(fields_to_set)},
+            commit=False,
+        )
+
     await db.commit()
     await db.refresh(reminder)
     return ReminderOut.model_validate(reminder)
@@ -142,6 +173,8 @@ async def delete_reminder(
     db: AsyncSession,
     user_id: str,
     reminder_id: str,
+    *,
+    record_audit: bool = True,
 ) -> None:
     result = await db.execute(
         select(Reminder).where(Reminder.id == reminder_id, Reminder.user_id == user_id)
@@ -155,6 +188,19 @@ async def delete_reminder(
                 "message": "Reminder not found",
                 "details": {},
             },
+        )
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="delete_reminder",
+            target_type="reminder",
+            target_id=reminder_id,
+            status="success",
+            details={"deleted_reminder_id": reminder_id},
+            commit=False,
         )
 
     await db.delete(reminder)

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.productivity import Reminder, Task
 from app.schemas.reminder import ReminderOut
 from app.schemas.task import TaskCreate, TaskDetailOut, TaskListResponse, TaskOut, TaskUpdate
+from app.services.audit import record_audit_log
 from app.services.common import ensure_utc
 
 
@@ -65,7 +66,13 @@ async def list_tasks(
     return TaskListResponse(items=items, total=total)
 
 
-async def create_task(db: AsyncSession, user_id: str, req: TaskCreate) -> TaskOut:
+async def create_task(
+    db: AsyncSession,
+    user_id: str,
+    req: TaskCreate,
+    *,
+    record_audit: bool = True,
+) -> TaskOut:
     if req.parent_task_id is not None:
         parent_result = await db.execute(
             select(Task).where(Task.id == req.parent_task_id, Task.user_id == user_id)
@@ -91,6 +98,19 @@ async def create_task(db: AsyncSession, user_id: str, req: TaskCreate) -> TaskOu
         parent_task_id=req.parent_task_id,
     )
     db.add(task)
+    await db.flush()
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="create_task",
+            target_type="task",
+            target_id=task.id,
+            status="success",
+            details={"title": task.title, "priority": task.priority},
+            commit=False,
+        )
     await db.commit()
     await db.refresh(task)
     return TaskOut.model_validate(task)
@@ -134,6 +154,8 @@ async def update_task(
     user_id: str,
     task_id: str,
     req: TaskUpdate,
+    *,
+    record_audit: bool = True,
 ) -> TaskOut:
     result = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
     task = result.scalar_one_or_none()
@@ -181,12 +203,31 @@ async def update_task(
             val = ensure_utc(val)
         setattr(task, field_name, val)
 
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="update_task",
+            target_type="task",
+            target_id=task_id,
+            status="success",
+            details={"updated_fields": list(fields_to_set)},
+            commit=False,
+        )
+
     await db.commit()
     await db.refresh(task)
     return TaskOut.model_validate(task)
 
 
-async def delete_task(db: AsyncSession, user_id: str, task_id: str) -> None:
+async def delete_task(
+    db: AsyncSession,
+    user_id: str,
+    task_id: str,
+    *,
+    record_audit: bool = True,
+) -> None:
     result = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
     task = result.scalar_one_or_none()
     if task is None:
@@ -209,5 +250,17 @@ async def delete_task(db: AsyncSession, user_id: str, task_id: str) -> None:
         .where(Reminder.task_id == task_id, Reminder.user_id == user_id)
         .values(task_id=None)
     )
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="delete_task",
+            target_type="task",
+            target_id=task_id,
+            status="success",
+            details={"deleted_task_id": task_id},
+            commit=False,
+        )
     await db.delete(task)
     await db.commit()

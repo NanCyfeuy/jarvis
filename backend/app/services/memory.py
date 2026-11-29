@@ -9,6 +9,7 @@ from app.schemas.memory import (
     MemoryOut,
     MemoryUpdate,
 )
+from app.services.audit import record_audit_log
 
 
 def _to_memory_out(row: Memory) -> MemoryOut:
@@ -67,6 +68,8 @@ async def create_memory(
     db: AsyncSession,
     user_id: str,
     req: MemoryCreate,
+    *,
+    record_audit: bool = True,
 ) -> MemoryOut:
     clean_tags = [t.strip() for t in req.tags if t.strip()]
     memory = Memory(
@@ -77,6 +80,19 @@ async def create_memory(
         is_active=req.is_active,
     )
     db.add(memory)
+    await db.flush()
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="create_memory",
+            target_type="memory",
+            target_id=memory.id,
+            status="success",
+            details={"category": memory.category},
+            commit=False,
+        )
     await db.commit()
     await db.refresh(memory)
     return _to_memory_out(memory)
@@ -87,6 +103,8 @@ async def update_memory(
     user_id: str,
     memory_id: str,
     req: MemoryUpdate,
+    *,
+    record_audit: bool = True,
 ) -> MemoryOut:
     result = await db.execute(
         select(Memory).where(Memory.id == memory_id, Memory.user_id == user_id)
@@ -113,6 +131,19 @@ async def update_memory(
         clean_tags = [t.strip() for t in (req.tags or []) if t.strip()]
         memory.tags_json = clean_tags
 
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="update_memory",
+            target_type="memory",
+            target_id=memory_id,
+            status="success",
+            details={"updated_fields": list(fields_to_set)},
+            commit=False,
+        )
+
     await db.commit()
     await db.refresh(memory)
     return _to_memory_out(memory)
@@ -122,6 +153,8 @@ async def delete_memory(
     db: AsyncSession,
     user_id: str,
     memory_id: str,
+    *,
+    record_audit: bool = True,
 ) -> None:
     result = await db.execute(
         select(Memory).where(Memory.id == memory_id, Memory.user_id == user_id)
@@ -135,6 +168,19 @@ async def delete_memory(
                 "message": "Memory not found",
                 "details": {},
             },
+        )
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="delete_memory",
+            target_type="memory",
+            target_id=memory_id,
+            status="success",
+            details={"deleted_memory_id": memory_id},
+            commit=False,
         )
 
     await db.delete(memory)
