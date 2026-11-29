@@ -1,0 +1,394 @@
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from app.services.llm_config import ResolvedLLMConfig
+
+
+@dataclass
+class LLMToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class LLMUsage:
+    model: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
+@dataclass
+class LLMResponse:
+    content: str
+    tool_calls: list[LLMToolCall]
+    usage: LLMUsage
+
+
+class LLMError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _sanitize(text: str, secret: str) -> str:
+    cleaned = text
+    if secret and secret.strip():
+        cleaned = cleaned.replace(secret.strip(), "[REDACTED]")
+    if len(cleaned) > 300:
+        cleaned = cleaned[:300] + "..."
+    return cleaned
+
+
+async def call_llm(
+    config: ResolvedLLMConfig,
+    messages: list[dict[str, Any]],
+    *,
+    tools: list[dict[str, Any]] | None = None,
+    temperature: float = 0.2,
+    max_tokens: int = 1024,
+) -> LLMResponse:
+    provider = config.provider.lower()
+
+    if provider in ("openai", "openrouter", "ollama"):
+        if config.base_url and config.base_url.strip():
+            base_url = config.base_url.strip().rstrip("/")
+            if provider == "ollama" and not base_url.endswith("/v1"):
+                base_url = f"{base_url}/v1"
+        else:
+            if provider == "openai":
+                base_url = "https://api.openai.com/v1"
+            elif provider == "openrouter":
+                base_url = "https://openrouter.ai/api/v1"
+            else:
+                base_url = "http://localhost:11434/v1"
+
+        url = f"{base_url}/chat/completions"
+        headers = {"Content-Type": "application/json"}
+        if config.api_key and config.api_key.strip():
+            headers["Authorization"] = f"Bearer {config.api_key.strip()}"
+
+        payload: dict[str, Any] = {
+            "model": config.model_name,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        if tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": t["name"],
+                        "description": t.get("description", ""),
+                        "parameters": t.get("parameters", {"type": "object", "properties": {}}),
+                    },
+                }
+                for t in tools
+            ]
+
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            try:
+                resp = await client.post(url, headers=headers, json=payload)
+            except httpx.HTTPError as exc:
+                raise LLMError("LLM_PROVIDER_ERROR", _sanitize(str(exc), config.api_key)) from exc
+
+        if resp.status_code >= 400:
+            raise LLMError("LLM_PROVIDER_ERROR", _sanitize(resp.text, config.api_key))
+
+        data = resp.json()
+        choice = data.get("choices", [{}])[0]
+        msg = choice.get("message", {})
+        content = msg.get("content") or ""
+        raw_tool_calls = msg.get("tool_calls") or []
+        tool_calls: list[LLMToolCall] = []
+        for tc in raw_tool_calls:
+            fn = tc.get("function", {})
+            raw_args = fn.get("arguments", "{}")
+            if isinstance(raw_args, str):
+                try:
+                    args = json.loads(raw_args)
+                except Exception:
+                    args = {}
+            elif isinstance(raw_args, dict):
+                args = raw_args
+            else:
+                args = {}
+            tool_calls.append(
+                LLMToolCall(
+                    id=tc.get("id", f"call_{len(tool_calls)}"),
+                    name=fn.get("name", ""),
+                    arguments=args,
+                )
+            )
+        usage_raw = data.get("usage") or {}
+        usage = LLMUsage(
+            model=config.model_name,
+            prompt_tokens=usage_raw.get("prompt_tokens", 0) or 0,
+            completion_tokens=usage_raw.get("completion_tokens", 0) or 0,
+        )
+        return LLMResponse(content=content, tool_calls=tool_calls, usage=usage)
+
+    elif provider == "gemini":
+        base_url = (
+            config.base_url.strip().rstrip("/")
+            if config.base_url and config.base_url.strip()
+            else "https://generativelanguage.googleapis.com"
+        )
+        url = f"{base_url}/v1beta/models/{config.model_name}:generateContent"
+        headers = {
+            "Content-Type": "application/json",
+        }
+        if config.api_key and config.api_key.strip():
+            headers["x-goog-api-key"] = config.api_key.strip()
+
+        system_texts = [
+            m["content"] for m in messages if m.get("role") == "system" and m.get("content")
+        ]
+        contents: list[dict[str, Any]] = []
+
+        for m in messages:
+            role = m.get("role")
+            if role == "system":
+                continue
+            elif role == "user":
+                contents.append({"role": "user", "parts": [{"text": m.get("content", "")}]})
+            elif role == "assistant":
+                parts: list[dict[str, Any]] = []
+                if m.get("content"):
+                    parts.append({"text": m["content"]})
+                if m.get("tool_calls"):
+                    for tc in m["tool_calls"]:
+                        if isinstance(tc, LLMToolCall):
+                            tc_name = tc.name
+                            tc_args = tc.arguments
+                        elif isinstance(tc, dict):
+                            fn = tc.get("function", {})
+                            tc_name = fn.get("name", tc.get("name", ""))
+                            raw_args = fn.get("arguments", tc.get("arguments", {}))
+                            if isinstance(raw_args, str):
+                                try:
+                                    tc_args = json.loads(raw_args)
+                                except Exception:
+                                    tc_args = {}
+                            else:
+                                tc_args = raw_args
+                        else:
+                            tc_name = ""
+                            tc_args = {}
+                        parts.append({"functionCall": {"name": tc_name, "args": tc_args}})
+                if not parts:
+                    parts.append({"text": ""})
+                contents.append({"role": "model", "parts": parts})
+            elif role == "tool":
+                content_val = m.get("content", "")
+                if isinstance(content_val, str):
+                    try:
+                        resp_obj = json.loads(content_val)
+                    except Exception:
+                        resp_obj = {"result": content_val}
+                elif isinstance(content_val, dict):
+                    resp_obj = content_val
+                else:
+                    resp_obj = {"result": content_val}
+                contents.append(
+                    {
+                        "role": "user",
+                        "parts": [
+                            {
+                                "functionResponse": {
+                                    "name": m.get("name", "tool"),
+                                    "response": resp_obj,
+                                }
+                            }
+                        ],
+                    }
+                )
+
+        payload: dict[str, Any] = {
+            "contents": contents,
+            "generationConfig": {
+                "temperature": temperature,
+                "maxOutputTokens": max_tokens,
+            },
+        }
+        if system_texts:
+            payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_texts)}]}
+        if tools:
+            declarations = [
+                {
+                    "name": t["name"],
+                    "description": t.get("description", ""),
+                    "parameters": t.get("parameters", {"type": "object", "properties": {}}),
+                }
+                for t in tools
+            ]
+            payload["tools"] = [{"functionDeclarations": declarations}]
+
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            try:
+                resp = await client.post(url, headers=headers, json=payload)
+            except httpx.HTTPError as exc:
+                raise LLMError("LLM_PROVIDER_ERROR", _sanitize(str(exc), config.api_key)) from exc
+
+        if resp.status_code >= 400:
+            raise LLMError("LLM_PROVIDER_ERROR", _sanitize(resp.text, config.api_key))
+
+        data = resp.json()
+        candidates = data.get("candidates") or []
+        candidate = candidates[0] if candidates else {}
+        parts = candidate.get("content", {}).get("parts", [])
+        text_parts: list[str] = []
+        tool_calls = []
+        for p in parts:
+            if "text" in p and p["text"]:
+                text_parts.append(p["text"])
+            if "functionCall" in p:
+                fc = p["functionCall"]
+                name = fc.get("name", "")
+                args = fc.get("args") or {}
+                tool_calls.append(
+                    LLMToolCall(id=f"call_{name}_{len(tool_calls)}", name=name, arguments=args)
+                )
+        usage_raw = data.get("usageMetadata") or {}
+        usage = LLMUsage(
+            model=config.model_name,
+            prompt_tokens=usage_raw.get("promptTokenCount", 0) or 0,
+            completion_tokens=usage_raw.get("candidatesTokenCount", 0) or 0,
+        )
+        return LLMResponse(content="".join(text_parts), tool_calls=tool_calls, usage=usage)
+
+    elif provider == "anthropic":
+        base_url = (
+            config.base_url.strip().rstrip("/")
+            if config.base_url and config.base_url.strip()
+            else "https://api.anthropic.com"
+        )
+        url = f"{base_url}/v1/messages"
+        headers = {
+            "Content-Type": "application/json",
+            "x-api-key": config.api_key.strip(),
+            "anthropic-version": "2023-06-01",
+        }
+
+        system_texts = [
+            m["content"] for m in messages if m.get("role") == "system" and m.get("content")
+        ]
+        anthropic_messages: list[dict[str, Any]] = []
+
+        for m in messages:
+            role = m.get("role")
+            if role == "system":
+                continue
+            elif role == "user":
+                anthropic_messages.append({"role": "user", "content": m.get("content", "")})
+            elif role == "assistant":
+                blocks: list[dict[str, Any]] = []
+                if m.get("content"):
+                    blocks.append({"type": "text", "text": m["content"]})
+                if m.get("tool_calls"):
+                    for tc in m["tool_calls"]:
+                        if isinstance(tc, LLMToolCall):
+                            tc_id = tc.id
+                            tc_name = tc.name
+                            tc_args = tc.arguments
+                        elif isinstance(tc, dict):
+                            tc_id = tc.get("id", "")
+                            fn = tc.get("function", {})
+                            tc_name = fn.get("name", tc.get("name", ""))
+                            raw_args = fn.get("arguments", tc.get("arguments", {}))
+                            if isinstance(raw_args, str):
+                                try:
+                                    tc_args = json.loads(raw_args)
+                                except Exception:
+                                    tc_args = {}
+                            else:
+                                tc_args = raw_args
+                        else:
+                            tc_id = ""
+                            tc_name = ""
+                            tc_args = {}
+                        blocks.append(
+                            {
+                                "type": "tool_use",
+                                "id": tc_id or f"tool_{tc_name}",
+                                "name": tc_name,
+                                "input": tc_args,
+                            }
+                        )
+                if not blocks:
+                    blocks.append({"type": "text", "text": ""})
+                anthropic_messages.append({"role": "assistant", "content": blocks})
+            elif role == "tool":
+                content_str = m.get("content", "")
+                if not isinstance(content_str, str):
+                    content_str = json.dumps(content_str)
+                tool_block = {
+                    "type": "tool_result",
+                    "tool_use_id": m.get("tool_call_id", ""),
+                    "content": content_str,
+                }
+                if (
+                    anthropic_messages
+                    and anthropic_messages[-1]["role"] == "user"
+                    and isinstance(anthropic_messages[-1]["content"], list)
+                ):
+                    anthropic_messages[-1]["content"].append(tool_block)
+                else:
+                    anthropic_messages.append({"role": "user", "content": [tool_block]})
+
+        payload = {
+            "model": config.model_name,
+            "messages": anthropic_messages,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        }
+        if system_texts:
+            payload["system"] = "\n\n".join(system_texts)
+        if tools:
+            payload["tools"] = [
+                {
+                    "name": t["name"],
+                    "description": t.get("description", ""),
+                    "input_schema": t.get("parameters", {"type": "object", "properties": {}}),
+                }
+                for t in tools
+            ]
+
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            try:
+                resp = await client.post(url, headers=headers, json=payload)
+            except httpx.HTTPError as exc:
+                raise LLMError("LLM_PROVIDER_ERROR", _sanitize(str(exc), config.api_key)) from exc
+
+        if resp.status_code >= 400:
+            raise LLMError("LLM_PROVIDER_ERROR", _sanitize(resp.text, config.api_key))
+
+        data = resp.json()
+        content_blocks = data.get("content") or []
+        text_parts = []
+        tool_calls = []
+        for b in content_blocks:
+            if b.get("type") == "text":
+                text_parts.append(b.get("text", ""))
+            elif b.get("type") == "tool_use":
+                tool_calls.append(
+                    LLMToolCall(
+                        id=b.get("id", ""),
+                        name=b.get("name", ""),
+                        arguments=b.get("input") or {},
+                    )
+                )
+        usage_raw = data.get("usage") or {}
+        usage = LLMUsage(
+            model=config.model_name,
+            prompt_tokens=usage_raw.get("input_tokens", 0) or 0,
+            completion_tokens=usage_raw.get("output_tokens", 0) or 0,
+        )
+        return LLMResponse(content="".join(text_parts), tool_calls=tool_calls, usage=usage)
+
+    raise LLMError("UNSUPPORTED_PROVIDER", f"Provider '{config.provider}' is not supported")

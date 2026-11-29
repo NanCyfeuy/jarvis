@@ -1,0 +1,159 @@
+from datetime import UTC, datetime
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.conversation import Message
+from app.models.memory import Memory
+from app.models.productivity import Task
+from app.services.preference import get_user_preferences
+from app.services.reminder import list_reminders
+from app.services.task import list_tasks
+
+
+async def build_chat_messages(
+    db: AsyncSession,
+    user_id: str,
+    conversation_id: str,
+    *,
+    user_message: str,
+    exclude_message_ids: set[str] | None = None,
+    history_limit: int = 20,
+) -> list[dict[str, Any]]:
+    pref = await get_user_preferences(db, user_id)
+    user_tz_name = pref.timezone if pref and pref.timezone else "UTC"
+    try:
+        user_tz = ZoneInfo(user_tz_name)
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        user_tz = UTC
+
+    now_utc = datetime.now(UTC)
+    now_local = now_utc.astimezone(user_tz)
+    tz_label = getattr(user_tz, "key", str(user_tz_name))
+
+    system_instruction = (
+        "You are JARVIS, an autonomous personal AI executive assistant.\n"
+        "Your communication is clear, proactive, honest, and concise.\n"
+        "Never fabricate personal data or claim knowledge you do not possess.\n"
+        "When modifying user data, always respect the autonomy framework and user preferences.\n"
+        f"Current UTC time: {now_utc.isoformat()}\n"
+        f"User local time: {now_local.isoformat()} ({tz_label})"
+    )
+
+    prof_stmt = (
+        select(Memory)
+        .where(
+            Memory.user_id == user_id,
+            Memory.category == "profile",
+            Memory.is_active.is_(True),
+        )
+        .order_by(Memory.updated_at.desc())
+    )
+    prof_res = await db.execute(prof_stmt)
+    profile_mems = list(prof_res.scalars().all())
+
+    profile_section = ""
+    if profile_mems:
+        lines = [f"- {m.content}" for m in profile_mems if m.content]
+        if lines:
+            profile_section = "\n\nUser Profile & Durable Preferences:\n" + "\n".join(lines)
+
+    other_stmt = (
+        select(Memory)
+        .where(
+            Memory.user_id == user_id,
+            Memory.category.in_(["persistent", "contextual"]),
+            Memory.is_active.is_(True),
+        )
+        .order_by(Memory.updated_at.desc())
+    )
+    other_res = await db.execute(other_stmt)
+    other_mems = list(other_res.scalars().all())
+
+    words = [w.lower() for w in user_message.split() if len(w) >= 3]
+    scored_mems: list[Memory] = []
+    for m in other_mems:
+        content_lower = (m.content or "").lower()
+        raw_tags = m.tags_json if isinstance(m.tags_json, list) else []
+        tag_str = " ".join(str(t).lower() for t in raw_tags)
+        if any(w in content_lower or w in tag_str for w in words):
+            scored_mems.append(m)
+
+    for m in other_mems:
+        if m not in scored_mems and len(scored_mems) < 8:
+            if m.category == "contextual":
+                scored_mems.append(m)
+
+    relevant_section = ""
+    if scored_mems:
+        scored_mems = scored_mems[:8]
+        lines = [f"- [{m.category}] {m.content}" for m in scored_mems if m.content]
+        if lines:
+            relevant_section = (
+                "\n\nRelevant Contextual & Persistent Memories:\n" + "\n".join(lines)
+            )
+
+    overdue_res = await list_tasks(db, user_id, overdue_only=True, limit=100)
+    overdue_count = overdue_res.total
+
+    task_stmt = (
+        select(Task)
+        .where(
+            Task.user_id == user_id,
+            Task.status.notin_(["done", "archived", "cancelled"]),
+        )
+        .order_by(Task.due_at.asc().nulls_last(), Task.priority.desc())
+        .limit(5)
+    )
+    task_res = await db.execute(task_stmt)
+    active_tasks = list(task_res.scalars().all())
+
+    reminder_res = await list_reminders(
+        db, user_id, status_filter="scheduled", upcoming_hours=24, limit=5
+    )
+    upcoming_reminders = reminder_res.items
+
+    workload_lines = [f"Overdue tasks: {overdue_count}"]
+    if active_tasks:
+        workload_lines.append("Active tasks:")
+        for t in active_tasks:
+            due_str = f", due: {t.due_at.isoformat()}" if t.due_at else ""
+            workload_lines.append(f"- [{t.priority}] {t.title}{due_str}")
+    if upcoming_reminders:
+        workload_lines.append("Upcoming reminders (next 24h):")
+        for r in upcoming_reminders:
+            workload_lines.append(f"- {r.title} at {r.remind_at.isoformat()}")
+
+    workload_section = "\n\nWorkload Snapshot:\n" + "\n".join(workload_lines)
+
+    system_content = (
+        f"{system_instruction}{profile_section}{relevant_section}{workload_section}"
+    )
+
+    hist_stmt = select(Message).where(
+        Message.conversation_id == conversation_id,
+        Message.user_id == user_id,
+        Message.role.in_(["user", "assistant"]),
+    )
+    if exclude_message_ids:
+        hist_stmt = hist_stmt.where(Message.id.notin_(exclude_message_ids))
+
+    hist_stmt = hist_stmt.order_by(Message.created_at.desc(), Message.id.desc()).limit(
+        history_limit
+    )
+    hist_res = await db.execute(hist_stmt)
+    recent_msgs = list(reversed(hist_res.scalars().all()))
+
+    formatted_history: list[dict[str, Any]] = [
+        {"role": m.role, "content": m.content}
+        for m in recent_msgs
+        if m.content and m.content.strip()
+    ]
+
+    return [
+        {"role": "system", "content": system_content},
+        *formatted_history,
+        {"role": "user", "content": user_message},
+    ]
