@@ -2,26 +2,36 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
+from app.core.database import build_engine, build_session_factory
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
 
+    db_engine = build_engine(cfg)
+    db_session_factory = build_session_factory(db_engine)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         cfg.ensure_sqlite_dir()
         yield
+        await db_engine.dispose()
 
     application = FastAPI(
         title=cfg.jarvis_app_name,
         version=cfg.jarvis_version,
         lifespan=lifespan,
     )
+
+    application.state.settings = cfg
+    application.state.db_engine = db_engine
+    application.state.db_session_factory = db_session_factory
 
     application.add_middleware(
         CORSMiddleware,
@@ -33,13 +43,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.exception_handler(HTTPException)
     async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+        if isinstance(exc.detail, dict):
+            code = str(exc.detail.get("code") or f"HTTP_{exc.status_code}")
+            message = str(exc.detail.get("message") or "")
+            details = (
+                exc.detail.get("details") if isinstance(exc.detail.get("details"), dict) else {}
+            )
+        else:
+            code = f"HTTP_{exc.status_code}"
+            message = str(exc.detail)
+            details = {}
         return JSONResponse(
             status_code=exc.status_code,
             content={
                 "error": {
-                    "code": f"HTTP_{exc.status_code}",
-                    "message": str(exc.detail),
-                    "details": {},
+                    "code": code,
+                    "message": message,
+                    "details": details,
+                }
+            },
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "Invalid request payload",
+                    "details": {"errors": exc.errors()},
                 }
             },
         )
