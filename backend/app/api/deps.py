@@ -33,7 +33,6 @@ SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 
 
 async def get_current_user(
-    _request: Request,
     creds: AuthCredentialsDep,
     db: DbSessionDep,
     settings: SettingsDep,

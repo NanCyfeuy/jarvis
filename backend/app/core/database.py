@@ -16,9 +16,10 @@ class Base(DeclarativeBase):
     pass
 
 
-def build_engine(settings: Settings | None = None) -> AsyncEngine:
+def build_engine(settings: Settings | None = None, *, create_dir: bool = True) -> AsyncEngine:
     cfg = settings or get_settings()
-    cfg.ensure_sqlite_dir()
+    if create_dir:
+        cfg.ensure_sqlite_dir()
     connect_args = {"check_same_thread": False} if cfg.db_dialect == "sqlite" else {}
     engine = create_async_engine(cfg.database_url, echo=False, connect_args=connect_args)
 
@@ -37,7 +38,7 @@ def build_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessio
     return async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 
 
-engine = build_engine()
+engine = build_engine(create_dir=False)
 async_session_factory = build_session_factory(engine)
 
 

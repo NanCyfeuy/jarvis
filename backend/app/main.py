@@ -14,7 +14,7 @@ from app.core.database import build_engine, build_session_factory
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
 
-    db_engine = build_engine(cfg)
+    db_engine = build_engine(cfg, create_dir=settings is not None)
     db_session_factory = build_session_factory(db_engine)
 
     @asynccontextmanager

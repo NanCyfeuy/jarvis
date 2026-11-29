@@ -322,7 +322,7 @@ async def test_llm_config(
                 message="Connection successful",
             )
 
-        raw_msg = f"HTTP {resp.status_code}: {resp.text}"
+        raw_msg = f"HTTP {resp.status_code}: {resp.text[:300]}"
         safe_msg = _sanitize_message(raw_msg, api_key)
         return LLMConfigTestResponse(
             ok=False,
