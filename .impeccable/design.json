@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "name": "JARVIS Mobile Design System",
+  "platform": "android",
+  "framework": "flutter-material3",
+  "targetViewports": ["390x844", "360x800"],
+  "figcraftSource": "docs/design/jarvis-mobile-phase1.figcraft",
+  "modes": {
+    "dark": {
+      "label": "Graphite Folio",
+      "colors": {
+        "bgCanvas": "#121519",
+        "bgSurface": "#1B2027",
+        "bgSurfaceRaised": "#232A34",
+        "bgNav": "#161A20",
+        "bgInput": "#171C22",
+        "borderSubtle": "#272F3A",
+        "borderStrong": "#384352",
+        "textPrimary": "#EDEBE4",
+        "textSecondary": "#9FA9B6",
+        "textMuted": "#7C8796",
+        "brandAccent": "#D4814A",
+        "brandOnAccent": "#121519",
+        "brandAccentContainer": "#33241B",
+        "brandOnAccentContainer": "#F1B48A",
+        "semanticSuccess": "#5BC2AA",
+        "semanticSuccessSurface": "#162622",
+        "semanticSuccessBorder": "#2A5247",
+        "semanticDanger": "#F06A6A",
+        "semanticDangerSurface": "#2B181B",
+        "semanticDangerBorder": "#632A2F",
+        "semanticWarning": "#E5A54B",
+        "semanticWarningSurface": "#292116",
+        "semanticWarningBorder": "#5C4422"
+      }
+    },
+    "light": {
+      "label": "Pocket Field Ledger",
+      "colors": {
+        "bgCanvas": "#F6F4EF",
+        "bgSurface": "#FFFFFF",
+        "bgSurfaceRaised": "#EFECE4",
+        "bgNav": "#EFECE4",
+        "bgInput": "#FFFFFF",
+        "borderSubtle": "#DFDCD3",
+        "borderStrong": "#C7C2B4",
+        "textPrimary": "#191E24",
+        "textSecondary": "#535C66",
+        "textMuted": "#6B7480",
+        "brandAccent": "#256B52",
+        "brandOnAccent": "#FFFFFF",
+        "brandAccentContainer": "#D7E8E0",
+        "brandOnAccentContainer": "#1A4D3B",
+        "semanticSuccess": "#1E5C46",
+        "semanticSuccessSurface": "#E8F3EE",
+        "semanticSuccessBorder": "#B4D7C7",
+        "semanticDanger": "#B83223",
+        "semanticDangerSurface": "#FDF1F0",
+        "semanticDangerBorder": "#E6B4AE",
+        "semanticWarning": "#9A5B0E",
+        "semanticWarningSurface": "#FAF1E1",
+        "semanticWarningBorder": "#E3C89A"
+      }
+    }
+  },
+  "typography": {
+    "fontFamily": "Roboto",
+    "tabularNumerals": true,
+    "scaleSp": {
+      "brand": 20,
+      "authHeadline": 24,
+      "title": 15,
+      "body": 14,
+      "row": 13,
+      "meta": 12,
+      "label": 11
+    }
+  },
+  "spacingDp": {
+    "screenHorizontal": 16,
+    "topBarHorizontal": 20,
+    "sectionGap": 12,
+    "cardPadding": 14,
+    "buttonGap": 8,
+    "minTouchTarget": 48,
+    "navBarHeight": 74
+  },
+  "radiiDp": {
+    "card": 14,
+    "banner": 12,
+    "button": 10,
+    "input": 10,
+    "badge": 6,
+    "checkbox": 6,
+    "pill": 999
+  },
+  "screens": [
+    "01-auth-setup-gate",
+    "02-home-command-center",
+    "03-chat-sse-stream",
+    "04-tasks-reminders",
+    "05-profile-memory-byok"
+  ]
+}
