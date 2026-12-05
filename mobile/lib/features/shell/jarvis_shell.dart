@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme.dart';
+import '../auth/auth_controller.dart';
+
 class JarvisShell extends StatefulWidget {
-  const JarvisShell({super.key});
+  const JarvisShell({super.key, this.authController});
+
+  final AuthController? authController;
 
   @override
   State<JarvisShell> createState() => _JarvisShellState();
@@ -44,48 +49,119 @@ class _JarvisShellState extends State<JarvisShell> {
   @override
   Widget build(BuildContext context) {
     final active = _tabs[_selectedIndex];
+    final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
+    final authController = widget.authController;
 
     return Scaffold(
-      appBar: AppBar(title: Text(active.title)),
+      backgroundColor: tokens.bgCanvas,
+      appBar: AppBar(
+        backgroundColor: tokens.bgCanvas,
+        foregroundColor: tokens.textPrimary,
+        title: Text(active.title),
+      ),
       body: Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                active.selectedIcon,
-                size: 48,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(height: 16),
-              Text(active.title, style: textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              Text(
-                active.subtitle,
-                textAlign: TextAlign.center,
-                style: textTheme.bodyMedium,
-              ),
-            ],
+          padding: const EdgeInsets.symmetric(
+            horizontal: JarvisSpacing.screenHorizontal,
+            vertical: 24,
+          ),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: tokens.bgSurface,
+              borderRadius: BorderRadius.circular(JarvisRadii.card),
+              border: Border.all(color: tokens.borderSubtle),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: tokens.brandAccentContainer,
+                    borderRadius: BorderRadius.circular(JarvisRadii.card),
+                  ),
+                  child: Icon(
+                    active.selectedIcon,
+                    size: 28,
+                    color: tokens.brandOnAccentContainer,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  active.title,
+                  textAlign: TextAlign.center,
+                  style: textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  active.subtitle,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: tokens.textSecondary,
+                  ),
+                ),
+                if (_selectedIndex == 3 && authController != null) ...[
+                  if (authController.currentUser != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '${authController.currentUser!.username} · ${authController.currentUser!.email}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: tokens.textMuted,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      key: const Key('profile_sign_out_button'),
+                      onPressed: authController.logout,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: tokens.semanticDangerSurface,
+                        foregroundColor: tokens.semanticDanger,
+                        side: BorderSide(color: tokens.semanticDangerBorder),
+                        minimumSize: const Size(
+                          0,
+                          JarvisSpacing.minTouchTarget,
+                        ),
+                      ),
+                      icon: const Icon(Icons.logout, size: 18),
+                      label: const Text('Sign Out'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
-        destinations: [
-          for (final tab in _tabs)
-            NavigationDestination(
-              icon: Icon(tab.icon),
-              selectedIcon: Icon(tab.selectedIcon),
-              label: tab.label,
-            ),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tokens.bgNav,
+          border: Border(top: BorderSide(color: tokens.borderSubtle)),
+        ),
+        child: NavigationBar(
+          height: JarvisSpacing.navBarHeight,
+          backgroundColor: tokens.bgNav,
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: (index) {
+            setState(() {
+              _selectedIndex = index;
+            });
+          },
+          destinations: [
+            for (final tab in _tabs)
+              NavigationDestination(
+                icon: Icon(tab.icon),
+                selectedIcon: Icon(tab.selectedIcon),
+                label: tab.label,
+              ),
+          ],
+        ),
       ),
     );
   }

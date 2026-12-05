@@ -1,0 +1,527 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../storage/token_storage.dart';
+import 'api_models.dart';
+import 'sse_parser.dart';
+
+String normalizeServerUrl(String rawUrl) {
+  final trimmed = rawUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  final uri = Uri.tryParse(trimmed);
+  final validScheme = uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https');
+  if (trimmed.isEmpty || !validScheme || uri.host.isEmpty) {
+    throw const ApiException(
+      statusCode: 0,
+      code: 'INVALID_URL',
+      message: 'Enter a valid http:// or https:// server URL',
+    );
+  }
+  return trimmed;
+}
+
+class JarvisApiClient {
+  JarvisApiClient({
+    required TokenStorage storage,
+    http.Client? httpClient,
+    VoidCallback? onSessionExpired,
+  })  : _storage = storage,
+        _httpClient = httpClient ?? http.Client(),
+        _ownsHttpClient = httpClient == null,
+        _onSessionExpired = onSessionExpired;
+
+  final TokenStorage _storage;
+  final http.Client _httpClient;
+  final bool _ownsHttpClient;
+  final VoidCallback? _onSessionExpired;
+
+  Future<bool>? _refreshInFlight;
+
+  Future<HealthStatus> checkHealth(String serverUrl) async {
+    final baseUrl = normalizeServerUrl(serverUrl);
+    final response = await _sendRaw(
+      method: 'GET',
+      uri: _buildUri(baseUrl, '/health'),
+    );
+    final decoded = _expectJsonMap(response);
+    return HealthStatus.fromJson(decoded);
+  }
+
+  Future<AuthStatus> getAuthStatus(String serverUrl) async {
+    final baseUrl = normalizeServerUrl(serverUrl);
+    final response = await _sendRaw(
+      method: 'GET',
+      uri: _buildUri(baseUrl, '/api/v1/auth/status'),
+    );
+    final decoded = _expectJsonMap(response);
+    return AuthStatus.fromJson(decoded);
+  }
+
+  Future<TokenPair> setupOwner({
+    required String serverUrl,
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    final baseUrl = normalizeServerUrl(serverUrl);
+    final response = await _sendRaw(
+      method: 'POST',
+      uri: _buildUri(baseUrl, '/api/v1/auth/setup'),
+      body: <String, dynamic>{
+        'username': username,
+        'email': email,
+        'password': password,
+      },
+    );
+    final pair = TokenPair.fromJson(_expectJsonMap(response));
+    await _persistAuthSession(baseUrl, pair);
+    return pair;
+  }
+
+  Future<TokenPair> login({
+    required String serverUrl,
+    required String identifier,
+    required String password,
+  }) async {
+    final baseUrl = normalizeServerUrl(serverUrl);
+    final response = await _sendRaw(
+      method: 'POST',
+      uri: _buildUri(baseUrl, '/api/v1/auth/login'),
+      body: <String, dynamic>{
+        'identifier': identifier,
+        'password': password,
+      },
+    );
+    final pair = TokenPair.fromJson(_expectJsonMap(response));
+    await _persistAuthSession(baseUrl, pair);
+    return pair;
+  }
+
+  Future<TokenPair> register({
+    required String serverUrl,
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    final baseUrl = normalizeServerUrl(serverUrl);
+    final response = await _sendRaw(
+      method: 'POST',
+      uri: _buildUri(baseUrl, '/api/v1/auth/register'),
+      body: <String, dynamic>{
+        'username': username,
+        'email': email,
+        'password': password,
+      },
+    );
+    final pair = TokenPair.fromJson(_expectJsonMap(response));
+    await _persistAuthSession(baseUrl, pair);
+    return pair;
+  }
+
+  Future<dynamic> getJson(
+    String path, {
+    Map<String, String>? queryParameters,
+  }) async {
+    final response = await _sendAuthenticated(
+      method: 'GET',
+      path: path,
+      queryParameters: queryParameters,
+    );
+    return _decodeJsonBody(response.body);
+  }
+
+  Future<dynamic> postJson(
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    final response = await _sendAuthenticated(
+      method: 'POST',
+      path: path,
+      body: body,
+    );
+    return _decodeJsonBody(response.body);
+  }
+
+  Future<dynamic> patchJson(
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    final response = await _sendAuthenticated(
+      method: 'PATCH',
+      path: path,
+      body: body,
+    );
+    return _decodeJsonBody(response.body);
+  }
+
+  Future<dynamic> putJson(
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    final response = await _sendAuthenticated(
+      method: 'PUT',
+      path: path,
+      body: body,
+    );
+    return _decodeJsonBody(response.body);
+  }
+
+  Future<void> delete(String path) async {
+    await _sendAuthenticated(method: 'DELETE', path: path);
+  }
+
+  Future<UserProfile> getMe() async {
+    final decoded = await getJson('/api/v1/auth/me');
+    if (decoded is Map<String, dynamic>) {
+      return UserProfile.fromJson(decoded);
+    }
+    throw const ApiException(
+      statusCode: 500,
+      code: 'INVALID_RESPONSE',
+      message: 'Unexpected profile response format',
+    );
+  }
+
+  Future<void> logout() async {
+    try {
+      final rawServerUrl = await _storage.readServerUrl();
+      final accessToken = await _storage.readAccessToken();
+      final refreshToken = await _storage.readRefreshToken();
+      if (rawServerUrl != null && rawServerUrl.trim().isNotEmpty) {
+        final baseUrl = normalizeServerUrl(rawServerUrl);
+        final headers = <String, String>{
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          if (accessToken != null && accessToken.isNotEmpty)
+            'Authorization': 'Bearer $accessToken',
+        };
+        await _httpClient.post(
+          _buildUri(baseUrl, '/api/v1/auth/logout'),
+          headers: headers,
+          body: jsonEncode(<String, dynamic>{
+            if (refreshToken != null && refreshToken.isNotEmpty)
+              'refresh_token': refreshToken,
+          }),
+        );
+      }
+    } catch (_) {
+      // Best-effort remote revoke; local tokens are always cleared below.
+    } finally {
+      await _storage.clearTokens();
+    }
+  }
+
+  Stream<SseEvent> streamChatMessage(
+    String conversationId,
+    String content,
+  ) async* {
+    final baseUrl = await _requireStoredServerUrl();
+    final uri = _buildUri(
+      baseUrl,
+      '/api/v1/conversations/$conversationId/messages',
+    );
+
+    Future<http.StreamedResponse> openStream() async {
+      final token = await _storage.readAccessToken();
+      final request = http.Request('POST', uri)
+        ..headers['Accept'] = 'text/event-stream'
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode(<String, dynamic>{'content': content});
+      if (token != null && token.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      try {
+        return await _httpClient.send(request);
+      } catch (e) {
+        throw ApiException(
+          statusCode: 0,
+          code: 'NETWORK_ERROR',
+          message: e.toString(),
+        );
+      }
+    }
+
+    var response = await openStream();
+    if (response.statusCode == 401) {
+      final errorBody = await response.stream.bytesToString();
+      final refreshed = await _refreshTokens();
+      if (refreshed) {
+        response = await openStream();
+      } else {
+        await _storage.clearTokens();
+        _onSessionExpired?.call();
+        throw _parseError(401, errorBody);
+      }
+    }
+
+    if (response.statusCode >= 400) {
+      final errorBody = await response.stream.bytesToString();
+      throw _parseError(response.statusCode, errorBody);
+    }
+
+    yield* parseSseStream(response.stream);
+  }
+
+  void close() {
+    if (_ownsHttpClient) {
+      _httpClient.close();
+    }
+  }
+
+  Future<void> _persistAuthSession(String baseUrl, TokenPair pair) async {
+    await _storage.writeServerUrl(baseUrl);
+    await _storage.saveTokens(
+      accessToken: pair.accessToken,
+      refreshToken: pair.refreshToken,
+    );
+  }
+
+  Future<String> _requireStoredServerUrl() async {
+    final stored = await _storage.readServerUrl();
+    if (stored == null || stored.trim().isEmpty) {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'NO_SERVER_URL',
+        message: 'Server URL is not configured',
+      );
+    }
+    return normalizeServerUrl(stored);
+  }
+
+  Future<http.Response> _sendAuthenticated({
+    required String method,
+    required String path,
+    Map<String, String>? queryParameters,
+    Map<String, dynamic>? body,
+  }) async {
+    final baseUrl = await _requireStoredServerUrl();
+    final uri = _buildUri(baseUrl, path, queryParameters);
+
+    Future<http.Response> attempt() async {
+      final accessToken = await _storage.readAccessToken();
+      return _executeRequest(
+        method: method,
+        uri: uri,
+        accessToken: accessToken,
+        body: body,
+      );
+    }
+
+    var response = await attempt();
+    if (response.statusCode == 401) {
+      final refreshed = await _refreshTokens();
+      if (refreshed) {
+        response = await attempt();
+      } else {
+        await _storage.clearTokens();
+        _onSessionExpired?.call();
+        throw _parseError(response.statusCode, response.body);
+      }
+    }
+
+    if (response.statusCode >= 400) {
+      throw _parseError(response.statusCode, response.body);
+    }
+    return response;
+  }
+
+  Future<http.Response> _sendRaw({
+    required String method,
+    required Uri uri,
+    Map<String, dynamic>? body,
+  }) async {
+    final response = await _executeRequest(
+      method: method,
+      uri: uri,
+      body: body,
+    );
+    if (response.statusCode >= 400) {
+      throw _parseError(response.statusCode, response.body);
+    }
+    return response;
+  }
+
+  Future<http.Response> _executeRequest({
+    required String method,
+    required Uri uri,
+    String? accessToken,
+    Map<String, dynamic>? body,
+  }) async {
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      if (body != null) 'Content-Type': 'application/json',
+      if (accessToken != null && accessToken.isNotEmpty)
+        'Authorization': 'Bearer $accessToken',
+    };
+    final encodedBody = body != null ? jsonEncode(body) : null;
+
+    try {
+      switch (method) {
+        case 'GET':
+          return await _httpClient.get(uri, headers: headers);
+        case 'POST':
+          return await _httpClient.post(
+            uri,
+            headers: headers,
+            body: encodedBody,
+          );
+        case 'PATCH':
+          return await _httpClient.patch(
+            uri,
+            headers: headers,
+            body: encodedBody,
+          );
+        case 'PUT':
+          return await _httpClient.put(
+            uri,
+            headers: headers,
+            body: encodedBody,
+          );
+        case 'DELETE':
+          return await _httpClient.delete(
+            uri,
+            headers: headers,
+            body: encodedBody,
+          );
+        default:
+          throw ApiException(
+            statusCode: 0,
+            code: 'UNSUPPORTED_METHOD',
+            message: 'Unsupported HTTP method: $method',
+          );
+      }
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(
+        statusCode: 0,
+        code: 'NETWORK_ERROR',
+        message: e.toString(),
+      );
+    }
+  }
+
+  Future<bool> _refreshTokens() {
+    final existing = _refreshInFlight;
+    if (existing != null) {
+      return existing;
+    }
+    final future = _performRefresh();
+    _refreshInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) {
+        _refreshInFlight = null;
+      }
+    });
+  }
+
+  Future<bool> _performRefresh() async {
+    try {
+      final rawServerUrl = await _storage.readServerUrl();
+      final refreshToken = await _storage.readRefreshToken();
+      if (rawServerUrl == null ||
+          rawServerUrl.trim().isEmpty ||
+          refreshToken == null ||
+          refreshToken.isEmpty) {
+        return false;
+      }
+      final baseUrl = normalizeServerUrl(rawServerUrl);
+      final response = await _executeRequest(
+        method: 'POST',
+        uri: _buildUri(baseUrl, '/api/v1/auth/refresh'),
+        body: <String, dynamic>{'refresh_token': refreshToken},
+      );
+      if (response.statusCode != 200) {
+        return false;
+      }
+      final decoded = _decodeJsonBody(response.body);
+      if (decoded is! Map<String, dynamic>) {
+        return false;
+      }
+      final pair = TokenPair.fromJson(decoded);
+      if (pair.accessToken.isEmpty || pair.refreshToken.isEmpty) {
+        return false;
+      }
+      await _storage.saveTokens(
+        accessToken: pair.accessToken,
+        refreshToken: pair.refreshToken,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Uri _buildUri(
+    String baseUrl,
+    String path, [
+    Map<String, String>? queryParameters,
+  ]) {
+    final normalizedPath = path.startsWith('/') ? path : '/$path';
+    final uri = Uri.parse('$baseUrl$normalizedPath');
+    if (queryParameters == null || queryParameters.isEmpty) {
+      return uri;
+    }
+    return uri.replace(queryParameters: queryParameters);
+  }
+
+  Map<String, dynamic> _expectJsonMap(http.Response response) {
+    final decoded = _decodeJsonBody(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    throw ApiException(
+      statusCode: response.statusCode,
+      code: 'INVALID_RESPONSE',
+      message: 'Expected a JSON object from server',
+    );
+  }
+
+  dynamic _decodeJsonBody(String body) {
+    if (body.trim().isEmpty) {
+      return null;
+    }
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  ApiException _parseError(int statusCode, String body) {
+    final decoded = _decodeJsonBody(body);
+    if (decoded is Map<String, dynamic>) {
+      final errorObj = decoded['error'];
+      if (errorObj is Map<String, dynamic>) {
+        final rawDetails = errorObj['details'];
+        return ApiException(
+          statusCode: statusCode,
+          code: (errorObj['code'] ?? 'HTTP_$statusCode').toString(),
+          message: (errorObj['message'] ?? 'Request failed ($statusCode)')
+              .toString(),
+          details: rawDetails is Map<String, dynamic>
+              ? rawDetails
+              : const <String, dynamic>{},
+        );
+      }
+      final detail = decoded['detail'];
+      if (detail is String && detail.isNotEmpty) {
+        return ApiException(
+          statusCode: statusCode,
+          code: 'HTTP_$statusCode',
+          message: detail,
+        );
+      }
+    }
+    final fallbackMessage = body.trim().isNotEmpty
+        ? body.trim()
+        : 'Request failed with status $statusCode';
+    return ApiException(
+      statusCode: statusCode,
+      code: 'HTTP_$statusCode',
+      message: fallbackMessage,
+    );
+  }
+}

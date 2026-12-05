@@ -1,11 +1,20 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jarvis_mobile/main.dart';
+import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 
 void main() {
-  testWidgets('JarvisApp renders 4-tab navigation and switches tabs', (
+  testWidgets('JarvisShell renders 4-tab navigation and switches tabs in dark mode', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const JarvisApp());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.light(),
+        darkTheme: JarvisTheme.dark(),
+        themeMode: ThemeMode.dark,
+        home: const JarvisShell(),
+      ),
+    );
 
     expect(find.text('JARVIS Command Center'), findsWidgets);
     expect(find.text('Home'), findsOneWidget);

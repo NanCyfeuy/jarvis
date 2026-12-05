@@ -1,0 +1,323 @@
+import 'package:flutter/material.dart';
+
+import '../../core/network/api_models.dart';
+import '../../core/network/jarvis_api_client.dart';
+import '../../core/storage/token_storage.dart';
+
+enum AuthPhase { checking, unauthenticated, authenticated }
+
+enum AuthFormMode { setup, login, register }
+
+class AuthController extends ChangeNotifier {
+  AuthController({
+    required JarvisApiClient apiClient,
+    required TokenStorage storage,
+    ThemeMode initialThemeMode = ThemeMode.system,
+  })  : _apiClient = apiClient,
+        _storage = storage,
+        _themeMode = initialThemeMode;
+
+  final JarvisApiClient _apiClient;
+  final TokenStorage _storage;
+
+  AuthPhase _phase = AuthPhase.checking;
+  AuthFormMode _formMode = AuthFormMode.login;
+  ThemeMode _themeMode;
+  String? _serverUrl;
+  HealthStatus? _healthStatus;
+  AuthStatus? _authStatus;
+  UserProfile? _currentUser;
+  bool _isCheckingServer = false;
+  bool _isSubmitting = false;
+  String? _connectionError;
+  String? _authError;
+  bool _disposed = false;
+
+  AuthPhase get phase => _phase;
+  AuthFormMode get formMode => _formMode;
+  ThemeMode get themeMode => _themeMode;
+  String? get serverUrl => _serverUrl;
+  HealthStatus? get healthStatus => _healthStatus;
+  AuthStatus? get authStatus => _authStatus;
+  UserProfile? get currentUser => _currentUser;
+  bool get isCheckingServer => _isCheckingServer;
+  bool get isSubmitting => _isSubmitting;
+  String? get connectionError => _connectionError;
+  String? get authError => _authError;
+
+  bool get canRegister =>
+      _authStatus != null &&
+      !_authStatus!.needsSetup &&
+      _authStatus!.allowSignup;
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  Future<void> bootstrap() async {
+    _phase = AuthPhase.checking;
+    _authError = null;
+
+    final storedUrl = await _storage.readServerUrl();
+    final accessToken = await _storage.readAccessToken();
+    final refreshToken = await _storage.readRefreshToken();
+    _serverUrl = storedUrl;
+
+    final hasUrl = storedUrl != null && storedUrl.trim().isNotEmpty;
+    final hasSessionToken =
+        (accessToken != null && accessToken.isNotEmpty) ||
+        (refreshToken != null && refreshToken.isNotEmpty);
+
+    if (!hasUrl || !hasSessionToken) {
+      _currentUser = null;
+      _phase = AuthPhase.unauthenticated;
+      _safeNotify();
+      return;
+    }
+
+    try {
+      final profile = await _apiClient.getMe();
+      _currentUser = profile;
+      _phase = AuthPhase.authenticated;
+    } catch (_) {
+      _currentUser = null;
+      _phase = AuthPhase.unauthenticated;
+    }
+    _safeNotify();
+  }
+
+  Future<bool> checkServer(String rawUrl) async {
+    _isCheckingServer = true;
+    _connectionError = null;
+    _authError = null;
+    _safeNotify();
+
+    try {
+      final normalized = normalizeServerUrl(rawUrl);
+      final health = await _apiClient.checkHealth(normalized);
+      if (!health.isOk) {
+        throw ApiException(
+          statusCode: 503,
+          code: 'SERVER_UNHEALTHY',
+          message: 'Server health check returned status "${health.status}".',
+        );
+      }
+      final status = await _apiClient.getAuthStatus(normalized);
+      await _storage.writeServerUrl(normalized);
+
+      _serverUrl = normalized;
+      _healthStatus = health;
+      _authStatus = status;
+      _formMode = status.needsSetup ? AuthFormMode.setup : AuthFormMode.login;
+      _connectionError = null;
+      return true;
+    } on ApiException catch (e) {
+      _healthStatus = null;
+      _authStatus = null;
+      _connectionError = e.message;
+      return false;
+    } catch (e) {
+      _healthStatus = null;
+      _authStatus = null;
+      _connectionError = e.toString();
+      return false;
+    } finally {
+      _isCheckingServer = false;
+      _safeNotify();
+    }
+  }
+
+  void setFormMode(AuthFormMode mode) {
+    if (mode == AuthFormMode.register && !canRegister) {
+      return;
+    }
+    if (mode == AuthFormMode.setup && (_authStatus?.needsSetup != true)) {
+      return;
+    }
+    if (_formMode == mode && _authError == null) {
+      return;
+    }
+    _formMode = mode;
+    _authError = null;
+    _safeNotify();
+  }
+
+  void setThemeMode(ThemeMode mode) {
+    if (_themeMode == mode) {
+      return;
+    }
+    _themeMode = mode;
+    _safeNotify();
+  }
+
+  void handleSessionExpired() {
+    _currentUser = null;
+    _phase = AuthPhase.unauthenticated;
+    _authError = 'Session expired. Please sign in again.';
+    _safeNotify();
+  }
+
+  Future<bool> submitSetup({
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    final trimmedUsername = username.trim();
+    final trimmedEmail = email.trim();
+    final activeServerUrl = _serverUrl;
+
+    if (activeServerUrl == null || activeServerUrl.isEmpty) {
+      _authError = 'Check your server URL first.';
+      _safeNotify();
+      return false;
+    }
+    if (trimmedUsername.isEmpty || trimmedEmail.isEmpty) {
+      _authError = 'Username and email are required.';
+      _safeNotify();
+      return false;
+    }
+    if (password.length < 8) {
+      _authError = 'Password must be at least 8 characters.';
+      _safeNotify();
+      return false;
+    }
+
+    _isSubmitting = true;
+    _authError = null;
+    _safeNotify();
+
+    try {
+      final pair = await _apiClient.setupOwner(
+        serverUrl: activeServerUrl,
+        username: trimmedUsername,
+        email: trimmedEmail,
+        password: password,
+      );
+      _currentUser = pair.user ?? await _apiClient.getMe();
+      _phase = AuthPhase.authenticated;
+      _authError = null;
+      return true;
+    } on ApiException catch (e) {
+      _authError = e.message;
+      return false;
+    } catch (e) {
+      _authError = e.toString();
+      return false;
+    } finally {
+      _isSubmitting = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> submitLogin({
+    required String identifier,
+    required String password,
+  }) async {
+    final trimmedIdentifier = identifier.trim();
+    final activeServerUrl = _serverUrl;
+
+    if (activeServerUrl == null || activeServerUrl.isEmpty) {
+      _authError = 'Check your server URL first.';
+      _safeNotify();
+      return false;
+    }
+    if (trimmedIdentifier.isEmpty || password.isEmpty) {
+      _authError = 'Enter both your email/username and password.';
+      _safeNotify();
+      return false;
+    }
+
+    _isSubmitting = true;
+    _authError = null;
+    _safeNotify();
+
+    try {
+      final pair = await _apiClient.login(
+        serverUrl: activeServerUrl,
+        identifier: trimmedIdentifier,
+        password: password,
+      );
+      _currentUser = pair.user ?? await _apiClient.getMe();
+      _phase = AuthPhase.authenticated;
+      _authError = null;
+      return true;
+    } on ApiException catch (e) {
+      _authError = e.message;
+      return false;
+    } catch (e) {
+      _authError = e.toString();
+      return false;
+    } finally {
+      _isSubmitting = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> submitRegister({
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    final trimmedUsername = username.trim();
+    final trimmedEmail = email.trim();
+    final activeServerUrl = _serverUrl;
+
+    if (activeServerUrl == null || activeServerUrl.isEmpty) {
+      _authError = 'Check your server URL first.';
+      _safeNotify();
+      return false;
+    }
+    if (trimmedUsername.isEmpty || trimmedEmail.isEmpty) {
+      _authError = 'Username and email are required.';
+      _safeNotify();
+      return false;
+    }
+    if (password.length < 8) {
+      _authError = 'Password must be at least 8 characters.';
+      _safeNotify();
+      return false;
+    }
+
+    _isSubmitting = true;
+    _authError = null;
+    _safeNotify();
+
+    try {
+      final pair = await _apiClient.register(
+        serverUrl: activeServerUrl,
+        username: trimmedUsername,
+        email: trimmedEmail,
+        password: password,
+      );
+      _currentUser = pair.user ?? await _apiClient.getMe();
+      _phase = AuthPhase.authenticated;
+      _authError = null;
+      return true;
+    } on ApiException catch (e) {
+      _authError = e.message;
+      return false;
+    } catch (e) {
+      _authError = e.toString();
+      return false;
+    } finally {
+      _isSubmitting = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> logout() async {
+    await _apiClient.logout();
+    _currentUser = null;
+    _phase = AuthPhase.unauthenticated;
+    _authError = null;
+    _safeNotify();
+  }
+}

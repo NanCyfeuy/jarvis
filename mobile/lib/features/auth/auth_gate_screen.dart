@@ -1,0 +1,552 @@
+import 'package:flutter/material.dart';
+
+import '../../core/network/api_models.dart';
+import '../../core/theme.dart';
+import 'auth_controller.dart';
+
+class AuthGateScreen extends StatefulWidget {
+  const AuthGateScreen({super.key, required this.controller});
+
+  final AuthController controller;
+
+  @override
+  State<AuthGateScreen> createState() => _AuthGateScreenState();
+}
+
+class _AuthGateScreenState extends State<AuthGateScreen> {
+  late final TextEditingController _serverUrlController;
+  final TextEditingController _usernameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _identifierController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  bool _obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _serverUrlController = TextEditingController(
+      text: widget.controller.serverUrl ?? '',
+    );
+    widget.controller.addListener(_syncServerUrlIfEmpty);
+  }
+
+  @override
+  void didUpdateWidget(covariant AuthGateScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_syncServerUrlIfEmpty);
+      widget.controller.addListener(_syncServerUrlIfEmpty);
+      _syncServerUrlIfEmpty();
+    }
+  }
+
+  void _syncServerUrlIfEmpty() {
+    final storedUrl = widget.controller.serverUrl;
+    if (_serverUrlController.text.isEmpty &&
+        storedUrl != null &&
+        storedUrl.isNotEmpty) {
+      _serverUrlController.text = storedUrl;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_syncServerUrlIfEmpty);
+    _serverUrlController.dispose();
+    _usernameController.dispose();
+    _emailController.dispose();
+    _identifierController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  String _formatDbLabel(String rawDb) {
+    final lower = rawDb.trim().toLowerCase();
+    if (lower == 'sqlite') {
+      return 'SQLite';
+    }
+    if (lower == 'postgresql' || lower == 'postgres') {
+      return 'PostgreSQL';
+    }
+    return rawDb.isEmpty ? 'DB' : rawDb;
+  }
+
+  Future<void> _handleCheckServer() async {
+    await widget.controller.checkServer(_serverUrlController.text);
+  }
+
+  Future<void> _handleSubmit() async {
+    switch (widget.controller.formMode) {
+      case AuthFormMode.setup:
+        await widget.controller.submitSetup(
+          username: _usernameController.text,
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+      case AuthFormMode.login:
+        await widget.controller.submitLogin(
+          identifier: _identifierController.text,
+          password: _passwordController.text,
+        );
+      case AuthFormMode.register:
+        await widget.controller.submitRegister(
+          username: _usernameController.text,
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final controller = widget.controller;
+        final health = controller.healthStatus;
+        final authStatus = controller.authStatus;
+        final subtitle = controller.formMode == AuthFormMode.setup
+            ? 'Connect to your self-hosted backend and create the initial owner account.'
+            : 'Connect to your self-hosted backend and sign in to your workspace.';
+
+        return Scaffold(
+          backgroundColor: tokens.bgCanvas,
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: JarvisSpacing.topBarHorizontal,
+                vertical: 16,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildHeader(tokens, textTheme, subtitle),
+                  const SizedBox(height: 18),
+                  _buildServerCard(tokens, textTheme, controller, health),
+                  const SizedBox(height: JarvisSpacing.sectionGap),
+                  _buildAuthCard(tokens, textTheme, controller, authStatus),
+                  const SizedBox(height: JarvisSpacing.sectionGap),
+                  _buildSecurityFooter(tokens, textTheme),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeader(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    String subtitle,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: tokens.brandAccentContainer,
+                borderRadius: BorderRadius.circular(JarvisRadii.banner),
+                border: Border.all(color: tokens.brandAccent),
+              ),
+              child: Icon(
+                Icons.shield_outlined,
+                color: tokens.brandAccent,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text('JARVIS', style: textTheme.headlineSmall),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          subtitle,
+          style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildServerCard(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    AuthController controller,
+    HealthStatus? health,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Server URL', style: textTheme.titleSmall),
+              ),
+              if (health != null && health.isOk)
+                _StatusPill(
+                  label: 'Healthy · ${_formatDbLabel(health.db)}',
+                  foreground: tokens.semanticSuccess,
+                  background: tokens.semanticSuccessSurface,
+                  border: tokens.semanticSuccessBorder,
+                )
+              else if (controller.connectionError != null)
+                _StatusPill(
+                  label: 'Unreachable',
+                  foreground: tokens.semanticDanger,
+                  background: tokens.semanticDangerSurface,
+                  border: tokens.semanticDangerBorder,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('auth_server_url_field'),
+                  controller: _serverUrlController,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.go,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onSubmitted: (_) => _handleCheckServer(),
+                  decoration: const InputDecoration(
+                    hintText: 'https://jarvis.home.lan:8000',
+                    prefixIcon: Icon(Icons.dns_outlined, size: 20),
+                  ),
+                ),
+              ),
+              const SizedBox(width: JarvisSpacing.buttonGap),
+              OutlinedButton(
+                key: const Key('auth_check_server_button'),
+                onPressed: controller.isCheckingServer
+                    ? null
+                    : _handleCheckServer,
+                child: controller.isCheckingServer
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tokens.brandAccent,
+                        ),
+                      )
+                    : const Text('Check'),
+              ),
+            ],
+          ),
+          if (controller.connectionError != null) ...[
+            const SizedBox(height: 10),
+            _InlineErrorBanner(message: controller.connectionError!),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAuthCard(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    AuthController controller,
+    AuthStatus? authStatus,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: authStatus == null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Connect Your Server', style: textTheme.titleMedium),
+                const SizedBox(height: 6),
+                Text(
+                  'Enter your JARVIS server URL above and tap Check to verify connectivity and load sign-in options.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: tokens.textSecondary,
+                  ),
+                ),
+              ],
+            )
+          : _buildAuthFormContent(tokens, textTheme, controller),
+    );
+  }
+
+  Widget _buildAuthFormContent(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    AuthController controller,
+  ) {
+    final mode = controller.formMode;
+    final String heading;
+    final String? caption;
+    final String submitLabel;
+
+    switch (mode) {
+      case AuthFormMode.setup:
+        heading = 'First-Run Owner Setup';
+        caption =
+            'Registration locks automatically after owner creation (ALLOW_SIGNUP=false).';
+        submitLabel = 'Create Owner & Sign In';
+      case AuthFormMode.login:
+        heading = 'Sign In';
+        caption = null;
+        submitLabel = 'Sign In';
+      case AuthFormMode.register:
+        heading = 'Create Account';
+        caption = 'Create a user account on this JARVIS server.';
+        submitLabel = 'Create Account & Sign In';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(heading, style: textTheme.titleMedium),
+        if (caption != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            caption,
+            style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+          ),
+        ],
+        const SizedBox(height: 14),
+        if (mode == AuthFormMode.setup || mode == AuthFormMode.register) ...[
+          _FieldLabel(label: 'Username', tokens: tokens, textTheme: textTheme),
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('auth_username_field'),
+            controller: _usernameController,
+            textInputAction: TextInputAction.next,
+            autocorrect: false,
+            decoration: const InputDecoration(hintText: 'alex'),
+          ),
+          const SizedBox(height: 12),
+          _FieldLabel(label: 'Email', tokens: tokens, textTheme: textTheme),
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('auth_email_field'),
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            autocorrect: false,
+            decoration: const InputDecoration(hintText: 'alex@home.lan'),
+          ),
+          const SizedBox(height: 12),
+        ] else ...[
+          _FieldLabel(
+            label: 'Email or Username',
+            tokens: tokens,
+            textTheme: textTheme,
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('auth_identifier_field'),
+            controller: _identifierController,
+            textInputAction: TextInputAction.next,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              hintText: 'alex or alex@home.lan',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        _FieldLabel(label: 'Password', tokens: tokens, textTheme: textTheme),
+        const SizedBox(height: 6),
+        TextField(
+          key: const Key('auth_password_field'),
+          controller: _passwordController,
+          obscureText: _obscurePassword,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _handleSubmit(),
+          decoration: InputDecoration(
+            hintText: 'Enter password',
+            suffixIcon: IconButton(
+              onPressed: () {
+                setState(() {
+                  _obscurePassword = !_obscurePassword;
+                });
+              },
+              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+        if (controller.authError != null) ...[
+          const SizedBox(height: 12),
+          _InlineErrorBanner(message: controller.authError!),
+        ],
+        const SizedBox(height: 16),
+        FilledButton(
+          key: const Key('auth_submit_button'),
+          onPressed: controller.isSubmitting ? null : _handleSubmit,
+          child: controller.isSubmitting
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: tokens.brandOnAccent,
+                  ),
+                )
+              : Text(submitLabel),
+        ),
+        if (mode == AuthFormMode.login && controller.canRegister) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            key: const Key('auth_toggle_register_button'),
+            onPressed: controller.isSubmitting
+                ? null
+                : () => controller.setFormMode(AuthFormMode.register),
+            child: const Text('Create an account'),
+          ),
+        ],
+        if (mode == AuthFormMode.register) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: controller.isSubmitting
+                ? null
+                : () => controller.setFormMode(AuthFormMode.login),
+            child: const Text('Back to Sign In'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSecurityFooter(JarvisTokens tokens, TextTheme textTheme) {
+    return Container(
+      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: tokens.bgSurfaceRaised,
+        borderRadius: BorderRadius.circular(JarvisRadii.banner),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.key_outlined, color: tokens.brandAccent, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'JWT tokens stay encrypted on-device in Android Keystore.',
+              style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel({
+    required this.label,
+    required this.tokens,
+    required this.textTheme,
+  });
+
+  final String label;
+  final JarvisTokens tokens;
+  final TextTheme textTheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: textTheme.labelMedium?.copyWith(color: tokens.textSecondary),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({
+    required this.label,
+    required this.foreground,
+    required this.background,
+    required this.border,
+  });
+
+  final String label;
+  final Color foreground;
+  final Color background;
+  final Color border;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(JarvisRadii.pill),
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: foreground,
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineErrorBanner extends StatelessWidget {
+  const _InlineErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: tokens.semanticDangerSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.button),
+        border: Border.all(color: tokens.semanticDangerBorder),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.error_outline,
+            size: 18,
+            color: tokens.semanticDanger,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: tokens.semanticDanger,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
