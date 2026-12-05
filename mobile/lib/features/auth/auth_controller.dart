@@ -20,6 +20,8 @@ class AuthController extends ChangeNotifier {
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
 
+  JarvisApiClient get apiClient => _apiClient;
+
   AuthPhase _phase = AuthPhase.checking;
   AuthFormMode _formMode = AuthFormMode.login;
   ThemeMode _themeMode;

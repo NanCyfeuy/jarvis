@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -27,15 +28,18 @@ class JarvisApiClient {
     required TokenStorage storage,
     http.Client? httpClient,
     VoidCallback? onSessionExpired,
+    Duration requestTimeout = const Duration(seconds: 15),
   })  : _storage = storage,
         _httpClient = httpClient ?? http.Client(),
         _ownsHttpClient = httpClient == null,
-        _onSessionExpired = onSessionExpired;
+        _onSessionExpired = onSessionExpired,
+        _requestTimeout = requestTimeout;
 
   final TokenStorage _storage;
   final http.Client _httpClient;
   final bool _ownsHttpClient;
   final VoidCallback? _onSessionExpired;
+  final Duration _requestTimeout;
 
   Future<bool>? _refreshInFlight;
 
@@ -233,7 +237,13 @@ class JarvisApiClient {
         request.headers['Authorization'] = 'Bearer $token';
       }
       try {
-        return await _httpClient.send(request);
+        return await _httpClient.send(request).timeout(_requestTimeout);
+      } on TimeoutException {
+        throw const ApiException(
+          statusCode: 0,
+          code: 'REQUEST_TIMEOUT',
+          message: 'Request timed out',
+        );
       } catch (e) {
         throw ApiException(
           statusCode: 0,
@@ -358,29 +368,30 @@ class JarvisApiClient {
     final encodedBody = body != null ? jsonEncode(body) : null;
 
     try {
+      final Future<http.Response> requestFuture;
       switch (method) {
         case 'GET':
-          return await _httpClient.get(uri, headers: headers);
+          requestFuture = _httpClient.get(uri, headers: headers);
         case 'POST':
-          return await _httpClient.post(
+          requestFuture = _httpClient.post(
             uri,
             headers: headers,
             body: encodedBody,
           );
         case 'PATCH':
-          return await _httpClient.patch(
+          requestFuture = _httpClient.patch(
             uri,
             headers: headers,
             body: encodedBody,
           );
         case 'PUT':
-          return await _httpClient.put(
+          requestFuture = _httpClient.put(
             uri,
             headers: headers,
             body: encodedBody,
           );
         case 'DELETE':
-          return await _httpClient.delete(
+          requestFuture = _httpClient.delete(
             uri,
             headers: headers,
             body: encodedBody,
@@ -392,8 +403,15 @@ class JarvisApiClient {
             message: 'Unsupported HTTP method: $method',
           );
       }
+      return await requestFuture.timeout(_requestTimeout);
     } on ApiException {
       rethrow;
+    } on TimeoutException {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'REQUEST_TIMEOUT',
+        message: 'Request timed out',
+      );
     } catch (e) {
       throw ApiException(
         statusCode: 0,
