@@ -1,16 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../home/home_controller.dart';
 import '../home/home_screen.dart';
+import '../tasks/tasks_controller.dart';
+import '../tasks/tasks_screen.dart';
 
 class JarvisShell extends StatefulWidget {
-  const JarvisShell({super.key, this.authController});
+  const JarvisShell({
+    super.key,
+    this.authController,
+    this.notificationScheduler,
+  });
 
   final AuthController? authController;
+  final ReminderNotificationScheduler? notificationScheduler;
 
   @override
   State<JarvisShell> createState() => _JarvisShellState();
@@ -20,6 +28,7 @@ class _JarvisShellState extends State<JarvisShell> {
   int _selectedIndex = 0;
   HomeController? _homeController;
   ChatController? _chatController;
+  TasksController? _tasksController;
 
   static const _tabs = <_TabSpec>[
     _TabSpec(
@@ -63,28 +72,41 @@ class _JarvisShellState extends State<JarvisShell> {
     if (auth == null) {
       _homeController = null;
       _chatController = null;
+      _tasksController = null;
       return;
     }
     final home = HomeController(apiClient: auth.apiClient);
+    final tasks = TasksController(
+      apiClient: auth.apiClient,
+      notificationScheduler: widget.notificationScheduler,
+      onWorkspaceMutated: () => home.load(),
+    );
     final chat = ChatController(
       apiClient: auth.apiClient,
-      onWorkspaceMutated: () => home.load(),
+      onWorkspaceMutated: () {
+        home.load();
+        tasks.load();
+      },
     );
     _homeController = home;
     _chatController = chat;
+    _tasksController = tasks;
   }
 
   void _disposeTabControllers() {
     _homeController?.dispose();
     _chatController?.dispose();
+    _tasksController?.dispose();
     _homeController = null;
     _chatController = null;
+    _tasksController = null;
   }
 
   @override
   void didUpdateWidget(covariant JarvisShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.authController != widget.authController) {
+    if (oldWidget.authController != widget.authController ||
+        oldWidget.notificationScheduler != widget.notificationScheduler) {
       _disposeTabControllers();
       _initTabControllers();
     }
@@ -129,7 +151,10 @@ class _JarvisShellState extends State<JarvisShell> {
         )
       else
         _PlaceholderTabView(spec: _tabs[1]),
-      _PlaceholderTabView(spec: _tabs[2]),
+      if (_tasksController != null)
+        TasksScreen(controller: _tasksController!)
+      else
+        _PlaceholderTabView(spec: _tabs[2]),
       _PlaceholderTabView(
         spec: _tabs[3],
         authController: authController,
