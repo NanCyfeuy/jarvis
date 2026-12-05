@@ -5,9 +5,14 @@ import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 
 class HomeController extends ChangeNotifier {
-  HomeController({required JarvisApiClient apiClient}) : _apiClient = apiClient;
+  HomeController({
+    required JarvisApiClient apiClient,
+    VoidCallback? onWorkspaceMutated,
+  }) : _apiClient = apiClient,
+       _onWorkspaceMutated = onWorkspaceMutated;
 
   final JarvisApiClient _apiClient;
+  final VoidCallback? _onWorkspaceMutated;
 
   DashboardSummary? _summary;
   List<ActionProposalItem> _pendingProposals = const <ActionProposalItem>[];
@@ -125,6 +130,7 @@ class HomeController extends ChangeNotifier {
           .toList();
       _safeNotify();
       await load();
+      _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (e) {
@@ -155,6 +161,7 @@ class HomeController extends ChangeNotifier {
           .toList();
       _safeNotify();
       await load();
+      _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (e) {
@@ -184,6 +191,7 @@ class HomeController extends ChangeNotifier {
           .toList();
       _safeNotify();
       await load();
+      _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (e) {
@@ -218,6 +226,7 @@ class HomeController extends ChangeNotifier {
             .toList();
         _summary = currentSummary.copyWith(todayTasks: updatedTasks);
       }
+      _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (e) {

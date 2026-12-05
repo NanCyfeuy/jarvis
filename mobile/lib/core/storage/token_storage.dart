@@ -17,6 +17,10 @@ abstract class TokenStorage {
   Future<void> clearTokens();
 
   Future<void> clearAll();
+
+  Future<String?> readThemeMode();
+
+  Future<void> writeThemeMode(String mode);
 }
 
 class SecureTokenStorage implements TokenStorage {
@@ -26,6 +30,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _serverUrlKey = 'jarvis_server_url';
   static const String _accessTokenKey = 'jarvis_access_token';
   static const String _refreshTokenKey = 'jarvis_refresh_token';
+  static const String _themeModeKey = 'jarvis_theme_mode';
 
   final FlutterSecureStorage _storage;
 
@@ -62,7 +67,15 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _serverUrlKey);
     await _storage.delete(key: _accessTokenKey);
     await _storage.delete(key: _refreshTokenKey);
+    await _storage.delete(key: _themeModeKey);
   }
+
+  @override
+  Future<String?> readThemeMode() => _storage.read(key: _themeModeKey);
+
+  @override
+  Future<void> writeThemeMode(String mode) =>
+      _storage.write(key: _themeModeKey, value: mode);
 }
 
 class MemoryTokenStorage implements TokenStorage {
@@ -70,13 +83,16 @@ class MemoryTokenStorage implements TokenStorage {
     String? initialServerUrl,
     String? initialAccessToken,
     String? initialRefreshToken,
+    String? initialThemeMode,
   })  : _serverUrl = initialServerUrl,
         _accessToken = initialAccessToken,
-        _refreshToken = initialRefreshToken;
+        _refreshToken = initialRefreshToken,
+        _themeMode = initialThemeMode;
 
   String? _serverUrl;
   String? _accessToken;
   String? _refreshToken;
+  String? _themeMode;
 
   @override
   Future<String?> readServerUrl() async => _serverUrl;
@@ -112,5 +128,14 @@ class MemoryTokenStorage implements TokenStorage {
     _serverUrl = null;
     _accessToken = null;
     _refreshToken = null;
+    _themeMode = null;
+  }
+
+  @override
+  Future<String?> readThemeMode() async => _themeMode;
+
+  @override
+  Future<void> writeThemeMode(String mode) async {
+    _themeMode = mode;
   }
 }

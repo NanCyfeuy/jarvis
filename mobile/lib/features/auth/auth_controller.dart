@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/network/api_models.dart';
@@ -67,6 +69,15 @@ class AuthController extends ChangeNotifier {
   Future<void> bootstrap() async {
     _phase = AuthPhase.checking;
     _authError = null;
+
+    final storedTheme = await _storage.readThemeMode();
+    if (storedTheme == 'dark') {
+      _themeMode = ThemeMode.dark;
+    } else if (storedTheme == 'light') {
+      _themeMode = ThemeMode.light;
+    } else if (storedTheme == 'system') {
+      _themeMode = ThemeMode.system;
+    }
 
     final storedUrl = await _storage.readServerUrl();
     final accessToken = await _storage.readAccessToken();
@@ -153,11 +164,20 @@ class AuthController extends ChangeNotifier {
   }
 
   void setThemeMode(ThemeMode mode) {
+    unawaited(_storage.writeThemeMode(mode.name).catchError((_) {}));
     if (_themeMode == mode) {
       return;
     }
     _themeMode = mode;
     _safeNotify();
+  }
+
+  void toggleThemeMode(Brightness currentBrightness) {
+    if (currentBrightness == Brightness.dark) {
+      setThemeMode(ThemeMode.light);
+    } else {
+      setThemeMode(ThemeMode.dark);
+    }
   }
 
   void handleSessionExpired() {

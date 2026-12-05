@@ -7,6 +7,8 @@ import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../home/home_controller.dart';
 import '../home/home_screen.dart';
+import '../profile/profile_controller.dart';
+import '../profile/profile_screen.dart';
 import '../tasks/tasks_controller.dart';
 import '../tasks/tasks_screen.dart';
 
@@ -29,6 +31,7 @@ class _JarvisShellState extends State<JarvisShell> {
   HomeController? _homeController;
   ChatController? _chatController;
   TasksController? _tasksController;
+  ProfileController? _profileController;
 
   static const _tabs = <_TabSpec>[
     _TabSpec(
@@ -73,10 +76,16 @@ class _JarvisShellState extends State<JarvisShell> {
       _homeController = null;
       _chatController = null;
       _tasksController = null;
+      _profileController = null;
       return;
     }
-    final home = HomeController(apiClient: auth.apiClient);
-    final tasks = TasksController(
+    late final HomeController home;
+    late final TasksController tasks;
+    home = HomeController(
+      apiClient: auth.apiClient,
+      onWorkspaceMutated: () => tasks.load(),
+    );
+    tasks = TasksController(
       apiClient: auth.apiClient,
       notificationScheduler: widget.notificationScheduler,
       onWorkspaceMutated: () => home.load(),
@@ -88,18 +97,25 @@ class _JarvisShellState extends State<JarvisShell> {
         tasks.load();
       },
     );
+    final profile = ProfileController(
+      apiClient: auth.apiClient,
+      onWorkspaceMutated: () => home.load(),
+    );
     _homeController = home;
     _chatController = chat;
     _tasksController = tasks;
+    _profileController = profile;
   }
 
   void _disposeTabControllers() {
     _homeController?.dispose();
     _chatController?.dispose();
     _tasksController?.dispose();
+    _profileController?.dispose();
     _homeController = null;
     _chatController = null;
     _tasksController = null;
+    _profileController = null;
   }
 
   @override
@@ -155,11 +171,13 @@ class _JarvisShellState extends State<JarvisShell> {
         TasksScreen(controller: _tasksController!)
       else
         _PlaceholderTabView(spec: _tabs[2]),
-      _PlaceholderTabView(
-        spec: _tabs[3],
-        authController: authController,
-        showSignOut: true,
-      ),
+      if (_profileController != null && authController != null)
+        ProfileScreen(
+          controller: _profileController!,
+          authController: authController,
+        )
+      else
+        _PlaceholderTabView(spec: _tabs[3]),
     ];
 
     return Scaffold(
@@ -194,15 +212,9 @@ class _JarvisShellState extends State<JarvisShell> {
 }
 
 class _PlaceholderTabView extends StatelessWidget {
-  const _PlaceholderTabView({
-    required this.spec,
-    this.authController,
-    this.showSignOut = false,
-  });
+  const _PlaceholderTabView({required this.spec});
 
   final _TabSpec spec;
-  final AuthController? authController;
-  final bool showSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -270,38 +282,6 @@ class _PlaceholderTabView extends StatelessWidget {
                           color: tokens.textSecondary,
                         ),
                       ),
-                      if (showSignOut && authController != null) ...[
-                        if (authController!.currentUser != null) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            '${authController!.currentUser!.username} · ${authController!.currentUser!.email}',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: tokens.textMuted,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            key: const Key('profile_sign_out_button'),
-                            onPressed: authController!.logout,
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: tokens.semanticDangerSurface,
-                              foregroundColor: tokens.semanticDanger,
-                              side: BorderSide(
-                                color: tokens.semanticDangerBorder,
-                              ),
-                              minimumSize: const Size(
-                                0,
-                                JarvisSpacing.minTouchTarget,
-                              ),
-                            ),
-                            icon: const Icon(Icons.logout, size: 18),
-                            label: const Text('Sign Out'),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),

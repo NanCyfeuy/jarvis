@@ -467,3 +467,237 @@ class ChatMessageItem {
     );
   }
 }
+
+class MemoryItem {
+  const MemoryItem({
+    required this.id,
+    required this.category,
+    required this.content,
+    required this.tags,
+    required this.isActive,
+    required this.sourceMessageId,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory MemoryItem.fromJson(Map<String, dynamic> json) {
+    final rawTags = json['tags'];
+    final tags = rawTags is List
+        ? rawTags
+              .map((item) => item.toString().trim())
+              .where((item) => item.isNotEmpty)
+              .toList()
+        : const <String>[];
+    return MemoryItem(
+      id: (json['id'] ?? '').toString(),
+      category: (json['category'] ?? 'profile').toString(),
+      content: (json['content'] ?? '').toString(),
+      tags: tags,
+      isActive: json['is_active'] is bool ? json['is_active'] as bool : true,
+      sourceMessageId: json['source_message_id']?.toString(),
+      createdAt: _parseDateTime(json['created_at']),
+      updatedAt: _parseDateTime(json['updated_at']),
+    );
+  }
+
+  final String id;
+  final String category;
+  final String content;
+  final List<String> tags;
+  final bool isActive;
+  final String? sourceMessageId;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  MemoryItem copyWith({
+    String? id,
+    String? category,
+    String? content,
+    List<String>? tags,
+    bool? isActive,
+    String? sourceMessageId,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return MemoryItem(
+      id: id ?? this.id,
+      category: category ?? this.category,
+      content: content ?? this.content,
+      tags: tags ?? this.tags,
+      isActive: isActive ?? this.isActive,
+      sourceMessageId: sourceMessageId ?? this.sourceMessageId,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+}
+
+class LlmSlotConfig {
+  const LlmSlotConfig({
+    required this.slot,
+    required this.provider,
+    required this.modelName,
+    required this.baseUrl,
+    required this.maskedApiKey,
+    required this.hasApiKey,
+    required this.source,
+    required this.isActive,
+  });
+
+  factory LlmSlotConfig.fromJson(Map<String, dynamic> json) {
+    return LlmSlotConfig(
+      slot: (json['slot'] ?? 'smart').toString(),
+      provider: (json['provider'] ?? 'unconfigured').toString(),
+      modelName: (json['model_name'] ?? '').toString(),
+      baseUrl: json['base_url']?.toString(),
+      maskedApiKey: (json['masked_api_key'] ?? '').toString(),
+      hasApiKey: json['has_api_key'] == true,
+      source: (json['source'] ?? 'unconfigured').toString(),
+      isActive: json['is_active'] == true,
+    );
+  }
+
+  factory LlmSlotConfig.unconfigured(String slot) {
+    return LlmSlotConfig(
+      slot: slot,
+      provider: 'unconfigured',
+      modelName: 'Not configured',
+      baseUrl: null,
+      maskedApiKey: '',
+      hasApiKey: false,
+      source: 'unconfigured',
+      isActive: false,
+    );
+  }
+
+  final String slot;
+  final String provider;
+  final String modelName;
+  final String? baseUrl;
+  final String maskedApiKey;
+  final bool hasApiKey;
+  final String source;
+  final bool isActive;
+}
+
+class LlmSlotTestResult {
+  const LlmSlotTestResult({
+    required this.ok,
+    required this.slot,
+    required this.provider,
+    required this.modelName,
+    required this.source,
+    required this.latencyMs,
+    required this.message,
+  });
+
+  factory LlmSlotTestResult.fromJson(Map<String, dynamic> json) {
+    return LlmSlotTestResult(
+      ok: json['ok'] == true,
+      slot: (json['slot'] ?? 'smart').toString(),
+      provider: (json['provider'] ?? '').toString(),
+      modelName: (json['model_name'] ?? '').toString(),
+      source: (json['source'] ?? 'unconfigured').toString(),
+      latencyMs: _asInt(json['latency_ms']),
+      message: (json['message'] ?? '').toString(),
+    );
+  }
+
+  final bool ok;
+  final String slot;
+  final String provider;
+  final String modelName;
+  final String source;
+  final int latencyMs;
+  final String message;
+}
+
+class UserPreferences {
+  const UserPreferences({
+    required this.timezone,
+    required this.language,
+    required this.autonomyRules,
+    required this.quietHours,
+    required this.proactivityLevel,
+    required this.updatedAt,
+  });
+
+  factory UserPreferences.fromJson(Map<String, dynamic> json) {
+    final rawRules = json['autonomy_rules'];
+    final parsedRules = <String, int>{};
+    if (rawRules is Map) {
+      for (final entry in rawRules.entries) {
+        parsedRules[entry.key.toString()] = _asInt(entry.value);
+      }
+    }
+    final rawQuiet = json['quiet_hours'];
+    return UserPreferences(
+      timezone: (json['timezone'] ?? 'UTC').toString(),
+      language: (json['language'] ?? 'en').toString(),
+      autonomyRules: parsedRules,
+      quietHours: rawQuiet is Map ? _asStringMap(rawQuiet) : null,
+      proactivityLevel: (json['proactivity_level'] ?? 'balanced').toString(),
+      updatedAt: _parseDateTime(json['updated_at']),
+    );
+  }
+
+  final String timezone;
+  final String language;
+  final Map<String, int> autonomyRules;
+  final Map<String, dynamic>? quietHours;
+  final String proactivityLevel;
+  final DateTime updatedAt;
+
+  UserPreferences copyWith({
+    String? timezone,
+    String? language,
+    Map<String, int>? autonomyRules,
+    Map<String, dynamic>? quietHours,
+    String? proactivityLevel,
+    DateTime? updatedAt,
+  }) {
+    return UserPreferences(
+      timezone: timezone ?? this.timezone,
+      language: language ?? this.language,
+      autonomyRules: autonomyRules ?? this.autonomyRules,
+      quietHours: quietHours ?? this.quietHours,
+      proactivityLevel: proactivityLevel ?? this.proactivityLevel,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+}
+
+class AuditLogEntry {
+  const AuditLogEntry({
+    required this.id,
+    required this.actor,
+    required this.actionType,
+    required this.targetType,
+    required this.targetId,
+    required this.status,
+    required this.details,
+    required this.createdAt,
+  });
+
+  factory AuditLogEntry.fromJson(Map<String, dynamic> json) {
+    return AuditLogEntry(
+      id: (json['id'] ?? '').toString(),
+      actor: (json['actor'] ?? 'assistant').toString(),
+      actionType: (json['action_type'] ?? '').toString(),
+      targetType: (json['target_type'] ?? '').toString(),
+      targetId: json['target_id']?.toString(),
+      status: (json['status'] ?? '').toString(),
+      details: _asStringMap(json['details']),
+      createdAt: _parseDateTime(json['created_at']),
+    );
+  }
+
+  final String id;
+  final String actor;
+  final String actionType;
+  final String targetType;
+  final String? targetId;
+  final String status;
+  final Map<String, dynamic> details;
+  final DateTime createdAt;
+}
