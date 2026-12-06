@@ -33,8 +33,37 @@ class ApprovalActionCard extends StatelessWidget {
       onEditApprove;
   final Future<void> Function() onReject;
 
+  static const List<String> _structuredEditKeys = <String>[
+    'title',
+    'content',
+    'due_at',
+    'remind_at',
+    'priority',
+    'category',
+  ];
+
   bool get _isDestructive => actionType.startsWith('delete_');
   bool get _isBatchProposal => actionType == 'propose_task_breakdown';
+
+  String _structuredFieldLabel(String key) {
+    return switch (key) {
+      'title' => 'Title',
+      'content' => 'Content',
+      'due_at' => 'Due At (ISO-8601)',
+      'remind_at' => 'Remind At (ISO-8601)',
+      'priority' => 'Priority',
+      'category' => 'Category',
+      _ => key,
+    };
+  }
+
+  String? _structuredFieldHint(String key) {
+    return switch (key) {
+      'due_at' || 'remind_at' => 'YYYY-MM-DDTHH:MM:SSZ',
+      'priority' => 'low, medium, high, urgent',
+      _ => null,
+    };
+  }
 
   List<String> _extractTaskTitles() {
     final rawTasks = payload['tasks'];
@@ -81,16 +110,58 @@ class ApprovalActionCard extends StatelessWidget {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final encoder = const JsonEncoder.withIndent('  ');
+    var workingPayload = Map<String, dynamic>.from(payload);
+    var editableKeys = _structuredEditKeys
+        .where(workingPayload.containsKey)
+        .toList();
+    final hasStructuredFields = editableKeys.isNotEmpty;
+    var isJsonMode = !hasStructuredFields;
+
+    final fieldControllers = <String, TextEditingController>{
+      for (final key in editableKeys)
+        key: TextEditingController(text: workingPayload[key]?.toString() ?? ''),
+    };
     final jsonController = TextEditingController(
-      text: encoder.convert(payload),
+      text: encoder.convert(workingPayload),
     );
     String? parseError;
+    final fieldErrors = <String, String>{};
+
+    Map<String, dynamic> mergeFieldEdits(Map<String, dynamic> base) {
+      final merged = Map<String, dynamic>.from(base);
+      for (final key in editableKeys) {
+        final trimmed = fieldControllers[key]?.text.trim() ?? '';
+        if ((key == 'due_at' || key == 'remind_at') && trimmed.isEmpty) {
+          merged[key] = null;
+        } else {
+          merged[key] = trimmed;
+        }
+      }
+      return merged;
+    }
+
+    bool validateStructuredFields() {
+      fieldErrors.clear();
+      for (final key in editableKeys) {
+        if (key == 'due_at' || key == 'remind_at') {
+          final trimmed = fieldControllers[key]?.text.trim() ?? '';
+          if (trimmed.isNotEmpty && DateTime.tryParse(trimmed) == null) {
+            fieldErrors[key] = 'Enter a valid ISO-8601 date/time.';
+          }
+        }
+      }
+      return fieldErrors.isEmpty;
+    }
 
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final extraKeys = workingPayload.keys
+                .where((k) => !editableKeys.contains(k))
+                .toList();
+
             return AlertDialog(
               backgroundColor: tokens.bgSurface,
               shape: RoundedRectangleBorder(
@@ -108,25 +179,155 @@ class ApprovalActionCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Adjust the JSON fields before approving.',
-                        style: textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: Key('action_edit_payload_field_$proposalId'),
-                        controller: jsonController,
-                        minLines: 4,
-                        maxLines: 10,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: tokens.textPrimary,
-                          fontFamily: 'monospace',
+                      if (hasStructuredFields) ...[
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ChoiceChip(
+                              key: Key('action_edit_mode_fields_$proposalId'),
+                              label: const Text('Fields'),
+                              selected: !isJsonMode,
+                              onSelected: (_) {
+                                if (!isJsonMode) {
+                                  return;
+                                }
+                                try {
+                                  final decoded = jsonDecode(
+                                    jsonController.text,
+                                  );
+                                  if (decoded is! Map) {
+                                    setDialogState(() {
+                                      parseError =
+                                          'Payload must be a JSON object.';
+                                    });
+                                    return;
+                                  }
+                                  final nextPayload = decoded.map(
+                                    (k, v) => MapEntry(k.toString(), v),
+                                  );
+                                  final nextEditableKeys = _structuredEditKeys
+                                      .where(nextPayload.containsKey)
+                                      .toList();
+                                  if (nextEditableKeys.isEmpty) {
+                                    setDialogState(() {
+                                      parseError =
+                                          'JSON payload has no structured fields.';
+                                    });
+                                    return;
+                                  }
+                                  for (final key in nextEditableKeys) {
+                                    final valueText =
+                                        nextPayload[key]?.toString() ?? '';
+                                    final existing = fieldControllers[key];
+                                    if (existing != null) {
+                                      existing.text = valueText;
+                                    } else {
+                                      fieldControllers[key] =
+                                          TextEditingController(
+                                            text: valueText,
+                                          );
+                                    }
+                                  }
+                                  setDialogState(() {
+                                    workingPayload = nextPayload;
+                                    editableKeys = nextEditableKeys;
+                                    parseError = null;
+                                    fieldErrors.clear();
+                                    isJsonMode = false;
+                                  });
+                                } on FormatException catch (e) {
+                                  setDialogState(() {
+                                    parseError = 'Invalid JSON: ${e.message}';
+                                  });
+                                }
+                              },
+                            ),
+                            ChoiceChip(
+                              key: Key('action_edit_mode_json_$proposalId'),
+                              label: const Text('JSON'),
+                              selected: isJsonMode,
+                              onSelected: (_) {
+                                if (isJsonMode) {
+                                  return;
+                                }
+                                final merged = mergeFieldEdits(workingPayload);
+                                setDialogState(() {
+                                  workingPayload = merged;
+                                  jsonController.text = encoder.convert(merged);
+                                  parseError = null;
+                                  fieldErrors.clear();
+                                  isJsonMode = true;
+                                });
+                              },
+                            ),
+                          ],
                         ),
-                        decoration: InputDecoration(
-                          errorText: parseError,
-                          hintText: '{"title": "..."}',
+                        const SizedBox(height: 10),
+                      ],
+                      if (!isJsonMode) ...[
+                        Text(
+                          'Adjust the proposal fields before approving.',
+                          style: textTheme.bodySmall,
                         ),
-                      ),
+                        const SizedBox(height: 10),
+                        for (var i = 0; i < editableKeys.length; i++) ...[
+                          TextField(
+                            key: Key(
+                              'action_edit_field_${editableKeys[i]}_$proposalId',
+                            ),
+                            controller: fieldControllers[editableKeys[i]],
+                            minLines: editableKeys[i] == 'content' ? 2 : 1,
+                            maxLines: editableKeys[i] == 'content' ? 4 : 1,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: tokens.textPrimary,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: _structuredFieldLabel(editableKeys[i]),
+                              hintText: _structuredFieldHint(editableKeys[i]),
+                              errorText: fieldErrors[editableKeys[i]],
+                            ),
+                            onChanged: (_) {
+                              if (fieldErrors.containsKey(editableKeys[i])) {
+                                setDialogState(() {
+                                  fieldErrors.remove(editableKeys[i]);
+                                });
+                              }
+                            },
+                          ),
+                          if (i != editableKeys.length - 1)
+                            const SizedBox(height: 10),
+                        ],
+                        if (extraKeys.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            'Preserved keys: ${extraKeys.join(', ')}',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: tokens.textMuted,
+                            ),
+                          ),
+                        ],
+                      ] else ...[
+                        Text(
+                          'Adjust the JSON fields before approving.',
+                          style: textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: Key('action_edit_payload_field_$proposalId'),
+                          controller: jsonController,
+                          minLines: 4,
+                          maxLines: 10,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: tokens.textPrimary,
+                            fontFamily: 'monospace',
+                          ),
+                          decoration: InputDecoration(
+                            errorText: parseError,
+                            hintText: '{"title": "..."}',
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -139,6 +340,15 @@ class ApprovalActionCard extends StatelessWidget {
                 FilledButton(
                   key: Key('action_edit_confirm_$proposalId'),
                   onPressed: () {
+                    if (!isJsonMode) {
+                      if (!validateStructuredFields()) {
+                        setDialogState(() {});
+                        return;
+                      }
+                      final merged = mergeFieldEdits(workingPayload);
+                      Navigator.of(dialogContext).pop(merged);
+                      return;
+                    }
                     try {
                       final decoded = jsonDecode(jsonController.text);
                       if (decoded is! Map) {
@@ -167,6 +377,9 @@ class ApprovalActionCard extends StatelessWidget {
     );
 
     jsonController.dispose();
+    for (final controller in fieldControllers.values) {
+      controller.dispose();
+    }
     if (result != null) {
       await onEditApprove(result);
     }

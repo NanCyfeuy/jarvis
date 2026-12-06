@@ -4,7 +4,16 @@ import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import 'tasks_controller.dart';
 
-enum _ReminderTimePreset { in15m, in1h, tomorrowMorning }
+enum _ReminderTimePreset { in15m, in1h, tomorrowMorning, custom }
+
+String _formatLocalDateTime(DateTime dt) {
+  final local = dt.toLocal();
+  final month = local.month.toString().padLeft(2, '0');
+  final day = local.day.toString().padLeft(2, '0');
+  final hh = local.hour.toString().padLeft(2, '0');
+  final mm = local.minute.toString().padLeft(2, '0');
+  return '${local.year}-$month-$day $hh:$mm';
+}
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key, required this.controller});
@@ -90,6 +99,7 @@ class _TasksScreenState extends State<TasksScreen> {
         9,
         0,
       ).toUtc(),
+      _ReminderTimePreset.custom => now.toUtc().add(const Duration(hours: 1)),
     };
   }
 
@@ -973,6 +983,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _projectController = TextEditingController();
   String _selectedPriority = 'medium';
+  DateTime? _selectedDueAt;
   String? _validationError;
   bool _submitting = false;
 
@@ -981,6 +992,47 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
     _titleController.dispose();
     _projectController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDueDateTime() async {
+    final now = DateTime.now();
+    final firstDate = now.subtract(const Duration(days: 365));
+    final lastDate = now.add(const Duration(days: 365 * 5));
+    final rawInitialDate = _selectedDueAt ?? now;
+    final initialDate = rawInitialDate.isBefore(firstDate)
+        ? firstDate
+        : (rawInitialDate.isAfter(lastDate) ? lastDate : rawInitialDate);
+
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+    );
+    if (pickedDate == null || !mounted) {
+      return;
+    }
+
+    final initialTime = TimeOfDay.fromDateTime(
+      _selectedDueAt ?? now.add(const Duration(hours: 1)),
+    );
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+    );
+    if (pickedTime == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _selectedDueAt = DateTime(
+        pickedDate.year,
+        pickedDate.month,
+        pickedDate.day,
+        pickedTime.hour,
+        pickedTime.minute,
+      );
+    });
   }
 
   Future<void> _submit() async {
@@ -997,6 +1049,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
     final created = await widget.controller.createTask(
       title: trimmed,
       priority: _selectedPriority,
+      dueAt: _selectedDueAt?.toUtc(),
       projectTag: _projectController.text.trim(),
     );
     if (!mounted) {
@@ -1090,6 +1143,56 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                   ),
               ],
             ),
+            const SizedBox(height: 14),
+            Text(
+              'Due Date (Optional)',
+              style: textTheme.labelMedium?.copyWith(
+                color: tokens.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('create_task_pick_due_button'),
+                    onPressed: _submitting ? null : _pickDueDateTime,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
+                      alignment: Alignment.centerLeft,
+                    ),
+                    icon: const Icon(Icons.event_outlined, size: 18),
+                    label: Text(
+                      _selectedDueAt == null
+                          ? 'Select date & time'
+                          : _formatLocalDateTime(_selectedDueAt!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (_selectedDueAt != null) ...[
+                  const SizedBox(width: 8),
+                  IconButton(
+                    key: const Key('create_task_clear_due_button'),
+                    tooltip: 'Clear due date',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: _submitting
+                        ? null
+                        : () {
+                            setState(() {
+                              _selectedDueAt = null;
+                            });
+                          },
+                  ),
+                ],
+              ],
+            ),
             const SizedBox(height: 18),
             FilledButton(
               key: const Key('create_task_submit_button'),
@@ -1119,6 +1222,7 @@ class _CreateReminderSheet extends StatefulWidget {
 class _CreateReminderSheetState extends State<_CreateReminderSheet> {
   final TextEditingController _titleController = TextEditingController();
   _ReminderTimePreset _selectedPreset = _ReminderTimePreset.in1h;
+  DateTime? _customRemindAt;
   String? _validationError;
   bool _submitting = false;
 
@@ -1126,6 +1230,51 @@ class _CreateReminderSheetState extends State<_CreateReminderSheet> {
   void dispose() {
     _titleController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickCustomDateTime() async {
+    final now = DateTime.now();
+    final firstDate = now.subtract(const Duration(days: 1));
+    final lastDate = now.add(const Duration(days: 365 * 5));
+    final rawInitialDate = _customRemindAt ?? now;
+    final initialDate = rawInitialDate.isBefore(firstDate)
+        ? firstDate
+        : (rawInitialDate.isAfter(lastDate) ? lastDate : rawInitialDate);
+
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+    );
+    if (pickedDate == null || !mounted) {
+      return;
+    }
+
+    final initialTime = TimeOfDay.fromDateTime(
+      _customRemindAt ?? now.add(const Duration(hours: 1)),
+    );
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+    );
+    if (pickedTime == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _customRemindAt = DateTime(
+        pickedDate.year,
+        pickedDate.month,
+        pickedDate.day,
+        pickedTime.hour,
+        pickedTime.minute,
+      );
+      _selectedPreset = _ReminderTimePreset.custom;
+      if (_validationError == 'Please choose a custom date and time') {
+        _validationError = null;
+      }
+    });
   }
 
   Future<void> _submit() async {
@@ -1136,12 +1285,22 @@ class _CreateReminderSheetState extends State<_CreateReminderSheet> {
       });
       return;
     }
+    if (_selectedPreset == _ReminderTimePreset.custom &&
+        _customRemindAt == null) {
+      setState(() {
+        _validationError = 'Please choose a custom date and time';
+      });
+      return;
+    }
     setState(() {
       _submitting = true;
     });
+    final remindAt = _selectedPreset == _ReminderTimePreset.custom
+        ? _customRemindAt!.toUtc()
+        : widget.resolvePresetTime(_selectedPreset);
     final created = await widget.controller.createReminder(
       title: trimmed,
-      remindAt: widget.resolvePresetTime(_selectedPreset),
+      remindAt: remindAt,
     );
     if (!mounted) {
       return;
@@ -1239,6 +1398,16 @@ class _CreateReminderSheetState extends State<_CreateReminderSheet> {
                                 _ReminderTimePreset.tomorrowMorning;
                           });
                         },
+                ),
+                ChoiceChip(
+                  key: const Key('create_reminder_custom_chip'),
+                  label: Text(
+                    _customRemindAt == null
+                        ? 'Custom'
+                        : 'Custom · ${_formatLocalDateTime(_customRemindAt!)}',
+                  ),
+                  selected: _selectedPreset == _ReminderTimePreset.custom,
+                  onSelected: _submitting ? null : (_) => _pickCustomDateTime(),
                 ),
               ],
             ),
