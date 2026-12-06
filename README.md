@@ -43,12 +43,24 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-### 3. Mobile Client (Flutter)
+### 3. Mobile & Web Client (Flutter)
 ```bash
 cd mobile
 flutter pub get
 flutter test
-flutter run
+flutter run             # Android device / emulator
+flutter run -d chrome   # Flutter Web
+```
+
+### 4. Cross-Process HTTP/SSE Smoke Verification
+Runs an isolated end-to-end check against a real `uvicorn` process (`JARVIS_ENV=production`), a temporary Alembic-migrated SQLite database, and a local OpenAI-compatible stub server (Auth/JWT rotation, keyless Ollama BYOK, real HTTP SSE streaming + `create_task` tool execution, Undo, Dashboard summary, and Audit logs):
+```bash
+# From repository root
+uv run --project backend python backend/scripts/smoke_e2e.py
+
+# Or from backend/
+cd backend
+uv run python scripts/smoke_e2e.py
 ```
 
 ## Documentation
