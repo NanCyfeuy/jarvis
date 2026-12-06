@@ -15,6 +15,7 @@ class HomeController extends ChangeNotifier {
   final VoidCallback? _onWorkspaceMutated;
 
   DashboardSummary? _summary;
+  bool? _smartSlotConfigured;
   List<ActionProposalItem> _pendingProposals = const <ActionProposalItem>[];
   List<ActionProposalItem> _recentExecuted = const <ActionProposalItem>[];
   bool _isLoading = false;
@@ -25,6 +26,7 @@ class HomeController extends ChangeNotifier {
   bool _disposed = false;
 
   DashboardSummary? get summary => _summary;
+  bool? get smartSlotConfigured => _smartSlotConfigured;
   List<ActionProposalItem> get pendingProposals =>
       List<ActionProposalItem>.unmodifiable(_pendingProposals);
   List<ActionProposalItem> get recentExecuted =>
@@ -65,6 +67,30 @@ class HomeController extends ChangeNotifier {
         .toList();
   }
 
+  Future<bool?> _fetchSmartSlotConfigured() async {
+    try {
+      final decoded = await _apiClient.getJson('/api/v1/llm-configs');
+      if (decoded is! Map<String, dynamic>) {
+        return null;
+      }
+      final rawItems = decoded['items'];
+      if (rawItems is! List) {
+        return null;
+      }
+      for (final item in rawItems.whereType<Map>()) {
+        final config = LlmSlotConfig.fromJson(
+          item.map((k, v) => MapEntry(k.toString(), v)),
+        );
+        if (config.slot == 'smart') {
+          return config.isActive && config.source != 'unconfigured';
+        }
+      }
+      return false;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
@@ -87,6 +113,7 @@ class HomeController extends ChangeNotifier {
             'limit': '5',
           },
         ),
+        _fetchSmartSlotConfigured(),
       ]);
 
       final summaryJson = results[0];
@@ -95,6 +122,7 @@ class HomeController extends ChangeNotifier {
       }
       _pendingProposals = _parseProposalList(results[1]);
       _recentExecuted = _parseProposalList(results[2]);
+      _smartSlotConfigured = results[3] as bool?;
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;

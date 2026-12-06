@@ -39,13 +39,13 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   String _formatDateTime(DateTime dt) {
-    final utc = dt.toUtc();
-    final nowUtc = DateTime.now().toUtc();
-    final hh = utc.hour.toString().padLeft(2, '0');
-    final mm = utc.minute.toString().padLeft(2, '0');
+    final local = dt.toLocal();
+    final nowLocal = DateTime.now();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
 
-    final today = DateTime.utc(nowUtc.year, nowUtc.month, nowUtc.day);
-    final targetDay = DateTime.utc(utc.year, utc.month, utc.day);
+    final today = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+    final targetDay = DateTime(local.year, local.month, local.day);
     final diffDays = targetDay.difference(today).inDays;
 
     if (diffDays == 0) {
@@ -57,9 +57,9 @@ class _TasksScreenState extends State<TasksScreen> {
     if (diffDays == -1) {
       return 'Yesterday $hh:$mm';
     }
-    final month = utc.month.toString().padLeft(2, '0');
-    final day = utc.day.toString().padLeft(2, '0');
-    return '${utc.year}-$month-$day $hh:$mm';
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day $hh:$mm';
   }
 
   String _formatTaskSubtitle(TaskItem task) {

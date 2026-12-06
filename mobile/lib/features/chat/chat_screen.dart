@@ -22,31 +22,123 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  String _lastScrollSignature = '';
+  bool _scrollScheduled = false;
+  bool _pendingAnimate = false;
 
   @override
   void initState() {
     super.initState();
+    _lastScrollSignature = _computeScrollSignature();
+    widget.controller.addListener(_handleControllerChanged);
     if (!widget.controller.hasLoadedConversations &&
         !widget.controller.isLoadingConversations) {
       widget.controller.loadConversations();
+    } else if (widget.controller.messages.isNotEmpty) {
+      _scheduleScrollToBottom(animate: false);
     }
   }
 
   @override
   void didUpdateWidget(covariant ChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller &&
-        !widget.controller.hasLoadedConversations &&
-        !widget.controller.isLoadingConversations) {
-      widget.controller.loadConversations();
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleControllerChanged);
+      widget.controller.addListener(_handleControllerChanged);
+      _lastScrollSignature = _computeScrollSignature();
+      if (!widget.controller.hasLoadedConversations &&
+          !widget.controller.isLoadingConversations) {
+        widget.controller.loadConversations();
+      } else if (widget.controller.messages.isNotEmpty) {
+        _scheduleScrollToBottom(animate: false);
+      }
     }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_handleControllerChanged);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  String _computeScrollSignature() {
+    final messages = widget.controller.messages;
+    if (messages.isEmpty) {
+      return '0:${widget.controller.isStreaming}';
+    }
+    final last = messages.last;
+    return '${messages.length}:${last.id}:${last.content.length}:'
+        '${last.inlineActions.length}:${last.toolStatuses.length}:'
+        '${widget.controller.isStreaming}';
+  }
+
+  void _handleControllerChanged() {
+    final signature = _computeScrollSignature();
+    if (signature == _lastScrollSignature) {
+      return;
+    }
+    final previousCount =
+        int.tryParse(_lastScrollSignature.split(':').first) ?? 0;
+    final currentCount = widget.controller.messages.length;
+    _lastScrollSignature = signature;
+
+    if (currentCount == 0) {
+      return;
+    }
+
+    final shouldAnimate =
+        previousCount > 0 &&
+        !widget.controller.isStreaming &&
+        currentCount > previousCount;
+    _scheduleScrollToBottom(animate: shouldAnimate);
+  }
+
+  void _scheduleScrollToBottom({required bool animate}) {
+    if (_scrollScheduled) {
+      _pendingAnimate = _pendingAnimate && animate;
+      return;
+    }
+    _pendingAnimate = animate;
+    _scrollScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollScheduled = false;
+      final useAnimation = _pendingAnimate;
+      _pendingAnimate = false;
+      _scrollToBottom(animate: useAnimation, settlePass: true);
+    });
+  }
+
+  void _scrollToBottom({required bool animate, required bool settlePass}) {
+    if (!mounted || !_scrollController.hasClients) {
+      return;
+    }
+    final position = _scrollController.position;
+    final target = position.maxScrollExtent;
+    if ((target - position.pixels).abs() < 1.0) {
+      return;
+    }
+    if (animate) {
+      _scrollController
+          .animateTo(
+            target,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+          )
+          .then((_) {
+            if (settlePass) {
+              _scrollToBottom(animate: false, settlePass: false);
+            }
+          });
+      return;
+    }
+    _scrollController.jumpTo(target);
+    if (settlePass) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToBottom(animate: false, settlePass: false);
+      });
+    }
   }
 
   Future<void> _sendMessage() async {

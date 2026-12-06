@@ -10,10 +10,12 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.onQuickChatSubmit,
+    this.onOpenAiSettings,
   });
 
   final HomeController controller;
   final ValueChanged<String>? onQuickChatSubmit;
+  final VoidCallback? onOpenAiSettings;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -56,9 +58,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _formatClock(DateTime dt) {
-    final utcOrLocal = dt.toUtc();
-    final hh = utcOrLocal.hour.toString().padLeft(2, '0');
-    final mm = utcOrLocal.minute.toString().padLeft(2, '0');
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
     return '$hh:$mm';
   }
 
@@ -105,6 +107,12 @@ class _HomeScreenState extends State<HomeScreen> {
         final visibleExecuted = widget.controller.recentExecuted
             .where((item) => item.canUndo || item.status == 'undone')
             .toList();
+        final (slotPillLabel, slotPillColor) =
+            switch (widget.controller.smartSlotConfigured) {
+              true => ('smart · active', tokens.brandAccent),
+              false => ('smart · unset', tokens.semanticWarning),
+              null => ('server · online', tokens.textSecondary),
+            };
 
         return SafeArea(
           bottom: false,
@@ -139,20 +147,27 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.bgSurface,
+                    Material(
+                      color: tokens.bgSurface,
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(JarvisRadii.pill),
-                        border: Border.all(color: tokens.borderSubtle),
+                        side: BorderSide(color: tokens.borderSubtle),
                       ),
-                      child: Text(
-                        'smart · active',
-                        style: textTheme.labelSmall?.copyWith(
-                          color: tokens.brandAccent,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const Key('home_slot_status_pill'),
+                        onTap: widget.onOpenAiSettings,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Text(
+                            slotPillLabel,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: slotPillColor,
+                            ),
+                          ),
                         ),
                       ),
                     ),

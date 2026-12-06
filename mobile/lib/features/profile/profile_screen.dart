@@ -1235,12 +1235,12 @@ class _AuditLogSheet extends StatelessWidget {
   ];
 
   String _formatTimestamp(DateTime dt) {
-    final utc = dt.toUtc();
-    final month = utc.month.toString().padLeft(2, '0');
-    final day = utc.day.toString().padLeft(2, '0');
-    final hh = utc.hour.toString().padLeft(2, '0');
-    final mm = utc.minute.toString().padLeft(2, '0');
-    return '${utc.year}-$month-$day $hh:$mm';
+    final local = dt.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day $hh:$mm';
   }
 
   Color _statusColor(JarvisTokens tokens, String status) {

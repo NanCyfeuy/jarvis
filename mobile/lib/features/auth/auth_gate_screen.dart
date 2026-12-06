@@ -225,6 +225,8 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                   textInputAction: TextInputAction.go,
                   autocorrect: false,
                   enableSuggestions: false,
+                  onChanged: (value) =>
+                      widget.controller.invalidateServerCheck(draftUrl: value),
                   onSubmitted: (_) => _handleCheckServer(),
                   decoration: const InputDecoration(
                     hintText: 'https://jarvis.home.lan:8000',

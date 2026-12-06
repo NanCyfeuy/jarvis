@@ -157,6 +157,7 @@ class _JarvisShellState extends State<JarvisShell> {
         HomeScreen(
           controller: _homeController!,
           onQuickChatSubmit: _handleQuickChatSubmit,
+          onOpenAiSettings: _openAiSettings,
         )
       else
         _PlaceholderTabView(spec: _tabs[0]),

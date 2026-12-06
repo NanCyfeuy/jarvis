@@ -148,6 +148,29 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  void invalidateServerCheck({String? draftUrl}) {
+    if (_healthStatus == null &&
+        _authStatus == null &&
+        _connectionError == null &&
+        _authError == null) {
+      return;
+    }
+    if (draftUrl != null && _serverUrl != null) {
+      try {
+        if (normalizeServerUrl(draftUrl) == _serverUrl) {
+          return;
+        }
+      } catch (_) {
+        // Malformed URL draft invalidates the previous server check.
+      }
+    }
+    _healthStatus = null;
+    _authStatus = null;
+    _connectionError = null;
+    _authError = null;
+    _safeNotify();
+  }
+
   void setFormMode(AuthFormMode mode) {
     if (mode == AuthFormMode.register && !canRegister) {
       return;
