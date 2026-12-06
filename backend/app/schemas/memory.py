@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MemoryCategory = Literal["profile", "persistent", "contextual"]
 
@@ -12,12 +12,30 @@ class MemoryCreate(BaseModel):
     tags: list[str] = Field(default_factory=list)
     is_active: bool = True
 
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Content must not be blank")
+        return cleaned
+
 
 class MemoryUpdate(BaseModel):
     category: MemoryCategory | None = None
     content: str | None = Field(default=None, min_length=1)
     tags: list[str] | None = None
     is_active: bool | None = None
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Content must not be blank")
+        return cleaned
 
 
 class MemoryOut(BaseModel):

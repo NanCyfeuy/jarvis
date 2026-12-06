@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -11,9 +12,12 @@ from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
 
+logger = logging.getLogger(__name__)
+
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
+    cfg.validate_runtime_security()
 
     db_engine = build_engine(cfg, create_dir=settings is not None)
     db_session_factory = build_session_factory(db_engine)
@@ -76,8 +80,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "code": "VALIDATION_ERROR",
                     "message": "Invalid request payload",
                     "details": {
-                    "errors": jsonable_encoder(exc.errors(), custom_encoder={Exception: str})
-                },
+                        "errors": jsonable_encoder(exc.errors(), custom_encoder={Exception: str})
+                    },
+                }
+            },
+        )
+
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled server error", exc_info=exc)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error",
+                    "details": {},
                 }
             },
         )

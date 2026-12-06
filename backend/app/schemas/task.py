@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.reminder import ReminderOut
 
@@ -18,6 +18,14 @@ class TaskCreate(BaseModel):
     project_tag: str | None = Field(default=None, max_length=100)
     parent_task_id: str | None = None
 
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Title must not be blank")
+        return cleaned
+
 
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
@@ -27,6 +35,16 @@ class TaskUpdate(BaseModel):
     due_at: datetime | None = None
     project_tag: str | None = Field(default=None, max_length=100)
     parent_task_id: str | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Title must not be blank")
+        return cleaned
 
 
 class TaskOut(BaseModel):

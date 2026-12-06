@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from pydantic_core import PydanticCustomError
 
 ProactivityLevel = Literal["quiet", "balanced", "proactive"]
@@ -22,7 +22,7 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
 class UserPreferenceUpdate(BaseModel):
     timezone: str | None = Field(default=None, max_length=50)
     language: str | None = Field(default=None, max_length=10)
-    autonomy_rules: dict[str, int] | None = None
+    autonomy_rules: dict[str, StrictInt] | None = None
     quiet_hours: dict[str, Any] | None = None
     proactivity_level: ProactivityLevel | None = None
 
@@ -39,7 +39,6 @@ class UserPreferenceUpdate(BaseModel):
                     {"key": key},
                 )
         return v
-
 
 
 class UserPreferenceOut(BaseModel):

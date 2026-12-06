@@ -1,7 +1,12 @@
+import logging
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-in-production"
 
 
 class Settings(BaseSettings):
@@ -20,7 +25,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite+aiosqlite:///./data/jarvis.db"
 
-    jarvis_jwt_secret: str = "dev-only-insecure-jwt-secret-change-in-production"
+    jarvis_jwt_secret: str = DEFAULT_DEV_JWT_SECRET
     jarvis_jwt_access_expire_minutes: int = 30
     jarvis_jwt_refresh_expire_days: int = 30
     jarvis_encryption_key: str = ""
@@ -61,6 +66,37 @@ class Settings(BaseSettings):
         db_path = self.database_url[idx + len(prefix) :]
         if db_path and db_path != ":memory:":
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+
+    def validate_runtime_security(self) -> None:
+        weak_vars: list[str] = []
+
+        jwt_val = self.jarvis_jwt_secret.strip()
+        if (
+            not jwt_val
+            or len(jwt_val) < 16
+            or jwt_val == DEFAULT_DEV_JWT_SECRET
+            or jwt_val.lower().startswith("change-me")
+        ):
+            weak_vars.append("JARVIS_JWT_SECRET")
+
+        enc_val = self.jarvis_encryption_key.strip()
+        if not enc_val or enc_val.lower().startswith("change-me"):
+            weak_vars.append("JARVIS_ENCRYPTION_KEY")
+
+        if not weak_vars:
+            return
+
+        joined = ", ".join(weak_vars)
+        if self.jarvis_env.strip().lower() != "development":
+            raise RuntimeError(
+                f"Insecure runtime configuration for {self.jarvis_env!r} environment: "
+                f"configure strong values for {joined}"
+            )
+
+        logger.warning(
+            "Using weak or default security configuration in development mode for: %s",
+            joined,
+        )
 
 
 @lru_cache

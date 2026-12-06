@@ -1,6 +1,30 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def _strip_non_empty(value: str, field_name: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError(f"{field_name} must not be blank")
+    return cleaned
+
+
+def _validate_email(value: str) -> str:
+    cleaned = _strip_non_empty(value, "Email")
+    if any(ch.isspace() for ch in cleaned) or cleaned.count("@") != 1:
+        raise ValueError("Invalid email address")
+    local, domain = cleaned.split("@", 1)
+    if (
+        not local
+        or not domain
+        or "." not in domain
+        or domain.startswith(".")
+        or domain.endswith(".")
+        or ".." in domain
+    ):
+        raise ValueError("Invalid email address")
+    return cleaned
 
 
 class AuthStatusResponse(BaseModel):
@@ -24,16 +48,41 @@ class SetupRequest(BaseModel):
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=8)
 
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        return _validate_email(v)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        return _strip_non_empty(v, "Username")
+
 
 class RegisterRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=8)
 
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        return _validate_email(v)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        return _strip_non_empty(v, "Username")
+
 
 class LoginRequest(BaseModel):
     identifier: str = Field(min_length=1)
     password: str = Field(min_length=1)
+
+    @field_validator("identifier")
+    @classmethod
+    def validate_identifier(cls, v: str) -> str:
+        return _strip_non_empty(v, "Identifier")
 
 
 class RefreshTokenRequest(BaseModel):
