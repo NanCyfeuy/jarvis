@@ -39,6 +39,7 @@ class AuthController extends ChangeNotifier {
   bool _isSubmitting = false;
   String? _connectionError;
   String? _authError;
+  String? _bootstrapError;
   bool _disposed = false;
 
   AuthPhase get phase => _phase;
@@ -54,6 +55,7 @@ class AuthController extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   String? get connectionError => _connectionError;
   String? get authError => _authError;
+  String? get bootstrapError => _bootstrapError;
 
   bool get canRegister =>
       _authStatus != null &&
@@ -74,7 +76,9 @@ class AuthController extends ChangeNotifier {
 
   Future<void> bootstrap() async {
     _phase = AuthPhase.checking;
+    _bootstrapError = null;
     _authError = null;
+    _safeNotify();
 
     final storedTheme = await _storage.readThemeMode();
     if (storedTheme == 'dark') {
@@ -98,6 +102,7 @@ class AuthController extends ChangeNotifier {
 
     if (!hasUrl || !hasSessionToken) {
       _currentUser = null;
+      _bootstrapError = null;
       _phase = AuthPhase.unauthenticated;
       _safeNotify();
       return;
@@ -106,10 +111,23 @@ class AuthController extends ChangeNotifier {
     try {
       final profile = await _apiClient.getMe();
       _currentUser = profile;
+      _bootstrapError = null;
       _phase = AuthPhase.authenticated;
-    } catch (_) {
+    } catch (e) {
+      final isAuthRejection =
+          e is ApiException &&
+          (e.statusCode == 401 ||
+              e.statusCode == 403 ||
+              e.code == 'SESSION_EXPIRED' ||
+              e.code == 'UNAUTHORIZED');
       _currentUser = null;
-      _phase = AuthPhase.unauthenticated;
+      if (isAuthRejection) {
+        _bootstrapError = null;
+        _phase = AuthPhase.unauthenticated;
+      } else {
+        _phase = AuthPhase.checking;
+        _bootstrapError = e is ApiException ? e.message : e.toString();
+      }
     }
     _safeNotify();
   }
@@ -212,6 +230,7 @@ class AuthController extends ChangeNotifier {
 
   void handleSessionExpired() {
     _currentUser = null;
+    _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
     _authError = 'Session expired. Please sign in again.';
     _safeNotify();
@@ -368,6 +387,7 @@ class AuthController extends ChangeNotifier {
   Future<void> logout() async {
     await _apiClient.logout();
     _currentUser = null;
+    _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
     _authError = null;
     _safeNotify();

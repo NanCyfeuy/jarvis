@@ -279,7 +279,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? '${user.email} · ${_formatRole(user.role)}'
         : (auth.serverUrl != null && auth.serverUrl!.isNotEmpty
               ? 'Server: ${auth.serverUrl}'
-              : 'Personal memory, BYOK AI, & autonomy');
+              : 'Personal memory & preferences');
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,

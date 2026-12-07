@@ -29,17 +29,26 @@ class JarvisApiClient {
     http.Client? httpClient,
     VoidCallback? onSessionExpired,
     Duration requestTimeout = const Duration(seconds: 15),
+    Duration? startupTimeout,
   })  : _storage = storage,
         _httpClient = httpClient ?? http.Client(),
         _ownsHttpClient = httpClient == null,
         _onSessionExpired = onSessionExpired,
-        _requestTimeout = requestTimeout;
+        _requestTimeout = requestTimeout,
+        _startupTimeout =
+            startupTimeout ??
+            (requestTimeout < const Duration(seconds: 15)
+                ? requestTimeout
+                : const Duration(seconds: 65));
 
   final TokenStorage _storage;
   final http.Client _httpClient;
   final bool _ownsHttpClient;
   final VoidCallback? _onSessionExpired;
   final Duration _requestTimeout;
+  final Duration _startupTimeout;
+
+  Duration get startupTimeout => _startupTimeout;
 
   Future<bool>? _refreshInFlight;
 
@@ -48,6 +57,7 @@ class JarvisApiClient {
     final response = await _sendRaw(
       method: 'GET',
       uri: _buildUri(baseUrl, '/health'),
+      timeout: _startupTimeout,
     );
     final decoded = _expectJsonMap(response);
     return HealthStatus.fromJson(decoded);
@@ -58,6 +68,7 @@ class JarvisApiClient {
     final response = await _sendRaw(
       method: 'GET',
       uri: _buildUri(baseUrl, '/api/v1/auth/status'),
+      timeout: _startupTimeout,
     );
     final decoded = _expectJsonMap(response);
     return AuthStatus.fromJson(decoded);
@@ -127,11 +138,13 @@ class JarvisApiClient {
   Future<dynamic> getJson(
     String path, {
     Map<String, String>? queryParameters,
+    Duration? timeout,
   }) async {
     final response = await _sendAuthenticated(
       method: 'GET',
       path: path,
       queryParameters: queryParameters,
+      timeout: timeout,
     );
     return _decodeJsonBody(response.body);
   }
@@ -177,7 +190,7 @@ class JarvisApiClient {
   }
 
   Future<UserProfile> getMe() async {
-    final decoded = await getJson('/api/v1/auth/me');
+    final decoded = await getJson('/api/v1/auth/me', timeout: _startupTimeout);
     if (decoded is Map<String, dynamic>) {
       return UserProfile.fromJson(decoded);
     }
@@ -305,6 +318,7 @@ class JarvisApiClient {
     required String path,
     Map<String, String>? queryParameters,
     Map<String, dynamic>? body,
+    Duration? timeout,
   }) async {
     final baseUrl = await _requireStoredServerUrl();
     final uri = _buildUri(baseUrl, path, queryParameters);
@@ -316,6 +330,7 @@ class JarvisApiClient {
         uri: uri,
         accessToken: accessToken,
         body: body,
+        timeout: timeout,
       );
     }
 
@@ -341,11 +356,13 @@ class JarvisApiClient {
     required String method,
     required Uri uri,
     Map<String, dynamic>? body,
+    Duration? timeout,
   }) async {
     final response = await _executeRequest(
       method: method,
       uri: uri,
       body: body,
+      timeout: timeout,
     );
     if (response.statusCode >= 400) {
       throw _parseError(response.statusCode, response.body);
@@ -358,6 +375,7 @@ class JarvisApiClient {
     required Uri uri,
     String? accessToken,
     Map<String, dynamic>? body,
+    Duration? timeout,
   }) async {
     final headers = <String, String>{
       'Accept': 'application/json',
@@ -403,7 +421,7 @@ class JarvisApiClient {
             message: 'Unsupported HTTP method: $method',
           );
       }
-      return await requestFuture.timeout(_requestTimeout);
+      return await requestFuture.timeout(timeout ?? _requestTimeout);
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -450,6 +468,7 @@ class JarvisApiClient {
         method: 'POST',
         uri: _buildUri(baseUrl, '/api/v1/auth/refresh'),
         body: <String, dynamic>{'refresh_token': refreshToken},
+        timeout: _startupTimeout,
       );
       if (response.statusCode != 200) {
         return false;

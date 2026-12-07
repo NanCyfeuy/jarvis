@@ -92,7 +92,9 @@ class _JarvisAppState extends State<JarvisApp> {
           darkTheme: JarvisTheme.dark(),
           themeMode: effectiveThemeMode,
           home: switch (_controller.phase) {
-            AuthPhase.checking => const _BootstrapLoadingView(),
+            AuthPhase.checking => _BootstrapLoadingView(
+              controller: _controller,
+            ),
             AuthPhase.unauthenticated => AuthGateScreen(
               controller: _controller,
             ),
@@ -105,41 +107,121 @@ class _JarvisAppState extends State<JarvisApp> {
 }
 
 class _BootstrapLoadingView extends StatelessWidget {
-  const _BootstrapLoadingView();
+  const _BootstrapLoadingView({required this.controller});
+
+  final AuthController controller;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final bootstrapError = controller.bootstrapError;
+
     return Scaffold(
       backgroundColor: tokens.bgCanvas,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: tokens.brandAccentContainer,
-                borderRadius: BorderRadius.circular(JarvisRadii.card),
-                border: Border.all(color: tokens.brandAccent),
-              ),
-              child: Icon(
-                Icons.shield_outlined,
-                color: tokens.brandAccent,
-                size: 26,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: tokens.brandAccentContainer,
+                      borderRadius: BorderRadius.circular(JarvisRadii.card),
+                      border: Border.all(color: tokens.brandAccent),
+                    ),
+                    child: Icon(
+                      Icons.shield_outlined,
+                      color: tokens.brandAccent,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  if (bootstrapError == null) ...[
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: tokens.brandAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Connecting to JARVIS...',
+                      style: textTheme.titleSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Free-tier servers may take 30–60s to wake up.',
+                      key: const Key('bootstrap_waking_hint'),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+                      decoration: BoxDecoration(
+                        color: tokens.bgSurface,
+                        borderRadius: BorderRadius.circular(JarvisRadii.card),
+                        border: Border.all(color: tokens.semanticDangerBorder),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.cloud_off_outlined,
+                                size: 20,
+                                color: tokens.semanticDanger,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Unable to reach server',
+                                  style: textTheme.titleSmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            bootstrapError,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            key: const Key('bootstrap_retry_button'),
+                            onPressed: () => controller.bootstrap(),
+                            child: const Text('Retry'),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            key: const Key('bootstrap_sign_out_button'),
+                            onPressed: () => controller.logout(),
+                            child: const Text('Sign Out'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: tokens.brandAccent,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

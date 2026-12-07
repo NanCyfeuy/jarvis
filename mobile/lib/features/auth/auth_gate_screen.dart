@@ -89,7 +89,10 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
   }
 
   Future<void> _handleCheckServer() async {
-    await widget.controller.checkServer(_serverUrlController.text);
+    final ok = await widget.controller.checkServer(_serverUrlController.text);
+    if (ok && mounted && _showServerEditor) {
+      setState(() => _showServerEditor = false);
+    }
   }
 
   Future<void> _handleSubmit() async {
@@ -125,9 +128,13 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
         final controller = widget.controller;
         final health = controller.healthStatus;
         final authStatus = controller.authStatus;
-        final subtitle = controller.formMode == AuthFormMode.setup
-            ? 'Connect to your self-hosted backend and create the initial owner account.'
-            : 'Connect to your self-hosted backend and sign in to your workspace.';
+        final subtitle = controller.hasPresetServerUrl
+            ? (controller.formMode == AuthFormMode.setup
+                  ? 'Create your personal JARVIS account.'
+                  : 'Sign in to your personal JARVIS assistant.')
+            : (controller.formMode == AuthFormMode.setup
+                  ? 'Connect to your self-hosted backend and create the initial owner account.'
+                  : 'Connect to your self-hosted backend and sign in to your workspace.');
 
         return Scaffold(
           backgroundColor: tokens.bgCanvas,
@@ -343,6 +350,14 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
               ),
             ],
           ),
+          if (controller.isCheckingServer) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Waking up server — first launch may take 30–60s on free tier.',
+              key: const Key('auth_waking_hint'),
+              style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+            ),
+          ],
           if (controller.connectionError != null) ...[
             const SizedBox(height: 10),
             _InlineErrorBanner(message: controller.connectionError!),
