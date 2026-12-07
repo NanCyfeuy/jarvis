@@ -26,13 +26,13 @@ def get_database_url() -> str:
 
 
 def run_migrations_offline() -> None:
-    url = get_database_url()
+    clean_url, _ = normalize_async_database_url(get_database_url())
     context.configure(
-        url=url,
+        url=clean_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=url.lower().startswith("sqlite"),
+        render_as_batch=clean_url.lower().startswith("sqlite"),
     )
 
     with context.begin_transaction():

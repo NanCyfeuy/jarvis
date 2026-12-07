@@ -11,7 +11,7 @@ Deploy JARVIS backend on free cloud tiers without managing a VPS:
 1. Create a free PostgreSQL project on **Neon** (recommended) or **Supabase**.
 2. Copy the PostgreSQL connection string (for example:
    `postgresql://USER:PASSWORD@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require`).
-3. No manual URL rewriting is required: JARVIS automatically converts `postgres://` and `postgresql://` to `postgresql+asyncpg://`, strips `sslmode` / `channel_binding` query parameters into `asyncpg` SSL `connect_args`, and enables `pool_pre_ping=True` to handle Neon auto-suspend gracefully.
+3. No manual URL rewriting is required: JARVIS automatically converts `postgres://` and `postgresql://` to `postgresql+asyncpg://`, translates `sslmode`, `channel_binding`, and Supabase `pgbouncer` query parameters into `asyncpg` `connect_args` (including `statement_cache_size=0` when PgBouncer is enabled), and enables `pool_pre_ping=True` to handle Neon auto-suspend gracefully.
 
 ## 2. Get a Free Gemini API Key
 
@@ -19,7 +19,7 @@ Deploy JARVIS backend on free cloud tiers without managing a VPS:
 2. Default models configured in JARVIS:
    - Smart slot: `gemini-2.5-flash`
    - Fast slot: `gemini-2.5-flash-lite`
-3. You can supply the key via environment variables at deploy time or override/manage provider keys later inside the JARVIS mobile app (**Profile -> LLM Configs**).
+3. You can supply the key via environment variables at deploy time or override/manage provider keys later inside the JARVIS mobile app (**Profile -> Advanced Settings -> AI Models**).
 
 ## 3. Deploy the Backend
 
@@ -88,7 +88,7 @@ flutter build apk --release --dart-define=JARVIS_DEFAULT_SERVER_URL=https://<you
 
 Install the generated APK (`mobile/build/app/outputs/flutter-apk/app-release.apk`) on your Android device:
 
-1. Open JARVIS and enter `https://<your-service-domain>` in the **Server URL** field (then tap **Check Server**).
+1. Open JARVIS — because the APK was built with `--dart-define=JARVIS_DEFAULT_SERVER_URL=...`, it automatically detects and connects to your backend without manually typing the URL (tap **Change** only if you want to switch servers).
 2. Complete the one-time **Owner Setup** form to create your account (subsequent public signups stay blocked while `ALLOW_SIGNUP=false`).
 
 ## Free-Tier Operational Notes

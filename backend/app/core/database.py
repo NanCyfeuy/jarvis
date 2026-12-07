@@ -33,11 +33,14 @@ def normalize_async_database_url(url: str) -> tuple[str, dict[str, Any]]:
     if normalized.lower().startswith("postgresql+asyncpg://"):
         parts = urlsplit(normalized)
         sslmode: str | None = None
+        pgbouncer: str | None = None
         kept_params: list[tuple[str, str]] = []
         for key, value in parse_qsl(parts.query, keep_blank_values=True):
             key_lower = key.lower()
             if key_lower == "sslmode":
                 sslmode = value
+            elif key_lower == "pgbouncer":
+                pgbouncer = value
             elif key_lower == "channel_binding":
                 continue
             else:
@@ -46,6 +49,8 @@ def normalize_async_database_url(url: str) -> tuple[str, dict[str, Any]]:
         connect_args: dict[str, Any] = {}
         if sslmode is not None and sslmode.strip().lower() != "disable":
             connect_args["ssl"] = "require"
+        if pgbouncer is not None and pgbouncer.strip().lower() in ("true", "1", "yes", "on"):
+            connect_args["statement_cache_size"] = 0
 
         clean_query = urlencode(kept_params, doseq=True)
         clean_url = urlunsplit(
