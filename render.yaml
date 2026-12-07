@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: jarvis-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: JARVIS_ENV
+        value: production
+      - key: ALLOW_SIGNUP
+        value: "false"
+      - key: JARVIS_CORS_ORIGINS
+        value: "*"
+      - key: JARVIS_JWT_SECRET
+        generateValue: true
+      - key: JARVIS_ENCRYPTION_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: JARVIS_LLM_SMART_PROVIDER
+        value: gemini
+      - key: JARVIS_LLM_SMART_MODEL
+        value: gemini-2.5-flash
+      - key: JARVIS_LLM_SMART_API_KEY
+        sync: false
+      - key: JARVIS_LLM_FAST_PROVIDER
+        value: gemini
+      - key: JARVIS_LLM_FAST_MODEL
+        value: gemini-2.5-flash-lite
+      - key: JARVIS_LLM_FAST_API_KEY
+        sync: false

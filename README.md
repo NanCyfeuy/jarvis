@@ -66,6 +66,7 @@ uv run python scripts/smoke_e2e.py
 ## Documentation
 - [Technical Architecture](docs/ARCHITECTURE.md)
 - [Phase 1 Specification & API Contract](docs/PHASE1_SPEC.md)
+- [Free Cloud Deployment Guide (Render/Koyeb + Neon)](docs/DEPLOY_FREE.md)
 - [Product Requirements Document](docs/ref/PRD%20Jarvis.md)
 
 ## License

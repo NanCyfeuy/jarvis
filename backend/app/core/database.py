@@ -1,4 +1,6 @@
 from collections.abc import AsyncGenerator
+from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
@@ -16,12 +18,55 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalize_async_database_url(url: str) -> tuple[str, dict[str, Any]]:
+    raw = url.strip()
+    lower = raw.lower()
+    if lower.startswith("sqlite"):
+        return raw, {"check_same_thread": False}
+
+    normalized = raw
+    if lower.startswith("postgres://"):
+        normalized = "postgresql+asyncpg://" + raw[len("postgres://") :]
+    elif lower.startswith("postgresql://"):
+        normalized = "postgresql+asyncpg://" + raw[len("postgresql://") :]
+
+    if normalized.lower().startswith("postgresql+asyncpg://"):
+        parts = urlsplit(normalized)
+        sslmode: str | None = None
+        kept_params: list[tuple[str, str]] = []
+        for key, value in parse_qsl(parts.query, keep_blank_values=True):
+            key_lower = key.lower()
+            if key_lower == "sslmode":
+                sslmode = value
+            elif key_lower == "channel_binding":
+                continue
+            else:
+                kept_params.append((key, value))
+
+        connect_args: dict[str, Any] = {}
+        if sslmode is not None and sslmode.strip().lower() != "disable":
+            connect_args["ssl"] = "require"
+
+        clean_query = urlencode(kept_params, doseq=True)
+        clean_url = urlunsplit(
+            (parts.scheme, parts.netloc, parts.path, clean_query, parts.fragment)
+        )
+        return clean_url, connect_args
+
+    return normalized, {}
+
+
 def build_engine(settings: Settings | None = None, *, create_dir: bool = True) -> AsyncEngine:
     cfg = settings or get_settings()
     if create_dir:
         cfg.ensure_sqlite_dir()
-    connect_args = {"check_same_thread": False} if cfg.db_dialect == "sqlite" else {}
-    engine = create_async_engine(cfg.database_url, echo=False, connect_args=connect_args)
+    clean_url, connect_args = normalize_async_database_url(cfg.database_url)
+    engine = create_async_engine(
+        clean_url,
+        echo=False,
+        connect_args=connect_args,
+        pool_pre_ping=(cfg.db_dialect == "postgresql"),
+    )
 
     if cfg.db_dialect == "sqlite":
 

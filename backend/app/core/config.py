@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     @property
     def db_dialect(self) -> str:
         url = self.database_url.lower()
-        if url.startswith("postgresql"):
+        if url.startswith(("postgresql", "postgres://")):
             return "postgresql"
         if url.startswith("sqlite"):
             return "sqlite"

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
 from app.core.config import Settings
+from app.core.database import normalize_async_database_url
 from app.models import Base
 
 config = context.config
@@ -51,11 +52,11 @@ def do_run_migrations(connection: Connection, is_sqlite: bool) -> None:
 
 async def run_async_migrations() -> None:
     url = get_database_url()
-    is_sqlite = url.lower().startswith("sqlite")
-    connect_args = {"check_same_thread": False} if is_sqlite else {}
+    clean_url, connect_args = normalize_async_database_url(url)
+    is_sqlite = clean_url.lower().startswith("sqlite")
 
     connectable = create_async_engine(
-        url,
+        clean_url,
         poolclass=pool.NullPool,
         connect_args=connect_args,
     )
