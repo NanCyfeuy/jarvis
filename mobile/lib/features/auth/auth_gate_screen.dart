@@ -20,14 +20,31 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
   final TextEditingController _identifierController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _showServerEditor = false;
 
   @override
   void initState() {
     super.initState();
+    final initialUrl = widget.controller.serverUrl;
     _serverUrlController = TextEditingController(
-      text: widget.controller.serverUrl ?? '',
+      text: (initialUrl != null && initialUrl.trim().isNotEmpty)
+          ? initialUrl
+          : (widget.controller.hasPresetServerUrl
+                ? widget.controller.defaultServerUrl
+                : ''),
     );
     widget.controller.addListener(_syncServerUrlIfEmpty);
+    if (widget.controller.hasPresetServerUrl &&
+        widget.controller.authStatus == null &&
+        !widget.controller.isCheckingServer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.controller.authStatus == null &&
+            !widget.controller.isCheckingServer) {
+          widget.controller.checkServer(_serverUrlController.text);
+        }
+      });
+    }
   }
 
   @override
@@ -125,7 +142,13 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                 children: [
                   _buildHeader(tokens, textTheme, subtitle),
                   const SizedBox(height: 18),
-                  _buildServerCard(tokens, textTheme, controller, health),
+                  if (controller.hasPresetServerUrl &&
+                      health != null &&
+                      health.isOk &&
+                      !_showServerEditor)
+                    _buildPresetServerBar(tokens, textTheme, controller, health)
+                  else
+                    _buildServerCard(tokens, textTheme, controller, health),
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   _buildAuthCard(tokens, textTheme, controller, authStatus),
                   const SizedBox(height: JarvisSpacing.sectionGap),
@@ -173,6 +196,73 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
         ),
       ],
+    );
+  }
+
+  Widget _buildPresetServerBar(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    AuthController controller,
+    HealthStatus health,
+  ) {
+    final uri = Uri.tryParse(
+      controller.serverUrl ?? controller.defaultServerUrl,
+    );
+    final host = (uri != null && uri.host.isNotEmpty) ? uri.host : null;
+
+    return Container(
+      key: const Key('auth_preset_server_bar'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: JarvisSpacing.cardPadding,
+        vertical: 10,
+      ),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: tokens.semanticSuccess,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Connected to JARVIS',
+                  style: textTheme.labelLarge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (host != null)
+                  Text(
+                    '$host · ${_formatDbLabel(health.db)}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.textSecondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            key: const Key('auth_change_server_button'),
+            onPressed: () => setState(() => _showServerEditor = true),
+            child: const Text('Change'),
+          ),
+        ],
+      ),
     );
   }
 

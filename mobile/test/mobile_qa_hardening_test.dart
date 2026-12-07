@@ -151,8 +151,8 @@ void main() {
       }
 
       expect(find.byKey(const Key('home_slot_status_pill')), findsOneWidget);
-      expect(find.text('smart · unset'), findsOneWidget);
-      expect(find.text('smart · active'), findsNothing);
+      expect(find.text('Setup AI'), findsOneWidget);
+      expect(find.text('AI Ready'), findsNothing);
 
       await tester.tap(find.byKey(const Key('home_slot_status_pill')));
       await tester.pumpAndSettle();
@@ -291,6 +291,7 @@ void main() {
             body: ProfileScreen(
               controller: profileController,
               authController: authController,
+              initiallyShowAdvanced: true,
             ),
           ),
         ),

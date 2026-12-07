@@ -10,10 +10,12 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.authController,
+    this.initiallyShowAdvanced = false,
   });
 
   final ProfileController controller;
   final AuthController authController;
+  final bool initiallyShowAdvanced;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -25,6 +27,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ];
 
   final TextEditingController _searchController = TextEditingController();
+  late bool _showAdvanced = widget.initiallyShowAdvanced;
 
   @override
   void initState() {
@@ -37,6 +40,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void didUpdateWidget(covariant ProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!oldWidget.initiallyShowAdvanced && widget.initiallyShowAdvanced) {
+      _showAdvanced = true;
+    }
     if (oldWidget.controller != widget.controller &&
         !widget.controller.hasLoaded &&
         !widget.controller.isLoading) {
@@ -231,16 +237,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 16),
                     _buildMemorySection(tokens, textTheme, controller),
                     const SizedBox(height: 18),
-                    _buildLlmSlotsSection(tokens, textTheme, controller, slots),
+                    _buildAdvancedSettingsToggle(tokens, textTheme),
+                    if (_showAdvanced) ...[
+                      const SizedBox(height: 14),
+                      _buildLlmSlotsSection(
+                        tokens,
+                        textTheme,
+                        controller,
+                        slots,
+                      ),
+                      const SizedBox(height: 18),
+                      _buildAutonomySection(
+                        tokens,
+                        textTheme,
+                        controller,
+                        autonomyKeys,
+                      ),
+                      const SizedBox(height: 14),
+                      _buildAuditLogButton(tokens, controller),
+                    ],
                     const SizedBox(height: 18),
-                    _buildAutonomySection(
-                      tokens,
-                      textTheme,
-                      controller,
-                      autonomyKeys,
-                    ),
-                    const SizedBox(height: 18),
-                    _buildFooterControls(tokens, textTheme, controller, auth),
+                    _buildFooterControls(tokens, textTheme, auth),
                   ],
                 ],
               ),
@@ -820,10 +837,86 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildAdvancedSettingsToggle(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    return Material(
+      color: tokens.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        side: BorderSide(color: tokens.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('profile_advanced_settings_toggle'),
+        onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Icon(Icons.tune_outlined, size: 20, color: tokens.brandAccent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Advanced Settings',
+                      style: textTheme.titleSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'AI models, autonomy rules & audit log',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: tokens.textMuted,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                _showAdvanced ? Icons.expand_less : Icons.expand_more,
+                color: tokens.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAuditLogButton(
+    JarvisTokens tokens,
+    ProfileController controller,
+  ) {
+    return OutlinedButton(
+      key: const Key('profile_audit_log_button'),
+      onPressed: _showAuditLogSheet,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: tokens.bgSurface,
+        foregroundColor: tokens.textPrimary,
+        side: BorderSide(color: tokens.borderStrong),
+        minimumSize: const Size(double.infinity, JarvisSpacing.minTouchTarget),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+      ),
+      child: Text(
+        'Audit Log (${controller.auditLogsTotal})',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontFeatures: _tabularFigures),
+      ),
+    );
+  }
+
   Widget _buildFooterControls(
     JarvisTokens tokens,
     TextTheme textTheme,
-    ProfileController controller,
     AuthController auth,
   ) {
     final serverUrl = auth.serverUrl;
@@ -831,47 +924,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                key: const Key('profile_audit_log_button'),
-                onPressed: _showAuditLogSheet,
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: tokens.bgSurface,
-                  foregroundColor: tokens.textPrimary,
-                  side: BorderSide(color: tokens.borderStrong),
-                  minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                child: Text(
-                  'Audit Log (${controller.auditLogsTotal})',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontFeatures: _tabularFigures),
-                ),
-              ),
+        OutlinedButton(
+          key: const Key('profile_sign_out_button'),
+          onPressed: auth.logout,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: tokens.semanticDangerSurface,
+            foregroundColor: tokens.semanticDanger,
+            side: BorderSide(color: tokens.semanticDangerBorder),
+            minimumSize: const Size(
+              double.infinity,
+              JarvisSpacing.minTouchTarget,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton(
-                key: const Key('profile_sign_out_button'),
-                onPressed: auth.logout,
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: tokens.semanticDangerSurface,
-                  foregroundColor: tokens.semanticDanger,
-                  side: BorderSide(color: tokens.semanticDangerBorder),
-                  minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                child: const Text(
-                  'Sign Out',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+          child: const Text(
+            'Sign Out',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         if (serverUrl != null && serverUrl.isNotEmpty) ...[
           const SizedBox(height: 12),

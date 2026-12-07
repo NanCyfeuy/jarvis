@@ -148,7 +148,11 @@ void main() {
         darkTheme: JarvisTheme.dark(),
         themeMode: ThemeMode.dark,
         home: Scaffold(
-          body: ProfileScreen(controller: profileController, authController: auth),
+          body: ProfileScreen(
+            controller: profileController,
+            authController: auth,
+            initiallyShowAdvanced: true,
+          ),
         ),
       ),
     );
@@ -344,7 +348,11 @@ void main() {
         darkTheme: JarvisTheme.dark(),
         themeMode: ThemeMode.light,
         home: Scaffold(
-          body: ProfileScreen(controller: profileController, authController: auth),
+          body: ProfileScreen(
+            controller: profileController,
+            authController: auth,
+            initiallyShowAdvanced: true,
+          ),
         ),
       ),
     );

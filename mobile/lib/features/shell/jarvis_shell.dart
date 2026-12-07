@@ -28,6 +28,7 @@ class JarvisShell extends StatefulWidget {
 
 class _JarvisShellState extends State<JarvisShell> {
   int _selectedIndex = 0;
+  bool _profileAdvancedExpanded = false;
   HomeController? _homeController;
   ChatController? _chatController;
   TasksController? _tasksController;
@@ -144,6 +145,7 @@ class _JarvisShellState extends State<JarvisShell> {
   void _openAiSettings() {
     setState(() {
       _selectedIndex = 3;
+      _profileAdvancedExpanded = true;
     });
   }
 
@@ -176,6 +178,7 @@ class _JarvisShellState extends State<JarvisShell> {
         ProfileScreen(
           controller: _profileController!,
           authController: authController,
+          initiallyShowAdvanced: _profileAdvancedExpanded,
         )
       else
         _PlaceholderTabView(spec: _tabs[3]),
@@ -196,6 +199,9 @@ class _JarvisShellState extends State<JarvisShell> {
           onDestinationSelected: (index) {
             setState(() {
               _selectedIndex = index;
+              if (index != 3) {
+                _profileAdvancedExpanded = false;
+              }
             });
           },
           destinations: [

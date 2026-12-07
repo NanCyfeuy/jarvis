@@ -109,9 +109,9 @@ class _HomeScreenState extends State<HomeScreen> {
             .toList();
         final (slotPillLabel, slotPillColor) =
             switch (widget.controller.smartSlotConfigured) {
-              true => ('smart · active', tokens.brandAccent),
-              false => ('smart · unset', tokens.semanticWarning),
-              null => ('server · online', tokens.textSecondary),
+              true => ('AI Ready', tokens.brandAccent),
+              false => ('Setup AI', tokens.semanticWarning),
+              null => ('Online', tokens.textSecondary),
             };
 
         return SafeArea(

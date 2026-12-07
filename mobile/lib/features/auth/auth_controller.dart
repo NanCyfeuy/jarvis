@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/storage/token_storage.dart';
@@ -15,12 +16,15 @@ class AuthController extends ChangeNotifier {
     required JarvisApiClient apiClient,
     required TokenStorage storage,
     ThemeMode initialThemeMode = ThemeMode.system,
+    String defaultServerUrl = kDefaultServerUrl,
   })  : _apiClient = apiClient,
         _storage = storage,
-        _themeMode = initialThemeMode;
+        _themeMode = initialThemeMode,
+        _defaultServerUrl = defaultServerUrl.trim();
 
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
+  final String _defaultServerUrl;
 
   JarvisApiClient get apiClient => _apiClient;
 
@@ -40,6 +44,8 @@ class AuthController extends ChangeNotifier {
   AuthPhase get phase => _phase;
   AuthFormMode get formMode => _formMode;
   ThemeMode get themeMode => _themeMode;
+  String get defaultServerUrl => _defaultServerUrl;
+  bool get hasPresetServerUrl => _defaultServerUrl.isNotEmpty;
   String? get serverUrl => _serverUrl;
   HealthStatus? get healthStatus => _healthStatus;
   AuthStatus? get authStatus => _authStatus;
@@ -82,9 +88,10 @@ class AuthController extends ChangeNotifier {
     final storedUrl = await _storage.readServerUrl();
     final accessToken = await _storage.readAccessToken();
     final refreshToken = await _storage.readRefreshToken();
-    _serverUrl = storedUrl;
-
     final hasUrl = storedUrl != null && storedUrl.trim().isNotEmpty;
+    _serverUrl = hasUrl
+        ? storedUrl
+        : (hasPresetServerUrl ? _defaultServerUrl : storedUrl);
     final hasSessionToken =
         (accessToken != null && accessToken.isNotEmpty) ||
         (refreshToken != null && refreshToken.isNotEmpty);
