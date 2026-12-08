@@ -701,3 +701,94 @@ class AuditLogEntry {
   final Map<String, dynamic> details;
   final DateTime createdAt;
 }
+
+class ProactiveInsightItem {
+  const ProactiveInsightItem({
+    required this.code,
+    required this.severity,
+    required this.title,
+    required this.message,
+    required this.count,
+  });
+
+  factory ProactiveInsightItem.fromJson(Map<String, dynamic> json) {
+    return ProactiveInsightItem(
+      code: (json['code'] ?? '').toString(),
+      severity: (json['severity'] ?? 'low').toString(),
+      title: (json['title'] ?? '').toString(),
+      message: (json['message'] ?? '').toString(),
+      count: _asInt(json['count']),
+    );
+  }
+
+  final String code;
+  final String severity;
+  final String title;
+  final String message;
+  final int count;
+}
+
+class DailyBriefingItem {
+  const DailyBriefingItem({
+    required this.id,
+    required this.briefingDate,
+    required this.timezone,
+    required this.language,
+    required this.summaryText,
+    required this.highlights,
+    required this.insights,
+    required this.generatedBy,
+    required this.cached,
+    required this.quietHoursActive,
+    required this.proactivityLevel,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory DailyBriefingItem.fromJson(Map<String, dynamic> json) {
+    final rawHighlights = json['highlights'];
+    final highlights = rawHighlights is List
+        ? rawHighlights
+              .map((item) => item?.toString().trim() ?? '')
+              .where((item) => item.isNotEmpty)
+              .toList()
+        : const <String>[];
+    final rawInsights = json['insights'];
+    final insights = rawInsights is List
+        ? rawInsights
+              .whereType<Map>()
+              .map((item) => ProactiveInsightItem.fromJson(_asStringMap(item)))
+              .toList()
+        : const <ProactiveInsightItem>[];
+
+    return DailyBriefingItem(
+      id: (json['id'] ?? '').toString(),
+      briefingDate: (json['briefing_date'] ?? '').toString(),
+      timezone: (json['timezone'] ?? 'UTC').toString(),
+      language: (json['language'] ?? 'en').toString(),
+      summaryText: (json['summary_text'] ?? '').toString(),
+      highlights: highlights,
+      insights: insights,
+      generatedBy: (json['generated_by'] ?? 'deterministic').toString(),
+      cached: json['cached'] == true,
+      quietHoursActive: json['quiet_hours_active'] == true,
+      proactivityLevel: (json['proactivity_level'] ?? 'balanced').toString(),
+      createdAt: _parseDateTime(json['created_at']),
+      updatedAt: _parseDateTime(json['updated_at']),
+    );
+  }
+
+  final String id;
+  final String briefingDate;
+  final String timezone;
+  final String language;
+  final String summaryText;
+  final List<String> highlights;
+  final List<ProactiveInsightItem> insights;
+  final String generatedBy;
+  final bool cached;
+  final bool quietHoursActive;
+  final String proactivityLevel;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+}

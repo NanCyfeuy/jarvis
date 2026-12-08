@@ -15,6 +15,8 @@ class HomeController extends ChangeNotifier {
   final VoidCallback? _onWorkspaceMutated;
 
   DashboardSummary? _summary;
+  DailyBriefingItem? _briefing;
+  bool _isRefreshingBriefing = false;
   bool? _smartSlotConfigured;
   List<ActionProposalItem> _pendingProposals = const <ActionProposalItem>[];
   List<ActionProposalItem> _recentExecuted = const <ActionProposalItem>[];
@@ -26,6 +28,8 @@ class HomeController extends ChangeNotifier {
   bool _disposed = false;
 
   DashboardSummary? get summary => _summary;
+  DailyBriefingItem? get briefing => _briefing;
+  bool get isRefreshingBriefing => _isRefreshingBriefing;
   bool? get smartSlotConfigured => _smartSlotConfigured;
   List<ActionProposalItem> get pendingProposals =>
       List<ActionProposalItem>.unmodifiable(_pendingProposals);
@@ -91,6 +95,20 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  Future<DailyBriefingItem?> _fetchTodayBriefing() async {
+    try {
+      final decoded = await _apiClient.getJson('/api/v1/briefings/today');
+      if (decoded is Map<String, dynamic> &&
+          decoded['summary_text'] is String &&
+          (decoded['summary_text'] as String).trim().isNotEmpty) {
+        return DailyBriefingItem.fromJson(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
@@ -114,6 +132,7 @@ class HomeController extends ChangeNotifier {
           },
         ),
         _fetchSmartSlotConfigured(),
+        _fetchTodayBriefing(),
       ]);
 
       final summaryJson = results[0];
@@ -123,6 +142,7 @@ class HomeController extends ChangeNotifier {
       _pendingProposals = _parseProposalList(results[1]);
       _recentExecuted = _parseProposalList(results[2]);
       _smartSlotConfigured = results[3] as bool?;
+      _briefing = results[4] as DailyBriefingItem?;
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -131,6 +151,31 @@ class HomeController extends ChangeNotifier {
     } finally {
       _isLoading = false;
       _hasLoaded = true;
+      _safeNotify();
+    }
+  }
+
+  Future<void> refreshBriefing() async {
+    if (_isRefreshingBriefing) {
+      return;
+    }
+    _isRefreshingBriefing = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final decoded = await _apiClient.postJson(
+        '/api/v1/briefings/today/refresh',
+      );
+      if (decoded is Map<String, dynamic>) {
+        _briefing = DailyBriefingItem.fromJson(decoded);
+      }
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+    } catch (e) {
+      _errorMessage = e.toString();
+    } finally {
+      _isRefreshingBriefing = false;
       _safeNotify();
     }
   }

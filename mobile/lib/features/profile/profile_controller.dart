@@ -26,6 +26,7 @@ class ProfileController extends ChangeNotifier {
   bool _isLoading = false;
   bool _hasLoaded = false;
   bool _isSubmitting = false;
+  bool _isSavingPreferences = false;
   String? _testingSlot;
   String? _errorMessage;
   final Set<String> _busyMemoryIds = <String>{};
@@ -89,6 +90,7 @@ class ProfileController extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   bool get isSubmitting => _isSubmitting;
+  bool get isSavingPreferences => _isSavingPreferences;
   String? get testingSlot => _testingSlot;
   String? get errorMessage => _errorMessage;
   Set<String> get busyMemoryIds => Set<String>.unmodifiable(_busyMemoryIds);
@@ -467,6 +469,69 @@ class ProfileController extends ChangeNotifier {
       return null;
     } finally {
       _testingSlot = null;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> updatePersonalization({
+    required String timezone,
+    required String language,
+    required String proactivityLevel,
+    required bool quietHoursEnabled,
+    String quietStart = '22:00',
+    String quietEnd = '07:00',
+  }) async {
+    if (_isSavingPreferences) {
+      return false;
+    }
+    final trimmedTimezone = timezone.trim();
+    if (trimmedTimezone.isEmpty) {
+      _errorMessage = 'Timezone is required.';
+      _safeNotify();
+      return false;
+    }
+
+    _isSavingPreferences = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final start = quietStart.trim().isEmpty ? '22:00' : quietStart.trim();
+      final end = quietEnd.trim().isEmpty ? '07:00' : quietEnd.trim();
+      final quietHoursPayload = <String, dynamic>{
+        'enabled': quietHoursEnabled,
+        'start': start,
+        'end': end,
+      };
+      final decoded = await _apiClient.patchJson(
+        '/api/v1/preferences',
+        body: <String, dynamic>{
+          'timezone': trimmedTimezone,
+          'language': language,
+          'proactivity_level': proactivityLevel,
+          'quiet_hours': quietHoursPayload,
+        },
+      );
+      if (decoded is Map<String, dynamic>) {
+        _preferences = UserPreferences.fromJson(decoded);
+      } else if (_preferences != null) {
+        _preferences = _preferences!.copyWith(
+          timezone: trimmedTimezone,
+          language: language,
+          proactivityLevel: proactivityLevel,
+          quietHours: quietHoursPayload,
+        );
+      }
+      _onWorkspaceMutated?.call();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _isSavingPreferences = false;
       _safeNotify();
     }
   }

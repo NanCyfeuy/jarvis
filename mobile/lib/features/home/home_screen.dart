@@ -91,6 +91,176 @@ class _HomeScreenState extends State<HomeScreen> {
     };
   }
 
+  Widget _buildBriefingCard(
+    DailyBriefingItem briefing,
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    final isRefreshing = widget.controller.isRefreshingBriefing;
+    final sourceLabel = briefing.generatedBy == 'llm' ? 'AI' : 'Summary';
+    final highlights = briefing.highlights.take(3).toList();
+
+    return Container(
+      key: const Key('home_daily_briefing_card'),
+      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Daily Briefing', style: textTheme.titleSmall),
+                    _buildBriefingBadge(
+                      label: sourceLabel,
+                      fg: tokens.brandOnAccentContainer,
+                      bg: tokens.brandAccentContainer,
+                      border: tokens.brandAccent,
+                      textTheme: textTheme,
+                    ),
+                    if (briefing.quietHoursActive)
+                      _buildBriefingBadge(
+                        label: 'Quiet Hours',
+                        fg: tokens.textSecondary,
+                        bg: tokens.bgSurfaceRaised,
+                        border: tokens.borderStrong,
+                        textTheme: textTheme,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                key: const Key('home_briefing_refresh_button'),
+                onPressed: isRefreshing
+                    ? null
+                    : widget.controller.refreshBriefing,
+                tooltip: 'Refresh briefing',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
+                icon: isRefreshing
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tokens.brandAccent,
+                        ),
+                      )
+                    : Icon(Icons.refresh, size: 18, color: tokens.brandAccent),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(briefing.summaryText, style: textTheme.bodyMedium),
+          if (highlights.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (var i = 0; i < highlights.length; i++) ...[
+              if (i > 0) const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '• ',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.brandAccent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      highlights[i],
+                      style: textTheme.bodySmall?.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+          if (briefing.insights.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final insight in briefing.insights)
+                  _buildInsightChip(insight, tokens, textTheme),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBriefingBadge({
+    required String label,
+    required Color fg,
+    required Color bg,
+    required Color border,
+    required TextTheme textTheme,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(JarvisRadii.pill),
+        border: Border.all(color: border),
+      ),
+      child: Text(label, style: textTheme.labelSmall?.copyWith(color: fg)),
+    );
+  }
+
+  Widget _buildInsightChip(
+    ProactiveInsightItem insight,
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    final (fg, bg, border) = switch (insight.severity.toLowerCase()) {
+      'high' => (
+        tokens.semanticDanger,
+        tokens.semanticDangerSurface,
+        tokens.semanticDangerBorder,
+      ),
+      'medium' => (
+        tokens.semanticWarning,
+        tokens.semanticWarningSurface,
+        tokens.semanticWarningBorder,
+      ),
+      _ => (
+        tokens.brandAccent,
+        tokens.brandAccentContainer,
+        tokens.brandAccent,
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(JarvisRadii.pill),
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        insight.title,
+        style: textTheme.labelSmall?.copyWith(color: fg),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
@@ -100,6 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
       listenable: widget.controller,
       builder: (context, _) {
         final summary = widget.controller.summary;
+        final briefing = widget.controller.briefing;
         final tasks = summary?.todayTasks ?? const <TaskItem>[];
         final overdueCount = summary?.overdueCount ?? 0;
         final reminders = summary?.upcomingReminders ?? const <ReminderItem>[];
@@ -220,6 +391,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+                if (briefing != null) ...[
+                  const SizedBox(height: JarvisSpacing.sectionGap),
+                  _buildBriefingCard(briefing, tokens, textTheme),
+                ],
                 if (widget.controller.errorMessage != null) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   Container(

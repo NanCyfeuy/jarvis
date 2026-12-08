@@ -27,11 +27,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ];
 
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _timezoneController = TextEditingController(
+    text: 'UTC',
+  );
+  final TextEditingController _quietStartController = TextEditingController(
+    text: '22:00',
+  );
+  final TextEditingController _quietEndController = TextEditingController(
+    text: '07:00',
+  );
+  String _draftLanguage = 'en';
+  String _draftProactivity = 'balanced';
+  bool _draftQuietEnabled = false;
+  bool _personalizationSynced = false;
+  bool _personalizationDirty = false;
   late bool _showAdvanced = widget.initiallyShowAdvanced;
 
   @override
   void initState() {
     super.initState();
+    widget.controller.addListener(_handleControllerChanged);
+    _syncPersonalizationFromPreferences(widget.controller.preferences);
     if (!widget.controller.hasLoaded && !widget.controller.isLoading) {
       widget.controller.load();
     }
@@ -43,17 +59,82 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!oldWidget.initiallyShowAdvanced && widget.initiallyShowAdvanced) {
       _showAdvanced = true;
     }
-    if (oldWidget.controller != widget.controller &&
-        !widget.controller.hasLoaded &&
-        !widget.controller.isLoading) {
-      widget.controller.load();
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleControllerChanged);
+      widget.controller.addListener(_handleControllerChanged);
+      _personalizationSynced = false;
+      _personalizationDirty = false;
+      _syncPersonalizationFromPreferences(widget.controller.preferences);
+      if (!widget.controller.hasLoaded && !widget.controller.isLoading) {
+        widget.controller.load();
+      }
     }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_handleControllerChanged);
     _searchController.dispose();
+    _timezoneController.dispose();
+    _quietStartController.dispose();
+    _quietEndController.dispose();
     super.dispose();
+  }
+
+  void _handleControllerChanged() {
+    if (!_personalizationSynced &&
+        !_personalizationDirty &&
+        widget.controller.preferences != null) {
+      _syncPersonalizationFromPreferences(widget.controller.preferences);
+    }
+  }
+
+  void _syncPersonalizationFromPreferences(UserPreferences? prefs) {
+    if (prefs == null) {
+      return;
+    }
+    _personalizationSynced = true;
+    _timezoneController.text = prefs.timezone.isNotEmpty
+        ? prefs.timezone
+        : 'UTC';
+    _draftLanguage = prefs.language == 'id' ? 'id' : 'en';
+    _draftProactivity = switch (prefs.proactivityLevel) {
+      'quiet' || 'balanced' || 'proactive' => prefs.proactivityLevel,
+      _ => 'balanced',
+    };
+    final qh = prefs.quietHours;
+    if (qh != null) {
+      _draftQuietEnabled = qh['enabled'] == true;
+      final start = qh['start']?.toString().trim();
+      final end = qh['end']?.toString().trim();
+      _quietStartController.text = (start != null && start.isNotEmpty)
+          ? start
+          : '22:00';
+      _quietEndController.text = (end != null && end.isNotEmpty)
+          ? end
+          : '07:00';
+    } else {
+      _draftQuietEnabled = false;
+      _quietStartController.text = '22:00';
+      _quietEndController.text = '07:00';
+    }
+  }
+
+  Future<void> _savePersonalization() async {
+    final ok = await widget.controller.updatePersonalization(
+      timezone: _timezoneController.text,
+      language: _draftLanguage,
+      proactivityLevel: _draftProactivity,
+      quietHoursEnabled: _draftQuietEnabled,
+      quietStart: _quietStartController.text,
+      quietEnd: _quietEndController.text,
+    );
+    if (ok && mounted) {
+      setState(() {
+        _personalizationDirty = false;
+        _syncPersonalizationFromPreferences(widget.controller.preferences);
+      });
+    }
   }
 
   String _formatRole(String role) {
@@ -236,6 +317,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ] else ...[
                     const SizedBox(height: 16),
                     _buildMemorySection(tokens, textTheme, controller),
+                    const SizedBox(height: 18),
+                    _buildPersonalizationSection(tokens, textTheme, controller),
                     const SizedBox(height: 18),
                     _buildAdvancedSettingsToggle(tokens, textTheme),
                     if (_showAdvanced) ...[
@@ -834,6 +917,206 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPersonalizationSection(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    ProfileController controller,
+  ) {
+    final isSaving = controller.isSavingPreferences;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Personalization', style: textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Container(
+          key: const Key('profile_personalization_card'),
+          padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+          decoration: BoxDecoration(
+            color: tokens.bgSurface,
+            borderRadius: BorderRadius.circular(JarvisRadii.card),
+            border: Border.all(color: tokens.borderSubtle),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Timezone', style: textTheme.labelMedium),
+              const SizedBox(height: 6),
+              TextField(
+                key: const Key('pref_timezone_field'),
+                controller: _timezoneController,
+                enabled: !isSaving,
+                onChanged: (_) => _personalizationDirty = true,
+                decoration: const InputDecoration(
+                  hintText: 'Asia/Jakarta or UTC',
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text('Language', style: textTheme.labelMedium),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    key: const Key('pref_language_en'),
+                    label: const Text('English'),
+                    selected: _draftLanguage == 'en',
+                    onSelected: isSaving
+                        ? null
+                        : (_) => setState(() {
+                            _draftLanguage = 'en';
+                            _personalizationDirty = true;
+                          }),
+                  ),
+                  ChoiceChip(
+                    key: const Key('pref_language_id'),
+                    label: const Text('Bahasa'),
+                    selected: _draftLanguage == 'id',
+                    onSelected: isSaving
+                        ? null
+                        : (_) => setState(() {
+                            _draftLanguage = 'id';
+                            _personalizationDirty = true;
+                          }),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text('Proactivity Level', style: textTheme.labelMedium),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    key: const Key('pref_proactivity_quiet'),
+                    label: const Text('Quiet'),
+                    selected: _draftProactivity == 'quiet',
+                    onSelected: isSaving
+                        ? null
+                        : (_) => setState(() {
+                            _draftProactivity = 'quiet';
+                            _personalizationDirty = true;
+                          }),
+                  ),
+                  ChoiceChip(
+                    key: const Key('pref_proactivity_balanced'),
+                    label: const Text('Balanced'),
+                    selected: _draftProactivity == 'balanced',
+                    onSelected: isSaving
+                        ? null
+                        : (_) => setState(() {
+                            _draftProactivity = 'balanced';
+                            _personalizationDirty = true;
+                          }),
+                  ),
+                  ChoiceChip(
+                    key: const Key('pref_proactivity_proactive'),
+                    label: const Text('Proactive'),
+                    selected: _draftProactivity == 'proactive',
+                    onSelected: isSaving
+                        ? null
+                        : (_) => setState(() {
+                            _draftProactivity = 'proactive';
+                            _personalizationDirty = true;
+                          }),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Quiet Hours', style: textTheme.labelMedium),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Pause non-critical insights during rest hours',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: tokens.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Switch(
+                    key: const Key('pref_quiet_hours_switch'),
+                    value: _draftQuietEnabled,
+                    activeTrackColor: tokens.brandAccent,
+                    activeThumbColor: tokens.brandOnAccent,
+                    onChanged: isSaving
+                        ? null
+                        : (value) => setState(() {
+                            _draftQuietEnabled = value;
+                            _personalizationDirty = true;
+                          }),
+                  ),
+                ],
+              ),
+              if (_draftQuietEnabled) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('pref_quiet_start_field'),
+                        controller: _quietStartController,
+                        enabled: !isSaving,
+                        onChanged: (_) => _personalizationDirty = true,
+                        decoration: const InputDecoration(
+                          labelText: 'Start (HH:MM)',
+                          hintText: '22:00',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('pref_quiet_end_field'),
+                        controller: _quietEndController,
+                        enabled: !isSaving,
+                        onChanged: (_) => _personalizationDirty = true,
+                        decoration: const InputDecoration(
+                          labelText: 'End (HH:MM)',
+                          hintText: '07:00',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 14),
+              FilledButton(
+                key: const Key('pref_save_personalization_button'),
+                onPressed: isSaving ? null : _savePersonalization,
+                child: Text(isSaving ? 'Saving...' : 'Save Personalization'),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
