@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Any, Literal
 
@@ -5,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from pydantic_core import PydanticCustomError
 
 ProactivityLevel = Literal["quiet", "balanced", "proactive"]
+
+_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "create_task": 4,
@@ -25,6 +28,32 @@ class UserPreferenceUpdate(BaseModel):
     autonomy_rules: dict[str, StrictInt] | None = None
     quiet_hours: dict[str, Any] | None = None
     proactivity_level: ProactivityLevel | None = None
+
+    @field_validator("timezone", "language")
+    @classmethod
+    def validate_non_blank_text(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Value must not be empty or whitespace")
+        return cleaned
+
+    @field_validator("quiet_hours")
+    @classmethod
+    def validate_quiet_hours(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if v is None:
+            return None
+        if not isinstance(v, dict):
+            raise ValueError("quiet_hours must be a dictionary")
+        if "enabled" in v and not isinstance(v["enabled"], bool):
+            raise ValueError("quiet_hours.enabled must be a boolean")
+        for key in ("start", "end"):
+            if key in v:
+                val = v[key]
+                if not isinstance(val, str) or not _HHMM_RE.fullmatch(val):
+                    raise ValueError(f"quiet_hours.{key} must match HH:MM (00:00-23:59)")
+        return v
 
     @field_validator("autonomy_rules")
     @classmethod

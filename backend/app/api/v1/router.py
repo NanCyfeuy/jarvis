@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.actions import router as actions_router
 from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.briefings import router as briefings_router
 from app.api.v1.conversations import router as conversations_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.llm_configs import router as llm_configs_router
@@ -29,6 +30,7 @@ api_v1_router.include_router(reminders_router)
 api_v1_router.include_router(memories_router)
 api_v1_router.include_router(preferences_router)
 api_v1_router.include_router(dashboard_router)
+api_v1_router.include_router(briefings_router)
 api_v1_router.include_router(actions_router)
 api_v1_router.include_router(audit_logs_router)
 api_v1_router.include_router(conversations_router)
