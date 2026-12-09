@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.autonomy import ActionProposalOut
 from app.services.autonomy import propose_or_execute_action
-from app.services.memory import list_memories
+from app.services.memory import list_memories, search_memories
 from app.services.reminder import list_reminders
 from app.services.task import list_tasks
 
@@ -291,15 +291,27 @@ async def dispatch_tool_call(
             )
 
         elif tool_name == "search_memories":
-            res = await list_memories(
-                db,
-                user_id,
-                category=clean_args.get("category"),
-                is_active=True,
-                q=clean_args.get("query"),
-                limit=int(clean_args.get("limit", 100)),
-            )
-            items = [m.model_dump(mode="json") for m in res.items]
+            query_str = str(clean_args.get("query") or "").strip()
+            limit_val = int(clean_args.get("limit", 100))
+            if query_str:
+                search_res = await search_memories(
+                    db,
+                    user_id,
+                    query_str,
+                    category=clean_args.get("category"),
+                    limit=limit_val,
+                )
+                items = [m.model_dump(mode="json") for m in search_res.items]
+            else:
+                list_res = await list_memories(
+                    db,
+                    user_id,
+                    category=clean_args.get("category"),
+                    is_active=True,
+                    q=None,
+                    limit=limit_val,
+                )
+                items = [m.model_dump(mode="json") for m in list_res.items]
             return ToolExecutionResult(
                 tool_name=tool_name,
                 state="completed",

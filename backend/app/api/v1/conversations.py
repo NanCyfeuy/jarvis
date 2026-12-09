@@ -5,12 +5,11 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
 from app.core.database import async_session_factory
 from app.models.conversation import Conversation, Message
-from app.models.memory import Memory
 from app.schemas.conversation import (
     ConversationCreate,
     ConversationDetailOut,
@@ -29,6 +28,7 @@ from app.services.conversation import (
 )
 from app.services.llm_adapter import LLMError, _sanitize, call_llm
 from app.services.llm_config import resolve_llm_slot
+from app.services.memory_retrieval import find_similar_memory
 from app.services.tools import ASSISTANT_TOOLS, dispatch_tool_call
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -329,14 +329,8 @@ async def send_message_endpoint(
                                         c.get("tags") if isinstance(c.get("tags"), list) else []
                                     )
 
-                                    ex_res = await stream_db.execute(
-                                        select(Memory).where(
-                                            Memory.user_id == user_id,
-                                            Memory.is_active.is_(True),
-                                            func.lower(Memory.content) == c_content.lower(),
-                                        )
-                                    )
-                                    if ex_res.scalar_one_or_none() is None:
+                                    dup = await find_similar_memory(stream_db, user_id, c_content)
+                                    if dup is None:
                                         prop = await propose_or_execute_action(
                                             stream_db,
                                             user_id,

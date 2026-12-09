@@ -20,6 +20,7 @@ from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
 from app.services.audit import record_audit_log
 from app.services.common import ensure_utc
 from app.services.memory import _to_memory_out, create_memory, delete_memory
+from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
 from app.services.preference import get_user_preferences
 from app.services.reminder import create_reminder, delete_reminder
 from app.services.task import create_task, delete_task, update_task
@@ -84,7 +85,7 @@ async def _execute_action(
     user_id: str,
     action_type: str,
     payload: dict[str, Any],
-) -> tuple[dict[str, Any], dict[str, Any], str, str | None]:
+) -> tuple[dict[str, Any], dict[str, Any] | None, str, str | None]:
     try:
         return await _execute_action_inner(db, user_id, action_type, payload)
     except ValidationError as err:
@@ -105,7 +106,7 @@ async def _execute_action_inner(
     user_id: str,
     action_type: str,
     payload: dict[str, Any],
-) -> tuple[dict[str, Any], dict[str, Any], str, str | None]:
+) -> tuple[dict[str, Any], dict[str, Any] | None, str, str | None]:
     if action_type == "create_task":
         req = TaskCreate.model_validate(payload)
         out = await create_task(db, user_id, req, record_audit=False)
@@ -226,7 +227,19 @@ async def _execute_action_inner(
     if action_type in ("save_memory", "save_memory_explicit", "save_memory_implicit"):
         clean = {k: v for k, v in payload.items() if k != "explicit"}
         req = MemoryCreate.model_validate(clean)
+        existing_dup = (
+            await find_similar_memory(db, user_id, req.content, category=req.category)
+            if req.is_active
+            else None
+        )
         out = await create_memory(db, user_id, req, record_audit=False)
+        if existing_dup is not None and out.id == existing_dup[0].id:
+            result = {
+                "memory_id": out.id,
+                "memory": out.model_dump(mode="json"),
+                "deduplicated": True,
+            }
+            return result, None, "memory", out.id
         result = {"memory_id": out.id, "memory": out.model_dump(mode="json")}
         undo = {"undo_action": "delete_memory", "memory_id": out.id}
         return result, undo, "memory", out.id
@@ -385,14 +398,17 @@ async def _perform_undo(
         m_id = snap.get("id")
         res = await db.execute(select(Memory).where(Memory.id == m_id, Memory.user_id == user_id))
         if res.scalar_one_or_none() is None:
+            content = snap.get("content", "")
+            tags = snap.get("tags", [])
             new_mem = Memory(
                 id=m_id,
                 user_id=user_id,
                 category=snap.get("category", "persistent"),
-                content=snap.get("content", ""),
-                tags_json=snap.get("tags", []),
+                content=content,
+                tags_json=tags,
                 is_active=snap.get("is_active", True),
                 source_message_id=snap.get("source_message_id"),
+                embedding_json=compute_local_embedding(content, tags),
             )
             db.add(new_mem)
         return "memory", m_id

@@ -79,3 +79,12 @@ class MemoryOut(BaseModel):
 class MemoryListResponse(BaseModel):
     items: list[MemoryOut]
     total: int
+
+
+class MemorySearchItem(MemoryOut):
+    score: float
+
+
+class MemorySearchResponse(BaseModel):
+    items: list[MemorySearchItem]
+    total: int

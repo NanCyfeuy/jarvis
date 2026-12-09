@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.conversation import Message
 from app.models.memory import Memory
 from app.models.productivity import Task
+from app.services.memory_retrieval import rank_memories
 from app.services.preference import get_user_preferences
 from app.services.reminder import list_reminders
 from app.services.task import list_tasks
@@ -72,19 +73,15 @@ async def build_chat_messages(
     other_res = await db.execute(other_stmt)
     other_mems = list(other_res.scalars().all())
 
-    words = [w.lower() for w in user_message.split() if len(w) >= 3]
-    scored_mems: list[Memory] = []
-    for m in other_mems:
-        content_lower = (m.content or "").lower()
-        raw_tags = m.tags_json if isinstance(m.tags_json, list) else []
-        tag_str = " ".join(str(t).lower() for t in raw_tags)
-        if any(w in content_lower or w in tag_str for w in words):
-            scored_mems.append(m)
+    ranked = rank_memories(user_message, other_mems, limit=8, now_utc=now_utc)
+    scored_mems: list[Memory] = [m for m, _ in ranked]
+    seen_ids = {m.id for m in scored_mems}
 
     for m in other_mems:
-        if m not in scored_mems and len(scored_mems) < 8:
+        if m.id not in seen_ids and len(scored_mems) < 8:
             if m.category == "contextual":
                 scored_mems.append(m)
+                seen_ids.add(m.id)
 
     relevant_section = ""
     if scored_mems:

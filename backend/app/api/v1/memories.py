@@ -6,12 +6,14 @@ from app.schemas.memory import (
     MemoryCreate,
     MemoryListResponse,
     MemoryOut,
+    MemorySearchResponse,
     MemoryUpdate,
 )
 from app.services.memory import (
     create_memory,
     delete_memory,
     list_memories,
+    search_memories,
     update_memory,
 )
 
@@ -44,6 +46,23 @@ async def post_memory(
     db: DbSessionDep,
 ) -> MemoryOut:
     return await create_memory(db, current_user.id, req)
+
+
+@router.get("/search", response_model=MemorySearchResponse)
+async def search_memories_endpoint(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    q: str = Query(..., min_length=1),
+    category: MemoryCategory | None = None,
+    limit: int = Query(default=10, ge=1, le=50),
+) -> MemorySearchResponse:
+    return await search_memories(
+        db,
+        current_user.id,
+        q,
+        category=category,
+        limit=limit,
+    )
 
 
 @router.patch("/{memory_id}", response_model=MemoryOut)
