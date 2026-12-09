@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sqlite3
 import subprocess
@@ -359,3 +360,80 @@ async def test_briefings_and_insights_cross_user_isolation(tmp_path: Path) -> No
         assert any(i["code"] == "overdue_backlog" for i in brief_a.json()["insights"])
         assert not any(i["code"] == "overdue_backlog" for i in brief_b.json()["insights"])
         assert "Rahasia A" not in brief_b.json()["summary_text"]
+
+
+@pytest.mark.anyio
+async def test_concurrent_get_today_briefing_returns_200_without_integrity_error(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "briefing_concurrent.db"
+    async for client, _cfg in _make_client(db_path):
+        headers, _uid = await _setup_owner(client)
+
+        res_a, res_b = await asyncio.gather(
+            client.get("/api/v1/briefings/today", headers=headers),
+            client.get("/api/v1/briefings/today", headers=headers),
+        )
+        assert res_a.status_code == 200, res_a.text
+        assert res_b.status_code == 200, res_b.text
+        assert res_a.json()["id"] == res_b.json()["id"]
+
+
+@pytest.mark.anyio
+async def test_changing_language_or_timezone_invalidates_cached_briefing(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "briefing_lang_invalidate.db"
+    async for client, _cfg in _make_client(db_path):
+        headers, _uid = await _setup_owner(client)
+
+        first = await client.get("/api/v1/briefings/today", headers=headers)
+        assert first.status_code == 200
+        body_en = first.json()
+        assert body_en["language"] == "en"
+        assert "Daily briefing" in body_en["summary_text"]
+
+        patch_resp = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"language": "id"},
+        )
+        assert patch_resp.status_code == 200
+
+        second = await client.get("/api/v1/briefings/today", headers=headers)
+        assert second.status_code == 200
+        body_id = second.json()
+        assert body_id["language"] == "id"
+        assert body_id["cached"] is False
+        assert "Ringkasan" in body_id["summary_text"]
+
+
+@pytest.mark.anyio
+async def test_preferences_rejects_incomplete_or_noop_active_quiet_hours(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "pref_qh_strict.db"
+    async for client, _cfg in _make_client(db_path):
+        headers, _uid = await _setup_owner(client)
+
+        missing_times = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"quiet_hours": {"enabled": True}},
+        )
+        assert missing_times.status_code == 422
+
+        same_times = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"quiet_hours": {"enabled": True, "start": "22:00", "end": "22:00"}},
+        )
+        assert same_times.status_code == 422
+
+        disabled_ok = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"quiet_hours": {"enabled": False, "start": "22:00", "end": "07:00"}},
+        )
+        assert disabled_ok.status_code == 200
+

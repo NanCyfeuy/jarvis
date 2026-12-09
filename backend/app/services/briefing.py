@@ -5,6 +5,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -507,8 +508,34 @@ async def get_or_generate_today_briefing(
         )
         db.add(row)
 
-    await db.commit()
-    await db.refresh(row)
+    cached = False
+    try:
+        await db.commit()
+        await db.refresh(row)
+    except IntegrityError:
+        await db.rollback()
+        winner_result = await db.execute(
+            select(DailyBriefing).where(
+                DailyBriefing.user_id == user_id,
+                DailyBriefing.briefing_date == ctx.briefing_date,
+            )
+        )
+        winner = winner_result.scalar_one_or_none()
+        if winner is None:
+            raise
+        if force_refresh:
+            winner.summary_text = summary_text
+            winner.highlights_json = highlights
+            winner.insights_json = insights_payload
+            winner.generated_by = generated_by
+            await db.commit()
+            await db.refresh(winner)
+            row = winner
+            cached = False
+        else:
+            row = winner
+            generated_by = "llm" if winner.generated_by == "llm" else "deterministic"
+            cached = True
 
     return DailyBriefingOut(
         id=row.id,
@@ -519,7 +546,7 @@ async def get_or_generate_today_briefing(
         highlights=list(row.highlights_json or []),
         insights=ctx.insights,
         generated_by=generated_by,
-        cached=False,
+        cached=cached,
         quiet_hours_active=ctx.quiet_hours_active,
         proactivity_level=ctx.proactivity_level,
         created_at=row.created_at,

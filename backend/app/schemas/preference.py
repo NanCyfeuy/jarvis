@@ -53,6 +53,11 @@ class UserPreferenceUpdate(BaseModel):
                 val = v[key]
                 if not isinstance(val, str) or not _HHMM_RE.fullmatch(val):
                     raise ValueError(f"quiet_hours.{key} must match HH:MM (00:00-23:59)")
+        if v.get("enabled", True) is True:
+            if "start" not in v or "end" not in v:
+                raise ValueError("quiet_hours requires both start and end when enabled")
+            if v["start"] == v["end"]:
+                raise ValueError("quiet_hours start and end must differ")
         return v
 
     @field_validator("autonomy_rules")

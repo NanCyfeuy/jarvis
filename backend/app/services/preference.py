@@ -1,6 +1,7 @@
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.briefing import DailyBriefing
 from app.models.user import UserPreference
 from app.schemas.preference import (
     DEFAULT_AUTONOMY_RULES,
@@ -51,6 +52,8 @@ async def update_user_preferences(
     req: UserPreferenceUpdate,
 ) -> UserPreferenceOut:
     pref = await get_or_create_preference(db, user_id)
+    prev_tz = pref.timezone
+    prev_lang = pref.language
     fields = req.model_fields_set
 
     if "timezone" in fields and req.timezone is not None:
@@ -66,6 +69,9 @@ async def update_user_preferences(
         if req.autonomy_rules:
             current_rules.update(req.autonomy_rules)
         pref.autonomy_rules_json = current_rules
+
+    if pref.timezone != prev_tz or pref.language != prev_lang:
+        await db.execute(delete(DailyBriefing).where(DailyBriefing.user_id == user_id))
 
     await db.commit()
     await db.refresh(pref)
