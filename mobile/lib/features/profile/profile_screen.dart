@@ -25,6 +25,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const List<FontFeature> _tabularFigures = <FontFeature>[
     FontFeature.tabularFigures(),
   ];
+  static const List<String> _quickTimezones = <String>[
+    'Asia/Jakarta',
+    'Asia/Makassar',
+    'Asia/Jayapura',
+    'UTC',
+  ];
+  static final RegExp _hhmmPattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
 
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _timezoneController = TextEditingController(
@@ -41,6 +48,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _draftQuietEnabled = false;
   bool _personalizationSynced = false;
   bool _personalizationDirty = false;
+  String? _personalizationInlineError;
+  bool _personalizationSaved = false;
   late bool _showAdvanced = widget.initiallyShowAdvanced;
 
   @override
@@ -64,6 +73,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       widget.controller.addListener(_handleControllerChanged);
       _personalizationSynced = false;
       _personalizationDirty = false;
+      _personalizationInlineError = null;
+      _personalizationSaved = false;
       _syncPersonalizationFromPreferences(widget.controller.preferences);
       if (!widget.controller.hasLoaded && !widget.controller.isLoading) {
         widget.controller.load();
@@ -104,7 +115,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     };
     final qh = prefs.quietHours;
     if (qh != null) {
-      _draftQuietEnabled = qh['enabled'] == true;
+      _draftQuietEnabled = qh['enabled'] != false;
       final start = qh['start']?.toString().trim();
       final end = qh['end']?.toString().trim();
       _quietStartController.text = (start != null && start.isNotEmpty)
@@ -120,19 +131,67 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  void _markPersonalizationEdited([VoidCallback? apply]) {
+    setState(() {
+      apply?.call();
+      _personalizationDirty = true;
+      _personalizationSaved = false;
+      _personalizationInlineError = null;
+    });
+  }
+
   Future<void> _savePersonalization() async {
+    final tz = _timezoneController.text.trim();
+    if (tz.isEmpty) {
+      setState(() {
+        _personalizationSaved = false;
+        _personalizationInlineError = 'Timezone is required.';
+      });
+      return;
+    }
+
+    final start = _quietStartController.text.trim();
+    final end = _quietEndController.text.trim();
+    if (_draftQuietEnabled &&
+        (!_hhmmPattern.hasMatch(start) ||
+            !_hhmmPattern.hasMatch(end) ||
+            start == end)) {
+      setState(() {
+        _personalizationSaved = false;
+        _personalizationInlineError =
+            'Use HH:MM (00:00-23:59) with different start and end times.';
+      });
+      return;
+    }
+
+    setState(() {
+      _personalizationInlineError = null;
+      _personalizationSaved = false;
+    });
+
     final ok = await widget.controller.updatePersonalization(
-      timezone: _timezoneController.text,
+      timezone: tz,
       language: _draftLanguage,
       proactivityLevel: _draftProactivity,
       quietHoursEnabled: _draftQuietEnabled,
-      quietStart: _quietStartController.text,
-      quietEnd: _quietEndController.text,
+      quietStart: start,
+      quietEnd: end,
     );
-    if (ok && mounted) {
+    if (!mounted) {
+      return;
+    }
+    if (ok) {
       setState(() {
         _personalizationDirty = false;
+        _personalizationSaved = true;
+        _personalizationInlineError = null;
         _syncPersonalizationFromPreferences(widget.controller.preferences);
+      });
+    } else {
+      setState(() {
+        _personalizationSaved = false;
+        _personalizationInlineError =
+            widget.controller.errorMessage ?? 'Failed to save preferences.';
       });
     }
   }
@@ -949,7 +1008,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 key: const Key('pref_timezone_field'),
                 controller: _timezoneController,
                 enabled: !isSaving,
-                onChanged: (_) => _personalizationDirty = true,
+                onChanged: (_) => _markPersonalizationEdited(),
                 decoration: const InputDecoration(
                   hintText: 'Asia/Jakarta or UTC',
                   isDense: true,
@@ -958,6 +1017,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     vertical: 10,
                   ),
                 ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final tz in _quickTimezones)
+                    ChoiceChip(
+                      key: Key('pref_tz_chip_$tz'),
+                      label: Text(tz),
+                      selected: _timezoneController.text.trim() == tz,
+                      onSelected: isSaving
+                          ? null
+                          : (_) => _markPersonalizationEdited(() {
+                              _timezoneController.text = tz;
+                            }),
+                    ),
+                ],
               ),
               const SizedBox(height: 12),
               Text('Language', style: textTheme.labelMedium),
@@ -972,9 +1049,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     selected: _draftLanguage == 'en',
                     onSelected: isSaving
                         ? null
-                        : (_) => setState(() {
+                        : (_) => _markPersonalizationEdited(() {
                             _draftLanguage = 'en';
-                            _personalizationDirty = true;
                           }),
                   ),
                   ChoiceChip(
@@ -983,9 +1059,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     selected: _draftLanguage == 'id',
                     onSelected: isSaving
                         ? null
-                        : (_) => setState(() {
+                        : (_) => _markPersonalizationEdited(() {
                             _draftLanguage = 'id';
-                            _personalizationDirty = true;
                           }),
                   ),
                 ],
@@ -1003,9 +1078,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     selected: _draftProactivity == 'quiet',
                     onSelected: isSaving
                         ? null
-                        : (_) => setState(() {
+                        : (_) => _markPersonalizationEdited(() {
                             _draftProactivity = 'quiet';
-                            _personalizationDirty = true;
                           }),
                   ),
                   ChoiceChip(
@@ -1014,9 +1088,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     selected: _draftProactivity == 'balanced',
                     onSelected: isSaving
                         ? null
-                        : (_) => setState(() {
+                        : (_) => _markPersonalizationEdited(() {
                             _draftProactivity = 'balanced';
-                            _personalizationDirty = true;
                           }),
                   ),
                   ChoiceChip(
@@ -1025,9 +1098,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     selected: _draftProactivity == 'proactive',
                     onSelected: isSaving
                         ? null
-                        : (_) => setState(() {
+                        : (_) => _markPersonalizationEdited(() {
                             _draftProactivity = 'proactive';
-                            _personalizationDirty = true;
                           }),
                   ),
                 ],
@@ -1058,9 +1130,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     activeThumbColor: tokens.brandOnAccent,
                     onChanged: isSaving
                         ? null
-                        : (value) => setState(() {
+                        : (value) => _markPersonalizationEdited(() {
                             _draftQuietEnabled = value;
-                            _personalizationDirty = true;
                           }),
                   ),
                 ],
@@ -1074,7 +1145,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         key: const Key('pref_quiet_start_field'),
                         controller: _quietStartController,
                         enabled: !isSaving,
-                        onChanged: (_) => _personalizationDirty = true,
+                        onChanged: (_) => _markPersonalizationEdited(),
                         decoration: const InputDecoration(
                           labelText: 'Start (HH:MM)',
                           hintText: '22:00',
@@ -1092,7 +1163,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         key: const Key('pref_quiet_end_field'),
                         controller: _quietEndController,
                         enabled: !isSaving,
-                        onChanged: (_) => _personalizationDirty = true,
+                        onChanged: (_) => _markPersonalizationEdited(),
                         decoration: const InputDecoration(
                           labelText: 'End (HH:MM)',
                           hintText: '07:00',
@@ -1102,6 +1173,60 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             vertical: 10,
                           ),
                         ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (_personalizationInlineError != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  key: const Key('pref_personalization_error'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.semanticDangerSurface,
+                    borderRadius: BorderRadius.circular(JarvisRadii.banner),
+                    border: Border.all(color: tokens.semanticDangerBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_outline,
+                        size: 16,
+                        color: tokens.semanticDanger,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _personalizationInlineError!,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: tokens.semanticDanger,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_personalizationSaved) ...[
+                const SizedBox(height: 10),
+                Row(
+                  key: const Key('pref_personalization_saved_badge'),
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline,
+                      size: 16,
+                      color: tokens.brandAccent,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Saved',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: tokens.brandAccent,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],

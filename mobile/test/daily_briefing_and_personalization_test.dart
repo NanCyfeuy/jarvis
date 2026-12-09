@@ -338,4 +338,137 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'ProfileScreen treats omitted quiet_hours.enabled as ON, supports timezone quick-pick, inline error, and saved feedback',
+    (WidgetTester tester) async {
+      await setViewport(tester, const Size(390, 844));
+      final storage = MemoryTokenStorage(
+        initialServerUrl: 'http://localhost:8000',
+        initialAccessToken: 'tok-1',
+        initialRefreshToken: 'ref-1',
+      );
+      Map<String, dynamic>? capturedPatch;
+      var patchCalls = 0;
+
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/v1/memories') {
+          return http.Response(
+            jsonEncode({'items': <dynamic>[], 'total': 0}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/llm-configs') {
+          return http.Response(
+            jsonEncode({'items': <dynamic>[]}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/audit-logs') {
+          return http.Response(
+            jsonEncode({'items': <dynamic>[], 'total': 0}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/preferences' &&
+            request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'timezone': 'UTC',
+              'language': 'en',
+              'autonomy_rules': {'create_task': 4},
+              'quiet_hours': {'start': '22:00', 'end': '07:00'},
+              'proactivity_level': 'balanced',
+              'updated_at': '2026-12-09T01:00:00Z',
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/preferences' &&
+            request.method == 'PATCH') {
+          patchCalls++;
+          capturedPatch = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'timezone': capturedPatch!['timezone'] ?? 'UTC',
+              'language': capturedPatch!['language'] ?? 'en',
+              'autonomy_rules': {'create_task': 4},
+              'quiet_hours': capturedPatch!['quiet_hours'],
+              'proactivity_level':
+                  capturedPatch!['proactivity_level'] ?? 'balanced',
+              'updated_at': '2026-12-09T02:00:00Z',
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final api = JarvisApiClient(storage: storage, httpClient: client);
+      final auth = AuthController(apiClient: api, storage: storage);
+      final profileController = ProfileController(apiClient: api);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.light(),
+          darkTheme: JarvisTheme.dark(),
+          themeMode: ThemeMode.dark,
+          home: Scaffold(
+            body: ProfileScreen(
+              controller: profileController,
+              authController: auth,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // QA-008: omitted "enabled" in backend quiet_hours must render switch ON
+      final qhSwitch = tester.widget<Switch>(
+        find.byKey(const Key('pref_quiet_hours_switch')),
+      );
+      expect(qhSwitch.value, isTrue);
+
+      // Quick-pick timezone chip fills timezone field
+      final jktChip = find.byKey(const Key('pref_tz_chip_Asia/Jakarta'));
+      await tester.ensureVisible(jktChip);
+      await tester.tap(jktChip);
+      await tester.pumpAndSettle();
+
+      // Invalid HH:MM shows inline error inside Personalization card without calling PATCH
+      final startField = find.byKey(const Key('pref_quiet_start_field'));
+      await tester.ensureVisible(startField);
+      await tester.enterText(startField, '9:00');
+      final saveBtn = find.byKey(const Key('pref_save_personalization_button'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(patchCalls, 0);
+      expect(find.byKey(const Key('pref_personalization_error')), findsOneWidget);
+
+      // Fix start time -> Save succeeds, preserves enabled: true, and shows Saved confirmation
+      await tester.ensureVisible(startField);
+      await tester.enterText(startField, '22:00');
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(patchCalls, 1);
+      expect(capturedPatch!['timezone'], 'Asia/Jakarta');
+      final qh = capturedPatch!['quiet_hours'] as Map<String, dynamic>;
+      expect(qh['enabled'], isTrue);
+      expect(find.byKey(const Key('pref_personalization_error')), findsNothing);
+      expect(
+        find.byKey(const Key('pref_personalization_saved_badge')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
