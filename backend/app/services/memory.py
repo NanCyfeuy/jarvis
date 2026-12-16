@@ -122,6 +122,7 @@ async def create_memory(
     *,
     record_audit: bool = True,
     deduplicate: bool = True,
+    commit: bool = True,
 ) -> MemoryOut:
     clean_tags = _merge_tags([], req.tags)
     if deduplicate and req.is_active:
@@ -149,8 +150,11 @@ async def create_memory(
                     details={"category": existing.category, "deduplicated": True},
                     commit=False,
                 )
-            await db.commit()
-            await db.refresh(existing)
+            if commit:
+                await db.commit()
+                await db.refresh(existing)
+            else:
+                await db.flush()
             return _to_memory_out(existing)
 
     memory = Memory(
@@ -175,8 +179,11 @@ async def create_memory(
             details={"category": memory.category},
             commit=False,
         )
-    await db.commit()
-    await db.refresh(memory)
+    if commit:
+        await db.commit()
+        await db.refresh(memory)
+    else:
+        await db.flush()
     return _to_memory_out(memory)
 
 
@@ -187,6 +194,7 @@ async def update_memory(
     req: MemoryUpdate,
     *,
     record_audit: bool = True,
+    commit: bool = True,
 ) -> MemoryOut:
     result = await db.execute(
         select(Memory).where(Memory.id == memory_id, Memory.user_id == user_id)
@@ -235,8 +243,11 @@ async def update_memory(
             commit=False,
         )
 
-    await db.commit()
-    await db.refresh(memory)
+    if commit:
+        await db.commit()
+        await db.refresh(memory)
+    else:
+        await db.flush()
     return _to_memory_out(memory)
 
 
@@ -246,6 +257,7 @@ async def delete_memory(
     memory_id: str,
     *,
     record_audit: bool = True,
+    commit: bool = True,
 ) -> None:
     result = await db.execute(
         select(Memory).where(Memory.id == memory_id, Memory.user_id == user_id)
@@ -275,4 +287,7 @@ async def delete_memory(
         )
 
     await db.delete(memory)
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()

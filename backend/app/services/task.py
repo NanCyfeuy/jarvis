@@ -72,6 +72,7 @@ async def create_task(
     req: TaskCreate,
     *,
     record_audit: bool = True,
+    commit: bool = True,
 ) -> TaskOut:
     if req.parent_task_id is not None:
         parent_result = await db.execute(
@@ -111,8 +112,11 @@ async def create_task(
             details={"title": task.title, "priority": task.priority},
             commit=False,
         )
-    await db.commit()
-    await db.refresh(task)
+    if commit:
+        await db.commit()
+        await db.refresh(task)
+    else:
+        await db.flush()
     return TaskOut.model_validate(task)
 
 
@@ -156,6 +160,7 @@ async def update_task(
     req: TaskUpdate,
     *,
     record_audit: bool = True,
+    commit: bool = True,
 ) -> TaskOut:
     result = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
     task = result.scalar_one_or_none()
@@ -216,8 +221,11 @@ async def update_task(
             commit=False,
         )
 
-    await db.commit()
-    await db.refresh(task)
+    if commit:
+        await db.commit()
+        await db.refresh(task)
+    else:
+        await db.flush()
     return TaskOut.model_validate(task)
 
 
@@ -227,6 +235,7 @@ async def delete_task(
     task_id: str,
     *,
     record_audit: bool = True,
+    commit: bool = True,
 ) -> None:
     result = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
     task = result.scalar_one_or_none()
@@ -263,4 +272,7 @@ async def delete_task(
             commit=False,
         )
     await db.delete(task)
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()

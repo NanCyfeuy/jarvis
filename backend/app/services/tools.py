@@ -208,7 +208,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
                 "explicit": {
                     "type": "boolean",
-                    "description": "Whether this was explicitly requested by user",
+                    "description": (
+                        "Set to true only when the user explicitly asks to remember or save "
+                        "this fact; omit or set to false when inferred implicitly."
+                    ),
                 },
             },
             "required": ["category", "content"],
@@ -227,6 +230,20 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
         },
     },
 ]
+
+
+WRITE_TOOLS: frozenset[str] = frozenset(
+    {
+        "create_task",
+        "update_task",
+        "delete_task",
+        "propose_task_breakdown",
+        "create_reminder",
+        "delete_reminder",
+        "save_memory",
+        "delete_memory",
+    }
+)
 
 
 @dataclass
@@ -251,6 +268,7 @@ async def dispatch_tool_call(
     conversation_id: str | None = None,
     tool_name: str,
     arguments: dict[str, Any],
+    require_approval: bool = False,
 ) -> ToolExecutionResult:
     clean_args = {k: v for k, v in arguments.items() if k != "user_id"}
 
@@ -326,16 +344,7 @@ async def dispatch_tool_call(
                 proposal=None,
             )
 
-        elif tool_name in (
-            "create_task",
-            "update_task",
-            "delete_task",
-            "propose_task_breakdown",
-            "create_reminder",
-            "delete_reminder",
-            "save_memory",
-            "delete_memory",
-        ):
+        elif tool_name in WRITE_TOOLS:
             proposal = await propose_or_execute_action(
                 db,
                 user_id,
@@ -343,6 +352,7 @@ async def dispatch_tool_call(
                 payload=clean_args,
                 conversation_id=conversation_id,
                 actor="assistant",
+                require_approval=require_approval,
             )
             if proposal.status == "executed":
                 summary = f"Executed {tool_name}"

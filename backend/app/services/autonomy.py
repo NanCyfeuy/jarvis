@@ -4,10 +4,11 @@ from typing import Any
 from fastapi import HTTPException, status
 from fastapi.encoders import jsonable_encoder
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.autonomy import ActionProposal
+from app.models.base import utcnow
 from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
 from app.schemas.autonomy import (
@@ -41,9 +42,17 @@ ACTION_RISK_LEVEL: dict[str, str] = {
 
 def _resolve_rule_key(action_type: str, payload: dict[str, Any]) -> str:
     if action_type == "save_memory":
-        is_explicit = bool(payload.get("explicit", True))
+        is_explicit = payload.get("explicit") is True
         return "save_memory_explicit" if is_explicit else "save_memory_implicit"
     return action_type
+
+
+def runs_without_approval(
+    autonomy_rules: dict[str, int], action_type: str, payload: dict[str, Any]
+) -> bool:
+    if action_type not in ACTION_RISK_LEVEL:
+        return False
+    return autonomy_rules.get(_resolve_rule_key(action_type, payload), 3) >= 4
 
 
 def _sanitize_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -109,7 +118,7 @@ async def _execute_action_inner(
 ) -> tuple[dict[str, Any], dict[str, Any] | None, str, str | None]:
     if action_type == "create_task":
         req = TaskCreate.model_validate(payload)
-        out = await create_task(db, user_id, req, record_audit=False)
+        out = await create_task(db, user_id, req, record_audit=False, commit=False)
         result = {"task_id": out.id, "task": out.model_dump(mode="json")}
         undo = {"undo_action": "delete_task", "task_id": out.id}
         return result, undo, "task", out.id
@@ -131,7 +140,7 @@ async def _execute_action_inner(
         prev_snapshot = TaskOut.model_validate(existing).model_dump(mode="json")
         fields = {k: v for k, v in payload.items() if k != "task_id"}
         req = TaskUpdate.model_validate(fields)
-        out = await update_task(db, user_id, task_id, req, record_audit=False)
+        out = await update_task(db, user_id, task_id, req, record_audit=False, commit=False)
         result = {"task_id": out.id, "task": out.model_dump(mode="json")}
         undo = {"undo_action": "restore_task", "task_id": out.id, "previous": prev_snapshot}
         return result, undo, "task", out.id
@@ -151,7 +160,7 @@ async def _execute_action_inner(
                 detail={"code": "TASK_NOT_FOUND", "message": "Task not found", "details": {}},
             )
         snapshot = TaskOut.model_validate(existing).model_dump(mode="json")
-        await delete_task(db, user_id, task_id, record_audit=False)
+        await delete_task(db, user_id, task_id, record_audit=False, commit=False)
         result = {"deleted_task_id": task_id}
         undo = {"undo_action": "recreate_task", "task": snapshot}
         return result, undo, "task", task_id
@@ -181,7 +190,7 @@ async def _execute_action_inner(
                 if payload.get("parent_task_id"):
                     item_clean["parent_task_id"] = payload["parent_task_id"]
             req = TaskCreate.model_validate(item_clean)
-            out = await create_task(db, user_id, req, record_audit=False)
+            out = await create_task(db, user_id, req, record_audit=False, commit=False)
             created_ids.append(out.id)
         result = {"created_task_ids": created_ids}
         undo = {"undo_action": "delete_tasks", "task_ids": created_ids}
@@ -189,7 +198,7 @@ async def _execute_action_inner(
 
     if action_type == "create_reminder":
         req = ReminderCreate.model_validate(payload)
-        out = await create_reminder(db, user_id, req, record_audit=False)
+        out = await create_reminder(db, user_id, req, record_audit=False, commit=False)
         result = {"reminder_id": out.id, "reminder": out.model_dump(mode="json")}
         undo = {"undo_action": "delete_reminder", "reminder_id": out.id}
         return result, undo, "reminder", out.id
@@ -219,7 +228,7 @@ async def _execute_action_inner(
                 },
             )
         snapshot = ReminderOut.model_validate(existing).model_dump(mode="json")
-        await delete_reminder(db, user_id, reminder_id, record_audit=False)
+        await delete_reminder(db, user_id, reminder_id, record_audit=False, commit=False)
         result = {"deleted_reminder_id": reminder_id}
         undo = {"undo_action": "recreate_reminder", "reminder": snapshot}
         return result, undo, "reminder", reminder_id
@@ -232,7 +241,7 @@ async def _execute_action_inner(
             if req.is_active
             else None
         )
-        out = await create_memory(db, user_id, req, record_audit=False)
+        out = await create_memory(db, user_id, req, record_audit=False, commit=False)
         if existing_dup is not None and out.id == existing_dup[0].id:
             result = {
                 "memory_id": out.id,
@@ -265,7 +274,7 @@ async def _execute_action_inner(
                 detail={"code": "MEMORY_NOT_FOUND", "message": "Memory not found", "details": {}},
             )
         snapshot = _to_memory_out(existing).model_dump(mode="json")
-        await delete_memory(db, user_id, memory_id, record_audit=False)
+        await delete_memory(db, user_id, memory_id, record_audit=False, commit=False)
         result = {"deleted_memory_id": memory_id}
         undo = {"undo_action": "recreate_memory", "memory": snapshot}
         return result, undo, "memory", memory_id
@@ -292,7 +301,7 @@ async def _perform_undo(
         if task_id:
             res = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
             if res.scalar_one_or_none() is not None:
-                await delete_task(db, user_id, task_id, record_audit=False)
+                await delete_task(db, user_id, task_id, record_audit=False, commit=False)
         return "task", task_id
 
     if undo_action == "restore_task":
@@ -347,7 +356,7 @@ async def _perform_undo(
         for tid in task_ids:
             res = await db.execute(select(Task).where(Task.id == tid, Task.user_id == user_id))
             if res.scalar_one_or_none() is not None:
-                await delete_task(db, user_id, tid, record_audit=False)
+                await delete_task(db, user_id, tid, record_audit=False, commit=False)
         return "task", None
 
     if undo_action == "delete_reminder":
@@ -357,7 +366,7 @@ async def _perform_undo(
                 select(Reminder).where(Reminder.id == r_id, Reminder.user_id == user_id)
             )
             if res.scalar_one_or_none() is not None:
-                await delete_reminder(db, user_id, r_id, record_audit=False)
+                await delete_reminder(db, user_id, r_id, record_audit=False, commit=False)
         return "reminder", r_id
 
     if undo_action == "recreate_reminder":
@@ -390,7 +399,7 @@ async def _perform_undo(
                 select(Memory).where(Memory.id == m_id, Memory.user_id == user_id)
             )
             if res.scalar_one_or_none() is not None:
-                await delete_memory(db, user_id, m_id, record_audit=False)
+                await delete_memory(db, user_id, m_id, record_audit=False, commit=False)
         return "memory", m_id
 
     if undo_action == "recreate_memory":
@@ -424,6 +433,7 @@ async def propose_or_execute_action(
     payload: dict[str, Any],
     conversation_id: str | None = None,
     actor: str = "assistant",
+    require_approval: bool = False,
 ) -> ActionProposalOut:
     if action_type not in ACTION_RISK_LEVEL:
         raise HTTPException(
@@ -452,63 +462,76 @@ async def propose_or_execute_action(
             },
         )
 
+    if require_approval and level >= 4:
+        level = 3
+
     if level >= 4:
-        result_json, undo_payload_json, target_type, target_id = await _execute_action(
-            db, user_id, action_type, clean_payload
-        )
+        async with db.begin_nested():
+            result_json, undo_payload_json, target_type, target_id = await _execute_action(
+                db, user_id, action_type, clean_payload
+            )
+            proposal = ActionProposal(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                action_type=action_type,
+                risk_level=risk_level,
+                payload_json=clean_payload,
+                status="executed",
+                result_json=result_json,
+                undo_payload_json=undo_payload_json,
+            )
+            db.add(proposal)
+            await db.flush()
+            await record_audit_log(
+                db,
+                user_id,
+                actor=actor,
+                action_type=action_type,
+                target_type=target_type,
+                target_id=target_id,
+                status="executed",
+                details={"proposal_id": proposal.id, "auto_executed": True},
+                commit=False,
+            )
+        try:
+            await db.commit()
+        except BaseException:
+            await db.rollback()
+            raise
+        await db.refresh(proposal)
+        return to_action_proposal_out(proposal)
+
+    # level in (2, 3): propose only
+    async with db.begin_nested():
         proposal = ActionProposal(
             user_id=user_id,
             conversation_id=conversation_id,
             action_type=action_type,
             risk_level=risk_level,
             payload_json=clean_payload,
-            status="executed",
-            result_json=result_json,
-            undo_payload_json=undo_payload_json,
+            status="pending",
+            result_json=None,
+            undo_payload_json=None,
         )
         db.add(proposal)
         await db.flush()
+        target_type = _infer_target_type(action_type)
         await record_audit_log(
             db,
             user_id,
             actor=actor,
             action_type=action_type,
             target_type=target_type,
-            target_id=target_id,
-            status="executed",
-            details={"proposal_id": proposal.id, "auto_executed": True},
+            target_id=None,
+            status="proposed",
+            details={"proposal_id": proposal.id},
             commit=False,
         )
+    try:
         await db.commit()
-        await db.refresh(proposal)
-        return to_action_proposal_out(proposal)
-
-    # level in (2, 3): propose only
-    proposal = ActionProposal(
-        user_id=user_id,
-        conversation_id=conversation_id,
-        action_type=action_type,
-        risk_level=risk_level,
-        payload_json=clean_payload,
-        status="pending",
-        result_json=None,
-        undo_payload_json=None,
-    )
-    db.add(proposal)
-    await db.flush()
-    target_type = _infer_target_type(action_type)
-    await record_audit_log(
-        db,
-        user_id,
-        actor=actor,
-        action_type=action_type,
-        target_type=target_type,
-        target_id=None,
-        status="proposed",
-        details={"proposal_id": proposal.id},
-        commit=False,
-    )
-    await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
     await db.refresh(proposal)
     return to_action_proposal_out(proposal)
 
@@ -547,23 +570,35 @@ async def approve_action_proposal(
     proposal_id: str,
     payload_override: dict[str, Any] | None = None,
 ) -> ActionProposalOut:
-    res = await db.execute(
-        select(ActionProposal).where(
+    if db.in_transaction() and not (db.new or db.dirty or db.deleted):
+        await db.rollback()
+
+    claim = await db.execute(
+        update(ActionProposal)
+        .where(
             ActionProposal.id == proposal_id,
             ActionProposal.user_id == user_id,
+            ActionProposal.status == "pending",
         )
+        .values(status="executed", updated_at=utcnow())
     )
-    proposal = res.scalar_one_or_none()
-    if proposal is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PROPOSAL_NOT_FOUND",
-                "message": "Action proposal not found",
-                "details": {},
-            },
+    if (claim.rowcount or 0) == 0:
+        res = await db.execute(
+            select(ActionProposal).where(
+                ActionProposal.id == proposal_id,
+                ActionProposal.user_id == user_id,
+            )
         )
-    if proposal.status != "pending":
+        proposal = res.scalar_one_or_none()
+        if proposal is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "PROPOSAL_NOT_FOUND",
+                    "message": "Action proposal not found",
+                    "details": {},
+                },
+            )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
@@ -573,32 +608,50 @@ async def approve_action_proposal(
             },
         )
 
-    current_payload = dict(proposal.payload_json) if isinstance(proposal.payload_json, dict) else {}
-    if payload_override:
-        clean_override = _sanitize_payload(payload_override)
-        current_payload.update(clean_override)
-        proposal.payload_json = current_payload
+    try:
+        res = await db.execute(
+            select(ActionProposal)
+            .where(
+                ActionProposal.id == proposal_id,
+                ActionProposal.user_id == user_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        proposal = res.scalar_one()
 
-    result_json, undo_payload_json, target_type, target_id = await _execute_action(
-        db, user_id, proposal.action_type, current_payload
-    )
+        current_payload = (
+            dict(proposal.payload_json) if isinstance(proposal.payload_json, dict) else {}
+        )
+        if payload_override:
+            clean_override = _sanitize_payload(payload_override)
+            current_payload.update(clean_override)
 
-    proposal.status = "executed"
-    proposal.result_json = result_json
-    proposal.undo_payload_json = undo_payload_json
+        result_json, undo_payload_json, target_type, target_id = await _execute_action(
+            db, user_id, proposal.action_type, current_payload
+        )
 
-    await record_audit_log(
-        db,
-        user_id,
-        actor="user",
-        action_type=proposal.action_type,
-        target_type=target_type,
-        target_id=target_id,
-        status="approved_and_executed",
-        details={"proposal_id": proposal.id},
-        commit=False,
-    )
-    await db.commit()
+        if payload_override:
+            proposal.payload_json = current_payload
+        proposal.status = "executed"
+        proposal.result_json = result_json
+        proposal.undo_payload_json = undo_payload_json
+
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type=proposal.action_type,
+            target_type=target_type,
+            target_id=target_id,
+            status="approved_and_executed",
+            details={"proposal_id": proposal.id},
+            commit=False,
+        )
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+
     await db.refresh(proposal)
     return to_action_proposal_out(proposal)
 
@@ -609,23 +662,35 @@ async def reject_action_proposal(
     proposal_id: str,
     reason: str | None = None,
 ) -> ActionProposalOut:
-    res = await db.execute(
-        select(ActionProposal).where(
+    if db.in_transaction() and not (db.new or db.dirty or db.deleted):
+        await db.rollback()
+
+    claim = await db.execute(
+        update(ActionProposal)
+        .where(
             ActionProposal.id == proposal_id,
             ActionProposal.user_id == user_id,
+            ActionProposal.status == "pending",
         )
+        .values(status="rejected", updated_at=utcnow())
     )
-    proposal = res.scalar_one_or_none()
-    if proposal is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PROPOSAL_NOT_FOUND",
-                "message": "Action proposal not found",
-                "details": {},
-            },
+    if (claim.rowcount or 0) == 0:
+        res = await db.execute(
+            select(ActionProposal).where(
+                ActionProposal.id == proposal_id,
+                ActionProposal.user_id == user_id,
+            )
         )
-    if proposal.status != "pending":
+        proposal = res.scalar_one_or_none()
+        if proposal is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "PROPOSAL_NOT_FOUND",
+                    "message": "Action proposal not found",
+                    "details": {},
+                },
+            )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
@@ -635,24 +700,38 @@ async def reject_action_proposal(
             },
         )
 
-    proposal.status = "rejected"
-    details: dict[str, Any] = {"proposal_id": proposal.id}
-    if reason:
-        details["reason"] = reason
+    try:
+        res = await db.execute(
+            select(ActionProposal)
+            .where(
+                ActionProposal.id == proposal_id,
+                ActionProposal.user_id == user_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        proposal = res.scalar_one()
 
-    target_type = _infer_target_type(proposal.action_type)
-    await record_audit_log(
-        db,
-        user_id,
-        actor="user",
-        action_type=proposal.action_type,
-        target_type=target_type,
-        target_id=None,
-        status="rejected",
-        details=details,
-        commit=False,
-    )
-    await db.commit()
+        details: dict[str, Any] = {"proposal_id": proposal.id}
+        if reason:
+            details["reason"] = reason
+
+        target_type = _infer_target_type(proposal.action_type)
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type=proposal.action_type,
+            target_type=target_type,
+            target_id=None,
+            status="rejected",
+            details=details,
+            commit=False,
+        )
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+
     await db.refresh(proposal)
     return to_action_proposal_out(proposal)
 
@@ -662,27 +741,37 @@ async def undo_action_proposal(
     user_id: str,
     proposal_id: str,
 ) -> ActionProposalOut:
-    res = await db.execute(
-        select(ActionProposal).where(
+    if db.in_transaction() and not (db.new or db.dirty or db.deleted):
+        await db.rollback()
+
+    claim = await db.execute(
+        update(ActionProposal)
+        .where(
             ActionProposal.id == proposal_id,
             ActionProposal.user_id == user_id,
+            ActionProposal.status == "executed",
         )
+        .values(status="undone", updated_at=utcnow())
     )
-    proposal = res.scalar_one_or_none()
-    if proposal is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PROPOSAL_NOT_FOUND",
-                "message": "Action proposal not found",
-                "details": {},
-            },
+    if (claim.rowcount or 0) == 0:
+        res = await db.execute(
+            select(ActionProposal).where(
+                ActionProposal.id == proposal_id,
+                ActionProposal.user_id == user_id,
+            )
         )
-
-    if proposal.status == "undone":
-        return to_action_proposal_out(proposal)
-
-    if proposal.status != "executed":
+        proposal = res.scalar_one_or_none()
+        if proposal is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "PROPOSAL_NOT_FOUND",
+                    "message": "Action proposal not found",
+                    "details": {},
+                },
+            )
+        if proposal.status == "undone":
+            return to_action_proposal_out(proposal)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
@@ -692,31 +781,44 @@ async def undo_action_proposal(
             },
         )
 
-    if not proposal.undo_payload_json:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={
-                "code": "ACTION_NOT_UNDOABLE",
-                "message": "Proposal has no undo information",
-                "details": {},
-            },
+    try:
+        res = await db.execute(
+            select(ActionProposal)
+            .where(
+                ActionProposal.id == proposal_id,
+                ActionProposal.user_id == user_id,
+            )
+            .execution_options(populate_existing=True)
         )
+        proposal = res.scalar_one()
 
-    target_type, target_id = await _perform_undo(db, user_id, proposal.undo_payload_json)
+        if not proposal.undo_payload_json:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "ACTION_NOT_UNDOABLE",
+                    "message": "Proposal has no undo information",
+                    "details": {},
+                },
+            )
 
-    proposal.status = "undone"
+        target_type, target_id = await _perform_undo(db, user_id, proposal.undo_payload_json)
 
-    await record_audit_log(
-        db,
-        user_id,
-        actor="user",
-        action_type=f"undo:{proposal.action_type}",
-        target_type=target_type,
-        target_id=target_id,
-        status="undone",
-        details={"proposal_id": proposal.id},
-        commit=False,
-    )
-    await db.commit()
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type=f"undo:{proposal.action_type}",
+            target_type=target_type,
+            target_id=target_id,
+            status="undone",
+            details={"proposal_id": proposal.id},
+            commit=False,
+        )
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+
     await db.refresh(proposal)
     return to_action_proposal_out(proposal)

@@ -17,7 +17,7 @@ from app.schemas.conversation import (
     ConversationOut,
     SendMessageRequest,
 )
-from app.services.autonomy import propose_or_execute_action
+from app.services.autonomy import propose_or_execute_action, runs_without_approval
 from app.services.context_builder import build_chat_messages
 from app.services.conversation import (
     create_conversation,
@@ -29,6 +29,7 @@ from app.services.conversation import (
 from app.services.llm_adapter import LLMError, _sanitize, call_llm
 from app.services.llm_config import resolve_llm_slot
 from app.services.memory_retrieval import find_similar_memory
+from app.services.preference import get_user_preferences
 from app.services.tools import ASSISTANT_TOOLS, dispatch_tool_call
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -188,6 +189,7 @@ async def send_message_endpoint(
                 total_completion_tokens = 0
                 final_text = ""
                 completed_without_tools = False
+                has_auto_executed = False
 
                 for _ in range(4):
                     resp = await call_llm(smart_config, prompt_messages, tools=ASSISTANT_TOOLS)
@@ -195,6 +197,13 @@ async def send_message_endpoint(
                     total_completion_tokens += resp.usage.completion_tokens
 
                     if resp.tool_calls:
+                        # Only one change per turn may run unattended; batches need approval.
+                        rules = (await get_user_preferences(stream_db, user_id)).autonomy_rules
+                        unattended_count = sum(
+                            runs_without_approval(rules, tc.name, tc.arguments)
+                            for tc in resp.tool_calls
+                        )
+                        round_requires_approval = has_auto_executed or unattended_count > 1
                         prompt_messages.append(
                             {
                                 "role": "assistant",
@@ -231,6 +240,7 @@ async def send_message_endpoint(
                                 conversation_id=conversation_id,
                                 tool_name=tc.name,
                                 arguments=tc.arguments,
+                                require_approval=round_requires_approval,
                             )
 
                             yield _format_sse(
@@ -244,6 +254,7 @@ async def send_message_endpoint(
 
                             if res.proposal is not None:
                                 if res.proposal.status == "executed":
+                                    has_auto_executed = True
                                     yield _format_sse(
                                         "action_executed",
                                         {

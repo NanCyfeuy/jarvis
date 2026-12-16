@@ -64,6 +64,7 @@ async def create_reminder(
     req: ReminderCreate,
     *,
     record_audit: bool = True,
+    commit: bool = True,
 ) -> ReminderOut:
     if req.task_id is not None:
         task_result = await db.execute(
@@ -100,8 +101,11 @@ async def create_reminder(
             details={"title": reminder.title},
             commit=False,
         )
-    await db.commit()
-    await db.refresh(reminder)
+    if commit:
+        await db.commit()
+        await db.refresh(reminder)
+    else:
+        await db.flush()
     return ReminderOut.model_validate(reminder)
 
 
@@ -112,6 +116,7 @@ async def update_reminder(
     req: ReminderUpdate,
     *,
     record_audit: bool = True,
+    commit: bool = True,
 ) -> ReminderOut:
     result = await db.execute(
         select(Reminder).where(Reminder.id == reminder_id, Reminder.user_id == user_id)
@@ -164,8 +169,11 @@ async def update_reminder(
             commit=False,
         )
 
-    await db.commit()
-    await db.refresh(reminder)
+    if commit:
+        await db.commit()
+        await db.refresh(reminder)
+    else:
+        await db.flush()
     return ReminderOut.model_validate(reminder)
 
 
@@ -175,6 +183,7 @@ async def delete_reminder(
     reminder_id: str,
     *,
     record_audit: bool = True,
+    commit: bool = True,
 ) -> None:
     result = await db.execute(
         select(Reminder).where(Reminder.id == reminder_id, Reminder.user_id == user_id)
@@ -204,4 +213,7 @@ async def delete_reminder(
         )
 
     await db.delete(reminder)
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
