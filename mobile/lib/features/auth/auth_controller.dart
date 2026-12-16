@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/storage/token_storage.dart';
 
 enum AuthPhase { checking, unauthenticated, authenticated }
@@ -15,18 +16,24 @@ class AuthController extends ChangeNotifier {
   AuthController({
     required JarvisApiClient apiClient,
     required TokenStorage storage,
+    ReminderNotificationScheduler? notificationScheduler,
     ThemeMode initialThemeMode = ThemeMode.system,
     String defaultServerUrl = kDefaultServerUrl,
   })  : _apiClient = apiClient,
         _storage = storage,
+        _notificationScheduler =
+            notificationScheduler ?? LocalReminderNotificationService(),
         _themeMode = initialThemeMode,
         _defaultServerUrl = defaultServerUrl.trim();
 
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
+  final ReminderNotificationScheduler _notificationScheduler;
   final String _defaultServerUrl;
 
   JarvisApiClient get apiClient => _apiClient;
+  ReminderNotificationScheduler get notificationScheduler =>
+      _notificationScheduler;
 
   AuthPhase _phase = AuthPhase.checking;
   AuthFormMode _formMode = AuthFormMode.login;
@@ -385,7 +392,14 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _apiClient.logout();
+    await _notificationScheduler.cancelAllReminders();
+    try {
+      await _apiClient.logout();
+    } catch (_) {
+      // Best-effort remote revoke; the local session ends either way.
+    }
+    // The tabs stay active while the server replies, so a sync may have run since.
+    await _notificationScheduler.cancelAllReminders();
     _currentUser = null;
     _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;

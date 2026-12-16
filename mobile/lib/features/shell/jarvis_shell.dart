@@ -88,7 +88,8 @@ class _JarvisShellState extends State<JarvisShell> {
     );
     tasks = TasksController(
       apiClient: auth.apiClient,
-      notificationScheduler: widget.notificationScheduler,
+      notificationScheduler:
+          widget.notificationScheduler ?? auth.notificationScheduler,
       onWorkspaceMutated: () => home.load(),
     );
     final chat = ChatController(

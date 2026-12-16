@@ -143,8 +143,15 @@ class TasksController extends ChangeNotifier {
   }
 
   Future<void> requestNotificationPermission() async {
+    if (_disposed) {
+      return;
+    }
+    final startEpoch = _notificationScheduler.lifecycleEpoch;
     final granted = await _notificationScheduler
         .requestPermissionOrOpenSettings();
+    if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
+      return;
+    }
     if (granted) {
       await _notificationScheduler.syncReminders(
         _reminders,
@@ -155,17 +162,25 @@ class TasksController extends ChangeNotifier {
   }
 
   Future<void> refreshNotificationSync() async {
-    if (!_hasLoaded) {
+    if (_disposed || !_hasLoaded) {
       return;
     }
+    final startEpoch = _notificationScheduler.lifecycleEpoch;
     await _notificationScheduler.syncReminders(
       _reminders,
       allowPermissionPrompt: false,
     );
+    if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
+      return;
+    }
     _safeNotify();
   }
 
   Future<void> load() async {
+    if (_disposed) {
+      return;
+    }
+    final startEpoch = _notificationScheduler.lifecycleEpoch;
     _isLoading = true;
     _errorMessage = null;
     _safeNotify();
@@ -175,10 +190,16 @@ class TasksController extends ChangeNotifier {
         _apiClient.getJson('/api/v1/tasks'),
         _apiClient.getJson('/api/v1/reminders'),
       ]);
+      if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
+        return;
+      }
 
       _tasks = _parseTaskList(results[0]);
       _reminders = _parseReminderList(results[1]);
       await _notificationScheduler.syncReminders(_reminders);
+      if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
+        return;
+      }
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -301,6 +322,7 @@ class TasksController extends ChangeNotifier {
       return null;
     }
 
+    final startEpoch = _notificationScheduler.lifecycleEpoch;
     _isSubmitting = true;
     _errorMessage = null;
     _safeNotify();
@@ -316,12 +338,18 @@ class TasksController extends ChangeNotifier {
         '/api/v1/reminders',
         body: body,
       );
+      if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
+        return null;
+      }
       if (decoded is! Map<String, dynamic>) {
         return null;
       }
       final created = ReminderItem.fromJson(decoded);
       _reminders = <ReminderItem>[created, ..._reminders];
       await _notificationScheduler.scheduleReminder(created);
+      if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
+        return null;
+      }
       _errorMessage = null;
       _onWorkspaceMutated?.call();
       return created;

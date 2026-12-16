@@ -221,7 +221,7 @@ class JarvisApiClient {
             if (refreshToken != null && refreshToken.isNotEmpty)
               'refresh_token': refreshToken,
           }),
-        );
+        ).timeout(_requestTimeout);
       }
     } catch (_) {
       // Best-effort remote revoke; local tokens are always cleared below.
