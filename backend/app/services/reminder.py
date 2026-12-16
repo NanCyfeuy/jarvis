@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.productivity import Reminder, Task
@@ -52,7 +52,17 @@ async def list_reminders(
     total_result = await db.execute(count_query)
     total = total_result.scalar() or 0
 
-    query = query.order_by(Reminder.remind_at.asc()).limit(limit)
+    if from_time is None and to_time is None and upcoming_hours is None:
+        now_utc = datetime.now(UTC)
+        is_upcoming = (Reminder.status == "scheduled") & (Reminder.remind_at >= now_utc)
+        query = query.order_by(
+            case((is_upcoming, 0), else_=1).asc(),
+            case((is_upcoming, Reminder.remind_at)).asc(),
+            Reminder.remind_at.desc(),
+        )
+    else:
+        query = query.order_by(Reminder.remind_at.asc())
+    query = query.limit(limit)
     result = await db.execute(query)
     items = [ReminderOut.model_validate(row) for row in result.scalars().all()]
     return ReminderListResponse(items=items, total=total)

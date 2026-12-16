@@ -55,7 +55,13 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     "enum": ["low", "medium", "high", "urgent"],
                     "description": "Priority level",
                 },
-                "due_at": {"type": "string", "description": "ISO timestamp for due date"},
+                "due_at": {
+                    "type": "string",
+                    "description": (
+                        "ISO 8601 timestamp with UTC offset "
+                        "(e.g. 2026-12-18T09:00:00+07:00) for due date"
+                    ),
+                },
                 "project_tag": {"type": "string", "description": "Project tag"},
             },
             "required": ["title"],
@@ -80,7 +86,13 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     "enum": ["low", "medium", "high", "urgent"],
                     "description": "New priority",
                 },
-                "due_at": {"type": "string", "description": "New due timestamp in ISO format"},
+                "due_at": {
+                    "type": "string",
+                    "description": (
+                        "New due timestamp in ISO 8601 format with UTC offset "
+                        "(e.g. 2026-12-18T09:00:00+07:00)"
+                    ),
+                },
                 "project_tag": {"type": "string", "description": "New project tag"},
             },
             "required": ["task_id"],
@@ -113,6 +125,13 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                             "title": {"type": "string"},
                             "description": {"type": "string"},
                             "priority": {"type": "string"},
+                            "due_at": {
+                                "type": "string",
+                                "description": (
+                                    "Optional due date as ISO 8601 timestamp with UTC offset "
+                                    "(e.g. 2026-12-18T09:00:00+07:00)"
+                                ),
+                            },
                         },
                         "required": ["title"],
                     },
@@ -153,7 +172,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 "title": {"type": "string", "description": "Reminder text"},
                 "remind_at": {
                     "type": "string",
-                    "description": "ISO timestamp when reminder should fire",
+                    "description": (
+                        "Future ISO 8601 timestamp with UTC offset "
+                        "(e.g. 2026-12-18T09:00:00+07:00) when reminder should fire"
+                    ),
                 },
                 "task_id": {"type": "string", "description": "Optional associated task ID"},
             },

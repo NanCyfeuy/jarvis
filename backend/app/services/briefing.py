@@ -1,8 +1,7 @@
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import UTC, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -20,6 +19,7 @@ from app.schemas.briefing import (
     ProactiveInsightsResponse,
 )
 from app.schemas.preference import ProactivityLevel
+from app.services.common import resolve_timezone
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
 from app.services.preference import get_or_create_preference
@@ -54,16 +54,6 @@ def _parse_hhmm(raw: Any) -> int | None:
     hour = int(raw[:2])
     minute = int(raw[3:5])
     return hour * 60 + minute
-
-
-def _resolve_timezone(tz_name: str | None) -> tuple[tzinfo, str]:
-    cleaned = (tz_name or "").strip()
-    if not cleaned or cleaned.upper() == "UTC":
-        return UTC, "UTC"
-    try:
-        return ZoneInfo(cleaned), cleaned
-    except (ZoneInfoNotFoundError, KeyError, ValueError):
-        return UTC, "UTC"
 
 
 def _normalize_proactivity(level: str | None) -> ProactivityLevel:
@@ -110,7 +100,7 @@ async def _collect_briefing_context(
     now_utc: datetime | None = None,
 ) -> _BriefingContext:
     pref = await get_or_create_preference(db, user_id)
-    zone, timezone_label = _resolve_timezone(pref.timezone)
+    zone, timezone_label = resolve_timezone(pref.timezone)
     language = (pref.language or "en").strip() or "en"
     is_id = language.lower().startswith("id")
     proactivity_level = _normalize_proactivity(pref.proactivity_level)

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.productivity import Reminder, Task
@@ -55,7 +55,9 @@ async def list_tasks(
     total_result = await db.execute(count_query)
     total = total_result.scalar() or 0
 
+    is_closed = case((Task.status.in_(["done", "archived"]), 1), else_=0)
     query = query.order_by(
+        is_closed.asc(),
         Task.due_at.is_(None),
         Task.due_at.asc(),
         Task.created_at.desc(),

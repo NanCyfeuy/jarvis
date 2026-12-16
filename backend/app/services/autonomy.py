@@ -1,9 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any
 
 from fastapi import HTTPException, status
 from fastapi.encoders import jsonable_encoder
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,7 @@ from app.schemas.memory import MemoryCreate
 from app.schemas.reminder import ReminderCreate, ReminderOut
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
 from app.services.audit import record_audit_log
-from app.services.common import ensure_utc
+from app.services.common import ensure_utc, resolve_timezone
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
 from app.services.preference import get_user_preferences
@@ -55,10 +55,75 @@ def runs_without_approval(
     return autonomy_rules.get(_resolve_rule_key(action_type, payload), 3) >= 4
 
 
+_DATETIME_ADAPTER = TypeAdapter(datetime)
+
+
 def _sanitize_payload(payload: dict[str, Any]) -> dict[str, Any]:
     clean = dict(payload)
     clean.pop("user_id", None)
     return clean
+
+
+def _localize_naive_timestamp(value: Any, user_tz: tzinfo) -> Any:
+    if value is None or isinstance(value, bool):
+        return value
+    try:
+        parsed = _DATETIME_ADAPTER.validate_python(value)
+    except ValidationError:
+        return value
+    if parsed.tzinfo is not None:
+        return value
+    return parsed.replace(tzinfo=user_tz).isoformat()
+
+
+def _normalize_action_payload_times(
+    action_type: str,
+    payload: dict[str, Any],
+    user_tz: tzinfo,
+) -> dict[str, Any]:
+    normalized = dict(payload)
+    if action_type == "create_reminder" and "remind_at" in normalized:
+        normalized["remind_at"] = _localize_naive_timestamp(normalized["remind_at"], user_tz)
+    elif action_type in ("create_task", "update_task") and "due_at" in normalized:
+        normalized["due_at"] = _localize_naive_timestamp(normalized["due_at"], user_tz)
+    elif action_type == "propose_task_breakdown" and isinstance(normalized.get("tasks"), list):
+        new_tasks: list[Any] = []
+        for item in normalized["tasks"]:
+            if isinstance(item, dict) and "due_at" in item:
+                item_copy = dict(item)
+                item_copy["due_at"] = _localize_naive_timestamp(item_copy["due_at"], user_tz)
+                new_tasks.append(item_copy)
+            else:
+                new_tasks.append(item)
+        normalized["tasks"] = new_tasks
+    return normalized
+
+
+def _validate_reminder_not_in_past(raw_remind_at: Any) -> None:
+    if raw_remind_at is None or isinstance(raw_remind_at, bool):
+        return
+    try:
+        parsed = _DATETIME_ADAPTER.validate_python(raw_remind_at)
+    except ValidationError:
+        return
+    remind_utc = ensure_utc(parsed)
+    now_utc = datetime.now(UTC)
+    if remind_utc is not None and remind_utc <= now_utc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "REMINDER_IN_PAST",
+                "message": (
+                    f"remind_at ({remind_utc.isoformat()}) is in the past "
+                    f"(current UTC time is {now_utc.isoformat()}). "
+                    "Provide a future ISO 8601 timestamp with UTC offset."
+                ),
+                "details": {
+                    "remind_at": remind_utc.isoformat(),
+                    "now_utc": now_utc.isoformat(),
+                },
+            },
+        )
 
 
 def _infer_target_type(action_type: str) -> str:
@@ -198,6 +263,7 @@ async def _execute_action_inner(
 
     if action_type == "create_reminder":
         req = ReminderCreate.model_validate(payload)
+        _validate_reminder_not_in_past(req.remind_at)
         out = await create_reminder(db, user_id, req, record_audit=False, commit=False)
         result = {"reminder_id": out.id, "reminder": out.model_dump(mode="json")}
         undo = {"undo_action": "delete_reminder", "reminder_id": out.id}
@@ -462,6 +528,11 @@ async def propose_or_execute_action(
             },
         )
 
+    user_tz, _ = resolve_timezone(pref.timezone)
+    clean_payload = _normalize_action_payload_times(action_type, clean_payload, user_tz)
+    if action_type == "create_reminder":
+        _validate_reminder_not_in_past(clean_payload.get("remind_at"))
+
     if require_approval and level >= 4:
         level = 3
 
@@ -570,6 +641,9 @@ async def approve_action_proposal(
     proposal_id: str,
     payload_override: dict[str, Any] | None = None,
 ) -> ActionProposalOut:
+    pref = await get_user_preferences(db, user_id)
+    user_tz, _ = resolve_timezone(pref.timezone)
+
     if db.in_transaction() and not (db.new or db.dirty or db.deleted):
         await db.rollback()
 
@@ -626,11 +700,15 @@ async def approve_action_proposal(
             clean_override = _sanitize_payload(payload_override)
             current_payload.update(clean_override)
 
+        current_payload = _normalize_action_payload_times(
+            proposal.action_type, current_payload, user_tz
+        )
+
         result_json, undo_payload_json, target_type, target_id = await _execute_action(
             db, user_id, proposal.action_type, current_payload
         )
 
-        if payload_override:
+        if payload_override or current_payload != proposal.payload_json:
             proposal.payload_json = current_payload
         proposal.status = "executed"
         proposal.result_json = result_json
