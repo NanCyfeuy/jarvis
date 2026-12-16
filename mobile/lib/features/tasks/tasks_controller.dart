@@ -54,6 +54,23 @@ class TasksController extends ChangeNotifier {
 
   int get overdueCount => _tasks.where((task) => task.isOverdue).length;
   int get syncedAlarmsCount => _notificationScheduler.syncedCount;
+  ReminderNotificationPermissionStatus get notificationPermissionStatus =>
+      _notificationScheduler.permissionStatus;
+  int get upcomingRemindersCount {
+    final nowUtc = DateTime.now().toUtc();
+    return _reminders
+        .where(
+          (reminder) =>
+              reminder.status == 'scheduled' &&
+              reminder.remindAt.toUtc().isAfter(nowUtc),
+        )
+        .length;
+  }
+
+  bool get showNotificationPermissionWarning =>
+      notificationPermissionStatus ==
+          ReminderNotificationPermissionStatus.denied &&
+      upcomingRemindersCount > 0;
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   bool get isSubmitting => _isSubmitting;
@@ -123,6 +140,29 @@ class TasksController extends ChangeNotifier {
           ),
         )
         .toList();
+  }
+
+  Future<void> requestNotificationPermission() async {
+    final granted = await _notificationScheduler
+        .requestPermissionOrOpenSettings();
+    if (granted) {
+      await _notificationScheduler.syncReminders(
+        _reminders,
+        allowPermissionPrompt: false,
+      );
+    }
+    _safeNotify();
+  }
+
+  Future<void> refreshNotificationSync() async {
+    if (!_hasLoaded) {
+      return;
+    }
+    await _notificationScheduler.syncReminders(
+      _reminders,
+      allowPermissionPrompt: false,
+    );
+    _safeNotify();
   }
 
   Future<void> load() async {

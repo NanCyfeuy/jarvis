@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/domain_models.dart';
+import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import 'tasks_controller.dart';
 
@@ -24,7 +25,8 @@ class TasksScreen extends StatefulWidget {
   State<TasksScreen> createState() => _TasksScreenState();
 }
 
-class _TasksScreenState extends State<TasksScreen> {
+class _TasksScreenState extends State<TasksScreen>
+    with WidgetsBindingObserver {
   static const List<FontFeature> _tabularFigures = <FontFeature>[
     FontFeature.tabularFigures(),
   ];
@@ -32,8 +34,22 @@ class _TasksScreenState extends State<TasksScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (!widget.controller.hasLoaded && !widget.controller.isLoading) {
       widget.controller.load();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.controller.refreshNotificationSync();
     }
   }
 
@@ -219,12 +235,23 @@ class _TasksScreenState extends State<TasksScreen> {
                       controller: controller,
                     ),
                   ],
-                  const SizedBox(height: 14),
-                  _buildLocalSyncBanner(
-                    tokens: tokens,
-                    textTheme: textTheme,
-                    syncedCount: controller.syncedAlarmsCount,
-                  ),
+                  if (controller.showNotificationPermissionWarning) ...[
+                    const SizedBox(height: 14),
+                    _buildPermissionWarningBanner(
+                      tokens: tokens,
+                      textTheme: textTheme,
+                      onEnable: controller.requestNotificationPermission,
+                    ),
+                  ] else if (controller.notificationPermissionStatus ==
+                      ReminderNotificationPermissionStatus.granted) ...[
+                    const SizedBox(height: 14),
+                    _buildLocalSyncBanner(
+                      tokens: tokens,
+                      textTheme: textTheme,
+                      syncedCount: controller.syncedAlarmsCount,
+                      upcomingCount: controller.upcomingRemindersCount,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -756,31 +783,118 @@ class _TasksScreenState extends State<TasksScreen> {
     );
   }
 
+  Widget _buildPermissionWarningBanner({
+    required JarvisTokens tokens,
+    required TextTheme textTheme,
+    required VoidCallback onEnable,
+  }) {
+    return Container(
+      key: const Key('reminder_permission_banner'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tokens.semanticWarningSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.banner),
+        border: Border.all(color: tokens.semanticWarningBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.notifications_off_outlined,
+                size: 20,
+                color: tokens.semanticWarning,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Notifications are turned off',
+                      style: textTheme.titleSmall?.copyWith(
+                        color: tokens.semanticWarning,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Enable notification permission so scheduled reminders can alert you on this device.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton(
+              key: const Key('reminder_permission_enable_button'),
+              onPressed: onEnable,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: tokens.semanticWarning,
+                side: BorderSide(color: tokens.semanticWarningBorder),
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+              ),
+              child: const Text('Enable notifications'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildLocalSyncBanner({
     required JarvisTokens tokens,
     required TextTheme textTheme,
     required int syncedCount,
+    required int upcomingCount,
   }) {
+    final hasFailures = syncedCount < upcomingCount;
+    final reminderWord = syncedCount == 1 ? 'reminder' : 'reminders';
+    final message = hasFailures
+        ? 'Only $syncedCount of $upcomingCount upcoming reminders could be scheduled on this device.'
+        : '$syncedCount scheduled $reminderWord synced to Android local alarms.';
+    final foreground = hasFailures
+        ? tokens.semanticWarning
+        : tokens.semanticSuccess;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: tokens.semanticSuccessSurface,
+        color: hasFailures
+            ? tokens.semanticWarningSurface
+            : tokens.semanticSuccessSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.banner),
-        border: Border.all(color: tokens.semanticSuccessBorder),
+        border: Border.all(
+          color: hasFailures
+              ? tokens.semanticWarningBorder
+              : tokens.semanticSuccessBorder,
+        ),
       ),
       child: Row(
         children: [
           Icon(
-            Icons.notifications_none_outlined,
+            hasFailures
+                ? Icons.notifications_off_outlined
+                : Icons.notifications_none_outlined,
             size: 20,
-            color: tokens.semanticSuccess,
+            color: foreground,
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '$syncedCount scheduled reminders synced to Android local alarms.',
+              message,
               style: textTheme.bodySmall?.copyWith(
-                color: tokens.semanticSuccess,
+                color: foreground,
                 fontWeight: FontWeight.w500,
                 fontFeatures: _tabularFigures,
               ),
