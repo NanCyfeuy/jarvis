@@ -1,10 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.models.base import TimestampMixin, generate_uuid
+from app.models.base import TimestampMixin, UtcDateTime, generate_uuid
 
 
 class Task(Base, TimestampMixin):
@@ -21,7 +21,7 @@ class Task(Base, TimestampMixin):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="todo")
     priority: Mapped[str] = mapped_column(String(50), nullable=False, default="medium")
-    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    due_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     project_tag: Mapped[str | None] = mapped_column(String(100), nullable=True)
     parent_task_id: Mapped[str | None] = mapped_column(
         String(36),
@@ -46,6 +46,6 @@ class Reminder(Base, TimestampMixin):
         nullable=True,
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
-    remind_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    remind_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="scheduled")
     recurrence_rule: Mapped[str | None] = mapped_column(String(255), nullable=True)
