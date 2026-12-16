@@ -49,6 +49,7 @@ async def call_llm(
     messages: list[dict[str, Any]],
     *,
     tools: list[dict[str, Any]] | None = None,
+    allow_tool_calls: bool = True,
     temperature: float = 0.2,
     max_tokens: int = 1024,
 ) -> LLMResponse:
@@ -90,6 +91,8 @@ async def call_llm(
                 }
                 for t in tools
             ]
+            if not allow_tool_calls:
+                payload["tool_choice"] = "none"
 
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:
@@ -228,6 +231,8 @@ async def call_llm(
                 for t in tools
             ]
             payload["tools"] = [{"functionDeclarations": declarations}]
+            if not allow_tool_calls:
+                payload["toolConfig"] = {"functionCallingConfig": {"mode": "NONE"}}
 
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:
@@ -358,6 +363,8 @@ async def call_llm(
                 }
                 for t in tools
             ]
+            if not allow_tool_calls:
+                payload["tool_choice"] = {"type": "none"}
 
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:

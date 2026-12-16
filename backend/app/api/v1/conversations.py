@@ -33,6 +33,11 @@ from app.services.tools import ASSISTANT_TOOLS, dispatch_tool_call
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
+_EMPTY_REPLY_FALLBACK = (
+    "Maaf, saya belum bisa menyusun jawaban teks untuk permintaan ini. "
+    "Silakan coba ulangi atau perjelas permintaan Anda."
+)
+
 
 @router.get("", response_model=ConversationListResponse)
 async def list_conversations_endpoint(
@@ -182,6 +187,7 @@ async def send_message_endpoint(
                 total_prompt_tokens = 0
                 total_completion_tokens = 0
                 final_text = ""
+                completed_without_tools = False
 
                 for _ in range(4):
                     resp = await call_llm(smart_config, prompt_messages, tools=ASSISTANT_TOOLS)
@@ -268,15 +274,27 @@ async def send_message_endpoint(
                                 }
                             )
                     else:
-                        final_text = resp.content
+                        final_text = resp.content or ""
+                        completed_without_tools = True
                         break
 
+                if not completed_without_tools:
+                    final_resp = await call_llm(
+                        smart_config,
+                        prompt_messages,
+                        tools=ASSISTANT_TOOLS,
+                        allow_tool_calls=False,
+                    )
+                    total_prompt_tokens += final_resp.usage.prompt_tokens
+                    total_completion_tokens += final_resp.usage.completion_tokens
+                    final_text = final_resp.content or ""
+
+                if not final_text.strip():
+                    final_text = _EMPTY_REPLY_FALLBACK
+
                 chunk_size = 32
-                if final_text:
-                    for i in range(0, len(final_text), chunk_size):
-                        yield _format_sse("token", {"delta": final_text[i : i + chunk_size]})
-                else:
-                    yield _format_sse("token", {"delta": ""})
+                for i in range(0, len(final_text), chunk_size):
+                    yield _format_sse("token", {"delta": final_text[i : i + chunk_size]})
 
                 msg_res = await stream_db.execute(
                     select(Message).where(Message.id == assistant_msg.id)

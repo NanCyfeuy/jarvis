@@ -1,4 +1,3 @@
-import difflib
 import hashlib
 import math
 import re
@@ -235,16 +234,45 @@ def rank_memories(
     return [(mem, score) for mem, score, _ in scored[:limit]]
 
 
+_DEDUP_LEADING_PREFIXES: tuple[tuple[str, ...], ...] = (
+    ("the", "user", "is"),
+    ("the", "user"),
+    ("user", "is"),
+    ("user",),
+    ("pengguna",),
+    ("saya",),
+    ("aku",),
+    ("i", "am"),
+    ("i",),
+)
+
+
+def _canonical_dedup_tokens(text: str) -> tuple[str, ...]:
+    # Only sentence punctuation is dropped: symbols such as "-5", "C++", or emoji carry meaning.
+    stripped_words = (word.strip(".,;:!?\"'()") for word in (text or "").lower().split())
+    tokens = [word for word in stripped_words if word]
+    if not tokens:
+        return ()
+
+    stripped = tokens
+    for prefix in _DEDUP_LEADING_PREFIXES:
+        prefix_len = len(prefix)
+        if len(stripped) > prefix_len and tuple(stripped[:prefix_len]) == prefix:
+            stripped = stripped[prefix_len:]
+            break
+
+    return tuple(stripped)
+
+
 async def find_similar_memory(
     db: AsyncSession,
     user_id: str,
     content: str,
     *,
     category: str | None = None,
-    threshold: float = 0.78,
 ) -> tuple[Memory, float] | None:
-    norm_a = normalize_memory_text(content)
-    if not norm_a:
+    canon_a = _canonical_dedup_tokens(content)
+    if not canon_a:
         return None
 
     stmt = select(Memory).where(
@@ -260,32 +288,7 @@ async def find_similar_memory(
     if not candidates:
         return None
 
-    tok_a = set(tokenize_text(content))
-    emb_a = compute_local_embedding(content)
-
-    best_mem: Memory | None = None
-    best_score = 0.0
-
     for mem in candidates:
-        norm_b = normalize_memory_text(mem.content or "")
-        if not norm_b:
-            continue
-
-        if norm_a == norm_b:
-            score = 1.0
-        else:
-            tok_b = set(tokenize_text(mem.content or ""))
-            union = tok_a | tok_b
-            jaccard = len(tok_a & tok_b) / len(union) if union else 0.0
-            seq = difflib.SequenceMatcher(None, norm_a, norm_b).ratio()
-            emb_b = compute_local_embedding(mem.content or "")
-            cos = cosine_similarity(emb_a, emb_b)
-            score = 0.45 * jaccard + 0.25 * seq + 0.30 * cos
-
-        if score > best_score:
-            best_score = score
-            best_mem = mem
-
-    if best_mem is not None and best_score >= threshold:
-        return best_mem, best_score
+        if canon_a == _canonical_dedup_tokens(mem.content or ""):
+            return mem, 1.0
     return None

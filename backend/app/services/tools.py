@@ -238,6 +238,12 @@ class ToolExecutionResult:
     proposal: ActionProposalOut | None = None
 
 
+def _parse_optional_limit(raw: Any, default: int = 100) -> int:
+    if raw is None:
+        return default
+    return int(raw)
+
+
 async def dispatch_tool_call(
     db: AsyncSession,
     user_id: str,
@@ -257,7 +263,7 @@ async def dispatch_tool_call(
                 priority=clean_args.get("priority"),
                 project_tag=clean_args.get("project_tag"),
                 overdue_only=bool(clean_args.get("overdue_only", False)),
-                limit=int(clean_args.get("limit", 100)),
+                limit=_parse_optional_limit(clean_args.get("limit"), 100),
             )
             items = [t.model_dump(mode="json") for t in res.items]
             return ToolExecutionResult(
@@ -279,7 +285,7 @@ async def dispatch_tool_call(
                 user_id,
                 status_filter=clean_args.get("status"),
                 upcoming_hours=upcoming,
-                limit=int(clean_args.get("limit", 100)),
+                limit=_parse_optional_limit(clean_args.get("limit"), 100),
             )
             items = [r.model_dump(mode="json") for r in res.items]
             return ToolExecutionResult(
@@ -292,7 +298,7 @@ async def dispatch_tool_call(
 
         elif tool_name == "search_memories":
             query_str = str(clean_args.get("query") or "").strip()
-            limit_val = int(clean_args.get("limit", 100))
+            limit_val = _parse_optional_limit(clean_args.get("limit"), 100)
             if query_str:
                 search_res = await search_memories(
                     db,

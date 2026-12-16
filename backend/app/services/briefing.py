@@ -63,7 +63,7 @@ def _resolve_timezone(tz_name: str | None) -> tuple[tzinfo, str]:
     try:
         return ZoneInfo(cleaned), cleaned
     except (ZoneInfoNotFoundError, KeyError, ValueError):
-        return UTC, cleaned
+        return UTC, "UTC"
 
 
 def _normalize_proactivity(level: str | None) -> ProactivityLevel:

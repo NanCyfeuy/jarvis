@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -24,15 +24,20 @@ async def build_chat_messages(
     history_limit: int = 20,
 ) -> list[dict[str, Any]]:
     pref = await get_user_preferences(db, user_id)
-    user_tz_name = pref.timezone if pref and pref.timezone else "UTC"
-    try:
-        user_tz = ZoneInfo(user_tz_name)
-    except (ZoneInfoNotFoundError, KeyError, ValueError):
-        user_tz = UTC
+    cleaned_tz = (pref.timezone or "").strip() if pref and pref.timezone else ""
+    if not cleaned_tz or cleaned_tz.upper() == "UTC":
+        user_tz: tzinfo = UTC
+        tz_label = "UTC"
+    else:
+        try:
+            user_tz = ZoneInfo(cleaned_tz)
+            tz_label = user_tz.key
+        except (ZoneInfoNotFoundError, KeyError, ValueError):
+            user_tz = UTC
+            tz_label = "UTC"
 
     now_utc = datetime.now(UTC)
     now_local = now_utc.astimezone(user_tz)
-    tz_label = getattr(user_tz, "key", str(user_tz_name))
 
     system_instruction = (
         "You are JARVIS, an autonomous personal AI executive assistant.\n"
