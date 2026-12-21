@@ -385,20 +385,26 @@ async def dispatch_tool_call(
                 actor="assistant",
                 require_approval=require_approval,
             )
-            if proposal.status == "executed":
-                summary = f"Executed {tool_name}"
-            else:
-                summary = f"Proposed {tool_name}"
+            is_executed = proposal.status == "executed"
+            summary = f"Executed {tool_name}" if is_executed else f"Proposed {tool_name}"
+            output: dict[str, Any] = {
+                "proposal_id": proposal.id,
+                "status": proposal.status,
+                "executed": is_executed,
+                "requires_user_approval": not is_executed,
+                "action_type": proposal.action_type,
+                "result": proposal.result,
+            }
+            if not is_executed:
+                output["note"] = (
+                    "Action not executed yet. Awaiting explicit user approval in the "
+                    "approval card. Do not claim the action is already completed."
+                )
             return ToolExecutionResult(
                 tool_name=tool_name,
                 state="completed",
                 summary=summary,
-                output={
-                    "proposal_id": proposal.id,
-                    "status": proposal.status,
-                    "action_type": proposal.action_type,
-                    "result": proposal.result,
-                },
+                output=output,
                 proposal=proposal,
             )
 

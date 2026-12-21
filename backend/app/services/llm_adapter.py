@@ -1,10 +1,16 @@
+import asyncio
 import json
+import math
+import random
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
 from app.services.llm_config import ResolvedLLMConfig
+
+_RETRYABLE_HTTP_STATUSES: frozenset[int] = frozenset({429, 503, 529})
+_MAX_RETRY_AFTER_SECONDS: float = 10.0
 
 
 @dataclass
@@ -51,6 +57,53 @@ def _transport_error(exc: httpx.HTTPError, secret: str) -> LLMError:
     return LLMError("LLM_PROVIDER_ERROR", _sanitize(detail, secret))
 
 
+def _parse_retry_after(header_value: str | None) -> float | None:
+    if not header_value:
+        return None
+    try:
+        val = float(header_value.strip())
+    except ValueError:
+        return None
+    if not math.isfinite(val) or val <= 0:
+        return None
+    return min(val, _MAX_RETRY_AFTER_SECONDS)
+
+
+async def _post_with_retry(
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    timeout: float,
+    api_key: str,
+    max_retries: int = 2,
+    base_delay: float = 1.0,
+) -> httpx.Response:
+    retries = max(0, max_retries)
+    attempt = 0
+    while True:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            try:
+                resp = await client.post(url, headers=headers, json=payload)
+            except httpx.HTTPError as exc:
+                raise _transport_error(exc, api_key) from exc
+
+        if resp.status_code in _RETRYABLE_HTTP_STATUSES and attempt < retries:
+            retry_after = _parse_retry_after(resp.headers.get("Retry-After"))
+            if retry_after is not None:
+                delay = retry_after
+            else:
+                delay = min(
+                    base_delay * (2**attempt) + random.uniform(0.0, 0.25),
+                    _MAX_RETRY_AFTER_SECONDS,
+                )
+            await asyncio.sleep(delay)
+            attempt += 1
+            continue
+
+        return resp
+
+
 async def call_llm(
     config: ResolvedLLMConfig,
     messages: list[dict[str, Any]],
@@ -59,6 +112,7 @@ async def call_llm(
     allow_tool_calls: bool = True,
     max_tokens: int = 8192,
     timeout: float = 120.0,
+    max_retries: int = 2,
 ) -> LLMResponse:
     provider = config.provider.lower()
 
@@ -112,11 +166,14 @@ async def call_llm(
             if not allow_tool_calls:
                 payload["tool_choice"] = "none"
 
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            try:
-                resp = await client.post(url, headers=headers, json=payload)
-            except httpx.HTTPError as exc:
-                raise _transport_error(exc, config.api_key) from exc
+        resp = await _post_with_retry(
+            url,
+            headers=headers,
+            payload=payload,
+            timeout=timeout,
+            api_key=config.api_key,
+            max_retries=max_retries,
+        )
 
         if resp.status_code >= 400:
             raise LLMError(
@@ -272,11 +329,14 @@ async def call_llm(
             if not allow_tool_calls:
                 payload["toolConfig"] = {"functionCallingConfig": {"mode": "NONE"}}
 
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            try:
-                resp = await client.post(url, headers=headers, json=payload)
-            except httpx.HTTPError as exc:
-                raise _transport_error(exc, config.api_key) from exc
+        resp = await _post_with_retry(
+            url,
+            headers=headers,
+            payload=payload,
+            timeout=timeout,
+            api_key=config.api_key,
+            max_retries=max_retries,
+        )
 
         if resp.status_code >= 400:
             raise LLMError(
@@ -417,11 +477,14 @@ async def call_llm(
             if not allow_tool_calls:
                 payload["tool_choice"] = {"type": "none"}
 
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            try:
-                resp = await client.post(url, headers=headers, json=payload)
-            except httpx.HTTPError as exc:
-                raise _transport_error(exc, config.api_key) from exc
+        resp = await _post_with_retry(
+            url,
+            headers=headers,
+            payload=payload,
+            timeout=timeout,
+            api_key=config.api_key,
+            max_retries=max_retries,
+        )
 
         if resp.status_code >= 400:
             raise LLMError(

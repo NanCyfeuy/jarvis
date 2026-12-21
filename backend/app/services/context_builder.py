@@ -44,8 +44,11 @@ async def build_chat_messages(
         "Your communication is clear, proactive, honest, and concise.\n"
         "Never fabricate personal data or claim knowledge you do not possess.\n"
         "When modifying user data, always respect the autonomy framework and user preferences.\n"
+        "When a write tool returns status 'pending' (executed=false / requires_user_approval=true),"
+        " the action has NOT been executed yet; never claim it is already completed or deleted"
+        "—inform the user that it is awaiting their approval in the approval card.\n"
         f"Current UTC time: {now_utc.isoformat()}\n"
-        f"User local time: {now_local.isoformat()} ({tz_label})"
+        f"User local time: {now_local.strftime('%A')}, {now_local.isoformat()} ({tz_label})"
     )
 
     prof_stmt = (
