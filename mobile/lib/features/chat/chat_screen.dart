@@ -146,8 +146,32 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.trim().isEmpty || widget.controller.isStreaming) {
       return;
     }
+    if (widget.controller.isListening) {
+      await widget.controller.stopListening();
+    }
     final ok = await widget.controller.sendMessage(text);
     if (ok && mounted) {
+      _inputController.clear();
+    }
+  }
+
+  Future<void> _toggleVoiceInput() async {
+    await widget.controller.toggleListening(
+      onTranscript: (words) {
+        if (!mounted) {
+          return;
+        }
+        _inputController.text = words;
+        _inputController.selection = TextSelection.collapsed(
+          offset: words.length,
+        );
+      },
+    );
+  }
+
+  Future<void> _cancelVoiceInput() async {
+    await widget.controller.cancelListening();
+    if (mounted) {
       _inputController.clear();
     }
   }
@@ -290,6 +314,10 @@ class _ChatScreenState extends State<ChatScreen> {
         final messages = widget.controller.messages;
         final errorMessage = widget.controller.errorMessage;
         final errorCode = widget.controller.errorCode;
+        final isListening = widget.controller.isListening;
+        final voiceErrorMessage = widget.controller.voiceErrorMessage;
+        final autoReadReplies = widget.controller.autoReadReplies;
+        final speakingMessageId = widget.controller.speakingMessageId;
 
         return SafeArea(
           bottom: false,
@@ -332,7 +360,34 @@ class _ChatScreenState extends State<ChatScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      key: const Key('chat_auto_read_button'),
+                      onPressed: () =>
+                          widget.controller.toggleAutoReadReplies(),
+                      tooltip: autoReadReplies
+                          ? 'Auto-read replies: ON'
+                          : 'Auto-read replies: OFF',
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 44,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: autoReadReplies
+                            ? tokens.brandAccentContainer
+                            : Colors.transparent,
+                        foregroundColor: autoReadReplies
+                            ? tokens.brandAccent
+                            : tokens.textSecondary,
+                      ),
+                      icon: Icon(
+                        autoReadReplies
+                            ? Icons.volume_up
+                            : Icons.volume_off_outlined,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
                     OutlinedButton(
                       key: const Key('chat_new_button'),
                       onPressed: widget.controller.isStreaming
@@ -419,6 +474,9 @@ class _ChatScreenState extends State<ChatScreen> {
                           return _AssistantMessageBlock(
                             message: message,
                             busyProposalIds: widget.controller.busyProposalIds,
+                            isSpeaking: speakingMessageId == message.id,
+                            onToggleSpeak: () =>
+                                widget.controller.speakMessage(message),
                             onApprove: (id) =>
                                 widget.controller.approveInlineAction(id),
                             onEditApprove: (id, overridePayload) =>
@@ -492,6 +550,117 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
                 ),
+              if (isListening)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    JarvisSpacing.screenHorizontal,
+                    4,
+                    JarvisSpacing.screenHorizontal,
+                    4,
+                  ),
+                  child: Container(
+                    key: const Key('chat_voice_listening_banner'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.brandAccentContainer,
+                      borderRadius: BorderRadius.circular(JarvisRadii.banner),
+                      border: Border.all(color: tokens.brandAccent),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.mic,
+                          size: 18,
+                          color: tokens.brandOnAccentContainer,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Listening... Speak now',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: tokens.brandOnAccentContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          key: const Key('chat_voice_cancel_button'),
+                          onPressed: _cancelVoiceInput,
+                          style: TextButton.styleFrom(
+                            foregroundColor: tokens.brandOnAccentContainer,
+                            minimumSize: const Size(0, 36),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                          ),
+                          child: const Text('Cancel'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (voiceErrorMessage != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    JarvisSpacing.screenHorizontal,
+                    4,
+                    JarvisSpacing.screenHorizontal,
+                    4,
+                  ),
+                  child: Container(
+                    key: const Key('chat_voice_error_banner'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.semanticWarningSurface,
+                      borderRadius: BorderRadius.circular(JarvisRadii.banner),
+                      border: Border.all(color: tokens.semanticWarningBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.mic_off_outlined,
+                          size: 18,
+                          color: tokens.semanticWarning,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            voiceErrorMessage,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: tokens.semanticWarning,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: widget.controller.clearVoiceError,
+                          tooltip: 'Dismiss',
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Icons.close,
+                            size: 18,
+                            color: tokens.semanticWarning,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   JarvisSpacing.screenHorizontal,
@@ -502,6 +671,40 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    SizedBox(
+                      width: JarvisSpacing.minTouchTarget,
+                      height: JarvisSpacing.minTouchTarget,
+                      child: OutlinedButton(
+                        key: const Key('chat_mic_button'),
+                        onPressed: widget.controller.isStreaming
+                            ? null
+                            : _toggleVoiceInput,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          backgroundColor: isListening
+                              ? tokens.brandAccentContainer
+                              : tokens.bgSurfaceRaised,
+                          foregroundColor: isListening
+                              ? tokens.brandAccent
+                              : tokens.textPrimary,
+                          side: BorderSide(
+                            color: isListening
+                                ? tokens.brandAccent
+                                : tokens.borderStrong,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              JarvisRadii.banner,
+                            ),
+                          ),
+                        ),
+                        child: Icon(
+                          isListening ? Icons.mic : Icons.mic_none,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: JarvisSpacing.buttonGap),
                     Expanded(
                       child: TextField(
                         key: const Key('chat_input_field'),
@@ -592,6 +795,8 @@ class _AssistantMessageBlock extends StatelessWidget {
   const _AssistantMessageBlock({
     required this.message,
     required this.busyProposalIds,
+    required this.isSpeaking,
+    required this.onToggleSpeak,
     required this.onApprove,
     required this.onEditApprove,
     required this.onReject,
@@ -600,6 +805,8 @@ class _AssistantMessageBlock extends StatelessWidget {
 
   final ChatMessageItem message;
   final Set<String> busyProposalIds;
+  final bool isSpeaking;
+  final Future<void> Function() onToggleSpeak;
   final Future<void> Function(String proposalId) onApprove;
   final Future<void> Function(
     String proposalId,
@@ -630,6 +837,33 @@ class _AssistantMessageBlock extends StatelessWidget {
             'Thinking...',
             style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
           ),
+        if (message.content.trim().isNotEmpty && !message.isStreaming) ...[
+          const SizedBox(height: 6),
+          TextButton.icon(
+            key: Key('chat_speak_button_${message.id}'),
+            onPressed: onToggleSpeak,
+            style: TextButton.styleFrom(
+              foregroundColor: isSpeaking
+                  ? tokens.brandAccent
+                  : tokens.textSecondary,
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: Icon(
+              isSpeaking
+                  ? Icons.stop_circle_outlined
+                  : Icons.volume_up_outlined,
+              size: 16,
+            ),
+            label: Text(
+              isSpeaking ? 'Stop' : 'Listen',
+              style: textTheme.labelMedium?.copyWith(
+                color: isSpeaking ? tokens.brandAccent : tokens.textSecondary,
+              ),
+            ),
+          ),
+        ],
         for (final action in message.inlineActions) ...[
           const SizedBox(height: 10),
           if (action.isApprovalCard)

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
+import '../../core/voice/voice_service.dart';
 import '../auth/auth_controller.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
@@ -17,10 +18,12 @@ class JarvisShell extends StatefulWidget {
     super.key,
     this.authController,
     this.notificationScheduler,
+    this.voiceService,
   });
 
   final AuthController? authController;
   final ReminderNotificationScheduler? notificationScheduler;
+  final VoiceInteractionService? voiceService;
 
   @override
   State<JarvisShell> createState() => _JarvisShellState();
@@ -94,6 +97,7 @@ class _JarvisShellState extends State<JarvisShell> {
     );
     final chat = ChatController(
       apiClient: auth.apiClient,
+      voiceService: widget.voiceService,
       onWorkspaceMutated: () {
         home.load();
         tasks.load();
@@ -124,7 +128,8 @@ class _JarvisShellState extends State<JarvisShell> {
   void didUpdateWidget(covariant JarvisShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.authController != widget.authController ||
-        oldWidget.notificationScheduler != widget.notificationScheduler) {
+        oldWidget.notificationScheduler != widget.notificationScheduler ||
+        oldWidget.voiceService != widget.voiceService) {
       _disposeTabControllers();
       _initTabControllers();
     }
@@ -198,6 +203,9 @@ class _JarvisShellState extends State<JarvisShell> {
           backgroundColor: tokens.bgNav,
           selectedIndex: _selectedIndex,
           onDestinationSelected: (index) {
+            if (_selectedIndex == 1 && index != 1) {
+              _chatController?.stopVoiceInteraction();
+            }
             setState(() {
               _selectedIndex = index;
               if (index != 3) {

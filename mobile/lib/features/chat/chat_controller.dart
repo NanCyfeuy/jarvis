@@ -1,18 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/voice/voice_service.dart';
 
 class ChatController extends ChangeNotifier {
   ChatController({
     required JarvisApiClient apiClient,
     VoidCallback? onWorkspaceMutated,
+    VoiceInteractionService? voiceService,
+    String Function()? preferredLanguageGetter,
   })  : _apiClient = apiClient,
-        _onWorkspaceMutated = onWorkspaceMutated;
+        _onWorkspaceMutated = onWorkspaceMutated,
+        _voiceService = voiceService ?? DeviceVoiceInteractionService(),
+        _preferredLanguageGetter = preferredLanguageGetter;
 
   final JarvisApiClient _apiClient;
   final VoidCallback? _onWorkspaceMutated;
+  final VoiceInteractionService _voiceService;
+  final String Function()? _preferredLanguageGetter;
 
   List<ConversationSummary> _conversations = const <ConversationSummary>[];
   ConversationSummary? _activeConversation;
@@ -26,6 +35,13 @@ class ChatController extends ChangeNotifier {
   final Set<String> _busyProposalIds = <String>{};
   bool _disposed = false;
   int _tempIdCounter = 0;
+  bool _isListening = false;
+  String _liveTranscript = '';
+  String? _voiceErrorMessage;
+  String? _speakingMessageId;
+  bool _autoReadReplies = false;
+  int _speechGeneration = 0;
+  int _listenGeneration = 0;
 
   List<ConversationSummary> get conversations =>
       List<ConversationSummary>.unmodifiable(_conversations);
@@ -39,6 +55,11 @@ class ChatController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get errorCode => _errorCode;
   Set<String> get busyProposalIds => Set<String>.unmodifiable(_busyProposalIds);
+  bool get isListening => _isListening;
+  String get liveTranscript => _liveTranscript;
+  String? get voiceErrorMessage => _voiceErrorMessage;
+  String? get speakingMessageId => _speakingMessageId;
+  bool get autoReadReplies => _autoReadReplies;
 
   void _safeNotify() {
     if (!_disposed) {
@@ -49,7 +70,159 @@ class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_voiceService.dispose());
     super.dispose();
+  }
+
+  void clearVoiceError() {
+    if (_voiceErrorMessage == null) {
+      return;
+    }
+    _voiceErrorMessage = null;
+    _safeNotify();
+  }
+
+  Future<void> toggleAutoReadReplies() async {
+    _autoReadReplies = !_autoReadReplies;
+    _safeNotify();
+    if (!_autoReadReplies && _speakingMessageId != null) {
+      await stopSpeaking();
+    }
+  }
+
+  Future<void> toggleListening({
+    void Function(String transcript)? onTranscript,
+    VoidCallback? onCleared,
+  }) async {
+    if (_isListening) {
+      await stopListening();
+      return;
+    }
+
+    if (_speakingMessageId != null) {
+      await stopSpeaking();
+    }
+
+    final listenGen = ++_listenGeneration;
+    final available = await _voiceService.initializeSpeech();
+    if (_disposed || listenGen != _listenGeneration) {
+      return;
+    }
+    if (!available) {
+      _isListening = false;
+      _voiceErrorMessage =
+          'Voice input unavailable or microphone permission denied.';
+      _safeNotify();
+      return;
+    }
+
+    _voiceErrorMessage = null;
+    _liveTranscript = '';
+    _isListening = true;
+    _safeNotify();
+
+    final lang = _preferredLanguageGetter?.call() ?? 'id';
+    final localeId = lang.toLowerCase().startsWith('en') ? 'en_US' : 'id_ID';
+
+    await _voiceService.startListening(
+      localeId: localeId,
+      onResult: (recognizedWords, finalResult) {
+        if (_disposed || listenGen != _listenGeneration) {
+          return;
+        }
+        _liveTranscript = recognizedWords;
+        onTranscript?.call(recognizedWords);
+        if (finalResult) {
+          _isListening = false;
+        }
+        _safeNotify();
+      },
+      onError: (message) {
+        if (_disposed || listenGen != _listenGeneration) {
+          return;
+        }
+        _isListening = false;
+        _voiceErrorMessage = message;
+        _safeNotify();
+      },
+      onStatusChanged: (listening) {
+        if (_disposed || listenGen != _listenGeneration) {
+          return;
+        }
+        if (_isListening != listening) {
+          _isListening = listening;
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  Future<void> stopListening() async {
+    _listenGeneration++;
+    if (!_isListening) {
+      return;
+    }
+    _isListening = false;
+    await _voiceService.stopListening();
+    _safeNotify();
+  }
+
+  Future<void> cancelListening() async {
+    _listenGeneration++;
+    _isListening = false;
+    _liveTranscript = '';
+    await _voiceService.cancelListening();
+    _safeNotify();
+  }
+
+  Future<void> speakMessage(ChatMessageItem message) async {
+    if (_speakingMessageId == message.id) {
+      await stopSpeaking();
+      return;
+    }
+    if (_isListening) {
+      await stopListening();
+    }
+    final cleaned = sanitizeTextForSpeech(message.content);
+    if (cleaned.isEmpty) {
+      return;
+    }
+
+    final generation = ++_speechGeneration;
+    await _voiceService.stopSpeaking();
+    if (_disposed || generation != _speechGeneration) {
+      return;
+    }
+    _speakingMessageId = message.id;
+    _safeNotify();
+
+    final languageCode = _preferredLanguageGetter?.call() ?? 'id';
+    await _voiceService.speak(
+      cleaned,
+      languageCode: languageCode,
+      onComplete: () {
+        if (!_disposed && generation == _speechGeneration) {
+          _speakingMessageId = null;
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  Future<void> stopSpeaking() async {
+    _speechGeneration++;
+    _speakingMessageId = null;
+    await _voiceService.stopSpeaking();
+    _safeNotify();
+  }
+
+  Future<void> stopVoiceInteraction() async {
+    if (_isListening) {
+      await stopListening();
+    }
+    if (_speakingMessageId != null) {
+      await stopSpeaking();
+    }
   }
 
   void clearError() {
@@ -105,6 +278,7 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<ConversationSummary?> createNewConversation({String? title}) async {
+    await stopVoiceInteraction();
     _errorMessage = null;
     _errorCode = null;
     _safeNotify();
@@ -146,6 +320,7 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> selectConversation(String id) async {
+    await stopVoiceInteraction();
     _isLoadingMessages = true;
     _errorMessage = null;
     _errorCode = null;
@@ -183,6 +358,7 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> deleteConversation(String id) async {
+    await stopVoiceInteraction();
     try {
       await _apiClient.delete('/api/v1/conversations/$id');
       _conversations = _conversations.where((c) => c.id != id).toList();
@@ -214,6 +390,7 @@ class ChatController extends ChangeNotifier {
       return false;
     }
 
+    await stopVoiceInteraction();
     _errorMessage = null;
     _errorCode = null;
     _safeNotify();
@@ -424,6 +601,16 @@ class ChatController extends ChangeNotifier {
       updateAssistant((msg) => msg.copyWith(isStreaming: false));
       _isStreaming = false;
       _safeNotify();
+      if (_autoReadReplies) {
+        final finalAssistant = _messages.cast<ChatMessageItem?>().firstWhere(
+          (msg) => msg != null && msg.id == assistantMsgId,
+          orElse: () => null,
+        );
+        if (finalAssistant != null &&
+            finalAssistant.content.trim().isNotEmpty) {
+          unawaited(speakMessage(finalAssistant));
+        }
+      }
       return true;
     } on ApiException catch (e) {
       _errorCode = e.code;
