@@ -48,9 +48,9 @@ def _resolve_rule_key(action_type: str, payload: dict[str, Any]) -> str:
 
 
 def runs_without_approval(
-    autonomy_rules: dict[str, int], action_type: str, payload: dict[str, Any]
+    autonomy_rules: dict[str, int], action_type: str, payload: Any
 ) -> bool:
-    if action_type not in ACTION_RISK_LEVEL:
+    if action_type not in ACTION_RISK_LEVEL or not isinstance(payload, dict):
         return False
     return autonomy_rules.get(_resolve_rule_key(action_type, payload), 3) >= 4
 
@@ -225,9 +225,34 @@ async def _execute_action_inner(
                 detail={"code": "TASK_NOT_FOUND", "message": "Task not found", "details": {}},
             )
         snapshot = TaskOut.model_validate(existing).model_dump(mode="json")
+        subtask_ids = list(
+            (
+                await db.execute(
+                    select(Task.id).where(Task.parent_task_id == task_id, Task.user_id == user_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        reminder_ids = list(
+            (
+                await db.execute(
+                    select(Reminder.id).where(
+                        Reminder.task_id == task_id, Reminder.user_id == user_id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         await delete_task(db, user_id, task_id, record_audit=False, commit=False)
         result = {"deleted_task_id": task_id}
-        undo = {"undo_action": "recreate_task", "task": snapshot}
+        undo = {
+            "undo_action": "recreate_task",
+            "task": snapshot,
+            "subtask_ids": subtask_ids,
+            "reminder_ids": reminder_ids,
+        }
         return result, undo, "task", task_id
 
     if action_type == "propose_task_breakdown":
@@ -415,6 +440,29 @@ async def _perform_undo(
                 parent_task_id=snap.get("parent_task_id"),
             )
             db.add(new_task)
+            await db.flush()
+        subtask_ids = undo_payload.get("subtask_ids") or []
+        if subtask_ids and t_id:
+            await db.execute(
+                update(Task)
+                .where(
+                    Task.id.in_(subtask_ids),
+                    Task.user_id == user_id,
+                    Task.parent_task_id.is_(None),
+                )
+                .values(parent_task_id=t_id)
+            )
+        reminder_ids = undo_payload.get("reminder_ids") or []
+        if reminder_ids and t_id:
+            await db.execute(
+                update(Reminder)
+                .where(
+                    Reminder.id.in_(reminder_ids),
+                    Reminder.user_id == user_id,
+                    Reminder.task_id.is_(None),
+                )
+                .values(task_id=t_id)
+            )
         return "task", t_id
 
     if undo_action == "delete_tasks":

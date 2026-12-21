@@ -289,9 +289,18 @@ async def dispatch_tool_call(
     *,
     conversation_id: str | None = None,
     tool_name: str,
-    arguments: dict[str, Any],
+    arguments: Any,
     require_approval: bool = False,
 ) -> ToolExecutionResult:
+    if not isinstance(arguments, dict):
+        return ToolExecutionResult(
+            tool_name=tool_name,
+            state="failed",
+            summary="Invalid tool arguments: expected a JSON object",
+            output={"error": "Tool arguments must be a JSON object"},
+            proposal=None,
+        )
+
     clean_args = {k: v for k, v in arguments.items() if k != "user_id"}
 
     try:

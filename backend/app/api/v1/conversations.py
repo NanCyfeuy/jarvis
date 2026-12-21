@@ -87,6 +87,49 @@ def _format_sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+def _format_executed_action_summary(
+    action_type: str, payload: dict[str, Any], fallback: str
+) -> str:
+    label = (
+        payload.get("title")
+        or payload.get("content")
+        or payload.get("project_title")
+        or payload.get("task_id")
+        or payload.get("reminder_id")
+        or payload.get("memory_id")
+    )
+    if isinstance(label, str) and label.strip():
+        return f"{action_type}: {label.strip()}"
+    return fallback
+
+
+async def _persist_partial_executed_actions(
+    stream_db: Any,
+    assistant_msg_id: str | None,
+    executed_summaries: list[str],
+    error_code: str,
+) -> None:
+    if not assistant_msg_id or not executed_summaries:
+        return
+    try:
+        if not stream_db.is_active:
+            await stream_db.rollback()
+        msg_res = await stream_db.execute(select(Message).where(Message.id == assistant_msg_id))
+        saved_assistant = msg_res.scalar_one_or_none()
+        if saved_assistant is not None and not saved_assistant.content.strip():
+            actions_text = "; ".join(executed_summaries)
+            saved_assistant.content = (
+                f"Aksi yang sudah dijalankan sebelum gangguan ({error_code}): {actions_text}."
+            )
+            saved_assistant.metadata_json = {
+                "partial_error": error_code,
+                "executed_actions": list(executed_summaries),
+            }
+            await stream_db.commit()
+    except Exception:
+        await stream_db.rollback()
+
+
 @router.post("/{conversation_id}/messages")
 async def send_message_endpoint(
     conversation_id: str,
@@ -126,6 +169,8 @@ async def send_message_endpoint(
     async def event_generator() -> AsyncGenerator[str, None]:
         session_factory = getattr(request.app.state, "db_session_factory", async_session_factory)
         async with session_factory() as stream_db:
+            assistant_msg_id: str | None = None
+            executed_summaries: list[str] = []
             try:
                 conv_stmt = select(Conversation).where(
                     Conversation.id == conversation_id,
@@ -160,6 +205,7 @@ async def send_message_endpoint(
                 )
                 stream_db.add(assistant_msg)
                 await stream_db.flush()
+                assistant_msg_id = assistant_msg.id
 
                 curr_conv.last_message_at = datetime.now(UTC)
                 if curr_conv.title == "New Conversation":
@@ -215,7 +261,7 @@ async def send_message_endpoint(
                                         "name": tc.name,
                                         "arguments": json.dumps(tc.arguments)
                                         if isinstance(tc.arguments, dict)
-                                        else str(tc.arguments),
+                                        else "{}",
                                     },
                                 }
                                 for tc in resp.tool_calls
@@ -256,6 +302,13 @@ async def send_message_endpoint(
                             if res.proposal is not None:
                                 if res.proposal.status == "executed":
                                     has_auto_executed = True
+                                    executed_summaries.append(
+                                        _format_executed_action_summary(
+                                            res.proposal.action_type,
+                                            res.proposal.payload,
+                                            res.summary,
+                                        )
+                                    )
                                     yield _format_sse(
                                         "action_executed",
                                         {
@@ -400,6 +453,9 @@ async def send_message_endpoint(
                 )
 
             except LLMError as le:
+                await _persist_partial_executed_actions(
+                    stream_db, assistant_msg_id, executed_summaries, le.code
+                )
                 yield _format_sse(
                     "error",
                     {
@@ -408,6 +464,9 @@ async def send_message_endpoint(
                     },
                 )
             except Exception as exc:
+                await _persist_partial_executed_actions(
+                    stream_db, assistant_msg_id, executed_summaries, "INTERNAL_ERROR"
+                )
                 yield _format_sse(
                     "error",
                     {
