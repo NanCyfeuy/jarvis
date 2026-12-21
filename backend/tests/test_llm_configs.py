@@ -254,7 +254,7 @@ async def test_llm_config_test_endpoint_decrypts_pings_and_handles_errors(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.services import llm_config as llm_config_service
+    from app.services import llm_adapter
 
     fernet_key = Fernet.generate_key().decode("utf-8")
     db_path = tmp_path / "llm_test.db"
@@ -292,7 +292,7 @@ async def test_llm_config_test_endpoint_decrypts_pings_and_handles_errors(
         )
 
         monkeypatch.setattr(
-            llm_config_service.httpx,
+            llm_adapter.httpx,
             "AsyncClient",
             lambda *args, **kwargs: orig_async_client(
                 transport=httpx.MockTransport(_ok_handler),
@@ -313,7 +313,7 @@ async def test_llm_config_test_endpoint_decrypts_pings_and_handles_errors(
         assert captured[0].headers.get("x-goog-api-key") == live_secret_sample
 
         monkeypatch.setattr(
-            llm_config_service.httpx,
+            llm_adapter.httpx,
             "AsyncClient",
             lambda *args, **kwargs: orig_async_client(
                 transport=httpx.MockTransport(_fail_handler),

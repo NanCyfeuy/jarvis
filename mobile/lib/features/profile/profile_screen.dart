@@ -1643,7 +1643,7 @@ class _LlmSlotEditorSheetState extends State<_LlmSlotEditorSheet> {
               controller: _modelController,
               decoration: const InputDecoration(
                 labelText: 'Model Name',
-                hintText: 'e.g. gemini-2.5-flash',
+                hintText: 'e.g. gemini-3.5-flash-lite',
               ),
             ),
             const SizedBox(height: 12),

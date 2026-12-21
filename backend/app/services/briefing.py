@@ -472,7 +472,7 @@ async def get_or_generate_today_briefing(
     if resolved is not None:
         messages = _build_briefing_llm_messages(ctx, highlights)
         try:
-            resp = await call_llm(resolved, messages, temperature=0.3, max_tokens=350)
+            resp = await call_llm(resolved, messages)
             if resp.content and resp.content.strip():
                 summary_text = resp.content.strip()
                 generated_by = "llm"

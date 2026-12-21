@@ -23,12 +23,12 @@ services:
       - key: JARVIS_LLM_SMART_PROVIDER
         value: gemini
       - key: JARVIS_LLM_SMART_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: JARVIS_LLM_SMART_API_KEY
         sync: false
       - key: JARVIS_LLM_FAST_PROVIDER
         value: gemini
       - key: JARVIS_LLM_FAST_MODEL
-        value: gemini-2.5-flash-lite
+        value: gemini-3.5-flash-lite
       - key: JARVIS_LLM_FAST_API_KEY
         sync: false

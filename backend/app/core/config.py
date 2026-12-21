@@ -32,12 +32,12 @@ class Settings(BaseSettings):
     allow_signup: bool = False
 
     jarvis_llm_smart_provider: str = "gemini"
-    jarvis_llm_smart_model: str = "gemini-2.5-flash"
+    jarvis_llm_smart_model: str = "gemini-3.5-flash-lite"
     jarvis_llm_smart_api_key: str = ""
     jarvis_llm_smart_base_url: str = ""
 
     jarvis_llm_fast_provider: str = "gemini"
-    jarvis_llm_fast_model: str = "gemini-2.5-flash-lite"
+    jarvis_llm_fast_model: str = "gemini-3.5-flash-lite"
     jarvis_llm_fast_api_key: str = ""
     jarvis_llm_fast_base_url: str = ""
 

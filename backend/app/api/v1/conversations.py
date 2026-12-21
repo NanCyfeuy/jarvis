@@ -204,25 +204,26 @@ async def send_message_endpoint(
                             for tc in resp.tool_calls
                         )
                         round_requires_approval = has_auto_executed or unattended_count > 1
-                        prompt_messages.append(
-                            {
-                                "role": "assistant",
-                                "content": resp.content or "",
-                                "tool_calls": [
-                                    {
-                                        "id": tc.id,
-                                        "type": "function",
-                                        "function": {
-                                            "name": tc.name,
-                                            "arguments": json.dumps(tc.arguments)
-                                            if isinstance(tc.arguments, dict)
-                                            else str(tc.arguments),
-                                        },
-                                    }
-                                    for tc in resp.tool_calls
-                                ],
-                            }
-                        )
+                        assistant_turn: dict[str, Any] = {
+                            "role": "assistant",
+                            "content": resp.content or "",
+                            "tool_calls": [
+                                {
+                                    "id": tc.id,
+                                    "type": "function",
+                                    "function": {
+                                        "name": tc.name,
+                                        "arguments": json.dumps(tc.arguments)
+                                        if isinstance(tc.arguments, dict)
+                                        else str(tc.arguments),
+                                    },
+                                }
+                                for tc in resp.tool_calls
+                            ],
+                        }
+                        if resp.raw_turn is not None:
+                            assistant_turn["raw_turn"] = resp.raw_turn
+                        prompt_messages.append(assistant_turn)
 
                         for tc in resp.tool_calls:
                             yield _format_sse(
@@ -335,7 +336,6 @@ async def send_message_endpoint(
                         ext_res = await call_llm(
                             fast_config,
                             [{"role": "user", "content": ext_prompt}],
-                            temperature=0.0,
                         )
                         clean_json = ext_res.content.strip()
                         if clean_json.startswith("```"):

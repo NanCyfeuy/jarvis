@@ -26,6 +26,7 @@ class LLMResponse:
     content: str
     tool_calls: list[LLMToolCall]
     usage: LLMUsage
+    raw_turn: Any = None
 
 
 class LLMError(Exception):
@@ -44,14 +45,20 @@ def _sanitize(text: str, secret: str) -> str:
     return cleaned
 
 
+def _transport_error(exc: httpx.HTTPError, secret: str) -> LLMError:
+    # Timeouts usually carry no text, so name the failure as well.
+    detail = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+    return LLMError("LLM_PROVIDER_ERROR", _sanitize(detail, secret))
+
+
 async def call_llm(
     config: ResolvedLLMConfig,
     messages: list[dict[str, Any]],
     *,
     tools: list[dict[str, Any]] | None = None,
     allow_tool_calls: bool = True,
-    temperature: float = 0.2,
-    max_tokens: int = 1024,
+    max_tokens: int = 8192,
+    timeout: float = 120.0,
 ) -> LLMResponse:
     provider = config.provider.lower()
 
@@ -73,12 +80,23 @@ async def call_llm(
         if config.api_key and config.api_key.strip():
             headers["Authorization"] = f"Bearer {config.api_key.strip()}"
 
+        openai_messages: list[dict[str, Any]] = []
+        for m in messages:
+            if m.get("role") == "assistant" and isinstance(m.get("raw_turn"), dict):
+                openai_messages.append(m["raw_turn"])
+            elif "raw_turn" in m:
+                openai_messages.append({k: v for k, v in m.items() if k != "raw_turn"})
+            else:
+                openai_messages.append(m)
+
         payload: dict[str, Any] = {
             "model": config.model_name,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            "messages": openai_messages,
         }
+        if provider == "openai":
+            payload["max_completion_tokens"] = max_tokens
+        else:
+            payload["max_tokens"] = max_tokens
         if tools:
             payload["tools"] = [
                 {
@@ -94,14 +112,17 @@ async def call_llm(
             if not allow_tool_calls:
                 payload["tool_choice"] = "none"
 
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             try:
                 resp = await client.post(url, headers=headers, json=payload)
             except httpx.HTTPError as exc:
-                raise LLMError("LLM_PROVIDER_ERROR", _sanitize(str(exc), config.api_key)) from exc
+                raise _transport_error(exc, config.api_key) from exc
 
         if resp.status_code >= 400:
-            raise LLMError("LLM_PROVIDER_ERROR", _sanitize(resp.text, config.api_key))
+            raise LLMError(
+                "LLM_PROVIDER_ERROR",
+                f"HTTP {resp.status_code}: {_sanitize(resp.text, config.api_key)}",
+            )
 
         data = resp.json()
         choice = data.get("choices", [{}])[0]
@@ -134,7 +155,15 @@ async def call_llm(
             prompt_tokens=usage_raw.get("prompt_tokens", 0) or 0,
             completion_tokens=usage_raw.get("completion_tokens", 0) or 0,
         )
-        return LLMResponse(content=content, tool_calls=tool_calls, usage=usage)
+        raw_turn = dict(msg) if isinstance(msg, dict) and msg else None
+        if raw_turn is not None and "role" not in raw_turn:
+            raw_turn["role"] = "assistant"
+        return LLMResponse(
+            content=content,
+            tool_calls=tool_calls,
+            usage=usage,
+            raw_turn=raw_turn,
+        )
 
     elif provider == "gemini":
         base_url = (
@@ -161,6 +190,10 @@ async def call_llm(
             elif role == "user":
                 contents.append({"role": "user", "parts": [{"text": m.get("content", "")}]})
             elif role == "assistant":
+                raw_parts = m.get("raw_turn")
+                if isinstance(raw_parts, list):
+                    contents.append({"role": "model", "parts": raw_parts})
+                    continue
                 parts: list[dict[str, Any]] = []
                 if m.get("content"):
                     parts.append({"text": m["content"]})
@@ -198,24 +231,29 @@ async def call_llm(
                     resp_obj = content_val
                 else:
                     resp_obj = {"result": content_val}
-                contents.append(
-                    {
-                        "role": "user",
-                        "parts": [
-                            {
-                                "functionResponse": {
-                                    "name": m.get("name", "tool"),
-                                    "response": resp_obj,
-                                }
-                            }
-                        ],
-                    }
-                )
+                if not isinstance(resp_obj, dict):
+                    resp_obj = {"result": resp_obj}
+                fn_response: dict[str, Any] = {
+                    "name": m.get("name", "tool"),
+                    "response": resp_obj,
+                }
+                tool_call_id = m.get("tool_call_id")
+                if tool_call_id:
+                    fn_response["id"] = tool_call_id
+                fn_part = {"functionResponse": fn_response}
+                if (
+                    contents
+                    and contents[-1]["role"] == "user"
+                    and contents[-1]["parts"]
+                    and "functionResponse" in contents[-1]["parts"][0]
+                ):
+                    contents[-1]["parts"].append(fn_part)
+                else:
+                    contents.append({"role": "user", "parts": [fn_part]})
 
         payload: dict[str, Any] = {
             "contents": contents,
             "generationConfig": {
-                "temperature": temperature,
                 "maxOutputTokens": max_tokens,
             },
         }
@@ -234,14 +272,17 @@ async def call_llm(
             if not allow_tool_calls:
                 payload["toolConfig"] = {"functionCallingConfig": {"mode": "NONE"}}
 
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             try:
                 resp = await client.post(url, headers=headers, json=payload)
             except httpx.HTTPError as exc:
-                raise LLMError("LLM_PROVIDER_ERROR", _sanitize(str(exc), config.api_key)) from exc
+                raise _transport_error(exc, config.api_key) from exc
 
         if resp.status_code >= 400:
-            raise LLMError("LLM_PROVIDER_ERROR", _sanitize(resp.text, config.api_key))
+            raise LLMError(
+                "LLM_PROVIDER_ERROR",
+                f"HTTP {resp.status_code}: {_sanitize(resp.text, config.api_key)}",
+            )
 
         data = resp.json()
         candidates = data.get("candidates") or []
@@ -250,22 +291,28 @@ async def call_llm(
         text_parts: list[str] = []
         tool_calls = []
         for p in parts:
-            if "text" in p and p["text"]:
+            if "text" in p and p["text"] and not p.get("thought"):
                 text_parts.append(p["text"])
             if "functionCall" in p:
                 fc = p["functionCall"]
                 name = fc.get("name", "")
                 args = fc.get("args") or {}
                 tool_calls.append(
-                    LLMToolCall(id=f"call_{name}_{len(tool_calls)}", name=name, arguments=args)
+                    LLMToolCall(id=fc.get("id") or "", name=name, arguments=args)
                 )
         usage_raw = data.get("usageMetadata") or {}
         usage = LLMUsage(
             model=config.model_name,
             prompt_tokens=usage_raw.get("promptTokenCount", 0) or 0,
-            completion_tokens=usage_raw.get("candidatesTokenCount", 0) or 0,
+            completion_tokens=(usage_raw.get("candidatesTokenCount", 0) or 0)
+            + (usage_raw.get("thoughtsTokenCount", 0) or 0),
         )
-        return LLMResponse(content="".join(text_parts), tool_calls=tool_calls, usage=usage)
+        return LLMResponse(
+            content="".join(text_parts),
+            tool_calls=tool_calls,
+            usage=usage,
+            raw_turn=list(parts) if parts else None,
+        )
 
     elif provider == "anthropic":
         base_url = (
@@ -273,12 +320,13 @@ async def call_llm(
             if config.base_url and config.base_url.strip()
             else "https://api.anthropic.com"
         )
-        url = f"{base_url}/v1/messages"
+        url = f"{base_url}/messages" if base_url.endswith("/v1") else f"{base_url}/v1/messages"
         headers = {
             "Content-Type": "application/json",
-            "x-api-key": config.api_key.strip(),
             "anthropic-version": "2023-06-01",
         }
+        if config.api_key and config.api_key.strip():
+            headers["x-api-key"] = config.api_key.strip()
 
         system_texts = [
             m["content"] for m in messages if m.get("role") == "system" and m.get("content")
@@ -292,6 +340,10 @@ async def call_llm(
             elif role == "user":
                 anthropic_messages.append({"role": "user", "content": m.get("content", "")})
             elif role == "assistant":
+                raw_blocks = m.get("raw_turn")
+                if isinstance(raw_blocks, list):
+                    anthropic_messages.append({"role": "assistant", "content": raw_blocks})
+                    continue
                 blocks: list[dict[str, Any]] = []
                 if m.get("content"):
                     blocks.append({"type": "text", "text": m["content"]})
@@ -350,7 +402,6 @@ async def call_llm(
             "model": config.model_name,
             "messages": anthropic_messages,
             "max_tokens": max_tokens,
-            "temperature": temperature,
         }
         if system_texts:
             payload["system"] = "\n\n".join(system_texts)
@@ -366,14 +417,17 @@ async def call_llm(
             if not allow_tool_calls:
                 payload["tool_choice"] = {"type": "none"}
 
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             try:
                 resp = await client.post(url, headers=headers, json=payload)
             except httpx.HTTPError as exc:
-                raise LLMError("LLM_PROVIDER_ERROR", _sanitize(str(exc), config.api_key)) from exc
+                raise _transport_error(exc, config.api_key) from exc
 
         if resp.status_code >= 400:
-            raise LLMError("LLM_PROVIDER_ERROR", _sanitize(resp.text, config.api_key))
+            raise LLMError(
+                "LLM_PROVIDER_ERROR",
+                f"HTTP {resp.status_code}: {_sanitize(resp.text, config.api_key)}",
+            )
 
         data = resp.json()
         content_blocks = data.get("content") or []
@@ -396,6 +450,11 @@ async def call_llm(
             prompt_tokens=usage_raw.get("input_tokens", 0) or 0,
             completion_tokens=usage_raw.get("output_tokens", 0) or 0,
         )
-        return LLMResponse(content="".join(text_parts), tool_calls=tool_calls, usage=usage)
+        return LLMResponse(
+            content="".join(text_parts),
+            tool_calls=tool_calls,
+            usage=usage,
+            raw_turn=list(content_blocks) if content_blocks else None,
+        )
 
     raise LLMError("UNSUPPORTED_PROVIDER", f"Provider '{config.provider}' is not supported")

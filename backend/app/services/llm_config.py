@@ -1,8 +1,6 @@
 import time
 from dataclasses import dataclass
-from typing import Any
 
-import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,9 +29,9 @@ class ResolvedLLMConfig:
 
 
 def _sanitize_message(message: str, secret: str) -> str:
-    if not secret:
+    if not secret or not secret.strip():
         return message
-    return message.replace(secret, "[REDACTED]")
+    return message.replace(secret.strip(), "[REDACTED]")
 
 
 async def resolve_llm_slot(
@@ -223,6 +221,9 @@ async def test_llm_config(
     slot: LLMSlot,
     settings: Settings,
 ) -> LLMConfigTestResponse:
+    from app.services.llm_adapter import LLMError, call_llm
+    from app.services.tools import ASSISTANT_TOOLS
+
     resolved = await resolve_llm_slot(db, user_id, slot, settings, fallback_to_smart=False)
     if resolved is None:
         raise HTTPException(
@@ -235,126 +236,44 @@ async def test_llm_config(
         )
 
     start_time = time.perf_counter()
-    provider = resolved.provider
-    model_name = resolved.model_name
-    api_key = resolved.api_key
-    base_url = (resolved.base_url or "").rstrip("/")
-
-    url = ""
-    headers: dict[str, str] = {}
-    payload: dict[str, Any] = {}
-
-    if provider == "gemini":
-        root = base_url or "https://generativelanguage.googleapis.com"
-        url = f"{root}/v1beta/models/{model_name}:generateContent"
-        if api_key:
-            headers["x-goog-api-key"] = api_key
-        payload = {
-            "contents": [{"parts": [{"text": "ping"}]}],
-            "generationConfig": {"maxOutputTokens": 8},
-        }
-    elif provider in ("openai", "openrouter"):
-        default_root = (
-            "https://api.openai.com/v1"
-            if provider == "openai"
-            else "https://openrouter.ai/api/v1"
-        )
-        root = base_url or default_root
-        url = f"{root}/chat/completions"
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        payload = {
-            "model": model_name,
-            "messages": [{"role": "user", "content": "ping"}],
-            "max_tokens": 8,
-        }
-    elif provider == "ollama":
-        root = base_url or "http://localhost:11434"
-        url = (
-            f"{root}/chat/completions"
-            if root.endswith("/v1")
-            else f"{root}/v1/chat/completions"
-        )
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        payload = {
-            "model": model_name,
-            "messages": [{"role": "user", "content": "ping"}],
-            "max_tokens": 8,
-        }
-    elif provider == "anthropic":
-        root = base_url or "https://api.anthropic.com"
-        url = f"{root}/messages" if root.endswith("/v1") else f"{root}/v1/messages"
-        headers["anthropic-version"] = "2023-06-01"
-        if api_key:
-            headers["x-api-key"] = api_key
-        payload = {
-            "model": model_name,
-            "max_tokens": 8,
-            "messages": [{"role": "user", "content": "ping"}],
-        }
-    else:
-        latency_ms = max(0, int((time.perf_counter() - start_time) * 1000))
-        return LLMConfigTestResponse(
-            ok=False,
-            slot=slot,
-            provider=provider,
-            model_name=model_name,
-            source=resolved.source,
-            latency_ms=latency_ms,
-            message=f"Unsupported provider: {provider}",
-        )
-
+    tools = ASSISTANT_TOOLS if slot == "smart" else None
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(url, headers=headers, json=payload)
-
+        await call_llm(
+            resolved,
+            [{"role": "user", "content": "ping"}],
+            tools=tools,
+            timeout=15.0,
+        )
         latency_ms = max(0, int((time.perf_counter() - start_time) * 1000))
-
-        if resp.is_success:
-            return LLMConfigTestResponse(
-                ok=True,
-                slot=slot,
-                provider=provider,
-                model_name=model_name,
-                source=resolved.source,
-                latency_ms=latency_ms,
-                message="Connection successful",
-            )
-
-        raw_msg = f"HTTP {resp.status_code}: {resp.text[:300]}"
-        safe_msg = _sanitize_message(raw_msg, api_key)
         return LLMConfigTestResponse(
-            ok=False,
+            ok=True,
             slot=slot,
-            provider=provider,
-            model_name=model_name,
+            provider=resolved.provider,
+            model_name=resolved.model_name,
             source=resolved.source,
             latency_ms=latency_ms,
-            message=safe_msg,
+            message="Connection successful",
         )
-    except httpx.HTTPError as exc:
+    except LLMError as exc:
         latency_ms = max(0, int((time.perf_counter() - start_time) * 1000))
-        raw_msg = f"HTTP error: {exc}"
-        safe_msg = _sanitize_message(raw_msg, api_key)
+        safe_msg = _sanitize_message(exc.message, resolved.api_key)
         return LLMConfigTestResponse(
             ok=False,
             slot=slot,
-            provider=provider,
-            model_name=model_name,
+            provider=resolved.provider,
+            model_name=resolved.model_name,
             source=resolved.source,
             latency_ms=latency_ms,
             message=safe_msg,
         )
     except Exception as exc:
         latency_ms = max(0, int((time.perf_counter() - start_time) * 1000))
-        raw_msg = f"Error: {exc}"
-        safe_msg = _sanitize_message(raw_msg, api_key)
+        safe_msg = _sanitize_message(f"Error: {exc}", resolved.api_key)
         return LLMConfigTestResponse(
             ok=False,
             slot=slot,
-            provider=provider,
-            model_name=model_name,
+            provider=resolved.provider,
+            model_name=resolved.model_name,
             source=resolved.source,
             latency_ms=latency_ms,
             message=safe_msg,

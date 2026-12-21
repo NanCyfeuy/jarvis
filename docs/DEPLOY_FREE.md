@@ -17,8 +17,8 @@ Deploy JARVIS backend on free cloud tiers without managing a VPS:
 
 1. Open [Google AI Studio](https://aistudio.google.com/apikey) and create an API key.
 2. Default models configured in JARVIS:
-   - Smart slot: `gemini-2.5-flash`
-   - Fast slot: `gemini-2.5-flash-lite`
+   - Smart slot: `gemini-3.5-flash-lite`
+   - Fast slot: `gemini-3.5-flash-lite`
 3. You can supply the key via environment variables at deploy time or override/manage provider keys later inside the JARVIS mobile app (**Profile -> Advanced Settings -> AI Models**).
 
 ## 3. Deploy the Backend
@@ -56,10 +56,10 @@ Deploy JARVIS backend on free cloud tiers without managing a VPS:
    - `JARVIS_ENCRYPTION_KEY=<generated-fernet-key>`
    - `DATABASE_URL=<your-neon-or-supabase-url>`
    - `JARVIS_LLM_SMART_PROVIDER=gemini`
-   - `JARVIS_LLM_SMART_MODEL=gemini-2.5-flash`
+   - `JARVIS_LLM_SMART_MODEL=gemini-3.5-flash-lite`
    - `JARVIS_LLM_SMART_API_KEY=<your-gemini-api-key>`
    - `JARVIS_LLM_FAST_PROVIDER=gemini`
-   - `JARVIS_LLM_FAST_MODEL=gemini-2.5-flash-lite`
+   - `JARVIS_LLM_FAST_MODEL=gemini-3.5-flash-lite`
    - `JARVIS_LLM_FAST_API_KEY=<your-gemini-api-key>`
 5. Deploy the service.
 
