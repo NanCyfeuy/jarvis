@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -11,6 +12,8 @@ enum ReminderNotificationPermissionStatus {
   denied,
   unsupported,
 }
+
+const int kDailyBriefingNotificationId = 200001;
 
 int reminderNotificationId(String reminderId) {
   var hash = 0x811C9DC5;
@@ -35,6 +38,12 @@ abstract class ReminderNotificationScheduler {
     List<ReminderItem> reminders, {
     DateTime? now,
     bool allowPermissionPrompt = true,
+  });
+
+  Future<bool> showBriefingNotification({
+    required String title,
+    required String body,
+    String? payload,
   });
 
   Future<ReminderNotificationPermissionStatus> refreshPermissionStatus();
@@ -62,6 +71,10 @@ class LocalReminderNotificationService
   static const String _channelName = 'JARVIS Reminders';
   static const String _channelDescription =
       'Scheduled local reminders synced from JARVIS';
+  static const String _briefingChannelId = 'jarvis_briefings';
+  static const String _briefingChannelName = 'JARVIS Daily Briefings';
+  static const String _briefingChannelDescription =
+      'Proactive daily briefing notifications from JARVIS';
 
   static bool _tzInitialized = false;
   static int _cancelEpoch = 0;
@@ -361,6 +374,52 @@ class LocalReminderNotificationService
   }
 
   @override
+  Future<bool> showBriefingNotification({
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (_androidPlugin == null &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        AndroidFlutterLocalNotificationsPlugin.registerWith();
+        _initialized = false;
+        _permissionStatus = ReminderNotificationPermissionStatus.unknown;
+      } catch (_) {
+        return false;
+      }
+    }
+    await initialize();
+    final status = await refreshPermissionStatus();
+    if (status != ReminderNotificationPermissionStatus.granted) {
+      return false;
+    }
+    try {
+      await _plugin.show(
+        id: kDailyBriefingNotificationId,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _briefingChannelId,
+            _briefingChannelName,
+            channelDescription: _briefingChannelDescription,
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+        ),
+        payload: payload,
+      );
+      return true;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<void> syncReminders(
     List<ReminderItem> reminders, {
     DateTime? now,
@@ -455,6 +514,8 @@ class InMemoryReminderNotificationScheduler
     implements ReminderNotificationScheduler {
   final Map<String, DateTime> _scheduled = <String, DateTime>{};
   final List<String> _cancelledIds = <String>[];
+  final List<({String title, String body, String? payload})> _shownBriefings =
+      <({String title, String body, String? payload})>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -463,6 +524,11 @@ class InMemoryReminderNotificationScheduler
       Map<String, DateTime>.unmodifiable(_scheduled);
 
   List<String> get cancelledIds => List<String>.unmodifiable(_cancelledIds);
+
+  List<({String title, String body, String? payload})> get shownBriefings =>
+      List<({String title, String body, String? payload})>.unmodifiable(
+        _shownBriefings,
+      );
 
   @override
   int get syncedCount => _scheduled.length;
@@ -510,6 +576,19 @@ class InMemoryReminderNotificationScheduler
     for (final id in existingIds) {
       await cancelReminder(id);
     }
+  }
+
+  @override
+  Future<bool> showBriefingNotification({
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (_permissionStatus != ReminderNotificationPermissionStatus.granted) {
+      return false;
+    }
+    _shownBriefings.add((title: title, body: body, payload: payload));
+    return true;
   }
 
   @override

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import 'core/background/proactive_sync_service.dart';
 import 'core/network/jarvis_api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme.dart';
@@ -8,6 +11,10 @@ import 'features/auth/auth_gate_screen.dart';
 import 'features/shell/jarvis_shell.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  unawaited(
+    WorkmanagerBackgroundSyncScheduler().initialize().catchError((_) {}),
+  );
   runApp(const JarvisApp());
 }
 

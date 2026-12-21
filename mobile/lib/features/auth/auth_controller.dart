@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/background/proactive_sync_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
@@ -17,23 +18,29 @@ class AuthController extends ChangeNotifier {
     required JarvisApiClient apiClient,
     required TokenStorage storage,
     ReminderNotificationScheduler? notificationScheduler,
+    BackgroundSyncScheduler? backgroundSyncScheduler,
     ThemeMode initialThemeMode = ThemeMode.system,
     String defaultServerUrl = kDefaultServerUrl,
   })  : _apiClient = apiClient,
         _storage = storage,
         _notificationScheduler =
             notificationScheduler ?? LocalReminderNotificationService(),
+        _backgroundSyncScheduler =
+            backgroundSyncScheduler ?? WorkmanagerBackgroundSyncScheduler(),
         _themeMode = initialThemeMode,
         _defaultServerUrl = defaultServerUrl.trim();
 
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
   final ReminderNotificationScheduler _notificationScheduler;
+  final BackgroundSyncScheduler _backgroundSyncScheduler;
   final String _defaultServerUrl;
 
   JarvisApiClient get apiClient => _apiClient;
   ReminderNotificationScheduler get notificationScheduler =>
       _notificationScheduler;
+  BackgroundSyncScheduler get backgroundSyncScheduler =>
+      _backgroundSyncScheduler;
 
   AuthPhase _phase = AuthPhase.checking;
   AuthFormMode _formMode = AuthFormMode.login;
@@ -120,6 +127,9 @@ class AuthController extends ChangeNotifier {
       _currentUser = profile;
       _bootstrapError = null;
       _phase = AuthPhase.authenticated;
+      unawaited(
+        _backgroundSyncScheduler.schedulePeriodicSync().catchError((_) {}),
+      );
     } catch (e) {
       final isAuthRejection =
           e is ApiException &&
@@ -236,6 +246,7 @@ class AuthController extends ChangeNotifier {
   }
 
   void handleSessionExpired() {
+    unawaited(_backgroundSyncScheduler.cancelAll().catchError((_) {}));
     _currentUser = null;
     _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
@@ -282,6 +293,9 @@ class AuthController extends ChangeNotifier {
       _currentUser = pair.user ?? await _apiClient.getMe();
       _phase = AuthPhase.authenticated;
       _authError = null;
+      unawaited(
+        _backgroundSyncScheduler.schedulePeriodicSync().catchError((_) {}),
+      );
       return true;
     } on ApiException catch (e) {
       _authError = e.message;
@@ -326,6 +340,9 @@ class AuthController extends ChangeNotifier {
       _currentUser = pair.user ?? await _apiClient.getMe();
       _phase = AuthPhase.authenticated;
       _authError = null;
+      unawaited(
+        _backgroundSyncScheduler.schedulePeriodicSync().catchError((_) {}),
+      );
       return true;
     } on ApiException catch (e) {
       _authError = e.message;
@@ -378,6 +395,9 @@ class AuthController extends ChangeNotifier {
       _currentUser = pair.user ?? await _apiClient.getMe();
       _phase = AuthPhase.authenticated;
       _authError = null;
+      unawaited(
+        _backgroundSyncScheduler.schedulePeriodicSync().catchError((_) {}),
+      );
       return true;
     } on ApiException catch (e) {
       _authError = e.message;
@@ -393,6 +413,7 @@ class AuthController extends ChangeNotifier {
 
   Future<void> logout() async {
     await _notificationScheduler.cancelAllReminders();
+    await _backgroundSyncScheduler.cancelAll();
     try {
       await _apiClient.logout();
     } catch (_) {

@@ -21,6 +21,10 @@ abstract class TokenStorage {
   Future<String?> readThemeMode();
 
   Future<void> writeThemeMode(String mode);
+
+  Future<String?> readLastBriefingNotifiedDate();
+
+  Future<void> writeLastBriefingNotifiedDate(String dateIso);
 }
 
 class SecureTokenStorage implements TokenStorage {
@@ -31,6 +35,8 @@ class SecureTokenStorage implements TokenStorage {
   static const String _accessTokenKey = 'jarvis_access_token';
   static const String _refreshTokenKey = 'jarvis_refresh_token';
   static const String _themeModeKey = 'jarvis_theme_mode';
+  static const String _lastBriefingNotifiedDateKey =
+      'jarvis_last_briefing_notified_date';
 
   final FlutterSecureStorage _storage;
 
@@ -60,6 +66,7 @@ class SecureTokenStorage implements TokenStorage {
   Future<void> clearTokens() async {
     await _storage.delete(key: _accessTokenKey);
     await _storage.delete(key: _refreshTokenKey);
+    await _storage.delete(key: _lastBriefingNotifiedDateKey);
   }
 
   @override
@@ -68,6 +75,7 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _accessTokenKey);
     await _storage.delete(key: _refreshTokenKey);
     await _storage.delete(key: _themeModeKey);
+    await _storage.delete(key: _lastBriefingNotifiedDateKey);
   }
 
   @override
@@ -76,6 +84,14 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeThemeMode(String mode) =>
       _storage.write(key: _themeModeKey, value: mode);
+
+  @override
+  Future<String?> readLastBriefingNotifiedDate() =>
+      _storage.read(key: _lastBriefingNotifiedDateKey);
+
+  @override
+  Future<void> writeLastBriefingNotifiedDate(String dateIso) =>
+      _storage.write(key: _lastBriefingNotifiedDateKey, value: dateIso);
 }
 
 class MemoryTokenStorage implements TokenStorage {
@@ -84,15 +100,18 @@ class MemoryTokenStorage implements TokenStorage {
     String? initialAccessToken,
     String? initialRefreshToken,
     String? initialThemeMode,
+    String? initialLastBriefingNotifiedDate,
   })  : _serverUrl = initialServerUrl,
         _accessToken = initialAccessToken,
         _refreshToken = initialRefreshToken,
-        _themeMode = initialThemeMode;
+        _themeMode = initialThemeMode,
+        _lastBriefingNotifiedDate = initialLastBriefingNotifiedDate;
 
   String? _serverUrl;
   String? _accessToken;
   String? _refreshToken;
   String? _themeMode;
+  String? _lastBriefingNotifiedDate;
 
   @override
   Future<String?> readServerUrl() async => _serverUrl;
@@ -121,6 +140,7 @@ class MemoryTokenStorage implements TokenStorage {
   Future<void> clearTokens() async {
     _accessToken = null;
     _refreshToken = null;
+    _lastBriefingNotifiedDate = null;
   }
 
   @override
@@ -129,6 +149,7 @@ class MemoryTokenStorage implements TokenStorage {
     _accessToken = null;
     _refreshToken = null;
     _themeMode = null;
+    _lastBriefingNotifiedDate = null;
   }
 
   @override
@@ -137,5 +158,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeThemeMode(String mode) async {
     _themeMode = mode;
+  }
+
+  @override
+  Future<String?> readLastBriefingNotifiedDate() async =>
+      _lastBriefingNotifiedDate;
+
+  @override
+  Future<void> writeLastBriefingNotifiedDate(String dateIso) async {
+    _lastBriefingNotifiedDate = dateIso;
   }
 }
