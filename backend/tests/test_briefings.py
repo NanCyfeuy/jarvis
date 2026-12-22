@@ -437,3 +437,27 @@ async def test_preferences_rejects_incomplete_or_noop_active_quiet_hours(
         )
         assert disabled_ok.status_code == 200
 
+
+def test_briefing_prompt_includes_local_weekday_and_time() -> None:
+    from app.services.briefing import _BriefingContext, _build_briefing_llm_messages
+
+    ctx = _BriefingContext(
+        briefing_date="2026-12-22",
+        local_weekday="Tuesday",
+        local_time="16:45",
+        timezone="Asia/Makassar",
+        language="id",
+        proactivity_level="balanced",
+        quiet_hours_active=False,
+        overdue_tasks=[],
+        today_tasks=[],
+        unscheduled_tasks=[],
+        upcoming_reminders=[],
+        pending_approvals_count=0,
+        insights=[],
+    )
+    messages = _build_briefing_llm_messages(ctx, [])
+    assert "Tuesday, 2026-12-22 16:45 (Asia/Makassar)" in messages[1]["content"]
+    assert "Match your greeting and weekday strictly" in messages[0]["content"]
+
+

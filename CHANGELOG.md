@@ -2,6 +2,38 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [0.2.0] - 2026-12-22
+
+Personal Intelligence release (**Phase 2**) and daily-use hardening.
+
+### Added
+- **Daily Briefing & Proactive Insights (`backend/`, `mobile/`):**
+  - `daily_briefings` table (Alembic migration `0002`) with per-day local timezone caching, automatic cache invalidation on language/timezone change, concurrent generation race protection, LLM narrative generation (`fast` -> `smart` fallback -> deterministic fallback), and weekday/local-time context grounding.
+  - Proactive insights engine (`overdue_backlog`, `pending_approvals`, `busy_day`, `upcoming_reminders`, `unscheduled_tasks`) respecting `proactivity_level` (`quiet`/`balanced`/`proactive`) and cross-midnight `quiet_hours`.
+  - Home Daily Briefing card with insight pills and manual refresh, plus Profile Personalization controls (IANA timezone quick-pick chips, language, proactivity, quiet hours).
+- **Smart Memory Retrieval & Deduplication (`backend/`):**
+  - Local 64-dim L2-normalized hybrid retrieval (`BM25/IDF + cosine + tag + recency`) with `GET /api/v1/memories/search` and `pgvector`-ready `embedding_json` persistence.
+  - Exact normalized deduplication with undo safety (`can_undo=false` on merged entries).
+- **On-Device Voice Interaction (`mobile/`):**
+  - Speech-to-Text (`speech_to_text`) microphone capture with live transcript, cancel/error banners, and generation guards against stale callbacks.
+  - Text-to-Speech (`flutter_tts`) per-message `Listen`/`Stop` controls, `Auto-read replies` toggle, speech text sanitization, and tab-switch stop handling.
+- **Android Proactive Background Sync (`mobile/`):**
+  - Periodic Android `WorkManager` sync (`proactive_sync_service.dart`) reconciling upcoming reminders silently and delivering at most one daily briefing notification per day on channel `jarvis_briefings` outside `quiet_hours`.
+  - Full Android alarm and WorkManager lifecycle reconciliation across app restarts and automatic cancellation on logout.
+- **Cloud Deploy & Daily-Use Onboarding (`backend/`, `mobile/`, `docs/`):**
+  - Async PostgreSQL URL normalizer for Neon/Supabase (`pgbouncer` stripping, `statement_cache_size=0`), `render.yaml`, `${PORT:-8000}` Dockerfile support, and `docs/DEPLOY_FREE.md`.
+  - Compile-time `JARVIS_DEFAULT_SERVER_URL` auto-connect, cold-start retry without forced logout, natural status labels, and collapsible *Advanced Settings*.
+
+### Fixed
+- Modern LLM provider compatibility (`gemini-3.5-flash-lite` default for `smart` and `fast` slots, reasoning/thought-signature preservation, provider-specific token parameters, HTTP `429`/`503`/`529` retry with `Retry-After` backoff).
+- Atomic single-transaction action execution, conditional DB claim preventing double approvals, strict `explicit=true` memory gate, and multi-write batch approval enforcement.
+- UTC timestamp normalization across SQLite/Postgres, assistant local timezone parsing, rejection of past reminders via chat (`REMINDER_IN_PAST`), and live-LLM honesty flags preventing false confirmation of `pending` proposals.
+- Android 13+ notification permission flow and real-device alarm reconciliation.
+
+### Verification
+- Backend: `ruff check backend` clean, `pytest backend/tests` (164 passed), `backend/scripts/smoke_e2e.py` (`SMOKE_E2E: PASS`).
+- Mobile: `flutter analyze` clean (0 issues), `flutter test` (90 passed), physical Android release APK verified end-to-end on Infinix X6853 (Android 16).
+
 ## [0.1.0] - 2026-12-06
 
 Initial open-source release of **JARVIS — Personal AI Operating Layer** (Phase 1 Core).

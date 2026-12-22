@@ -30,6 +30,8 @@ _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 @dataclass
 class _BriefingContext:
     briefing_date: str
+    local_weekday: str
+    local_time: str
     timezone: str
     language: str
     proactivity_level: ProactivityLevel
@@ -266,6 +268,8 @@ async def _collect_briefing_context(
 
     return _BriefingContext(
         briefing_date=briefing_date,
+        local_weekday=now_local.strftime("%A"),
+        local_time=now_local.strftime("%H:%M"),
         timezone=timezone_label,
         language=language,
         proactivity_level=proactivity_level,
@@ -406,7 +410,8 @@ def _build_briefing_llm_messages(
         else "- None"
     )
     user_content = (
-        f"Date: {ctx.briefing_date} ({ctx.timezone})\n"
+        f"Current local date and time: {ctx.local_weekday}, {ctx.briefing_date} "
+        f"{ctx.local_time} ({ctx.timezone})\n"
         f"Counts: overdue={len(ctx.overdue_tasks)}, today={len(ctx.today_tasks)}, "
         f"unscheduled={len(ctx.unscheduled_tasks)}, reminders_24h={len(ctx.upcoming_reminders)}, "
         f"pending_approvals={ctx.pending_approvals_count}\n"
@@ -418,7 +423,8 @@ def _build_briefing_llm_messages(
             "role": "system",
             "content": (
                 "You are JARVIS, a personal productivity assistant. "
-                f"{lang_instruction} Do not invent tasks or reminders not listed."
+                f"{lang_instruction} Match your greeting and weekday strictly to the "
+                "provided local date and time. Do not invent tasks or reminders not listed."
             ),
         },
         {"role": "user", "content": user_content},
