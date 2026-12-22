@@ -575,10 +575,11 @@ async def test_daily_briefing_and_context_builder_merge_calendar_events_and_conf
     db_path = tmp_path / "cal_briefing.db"
     ics_url = "https://calendar.example.com/today/basic.ics"
     now = datetime.now(UTC)
-    ev1_start = (now + timedelta(hours=1)).strftime("%Y%m%dT%H%M%SZ")
-    ev1_end = (now + timedelta(hours=2)).strftime("%Y%m%dT%H%M%SZ")
-    ev2_start = (now + timedelta(hours=1, minutes=30)).strftime("%Y%m%dT%H%M%SZ")
-    ev2_end = (now + timedelta(hours=2, minutes=30)).strftime("%Y%m%dT%H%M%SZ")
+    safe_tz = "Pacific/Honolulu" if now.hour >= 22 else "UTC"
+    ev1_start = (now + timedelta(minutes=5)).strftime("%Y%m%dT%H%M%SZ")
+    ev1_end = (now + timedelta(minutes=35)).strftime("%Y%m%dT%H%M%SZ")
+    ev2_start = (now + timedelta(minutes=15)).strftime("%Y%m%dT%H%M%SZ")
+    ev2_end = (now + timedelta(minutes=45)).strftime("%Y%m%dT%H%M%SZ")
     today_ics = (
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
         f"BEGIN:VEVENT\r\nUID:t1\r\nDTSTART:{ev1_start}\r\nDTEND:{ev1_end}\r\n"
@@ -597,6 +598,12 @@ async def test_daily_briefing_and_context_builder_merge_calendar_events_and_conf
 
     async for client, app, cfg in _make_app_client(db_path):
         headers, uid = await _setup_owner(client)
+        pref_res = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"timezone": safe_tz},
+        )
+        assert pref_res.status_code == 200, pref_res.text
         await client.post(
             "/api/v1/integrations/google_calendar/connect",
             headers=headers,
