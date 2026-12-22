@@ -16,6 +16,7 @@ class HomeController extends ChangeNotifier {
 
   DashboardSummary? _summary;
   DailyBriefingItem? _briefing;
+  CalendarEventsSnapshot? _calendarEvents;
   bool _isRefreshingBriefing = false;
   bool? _smartSlotConfigured;
   List<ActionProposalItem> _pendingProposals = const <ActionProposalItem>[];
@@ -29,6 +30,7 @@ class HomeController extends ChangeNotifier {
 
   DashboardSummary? get summary => _summary;
   DailyBriefingItem? get briefing => _briefing;
+  CalendarEventsSnapshot? get calendarEvents => _calendarEvents;
   bool get isRefreshingBriefing => _isRefreshingBriefing;
   bool? get smartSlotConfigured => _smartSlotConfigured;
   List<ActionProposalItem> get pendingProposals =>
@@ -109,6 +111,38 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  Future<CalendarEventsSnapshot?> _fetchTodayCalendarEvents() async {
+    try {
+      final nowLocal = DateTime.now();
+      final startOfTodayUtc = DateTime(
+        nowLocal.year,
+        nowLocal.month,
+        nowLocal.day,
+      ).toUtc();
+      final endOfTodayUtc = DateTime(
+        nowLocal.year,
+        nowLocal.month,
+        nowLocal.day,
+        23,
+        59,
+        59,
+      ).toUtc();
+      final decoded = await _apiClient.getJson(
+        '/api/v1/calendar/events',
+        queryParameters: <String, String>{
+          'time_min': startOfTodayUtc.toIso8601String(),
+          'time_max': endOfTodayUtc.toIso8601String(),
+        },
+      );
+      if (decoded is Map<String, dynamic> && decoded.containsKey('connected')) {
+        return CalendarEventsSnapshot.fromJson(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
@@ -133,6 +167,7 @@ class HomeController extends ChangeNotifier {
         ),
         _fetchSmartSlotConfigured(),
         _fetchTodayBriefing(),
+        _fetchTodayCalendarEvents(),
       ]);
 
       final summaryJson = results[0];
@@ -143,6 +178,7 @@ class HomeController extends ChangeNotifier {
       _recentExecuted = _parseProposalList(results[2]);
       _smartSlotConfigured = results[3] as bool?;
       _briefing = results[4] as DailyBriefingItem?;
+      _calendarEvents = results[5] as CalendarEventsSnapshot?;
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;

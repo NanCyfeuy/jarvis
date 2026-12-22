@@ -22,6 +22,7 @@ class ProfileController extends ChangeNotifier {
   UserPreferences? _preferences;
   List<AuditLogEntry> _auditLogs = const <AuditLogEntry>[];
   int _auditLogsTotal = 0;
+  List<IntegrationCatalogItem> _integrations = const <IntegrationCatalogItem>[];
 
   bool _isLoading = false;
   bool _hasLoaded = false;
@@ -31,6 +32,7 @@ class ProfileController extends ChangeNotifier {
   String? _errorMessage;
   final Set<String> _busyMemoryIds = <String>{};
   final Set<String> _busyAutonomyKeys = <String>{};
+  final Set<String> _busyIntegrationProviders = <String>{};
   bool _disposed = false;
 
   static const List<String> defaultAutonomyKeys = <String>[
@@ -87,6 +89,8 @@ class ProfileController extends ChangeNotifier {
   UserPreferences? get preferences => _preferences;
   List<AuditLogEntry> get auditLogs => List<AuditLogEntry>.unmodifiable(_auditLogs);
   int get auditLogsTotal => _auditLogsTotal;
+  List<IntegrationCatalogItem> get integrations =>
+      List<IntegrationCatalogItem>.unmodifiable(_integrations);
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   bool get isSubmitting => _isSubmitting;
@@ -95,6 +99,8 @@ class ProfileController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   Set<String> get busyMemoryIds => Set<String>.unmodifiable(_busyMemoryIds);
   Set<String> get busyAutonomyKeys => Set<String>.unmodifiable(_busyAutonomyKeys);
+  Set<String> get busyIntegrationProviders =>
+      Set<String>.unmodifiable(_busyIntegrationProviders);
 
   void _safeNotify() {
     if (!_disposed) {
@@ -161,6 +167,32 @@ class ProfileController extends ChangeNotifier {
     }
   }
 
+  List<IntegrationCatalogItem> _parseIntegrations(dynamic decoded) {
+    if (decoded is! Map<String, dynamic>) {
+      return const <IntegrationCatalogItem>[];
+    }
+    final rawItems = decoded['items'];
+    if (rawItems is! List) {
+      return const <IntegrationCatalogItem>[];
+    }
+    return rawItems
+        .whereType<Map>()
+        .map((item) => IntegrationCatalogItem.fromJson(_asMap(item)))
+        .toList();
+  }
+
+  Future<List<IntegrationCatalogItem>?> _fetchIntegrationsBestEffort() async {
+    try {
+      final decoded = await _apiClient.getJson('/api/v1/integrations');
+      if (decoded is Map<String, dynamic> && decoded['items'] is List) {
+        return _parseIntegrations(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
@@ -175,6 +207,7 @@ class ProfileController extends ChangeNotifier {
           '/api/v1/audit-logs',
           queryParameters: const <String, String>{'limit': '50', 'offset': '0'},
         ),
+        _fetchIntegrationsBestEffort(),
       ]);
 
       _memories = _parseMemories(results[0]);
@@ -185,6 +218,10 @@ class ProfileController extends ChangeNotifier {
         );
       }
       _applyAuditLogsResponse(results[3]);
+      final fetchedIntegrations = results[4] as List<IntegrationCatalogItem>?;
+      if (fetchedIntegrations != null) {
+        _integrations = fetchedIntegrations;
+      }
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -591,6 +628,129 @@ class ProfileController extends ChangeNotifier {
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
+      _safeNotify();
+    }
+  }
+
+  Future<OAuthAuthorizeInfo?> startOAuthAuthorize(String provider) async {
+    if (_busyIntegrationProviders.contains(provider)) {
+      return null;
+    }
+    _busyIntegrationProviders.add(provider);
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final decoded = await _apiClient.getJson(
+        '/api/v1/integrations/$provider/authorize',
+      );
+      if (decoded is Map<String, dynamic>) {
+        return OAuthAuthorizeInfo.fromJson(decoded);
+      }
+      _errorMessage = 'Invalid authorization response.';
+      return null;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return null;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return null;
+    } finally {
+      _busyIntegrationProviders.remove(provider);
+      _safeNotify();
+    }
+  }
+
+  Future<bool> connectDirectIntegration({
+    required String provider,
+    required String authType,
+    required String credential,
+    String? accountLabel,
+  }) async {
+    if (_busyIntegrationProviders.contains(provider)) {
+      return false;
+    }
+    final trimmedCredential = credential.trim();
+    if (trimmedCredential.isEmpty) {
+      _errorMessage = 'Credential is required.';
+      _safeNotify();
+      return false;
+    }
+
+    _busyIntegrationProviders.add(provider);
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final trimmedLabel = accountLabel?.trim();
+      final decoded = await _apiClient.postJson(
+        '/api/v1/integrations/$provider/connect',
+        body: <String, dynamic>{
+          'auth_type': authType,
+          'credential': trimmedCredential,
+          if (trimmedLabel != null && trimmedLabel.isNotEmpty)
+            'account_label': trimmedLabel,
+        },
+      );
+
+      final refreshed = await _fetchIntegrationsBestEffort();
+      if (refreshed != null) {
+        _integrations = refreshed;
+      } else if (decoded is Map<String, dynamic>) {
+        final conn = IntegrationConnectionItem.fromJson(decoded);
+        _integrations = _integrations
+            .map(
+              (item) =>
+                  item.provider == provider ? item.copyWith(connection: conn) : item,
+            )
+            .toList();
+      }
+      _onWorkspaceMutated?.call();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _busyIntegrationProviders.remove(provider);
+      _safeNotify();
+    }
+  }
+
+  Future<bool> disconnectIntegration(String provider) async {
+    if (_busyIntegrationProviders.contains(provider)) {
+      return false;
+    }
+    _busyIntegrationProviders.add(provider);
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      await _apiClient.delete('/api/v1/integrations/$provider');
+      final refreshed = await _fetchIntegrationsBestEffort();
+      if (refreshed != null) {
+        _integrations = refreshed;
+      } else {
+        _integrations = _integrations
+            .map(
+              (item) => item.provider == provider
+                  ? item.copyWith(clearConnection: true)
+                  : item,
+            )
+            .toList();
+      }
+      _onWorkspaceMutated?.call();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _busyIntegrationProviders.remove(provider);
       _safeNotify();
     }
   }

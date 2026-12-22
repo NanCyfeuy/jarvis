@@ -261,6 +261,119 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildCalendarCard(
+    CalendarEventsSnapshot calendar,
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    final events = calendar.items;
+
+    return Container(
+      key: const Key('home_calendar_card'),
+      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 16,
+                color: tokens.brandAccent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text("Today's Calendar", style: textTheme.titleSmall),
+                    if (calendar.isReadOnly)
+                      _buildBriefingBadge(
+                        label: 'Read-only',
+                        fg: tokens.textSecondary,
+                        bg: tokens.bgSurfaceRaised,
+                        border: tokens.borderStrong,
+                        textTheme: textTheme,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (events.isEmpty)
+            Text(
+              'No events scheduled today',
+              style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            )
+          else
+            Column(
+              children: [
+                for (var i = 0; i < events.length; i++) ...[
+                  if (i > 0)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(color: tokens.borderSubtle, height: 1),
+                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 86,
+                        child: Text(
+                          events[i].allDay
+                              ? 'All day'
+                              : '${_formatClock(events[i].start)}–${_formatClock(events[i].end)}',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: tokens.brandAccent,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              events[i].summary,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: tokens.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (events[i].location != null &&
+                                events[i].location!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                events[i].location!.trim(),
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: tokens.textMuted,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
@@ -271,6 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, _) {
         final summary = widget.controller.summary;
         final briefing = widget.controller.briefing;
+        final calendar = widget.controller.calendarEvents;
         final tasks = summary?.todayTasks ?? const <TaskItem>[];
         final overdueCount = summary?.overdueCount ?? 0;
         final reminders = summary?.upcomingReminders ?? const <ReminderItem>[];
@@ -394,6 +508,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (briefing != null) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   _buildBriefingCard(briefing, tokens, textTheme),
+                ],
+                if (calendar != null && calendar.connected) ...[
+                  const SizedBox(height: JarvisSpacing.sectionGap),
+                  _buildCalendarCard(calendar, tokens, textTheme),
                 ],
                 if (widget.controller.errorMessage != null) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),

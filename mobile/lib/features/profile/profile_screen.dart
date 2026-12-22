@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -11,11 +13,13 @@ class ProfileScreen extends StatefulWidget {
     required this.controller,
     required this.authController,
     this.initiallyShowAdvanced = false,
+    this.onOpenExternalUrl,
   });
 
   final ProfileController controller;
   final AuthController authController;
   final bool initiallyShowAdvanced;
+  final Future<bool> Function(Uri uri)? onOpenExternalUrl;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -307,6 +311,61 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _openExternalUri(Uri uri) async {
+    var opened = false;
+    try {
+      if (widget.onOpenExternalUrl != null) {
+        opened = await widget.onOpenExternalUrl!(uri);
+      } else {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {
+      opened = false;
+    }
+
+    if (!opened && mounted) {
+      try {
+        await Clipboard.setData(ClipboardData(text: uri.toString()));
+      } catch (_) {}
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open browser. Link copied to clipboard.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleOAuthConnect(String provider) async {
+    final info = await widget.controller.startOAuthAuthorize(provider);
+    if (info == null || !mounted) {
+      return;
+    }
+    final uri = Uri.tryParse(info.authorizationUrl);
+    if (uri == null) {
+      return;
+    }
+    await _openExternalUri(uri);
+  }
+
+  Future<void> _showDirectIntegrationDialog({
+    required IntegrationCatalogItem item,
+    required String authType,
+  }) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _DirectIntegrationDialog(
+        controller: widget.controller,
+        item: item,
+        authType: authType,
+      ),
+    );
+  }
+
   Future<void> _showAuditLogSheet() async {
     if (widget.controller.auditLogs.isEmpty) {
       widget.controller.loadAuditLogs();
@@ -378,6 +437,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _buildMemorySection(tokens, textTheme, controller),
                     const SizedBox(height: 18),
                     _buildPersonalizationSection(tokens, textTheme, controller),
+                    const SizedBox(height: 18),
+                    _buildConnectedAccountsSection(
+                      tokens,
+                      textTheme,
+                      controller,
+                    ),
                     const SizedBox(height: 18),
                     _buildAdvancedSettingsToggle(tokens, textTheme),
                     if (_showAdvanced) ...[
@@ -545,47 +610,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _buildFilterPill(
-                key: const Key('profile_memory_filter_all'),
-                label: 'All',
-                selected: activeCategory == null,
-                tokens: tokens,
-                textTheme: textTheme,
-                onTap: () => controller.setMemoryCategoryFilter(null),
-              ),
-              const SizedBox(width: 6),
-              _buildFilterPill(
-                key: const Key('profile_memory_filter_profile'),
-                label: 'Profile',
-                selected: activeCategory == 'profile',
-                tokens: tokens,
-                textTheme: textTheme,
-                onTap: () => controller.setMemoryCategoryFilter('profile'),
-              ),
-              const SizedBox(width: 6),
-              _buildFilterPill(
-                key: const Key('profile_memory_filter_persistent'),
-                label: 'Persistent',
-                selected: activeCategory == 'persistent',
-                tokens: tokens,
-                textTheme: textTheme,
-                onTap: () => controller.setMemoryCategoryFilter('persistent'),
-              ),
-              const SizedBox(width: 6),
-              _buildFilterPill(
-                key: const Key('profile_memory_filter_contextual'),
-                label: 'Contextual',
-                selected: activeCategory == 'contextual',
-                tokens: tokens,
-                textTheme: textTheme,
-                onTap: () => controller.setMemoryCategoryFilter('contextual'),
-              ),
-            ],
-          ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            _buildFilterPill(
+              key: const Key('profile_memory_filter_all'),
+              label: 'All',
+              selected: activeCategory == null,
+              tokens: tokens,
+              textTheme: textTheme,
+              onTap: () => controller.setMemoryCategoryFilter(null),
+            ),
+            _buildFilterPill(
+              key: const Key('profile_memory_filter_profile'),
+              label: 'Profile',
+              selected: activeCategory == 'profile',
+              tokens: tokens,
+              textTheme: textTheme,
+              onTap: () => controller.setMemoryCategoryFilter('profile'),
+            ),
+            _buildFilterPill(
+              key: const Key('profile_memory_filter_persistent'),
+              label: 'Persistent',
+              selected: activeCategory == 'persistent',
+              tokens: tokens,
+              textTheme: textTheme,
+              onTap: () => controller.setMemoryCategoryFilter('persistent'),
+            ),
+            _buildFilterPill(
+              key: const Key('profile_memory_filter_contextual'),
+              label: 'Contextual',
+              selected: activeCategory == 'contextual',
+              tokens: tokens,
+              textTheme: textTheme,
+              onTap: () => controller.setMemoryCategoryFilter('contextual'),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         Container(
@@ -975,6 +1036,326 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  IconData _integrationIcon(String provider) {
+    return switch (provider) {
+      'google_calendar' => Icons.calendar_today_outlined,
+      'gmail' => Icons.mail_outline,
+      'google_drive' => Icons.folder_outlined,
+      'notion' => Icons.description_outlined,
+      _ => Icons.link_outlined,
+    };
+  }
+
+  String _authTypeBadgeLabel(String authType) {
+    return switch (authType) {
+      'oauth2' => 'Google OAuth',
+      'ics_url' => 'Read-only ICS',
+      'api_token' => 'Token',
+      _ => authType,
+    };
+  }
+
+  Widget _buildConnectedAccountsSection(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    ProfileController controller,
+  ) {
+    final sorted = List<IntegrationCatalogItem>.from(controller.integrations)
+      ..sort((a, b) {
+        if (a.provider == 'google_calendar' && b.provider != 'google_calendar') {
+          return -1;
+        }
+        if (b.provider == 'google_calendar' && a.provider != 'google_calendar') {
+          return 1;
+        }
+        return 0;
+      });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Connected Accounts', style: textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Container(
+          key: const Key('profile_connected_accounts_card'),
+          decoration: BoxDecoration(
+            color: tokens.bgSurface,
+            borderRadius: BorderRadius.circular(JarvisRadii.card),
+            border: Border.all(color: tokens.borderSubtle),
+          ),
+          child: sorted.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+                  child: Text(
+                    'No connected accounts available yet.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.textMuted,
+                    ),
+                  ),
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < sorted.length; i++) ...[
+                      if (i > 0) Divider(color: tokens.borderSubtle, height: 1),
+                      _buildIntegrationRow(
+                        tokens,
+                        textTheme,
+                        controller,
+                        sorted[i],
+                      ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildIntegrationRow(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    ProfileController controller,
+    IntegrationCatalogItem item,
+  ) {
+    final conn = item.connection;
+    final isConnected = conn != null && conn.isConnected;
+    final needsReauth = conn != null && conn.needsReauth;
+    final isBusy = controller.busyIntegrationProviders.contains(item.provider);
+
+    final (statusLabel, statusFg, statusBg, statusBorder) = isConnected
+        ? (
+            'Connected',
+            tokens.semanticSuccess,
+            tokens.semanticSuccessSurface,
+            tokens.semanticSuccessBorder,
+          )
+        : needsReauth
+        ? (
+            'Reconnect needed',
+            tokens.semanticWarning,
+            tokens.semanticWarningSurface,
+            tokens.semanticWarningBorder,
+          )
+        : (
+            'Not connected',
+            tokens.textMuted,
+            tokens.bgSurfaceRaised,
+            tokens.borderSubtle,
+          );
+
+    final oauthLabel = needsReauth
+        ? 'Reconnect'
+        : (item.oauthFamily == 'google' ? 'Connect Google' : 'Connect');
+
+    return Padding(
+      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(
+                _integrationIcon(item.provider),
+                size: 18,
+                color: isConnected ? tokens.brandAccent : tokens.textSecondary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  item.displayName,
+                  style: textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: statusBg,
+                  borderRadius: BorderRadius.circular(JarvisRadii.pill),
+                  border: Border.all(color: statusBorder),
+                ),
+                child: Text(
+                  statusLabel,
+                  style: textTheme.labelSmall?.copyWith(color: statusFg),
+                ),
+              ),
+            ],
+          ),
+          if (item.description.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              item.description,
+              style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            ),
+          ],
+          if (isConnected || needsReauth) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (conn.accountLabel != null &&
+                    conn.accountLabel!.trim().isNotEmpty)
+                  Text(
+                    conn.accountLabel!.trim(),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.bgSurfaceRaised,
+                    borderRadius: BorderRadius.circular(JarvisRadii.pill),
+                    border: Border.all(color: tokens.borderStrong),
+                  ),
+                  child: Text(
+                    _authTypeBadgeLabel(conn.authType),
+                    style: textTheme.labelSmall?.copyWith(
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (needsReauth &&
+              conn.lastError != null &&
+              conn.lastError!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: tokens.semanticDangerSurface,
+                borderRadius: BorderRadius.circular(JarvisRadii.banner),
+                border: Border.all(color: tokens.semanticDangerBorder),
+              ),
+              child: Text(
+                conn.lastError!.trim(),
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.semanticDanger,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!isConnected && item.oauthConfigured)
+                FilledButton(
+                  key: Key('integration_oauth_btn_${item.provider}'),
+                  onPressed: isBusy
+                      ? null
+                      : () => _handleOAuthConnect(item.provider),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tokens.brandAccent,
+                    foregroundColor: tokens.brandOnAccent,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(JarvisRadii.button),
+                    ),
+                    textStyle: textTheme.labelMedium,
+                  ),
+                  child: Text(oauthLabel),
+                ),
+              if (!isConnected &&
+                  item.provider == 'google_calendar' &&
+                  item.supportsAuthType('ics_url'))
+                OutlinedButton(
+                  key: const Key('integration_direct_btn_google_calendar'),
+                  onPressed: isBusy
+                      ? null
+                      : () => _showDirectIntegrationDialog(
+                          item: item,
+                          authType: 'ics_url',
+                        ),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: tokens.bgSurfaceRaised,
+                    foregroundColor: tokens.textPrimary,
+                    side: BorderSide(color: tokens.borderStrong),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(JarvisRadii.button),
+                    ),
+                    textStyle: textTheme.labelMedium,
+                  ),
+                  child: const Text('Use Calendar Link (Read-only)'),
+                ),
+              if (!isConnected &&
+                  item.provider == 'notion' &&
+                  item.supportsAuthType('api_token'))
+                OutlinedButton(
+                  key: const Key('integration_direct_btn_notion'),
+                  onPressed: isBusy
+                      ? null
+                      : () => _showDirectIntegrationDialog(
+                          item: item,
+                          authType: 'api_token',
+                        ),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: tokens.bgSurfaceRaised,
+                    foregroundColor: tokens.textPrimary,
+                    side: BorderSide(color: tokens.borderStrong),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(JarvisRadii.button),
+                    ),
+                    textStyle: textTheme.labelMedium,
+                  ),
+                  child: const Text('Use Notion Token'),
+                ),
+              if (isConnected || needsReauth)
+                OutlinedButton(
+                  key: Key('integration_disconnect_btn_${item.provider}'),
+                  onPressed: isBusy
+                      ? null
+                      : () => controller.disconnectIntegration(item.provider),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: tokens.semanticDangerSurface,
+                    foregroundColor: tokens.semanticDanger,
+                    side: BorderSide(color: tokens.semanticDangerBorder),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(JarvisRadii.button),
+                    ),
+                    textStyle: textTheme.labelMedium,
+                  ),
+                  child: const Text('Disconnect'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1852,6 +2233,164 @@ class _AuditLogSheet extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _DirectIntegrationDialog extends StatefulWidget {
+  const _DirectIntegrationDialog({
+    required this.controller,
+    required this.item,
+    required this.authType,
+  });
+
+  final ProfileController controller;
+  final IntegrationCatalogItem item;
+  final String authType;
+
+  @override
+  State<_DirectIntegrationDialog> createState() =>
+      _DirectIntegrationDialogState();
+}
+
+class _DirectIntegrationDialogState extends State<_DirectIntegrationDialog> {
+  final TextEditingController _credentialController = TextEditingController();
+  final TextEditingController _labelController = TextEditingController();
+  String? _validationError;
+  bool _submitting = false;
+
+  bool get _isIcsUrl => widget.authType == 'ics_url';
+
+  @override
+  void dispose() {
+    _credentialController.dispose();
+    _labelController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final credential = _credentialController.text.trim();
+    if (credential.isEmpty) {
+      setState(() {
+        _validationError = _isIcsUrl
+            ? 'Please enter a calendar URL.'
+            : 'Please enter a token.';
+      });
+      return;
+    }
+
+    if (_isIcsUrl) {
+      final uri = Uri.tryParse(credential);
+      final validScheme =
+          uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+      if (!validScheme || uri.host.isEmpty) {
+        setState(() {
+          _validationError = 'URL must start with http:// or https://';
+        });
+        return;
+      }
+    }
+
+    setState(() {
+      _validationError = null;
+      _submitting = true;
+    });
+
+    final ok = await widget.controller.connectDirectIntegration(
+      provider: widget.item.provider,
+      authType: widget.authType,
+      credential: credential,
+      accountLabel: _labelController.text.trim().isEmpty
+          ? null
+          : _labelController.text.trim(),
+    );
+
+    if (!mounted) {
+      return;
+    }
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        _submitting = false;
+        _validationError =
+            widget.controller.errorMessage ?? 'Failed to connect.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+
+    return AlertDialog(
+      backgroundColor: tokens.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        side: BorderSide(color: tokens.borderSubtle),
+      ),
+      title: Text(
+        _isIcsUrl ? 'Connect Calendar Link' : 'Connect ${widget.item.displayName}',
+        style: textTheme.titleMedium,
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                _isIcsUrl
+                    ? 'Paste your secret iCal (.ics) address for read-only calendar sync.'
+                    : 'Paste your integration token to connect.',
+                style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('integration_direct_credential_input'),
+                controller: _credentialController,
+                enabled: !_submitting,
+                obscureText: !_isIcsUrl,
+                keyboardType: _isIcsUrl
+                    ? TextInputType.url
+                    : TextInputType.visiblePassword,
+                decoration: InputDecoration(
+                  labelText: _isIcsUrl ? 'Calendar ICS URL' : 'API Token',
+                  hintText: _isIcsUrl
+                      ? 'https://calendar.google.com/calendar/ical/...'
+                      : 'secret_...',
+                  errorText: _validationError,
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('integration_direct_label_input'),
+                controller: _labelController,
+                enabled: !_submitting,
+                decoration: const InputDecoration(
+                  labelText: 'Account Label (optional)',
+                  hintText: 'Personal Calendar',
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('integration_direct_submit_btn'),
+          onPressed: _submitting ? null : _submit,
+          child: Text(_submitting ? 'Connecting...' : 'Save'),
+        ),
+      ],
     );
   }
 }

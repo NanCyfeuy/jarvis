@@ -268,6 +268,20 @@ class ActionProposalItem {
       return title;
     }
 
+    final summary = payload['summary']?.toString().trim();
+    if (summary != null && summary.isNotEmpty) {
+      if (actionType == 'create_calendar_event') {
+        return 'Schedule "$summary"';
+      }
+      if (actionType == 'update_calendar_event') {
+        return 'Update event "$summary"';
+      }
+      if (actionType == 'delete_calendar_event') {
+        return 'Delete event "$summary"';
+      }
+      return summary;
+    }
+
     final content = payload['content']?.toString().trim();
     if (content != null && content.isNotEmpty) {
       return content;
@@ -791,4 +805,220 @@ class DailyBriefingItem {
   final String proactivityLevel;
   final DateTime createdAt;
   final DateTime updatedAt;
+}
+
+class IntegrationConnectionItem {
+  const IntegrationConnectionItem({
+    required this.id,
+    required this.provider,
+    required this.authType,
+    required this.status,
+    required this.accountLabel,
+    required this.scopes,
+    required this.hasRefreshToken,
+    required this.expiresAt,
+    required this.lastError,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory IntegrationConnectionItem.fromJson(Map<String, dynamic> json) {
+    final rawScopes = json['scopes'];
+    final scopes = rawScopes is List
+        ? rawScopes
+              .map((item) => item?.toString().trim() ?? '')
+              .where((item) => item.isNotEmpty)
+              .toList()
+        : const <String>[];
+    return IntegrationConnectionItem(
+      id: (json['id'] ?? '').toString(),
+      provider: (json['provider'] ?? '').toString(),
+      authType: (json['auth_type'] ?? '').toString(),
+      status: (json['status'] ?? 'disconnected').toString(),
+      accountLabel: json['account_label']?.toString(),
+      scopes: scopes,
+      hasRefreshToken: json['has_refresh_token'] == true,
+      expiresAt: _parseNullableDateTime(json['expires_at']),
+      lastError: json['last_error']?.toString(),
+      createdAt: _parseDateTime(json['created_at']),
+      updatedAt: _parseDateTime(json['updated_at']),
+    );
+  }
+
+  final String id;
+  final String provider;
+  final String authType;
+  final String status;
+  final String? accountLabel;
+  final List<String> scopes;
+  final bool hasRefreshToken;
+  final DateTime? expiresAt;
+  final String? lastError;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  bool get isConnected => status == 'connected';
+  bool get needsReauth => status == 'needs_reauth';
+}
+
+class IntegrationCatalogItem {
+  const IntegrationCatalogItem({
+    required this.provider,
+    required this.displayName,
+    required this.description,
+    required this.oauthFamily,
+    required this.supportedAuthTypes,
+    required this.oauthConfigured,
+    required this.connection,
+  });
+
+  factory IntegrationCatalogItem.fromJson(Map<String, dynamic> json) {
+    final rawAuthTypes = json['supported_auth_types'];
+    final supportedAuthTypes = rawAuthTypes is List
+        ? rawAuthTypes
+              .map((item) => item?.toString().trim() ?? '')
+              .where((item) => item.isNotEmpty)
+              .toList()
+        : const <String>[];
+    final rawConn = json['connection'];
+    return IntegrationCatalogItem(
+      provider: (json['provider'] ?? '').toString(),
+      displayName: (json['display_name'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      oauthFamily: (json['oauth_family'] ?? '').toString(),
+      supportedAuthTypes: supportedAuthTypes,
+      oauthConfigured: json['oauth_configured'] == true,
+      connection: rawConn is Map
+          ? IntegrationConnectionItem.fromJson(_asStringMap(rawConn))
+          : null,
+    );
+  }
+
+  final String provider;
+  final String displayName;
+  final String description;
+  final String oauthFamily;
+  final List<String> supportedAuthTypes;
+  final bool oauthConfigured;
+  final IntegrationConnectionItem? connection;
+
+  bool supportsAuthType(String authType) =>
+      supportedAuthTypes.contains(authType);
+
+  IntegrationCatalogItem copyWith({
+    String? provider,
+    String? displayName,
+    String? description,
+    String? oauthFamily,
+    List<String>? supportedAuthTypes,
+    bool? oauthConfigured,
+    IntegrationConnectionItem? connection,
+    bool clearConnection = false,
+  }) {
+    return IntegrationCatalogItem(
+      provider: provider ?? this.provider,
+      displayName: displayName ?? this.displayName,
+      description: description ?? this.description,
+      oauthFamily: oauthFamily ?? this.oauthFamily,
+      supportedAuthTypes: supportedAuthTypes ?? this.supportedAuthTypes,
+      oauthConfigured: oauthConfigured ?? this.oauthConfigured,
+      connection: clearConnection ? null : (connection ?? this.connection),
+    );
+  }
+}
+
+class OAuthAuthorizeInfo {
+  const OAuthAuthorizeInfo({
+    required this.provider,
+    required this.authorizationUrl,
+    required this.state,
+    required this.expiresIn,
+  });
+
+  factory OAuthAuthorizeInfo.fromJson(Map<String, dynamic> json) {
+    return OAuthAuthorizeInfo(
+      provider: (json['provider'] ?? '').toString(),
+      authorizationUrl: (json['authorization_url'] ?? '').toString(),
+      state: (json['state'] ?? '').toString(),
+      expiresIn: _asInt(json['expires_in']),
+    );
+  }
+
+  final String provider;
+  final String authorizationUrl;
+  final String state;
+  final int expiresIn;
+}
+
+class CalendarEventItem {
+  const CalendarEventItem({
+    required this.id,
+    required this.summary,
+    required this.description,
+    required this.location,
+    required this.start,
+    required this.end,
+    required this.allDay,
+    required this.htmlLink,
+    required this.source,
+  });
+
+  factory CalendarEventItem.fromJson(Map<String, dynamic> json) {
+    return CalendarEventItem(
+      id: (json['id'] ?? '').toString(),
+      summary: (json['summary'] ?? '').toString(),
+      description: json['description']?.toString(),
+      location: json['location']?.toString(),
+      start: _parseDateTime(json['start']),
+      end: _parseDateTime(json['end']),
+      allDay: json['all_day'] == true,
+      htmlLink: json['html_link']?.toString(),
+      source: (json['source'] ?? 'google_calendar').toString(),
+    );
+  }
+
+  final String id;
+  final String summary;
+  final String? description;
+  final String? location;
+  final DateTime start;
+  final DateTime end;
+  final bool allDay;
+  final String? htmlLink;
+  final String source;
+}
+
+class CalendarEventsSnapshot {
+  const CalendarEventsSnapshot({
+    required this.connected,
+    required this.authType,
+    required this.items,
+    required this.total,
+    required this.warning,
+  });
+
+  factory CalendarEventsSnapshot.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    final items = rawItems is List
+        ? rawItems
+              .whereType<Map>()
+              .map((item) => CalendarEventItem.fromJson(_asStringMap(item)))
+              .toList()
+        : const <CalendarEventItem>[];
+    return CalendarEventsSnapshot(
+      connected: json['connected'] == true,
+      authType: json['auth_type']?.toString(),
+      items: items,
+      total: _asInt(json['total']),
+      warning: json['warning']?.toString(),
+    );
+  }
+
+  final bool connected;
+  final String? authType;
+  final List<CalendarEventItem> items;
+  final int total;
+  final String? warning;
+
+  bool get isReadOnly => authType == 'ics_url';
 }
