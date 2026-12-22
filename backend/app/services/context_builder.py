@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.models.conversation import Message
+from app.models.integration import IntegrationConnection
 from app.models.memory import Memory
 from app.models.productivity import Task
 from app.services.calendar import list_calendar_events
@@ -14,6 +15,13 @@ from app.services.memory_retrieval import rank_memories
 from app.services.preference import get_user_preferences
 from app.services.reminder import list_reminders
 from app.services.task import list_tasks
+
+_INTEGRATION_DISPLAY_ORDER: tuple[tuple[str, str], ...] = (
+    ("google_calendar", "Google Calendar"),
+    ("gmail", "Gmail"),
+    ("google_drive", "Google Drive"),
+    ("notion", "Notion"),
+)
 
 
 async def build_chat_messages(
@@ -160,9 +168,34 @@ async def build_chat_messages(
         except Exception:
             calendar_section = ""
 
+    integrations_section = ""
+    try:
+        conn_stmt = select(IntegrationConnection.provider).where(
+            IntegrationConnection.user_id == user_id,
+            IntegrationConnection.status == "connected",
+        )
+        conn_res = await db.execute(conn_stmt)
+        connected_providers = {str(p) for p in conn_res.scalars().all() if p}
+        if connected_providers:
+            labels = [
+                label
+                for provider_key, label in _INTEGRATION_DISPLAY_ORDER
+                if provider_key in connected_providers
+            ]
+            for provider_key in sorted(connected_providers):
+                if all(k != provider_key for k, _ in _INTEGRATION_DISPLAY_ORDER):
+                    labels.append(provider_key)
+            if labels:
+                integrations_section = (
+                    "\n\nConnected External Integrations:\n"
+                    + "\n".join(f"- {label}" for label in labels)
+                )
+    except Exception:
+        integrations_section = ""
+
     system_content = (
         f"{system_instruction}{profile_section}{relevant_section}"
-        f"{workload_section}{calendar_section}"
+        f"{workload_section}{calendar_section}{integrations_section}"
     )
 
     hist_stmt = select(Message).where(

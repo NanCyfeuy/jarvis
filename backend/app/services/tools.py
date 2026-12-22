@@ -11,12 +11,14 @@ from app.schemas.autonomy import ActionProposalOut
 from app.schemas.calendar import CalendarConflictsResponse
 from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
+from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.gmail import (
     get_gmail_message,
     list_gmail_messages,
     summarize_gmail_messages,
 )
 from app.services.memory import list_memories, search_memories
+from app.services.notion import read_notion_page, search_notion_pages
 from app.services.reminder import list_reminders
 from app.services.task import list_tasks
 
@@ -438,6 +440,68 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "required": ["to", "subject", "body"],
         },
     },
+    {
+        "name": "search_drive_files",
+        "description": "Search files in the user's connected Google Drive (read-only).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Optional search keyword"},
+                "max_results": {
+                    "type": "integer",
+                    "description": "Maximum number of files to return (1-50)",
+                },
+                "mime_type": {
+                    "type": "string",
+                    "description": "Optional exact MIME type filter",
+                },
+            },
+        },
+    },
+    {
+        "name": "read_drive_file",
+        "description": "Read plain text content of a Google Drive file by ID (read-only).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "file_id": {"type": "string", "description": "Google Drive file ID"},
+                "max_chars": {
+                    "type": "integer",
+                    "description": "Maximum characters to return (default 8000)",
+                },
+            },
+            "required": ["file_id"],
+        },
+    },
+    {
+        "name": "search_notion_pages",
+        "description": "Search pages and databases in the user's connected Notion workspace.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Optional Notion search query"},
+                "max_results": {
+                    "type": "integer",
+                    "description": "Maximum number of results to return (1-50)",
+                },
+            },
+        },
+    },
+    {
+        "name": "read_notion_page",
+        "description": "Read metadata and text blocks from a Notion page by ID (read-only).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "page_id": {"type": "string", "description": "Notion page ID"},
+                "max_chars": {
+                    "type": "integer",
+                    "description": "Maximum characters to return (default 8000)",
+                },
+            },
+            "required": ["page_id"],
+        },
+    },
 ]
 
 
@@ -687,6 +751,97 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Summarized {sum_res.message_count} email(s)",
                 output=sum_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "search_drive_files":
+            cfg = settings or get_settings()
+            drive_res = await search_drive_files(
+                db,
+                user_id,
+                cfg,
+                query=str(clean_args.get("query") or ""),
+                max_results=_parse_optional_limit(clean_args.get("max_results"), 10),
+                mime_type=(
+                    str(clean_args["mime_type"])
+                    if clean_args.get("mime_type") is not None
+                    else None
+                ),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {drive_res.total} Google Drive file(s)",
+                output=drive_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "read_drive_file":
+            cfg = settings or get_settings()
+            file_id = str(clean_args.get("file_id") or "").strip()
+            if not file_id:
+                return ToolExecutionResult(
+                    tool_name=tool_name,
+                    state="failed",
+                    summary="Tool error: file_id is required",
+                    output={"error": "file_id is required"},
+                    proposal=None,
+                )
+            file_res = await read_drive_file_text(
+                db,
+                user_id,
+                cfg,
+                file_id,
+                max_chars=_parse_optional_limit(clean_args.get("max_chars"), 8000),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Read Drive file '{file_res.file.name}'",
+                output=file_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "search_notion_pages":
+            cfg = settings or get_settings()
+            notion_res = await search_notion_pages(
+                db,
+                user_id,
+                cfg,
+                query=str(clean_args.get("query") or ""),
+                max_results=_parse_optional_limit(clean_args.get("max_results"), 10),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {notion_res.total} Notion item(s)",
+                output=notion_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "read_notion_page":
+            cfg = settings or get_settings()
+            page_id = str(clean_args.get("page_id") or "").strip()
+            if not page_id:
+                return ToolExecutionResult(
+                    tool_name=tool_name,
+                    state="failed",
+                    summary="Tool error: page_id is required",
+                    output={"error": "page_id is required"},
+                    proposal=None,
+                )
+            page_res = await read_notion_page(
+                db,
+                user_id,
+                cfg,
+                page_id,
+                max_chars=_parse_optional_limit(clean_args.get("max_chars"), 8000),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Read Notion page '{page_res.page.title}'",
+                output=page_res.model_dump(mode="json"),
                 proposal=None,
             )
 
