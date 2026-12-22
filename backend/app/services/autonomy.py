@@ -27,6 +27,7 @@ from app.services.calendar import (
     execute_update_calendar_event,
 )
 from app.services.common import ensure_utc, resolve_timezone
+from app.services.gmail import execute_create_email_draft, execute_send_email
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
 from app.services.preference import get_user_preferences
@@ -415,6 +416,16 @@ async def _execute_action_inner(
         cfg = settings or get_settings()
         result = await execute_delete_calendar_event(db, user_id, payload, cfg)
         return result, None, "calendar_event", result.get("event_id")
+
+    if action_type == "create_email_draft":
+        cfg = settings or get_settings()
+        result = await execute_create_email_draft(db, user_id, payload, cfg)
+        return result, None, "email", result.get("draft_id") or result.get("message_id")
+
+    if action_type == "send_email":
+        cfg = settings or get_settings()
+        result = await execute_send_email(db, user_id, payload, cfg)
+        return result, None, "email", result.get("message_id")
 
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,

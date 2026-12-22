@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Query
+import html
+
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import HTMLResponse
 
 from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
 from app.schemas.integration import (
@@ -37,16 +40,17 @@ async def authorize_integration(
     return build_oauth_authorize_url(current_user.id, provider, settings)
 
 
-@router.get("/{oauth_family}/callback", response_model=IntegrationConnectionOut)
+@router.get("/{oauth_family}/callback", response_model=None)
 async def oauth_callback(
     oauth_family: str,
+    request: Request,
     db: DbSessionDep,
     settings: SettingsDep,
     state: str = Query(..., min_length=1),
     code: str | None = Query(default=None),
     error: str | None = Query(default=None),
-) -> IntegrationConnectionOut:
-    return await handle_oauth_callback(
+) -> IntegrationConnectionOut | HTMLResponse:
+    conn = await handle_oauth_callback(
         db,
         oauth_family,
         code,
@@ -54,6 +58,31 @@ async def oauth_callback(
         settings,
         error=error,
     )
+    accept_header = request.headers.get("accept", "").lower()
+    if "text/html" in accept_header:
+        provider_label = html.escape(conn.provider.replace("_", " ").title())
+        account_html = (
+            f"<p>Account: <strong>{html.escape(conn.account_label)}</strong></p>"
+            if conn.account_label
+            else ""
+        )
+        content = (
+            "<!doctype html>"
+            '<html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            "<title>JARVIS — Connected</title>"
+            "<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:480px;"
+            "margin:48px auto;padding:0 20px;color:#111;line-height:1.5}"
+            ".card{border:1px solid #e5e7eb;border-radius:12px;padding:24px}"
+            "h1{font-size:1.25rem;margin:0 0 8px}</style></head>"
+            "<body><div class=\"card\">"
+            f"<h1>{provider_label} Connected to JARVIS</h1>"
+            f"{account_html}"
+            "<p>Connected to JARVIS &mdash; you can close this tab and return to the app.</p>"
+            "</div></body></html>"
+        )
+        return HTMLResponse(content=content, status_code=200)
+    return conn
 
 
 @router.post("/{provider}/connect", response_model=IntegrationConnectionOut)

@@ -7,6 +7,7 @@ from app.api.v1.briefings import router as briefings_router
 from app.api.v1.calendar import router as calendar_router
 from app.api.v1.conversations import router as conversations_router
 from app.api.v1.dashboard import router as dashboard_router
+from app.api.v1.gmail import router as gmail_router
 from app.api.v1.integrations import router as integrations_router
 from app.api.v1.llm_configs import router as llm_configs_router
 from app.api.v1.memories import router as memories_router
@@ -38,3 +39,4 @@ api_v1_router.include_router(audit_logs_router)
 api_v1_router.include_router(conversations_router)
 api_v1_router.include_router(integrations_router)
 api_v1_router.include_router(calendar_router)
+api_v1_router.include_router(gmail_router)

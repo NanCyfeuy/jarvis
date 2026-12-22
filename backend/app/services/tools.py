@@ -11,6 +11,11 @@ from app.schemas.autonomy import ActionProposalOut
 from app.schemas.calendar import CalendarConflictsResponse
 from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
+from app.services.gmail import (
+    get_gmail_message,
+    list_gmail_messages,
+    summarize_gmail_messages,
+)
 from app.services.memory import list_memories, search_memories
 from app.services.reminder import list_reminders
 from app.services.task import list_tasks
@@ -358,6 +363,81 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "required": ["event_id"],
         },
     },
+    {
+        "name": "list_emails",
+        "description": "List recent emails from the user's connected Gmail inbox.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Optional Gmail search query"},
+                "max_results": {
+                    "type": "integer",
+                    "description": "Maximum number of emails to return",
+                },
+                "unread_only": {
+                    "type": "boolean",
+                    "description": "If true, only return unread emails",
+                },
+            },
+        },
+    },
+    {
+        "name": "read_email",
+        "description": "Read the full content of a specific Gmail message by ID.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "message_id": {"type": "string", "description": "Gmail message ID"},
+            },
+            "required": ["message_id"],
+        },
+    },
+    {
+        "name": "summarize_emails",
+        "description": "Summarize recent or matching emails from the user's Gmail inbox.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Optional Gmail search query"},
+                "max_results": {
+                    "type": "integer",
+                    "description": "Maximum number of emails to summarize",
+                },
+            },
+        },
+    },
+    {
+        "name": "create_email_draft",
+        "description": "Propose creating a new Gmail draft (requires user approval).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "Recipient email address"},
+                "subject": {"type": "string", "description": "Email subject"},
+                "body": {"type": "string", "description": "Plain-text email body"},
+                "cc": {"type": "string", "description": "Optional CC recipients"},
+                "bcc": {"type": "string", "description": "Optional BCC recipients"},
+                "thread_id": {"type": "string", "description": "Optional Gmail thread ID"},
+            },
+            "required": ["to", "subject", "body"],
+        },
+    },
+    {
+        "name": "send_email",
+        "description": "Propose sending an email via Gmail (requires user approval).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "Recipient email address"},
+                "subject": {"type": "string", "description": "Email subject"},
+                "body": {"type": "string", "description": "Plain-text email body"},
+                "cc": {"type": "string", "description": "Optional CC recipients"},
+                "bcc": {"type": "string", "description": "Optional BCC recipients"},
+                "thread_id": {"type": "string", "description": "Optional Gmail thread ID"},
+            },
+            "required": ["to", "subject", "body"],
+        },
+    },
 ]
 
 
@@ -374,6 +454,8 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "create_calendar_event",
         "update_calendar_event",
         "delete_calendar_event",
+        "create_email_draft",
+        "send_email",
     }
 )
 
@@ -550,6 +632,61 @@ async def dispatch_tool_call(
                     else "No calendar conflicts found"
                 ),
                 output=out.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "list_emails":
+            cfg = settings or get_settings()
+            mail_res = await list_gmail_messages(
+                db,
+                user_id,
+                cfg,
+                query=str(clean_args.get("query") or ""),
+                max_results=_parse_optional_limit(clean_args.get("max_results"), 10),
+                unread_only=bool(clean_args.get("unread_only", False)),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {mail_res.total} email(s)",
+                output=mail_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "read_email":
+            cfg = settings or get_settings()
+            message_id = str(clean_args.get("message_id") or "").strip()
+            if not message_id:
+                return ToolExecutionResult(
+                    tool_name=tool_name,
+                    state="failed",
+                    summary="Tool error: message_id is required",
+                    output={"error": "message_id is required"},
+                    proposal=None,
+                )
+            msg = await get_gmail_message(db, user_id, cfg, message_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Read email '{msg.subject}'",
+                output={"email": msg.model_dump(mode="json")},
+                proposal=None,
+            )
+
+        elif tool_name == "summarize_emails":
+            cfg = settings or get_settings()
+            sum_res = await summarize_gmail_messages(
+                db,
+                user_id,
+                cfg,
+                query=str(clean_args.get("query") or ""),
+                max_results=_parse_optional_limit(clean_args.get("max_results"), 5),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Summarized {sum_res.message_count} email(s)",
+                output=sum_res.model_dump(mode="json"),
                 proposal=None,
             )
 
