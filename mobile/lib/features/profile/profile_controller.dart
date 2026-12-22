@@ -28,6 +28,7 @@ class ProfileController extends ChangeNotifier {
   bool _hasLoaded = false;
   bool _isSubmitting = false;
   bool _isSavingPreferences = false;
+  bool _isRefreshingIntegrations = false;
   String? _testingSlot;
   String? _errorMessage;
   final Set<String> _busyMemoryIds = <String>{};
@@ -95,6 +96,7 @@ class ProfileController extends ChangeNotifier {
   bool get hasLoaded => _hasLoaded;
   bool get isSubmitting => _isSubmitting;
   bool get isSavingPreferences => _isSavingPreferences;
+  bool get isRefreshingIntegrations => _isRefreshingIntegrations;
   String? get testingSlot => _testingSlot;
   String? get errorMessage => _errorMessage;
   Set<String> get busyMemoryIds => Set<String>.unmodifiable(_busyMemoryIds);
@@ -190,6 +192,57 @@ class ProfileController extends ChangeNotifier {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  bool _integrationsChanged(
+    List<IntegrationCatalogItem> previous,
+    List<IntegrationCatalogItem> next,
+  ) {
+    if (previous.length != next.length) {
+      return true;
+    }
+    final prevByProvider = <String, IntegrationCatalogItem>{
+      for (final item in previous) item.provider: item,
+    };
+    for (final item in next) {
+      final prev = prevByProvider[item.provider];
+      if (prev == null) {
+        return true;
+      }
+      final prevConn = prev.connection;
+      final nextConn = item.connection;
+      if (prevConn?.id != nextConn?.id ||
+          prevConn?.status != nextConn?.status ||
+          prevConn?.authType != nextConn?.authType ||
+          prevConn?.accountLabel != nextConn?.accountLabel) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> refreshIntegrations({
+    bool notifyWorkspaceOnChange = false,
+  }) async {
+    if (_isRefreshingIntegrations) {
+      return;
+    }
+    _isRefreshingIntegrations = true;
+    _safeNotify();
+
+    try {
+      final refreshed = await _fetchIntegrationsBestEffort();
+      if (refreshed != null) {
+        final changed = _integrationsChanged(_integrations, refreshed);
+        _integrations = refreshed;
+        if (notifyWorkspaceOnChange && changed) {
+          _onWorkspaceMutated?.call();
+        }
+      }
+    } finally {
+      _isRefreshingIntegrations = false;
+      _safeNotify();
     }
   }
 

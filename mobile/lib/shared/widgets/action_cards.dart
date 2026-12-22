@@ -34,6 +34,11 @@ class ApprovalActionCard extends StatelessWidget {
   final Future<void> Function() onReject;
 
   static const List<String> _structuredEditKeys = <String>[
+    'to',
+    'cc',
+    'bcc',
+    'subject',
+    'body',
     'title',
     'summary',
     'content',
@@ -49,6 +54,9 @@ class ApprovalActionCard extends StatelessWidget {
   ];
 
   bool get _isDestructive => actionType.startsWith('delete_');
+  bool get _isEmailAction =>
+      actionType == 'create_email_draft' || actionType == 'send_email';
+  bool get _isHighRisk => _isDestructive || actionType == 'send_email';
   bool get _isBatchProposal => actionType == 'propose_task_breakdown';
   bool get _isCalendarAction =>
       actionType == 'create_calendar_event' ||
@@ -57,6 +65,11 @@ class ApprovalActionCard extends StatelessWidget {
 
   String _structuredFieldLabel(String key) {
     return switch (key) {
+      'to' => 'To',
+      'cc' => 'CC',
+      'bcc' => 'BCC',
+      'subject' => 'Subject',
+      'body' => 'Body',
       'title' => 'Title',
       'summary' => 'Summary',
       'content' => 'Content',
@@ -75,6 +88,9 @@ class ApprovalActionCard extends StatelessWidget {
 
   String? _structuredFieldHint(String key) {
     return switch (key) {
+      'to' || 'cc' || 'bcc' => 'name@example.com',
+      'subject' => 'Email subject',
+      'body' => 'Email message body',
       'due_at' || 'remind_at' || 'start' || 'end' => 'YYYY-MM-DDTHH:MM:SSZ',
       'priority' => 'low, medium, high, urgent',
       _ => null,
@@ -171,16 +187,16 @@ class ApprovalActionCard extends StatelessWidget {
     final reason = _extractReason();
     final memoryContent = _extractMemoryContent();
 
-    final borderColor = _isDestructive
+    final borderColor = _isHighRisk
         ? tokens.semanticDanger
         : tokens.semanticWarningBorder;
-    final pillSurface = _isDestructive
+    final pillSurface = _isHighRisk
         ? tokens.semanticDangerSurface
         : tokens.semanticWarningSurface;
-    final pillBorder = _isDestructive
+    final pillBorder = _isHighRisk
         ? tokens.semanticDangerBorder
         : tokens.semanticWarningBorder;
-    final pillText = _isDestructive
+    final pillText = _isHighRisk
         ? tokens.semanticDanger
         : tokens.semanticWarning;
     final pillLabel = _isBatchProposal
@@ -256,6 +272,9 @@ class ApprovalActionCard extends StatelessWidget {
           ] else if (_isCalendarAction) ...[
             const SizedBox(height: 8),
             _buildCalendarPreview(tokens, textTheme),
+          ] else if (_isEmailAction) ...[
+            const SizedBox(height: 8),
+            _buildEmailPreview(tokens, textTheme),
           ] else if (reason != null) ...[
             const SizedBox(height: 6),
             Text(
@@ -430,6 +449,115 @@ class ApprovalActionCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildEmailPreview(JarvisTokens tokens, TextTheme textTheme) {
+    final isSend = actionType == 'send_email';
+    final headerLabel = isSend ? 'Send Email' : 'Gmail Draft';
+    final showHeaderLabel = !title.toLowerCase().contains(
+      headerLabel.toLowerCase(),
+    );
+    final to = payload['to']?.toString().trim() ?? '';
+    final cc = payload['cc']?.toString().trim() ?? '';
+    final bcc = payload['bcc']?.toString().trim() ?? '';
+    final subject = payload['subject']?.toString().trim() ?? '';
+    final body = payload['body']?.toString().trim() ?? '';
+
+    Widget buildFieldRow(String label, String value) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 58,
+              child: Text(
+                label,
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: tokens.bgSurfaceRaised,
+        borderRadius: BorderRadius.circular(JarvisRadii.banner),
+        border: Border.all(
+          color: isSend ? tokens.semanticDangerBorder : tokens.borderSubtle,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showHeaderLabel || isSend) ...[
+            Row(
+              children: [
+                Icon(
+                  isSend ? Icons.send_outlined : Icons.drafts_outlined,
+                  size: 14,
+                  color: isSend ? tokens.semanticDanger : tokens.brandAccent,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    showHeaderLabel
+                        ? headerLabel
+                        : 'External email · cannot be undone',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: isSend
+                          ? tokens.semanticDanger
+                          : tokens.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (to.isNotEmpty) buildFieldRow('To', to),
+          if (cc.isNotEmpty) buildFieldRow('CC', cc),
+          if (bcc.isNotEmpty) buildFieldRow('BCC', bcc),
+          if (subject.isNotEmpty) buildFieldRow('Subject', subject),
+          if (body.isNotEmpty) ...[
+            if (to.isNotEmpty ||
+                cc.isNotEmpty ||
+                bcc.isNotEmpty ||
+                subject.isNotEmpty)
+              Divider(color: tokens.borderSubtle, height: 12),
+            Text(
+              body,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall?.copyWith(
+                color: tokens.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _ProposalStatusBadge extends StatelessWidget {
@@ -515,6 +643,8 @@ class ExecutedActionStrip extends StatelessWidget {
       'create_calendar_event' => 'Calendar Event Created',
       'update_calendar_event' => 'Calendar Event Updated',
       'delete_calendar_event' => 'Calendar Event Deleted',
+      'create_email_draft' => 'Email Draft Created',
+      'send_email' => 'Email Sent',
       _ => actionType,
     };
   }
@@ -670,7 +800,9 @@ class _EditProposalPayloadDialogState
     final merged = Map<String, dynamic>.from(base);
     for (final key in _editableKeys) {
       final trimmed = _fieldControllers[key]?.text.trim() ?? '';
-      if ((key == 'due_at' ||
+      if ((key == 'cc' ||
+              key == 'bcc' ||
+              key == 'due_at' ||
               key == 'remind_at' ||
               key == 'start' ||
               key == 'end' ||
@@ -688,11 +820,21 @@ class _EditProposalPayloadDialogState
   bool _validateStructuredFields() {
     _fieldErrors.clear();
     for (final key in _editableKeys) {
+      final raw = _fieldControllers[key]?.text ?? '';
+      final trimmed = raw.trim();
+      if ((key == 'to' || key == 'subject') && trimmed.isEmpty) {
+        _fieldErrors[key] = '${widget.fieldLabel(key)} is required.';
+        continue;
+      }
+      if ((key == 'to' || key == 'cc' || key == 'bcc' || key == 'subject') &&
+          (raw.contains('\r') || raw.contains('\n'))) {
+        _fieldErrors[key] = 'Must be a single line without line breaks.';
+        continue;
+      }
       if (key == 'due_at' ||
           key == 'remind_at' ||
           key == 'start' ||
           key == 'end') {
-        final trimmed = _fieldControllers[key]?.text.trim() ?? '';
         if (trimmed.isNotEmpty && DateTime.tryParse(trimmed) == null) {
           _fieldErrors[key] = 'Enter a valid ISO-8601 date/time.';
         }
@@ -817,14 +959,16 @@ class _EditProposalPayloadDialogState
                       'action_edit_field_${_editableKeys[i]}_${widget.proposalId}',
                     ),
                     controller: _fieldControllers[_editableKeys[i]],
-                    minLines:
-                        (_editableKeys[i] == 'content' ||
-                            _editableKeys[i] == 'description')
+                    minLines: _editableKeys[i] == 'body'
+                        ? 4
+                        : (_editableKeys[i] == 'content' ||
+                              _editableKeys[i] == 'description')
                         ? 2
                         : 1,
-                    maxLines:
-                        (_editableKeys[i] == 'content' ||
-                            _editableKeys[i] == 'description')
+                    maxLines: _editableKeys[i] == 'body'
+                        ? 8
+                        : (_editableKeys[i] == 'content' ||
+                              _editableKeys[i] == 'description')
                         ? 4
                         : 1,
                     style: textTheme.bodyMedium?.copyWith(

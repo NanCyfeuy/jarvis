@@ -25,7 +25,8 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with WidgetsBindingObserver {
   static const List<FontFeature> _tabularFigures = <FontFeature>[
     FontFeature.tabularFigures(),
   ];
@@ -54,11 +55,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _personalizationDirty = false;
   String? _personalizationInlineError;
   bool _personalizationSaved = false;
+  bool _pendingOAuthReturnRefresh = false;
   late bool _showAdvanced = widget.initiallyShowAdvanced;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_handleControllerChanged);
     _syncPersonalizationFromPreferences(widget.controller.preferences);
     if (!widget.controller.hasLoaded && !widget.controller.isLoading) {
@@ -88,12 +91,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_handleControllerChanged);
     _searchController.dispose();
     _timezoneController.dispose();
     _quietStartController.dispose();
     _quietEndController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed && _pendingOAuthReturnRefresh) {
+      _pendingOAuthReturnRefresh = false;
+      widget.controller.refreshIntegrations(notifyWorkspaceOnChange: true);
+    }
   }
 
   void _handleControllerChanged() {
@@ -349,6 +362,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (uri == null) {
       return;
     }
+    _pendingOAuthReturnRefresh = true;
     await _openExternalUri(uri);
   }
 
@@ -1078,7 +1092,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Connected Accounts', style: textTheme.titleMedium),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Connected Accounts',
+                style: textTheme.titleMedium,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            TextButton.icon(
+              key: const Key('connected_accounts_refresh_btn'),
+              onPressed: controller.isRefreshingIntegrations
+                  ? null
+                  : () => controller.refreshIntegrations(
+                      notifyWorkspaceOnChange: true,
+                    ),
+              style: TextButton.styleFrom(
+                foregroundColor: tokens.brandAccent,
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              ),
+              icon: const Icon(Icons.refresh, size: 16),
+              label: Text(
+                controller.isRefreshingIntegrations
+                    ? 'Refreshing...'
+                    : 'Refresh',
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         Container(
           key: const Key('profile_connected_accounts_card'),
