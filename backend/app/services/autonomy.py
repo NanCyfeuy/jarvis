@@ -16,6 +16,7 @@ from app.schemas.autonomy import (
     ActionProposalOut,
 )
 from app.schemas.memory import MemoryCreate
+from app.schemas.preference import EXTERNAL_WRITE_ACTIONS
 from app.schemas.reminder import ReminderCreate, ReminderOut
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
 from app.services.audit import record_audit_log
@@ -37,6 +38,11 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "delete_task": "high",
     "delete_reminder": "high",
     "delete_memory": "high",
+    "create_calendar_event": "medium",
+    "update_calendar_event": "medium",
+    "delete_calendar_event": "high",
+    "create_email_draft": "medium",
+    "send_email": "high",
 }
 
 
@@ -50,7 +56,11 @@ def _resolve_rule_key(action_type: str, payload: dict[str, Any]) -> str:
 def runs_without_approval(
     autonomy_rules: dict[str, int], action_type: str, payload: Any
 ) -> bool:
-    if action_type not in ACTION_RISK_LEVEL or not isinstance(payload, dict):
+    if (
+        action_type not in ACTION_RISK_LEVEL
+        or action_type in EXTERNAL_WRITE_ACTIONS
+        or not isinstance(payload, dict)
+    ):
         return False
     return autonomy_rules.get(_resolve_rule_key(action_type, payload), 3) >= 4
 
@@ -133,6 +143,10 @@ def _infer_target_type(action_type: str) -> str:
         return "reminder"
     if "memory" in action_type:
         return "memory"
+    if "calendar" in action_type:
+        return "calendar_event"
+    if "email" in action_type:
+        return "email"
     return "unknown"
 
 
@@ -581,7 +595,7 @@ async def propose_or_execute_action(
     if action_type == "create_reminder":
         _validate_reminder_not_in_past(clean_payload.get("remind_at"))
 
-    if require_approval and level >= 4:
+    if (require_approval or action_type in EXTERNAL_WRITE_ACTIONS) and level >= 4:
         level = 3
 
     if level >= 4:

@@ -3,6 +3,7 @@ from app.models.autonomy import ActionProposal, AuditLog
 from app.models.base import TimestampMixin, generate_uuid, utcnow
 from app.models.briefing import DailyBriefing
 from app.models.conversation import Conversation, Message
+from app.models.integration import IntegrationConnection
 from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
 from app.models.user import LLMConfig, RefreshToken, User, UserPreference
@@ -13,6 +14,7 @@ __all__ = [
     "Base",
     "Conversation",
     "DailyBriefing",
+    "IntegrationConnection",
     "LLMConfig",
     "Memory",
     "Message",

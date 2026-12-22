@@ -9,6 +9,16 @@ ProactivityLevel = Literal["quiet", "balanced", "proactive"]
 
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
+EXTERNAL_WRITE_ACTIONS: frozenset[str] = frozenset(
+    {
+        "create_calendar_event",
+        "update_calendar_event",
+        "delete_calendar_event",
+        "create_email_draft",
+        "send_email",
+    }
+)
+
 DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "create_task": 4,
     "update_task": 4,
@@ -19,6 +29,11 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "save_memory_explicit": 4,
     "save_memory_implicit": 3,
     "delete_memory": 3,
+    "create_calendar_event": 3,
+    "update_calendar_event": 3,
+    "delete_calendar_event": 3,
+    "create_email_draft": 3,
+    "send_email": 3,
 }
 
 
@@ -70,6 +85,12 @@ class UserPreferenceUpdate(BaseModel):
                 raise PydanticCustomError(
                     "value_error",
                     "Autonomy rule level for '{key}' must be an integer between 0 and 4",
+                    {"key": key},
+                )
+            if key in EXTERNAL_WRITE_ACTIONS and val >= 4:
+                raise PydanticCustomError(
+                    "value_error",
+                    "External write action '{key}' cannot exceed autonomy level 3",
                     {"key": key},
                 )
         return v

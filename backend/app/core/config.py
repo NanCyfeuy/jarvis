@@ -41,6 +41,14 @@ class Settings(BaseSettings):
     jarvis_llm_fast_api_key: str = ""
     jarvis_llm_fast_base_url: str = ""
 
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/google/callback"
+
+    notion_oauth_client_id: str = ""
+    notion_oauth_client_secret: str = ""
+    notion_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/notion/callback"
+
     @property
     def cors_origins_list(self) -> list[str]:
         if self.jarvis_cors_origins.strip() == "*":
