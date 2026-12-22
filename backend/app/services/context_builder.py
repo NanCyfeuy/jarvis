@@ -1,13 +1,15 @@
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.models.conversation import Message
 from app.models.memory import Memory
 from app.models.productivity import Task
+from app.services.calendar import list_calendar_events
 from app.services.memory_retrieval import rank_memories
 from app.services.preference import get_user_preferences
 from app.services.reminder import list_reminders
@@ -22,6 +24,7 @@ async def build_chat_messages(
     user_message: str,
     exclude_message_ids: set[str] | None = None,
     history_limit: int = 20,
+    settings: Settings | None = None,
 ) -> list[dict[str, Any]]:
     pref = await get_user_preferences(db, user_id)
     cleaned_tz = (pref.timezone or "").strip() if pref and pref.timezone else ""
@@ -133,8 +136,33 @@ async def build_chat_messages(
 
     workload_section = "\n\nWorkload Snapshot:\n" + "\n".join(workload_lines)
 
+    calendar_section = ""
+    if settings is not None:
+        try:
+            cal_res = await list_calendar_events(
+                db,
+                user_id,
+                settings,
+                time_min=now_utc,
+                time_max=now_utc + timedelta(hours=48),
+                max_results=15,
+            )
+            if cal_res.connected and cal_res.items:
+                cal_lines: list[str] = []
+                for ev in cal_res.items:
+                    ev_start = ev.start.astimezone(user_tz).isoformat()
+                    ev_end = ev.end.astimezone(user_tz).isoformat()
+                    loc_suffix = f" ({ev.location})" if ev.location else ""
+                    cal_lines.append(f"- {ev.summary}: {ev_start} to {ev_end}{loc_suffix}")
+                calendar_section = "\n\nUpcoming Calendar Events (next 48h):\n" + "\n".join(
+                    cal_lines
+                )
+        except Exception:
+            calendar_section = ""
+
     system_content = (
-        f"{system_instruction}{profile_section}{relevant_section}{workload_section}"
+        f"{system_instruction}{profile_section}{relevant_section}"
+        f"{workload_section}{calendar_section}"
     )
 
     hist_stmt = select(Message).where(

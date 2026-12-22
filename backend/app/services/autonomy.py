@@ -7,6 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.models.autonomy import ActionProposal
 from app.models.base import utcnow
 from app.models.memory import Memory
@@ -20,6 +21,11 @@ from app.schemas.preference import EXTERNAL_WRITE_ACTIONS
 from app.schemas.reminder import ReminderCreate, ReminderOut
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
 from app.services.audit import record_audit_log
+from app.services.calendar import (
+    execute_create_calendar_event,
+    execute_delete_calendar_event,
+    execute_update_calendar_event,
+)
 from app.services.common import ensure_utc, resolve_timezone
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
@@ -96,6 +102,11 @@ def _normalize_action_payload_times(
         normalized["remind_at"] = _localize_naive_timestamp(normalized["remind_at"], user_tz)
     elif action_type in ("create_task", "update_task") and "due_at" in normalized:
         normalized["due_at"] = _localize_naive_timestamp(normalized["due_at"], user_tz)
+    elif action_type in ("create_calendar_event", "update_calendar_event"):
+        if "start" in normalized:
+            normalized["start"] = _localize_naive_timestamp(normalized["start"], user_tz)
+        if "end" in normalized:
+            normalized["end"] = _localize_naive_timestamp(normalized["end"], user_tz)
     elif action_type == "propose_task_breakdown" and isinstance(normalized.get("tasks"), list):
         new_tasks: list[Any] = []
         for item in normalized["tasks"]:
@@ -173,9 +184,13 @@ async def _execute_action(
     user_id: str,
     action_type: str,
     payload: dict[str, Any],
+    *,
+    settings: Settings | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None, str, str | None]:
     try:
-        return await _execute_action_inner(db, user_id, action_type, payload)
+        return await _execute_action_inner(
+            db, user_id, action_type, payload, settings=settings
+        )
     except ValidationError as err:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -194,6 +209,8 @@ async def _execute_action_inner(
     user_id: str,
     action_type: str,
     payload: dict[str, Any],
+    *,
+    settings: Settings | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None, str, str | None]:
     if action_type == "create_task":
         req = TaskCreate.model_validate(payload)
@@ -383,6 +400,21 @@ async def _execute_action_inner(
         result = {"deleted_memory_id": memory_id}
         undo = {"undo_action": "recreate_memory", "memory": snapshot}
         return result, undo, "memory", memory_id
+
+    if action_type == "create_calendar_event":
+        cfg = settings or get_settings()
+        result = await execute_create_calendar_event(db, user_id, payload, cfg)
+        return result, None, "calendar_event", result.get("event_id")
+
+    if action_type == "update_calendar_event":
+        cfg = settings or get_settings()
+        result = await execute_update_calendar_event(db, user_id, payload, cfg)
+        return result, None, "calendar_event", result.get("event_id")
+
+    if action_type == "delete_calendar_event":
+        cfg = settings or get_settings()
+        result = await execute_delete_calendar_event(db, user_id, payload, cfg)
+        return result, None, "calendar_event", result.get("event_id")
 
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
@@ -702,6 +734,8 @@ async def approve_action_proposal(
     user_id: str,
     proposal_id: str,
     payload_override: dict[str, Any] | None = None,
+    *,
+    settings: Settings | None = None,
 ) -> ActionProposalOut:
     pref = await get_user_preferences(db, user_id)
     user_tz, _ = resolve_timezone(pref.timezone)
@@ -767,7 +801,7 @@ async def approve_action_proposal(
         )
 
         result_json, undo_payload_json, target_type, target_id = await _execute_action(
-            db, user_id, proposal.action_type, current_payload
+            db, user_id, proposal.action_type, current_payload, settings=settings
         )
 
         if payload_override or current_payload != proposal.payload_json:

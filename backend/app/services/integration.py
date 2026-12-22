@@ -728,10 +728,15 @@ async def _mark_needs_reauth(
     db: AsyncSession,
     conn: IntegrationConnection,
     error_message: str,
+    *,
+    commit: bool = True,
 ) -> None:
     conn.status = "needs_reauth"
     conn.last_error = error_message
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail={
@@ -750,6 +755,7 @@ async def get_valid_credentials(
     *,
     now_utc: datetime | None = None,
     http_client: httpx.AsyncClient | None = None,
+    commit: bool = True,
 ) -> dict[str, Any]:
     spec = _get_provider_spec(provider)
     conn = (
@@ -798,6 +804,7 @@ async def get_valid_credentials(
             db,
             conn,
             "OAuth token expired and cannot be refreshed automatically",
+            commit=commit,
         )
 
     secrets_to_redact = (refresh_token, access_token, client_secret)
@@ -858,15 +865,19 @@ async def get_valid_credentials(
             f"HTTP {resp.status_code}: {resp.text}",
             secrets_to_redact,
         )
-        await _mark_needs_reauth(db, conn, sanitized)
+        await _mark_needs_reauth(db, conn, sanitized, commit=commit)
 
     try:
         token_data = resp.json()
     except ValueError:
-        await _mark_needs_reauth(db, conn, "Invalid JSON returned during OAuth token refresh")
+        await _mark_needs_reauth(
+            db, conn, "Invalid JSON returned during OAuth token refresh", commit=commit
+        )
 
     if not isinstance(token_data, dict) or not token_data.get("access_token"):
-        await _mark_needs_reauth(db, conn, "OAuth token refresh response missing access_token")
+        await _mark_needs_reauth(
+            db, conn, "OAuth token refresh response missing access_token", commit=commit
+        )
 
     creds["access_token"] = str(token_data["access_token"])
     if token_data.get("refresh_token"):
@@ -882,6 +893,9 @@ async def get_valid_credentials(
     conn.encrypted_credentials = encrypt_secret(json.dumps(creds), settings.jarvis_encryption_key)
     conn.status = "connected"
     conn.last_error = None
-    await db.commit()
-    await db.refresh(conn)
+    if commit:
+        await db.commit()
+        await db.refresh(conn)
+    else:
+        await db.flush()
     return creds

@@ -92,11 +92,13 @@ def _format_executed_action_summary(
 ) -> str:
     label = (
         payload.get("title")
+        or payload.get("summary")
         or payload.get("content")
         or payload.get("project_title")
         or payload.get("task_id")
         or payload.get("reminder_id")
         or payload.get("memory_id")
+        or payload.get("event_id")
     )
     if isinstance(label, str) and label.strip():
         return f"{action_type}: {label.strip()}"
@@ -229,6 +231,7 @@ async def send_message_endpoint(
                     conversation_id,
                     user_message=user_content,
                     exclude_message_ids={user_msg.id, assistant_msg.id},
+                    settings=settings,
                 )
 
                 total_prompt_tokens = 0
@@ -288,6 +291,7 @@ async def send_message_endpoint(
                                 tool_name=tc.name,
                                 arguments=tc.arguments,
                                 require_approval=round_requires_approval,
+                                settings=settings,
                             )
 
                             yield _format_sse(

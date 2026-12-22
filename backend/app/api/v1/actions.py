@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Query
 
-from app.api.deps import CurrentUserDep, DbSessionDep
+from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
 from app.schemas.autonomy import (
     ActionApproveRequest,
     ActionProposalListResponse,
@@ -40,6 +40,7 @@ async def post_approve_action(
     proposal_id: str,
     current_user: CurrentUserDep,
     db: DbSessionDep,
+    settings: SettingsDep,
     req: ActionApproveRequest | None = None,
 ) -> ActionProposalOut:
     payload_override = req.payload_override if req else None
@@ -48,6 +49,7 @@ async def post_approve_action(
         current_user.id,
         proposal_id,
         payload_override=payload_override,
+        settings=settings,
     )
 
 

@@ -39,5 +39,6 @@ async def refresh_today_briefing(
 async def get_proactive_insights(
     current_user: CurrentUserDep,
     db: DbSessionDep,
+    settings: SettingsDep,
 ) -> ProactiveInsightsResponse:
-    return await compute_proactive_insights(db, current_user.id)
+    return await compute_proactive_insights(db, current_user.id, settings=settings)

@@ -4,6 +4,7 @@ from app.api.v1.actions import router as actions_router
 from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.briefings import router as briefings_router
+from app.api.v1.calendar import router as calendar_router
 from app.api.v1.conversations import router as conversations_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.integrations import router as integrations_router
@@ -36,3 +37,4 @@ api_v1_router.include_router(actions_router)
 api_v1_router.include_router(audit_logs_router)
 api_v1_router.include_router(conversations_router)
 api_v1_router.include_router(integrations_router)
+api_v1_router.include_router(calendar_router)

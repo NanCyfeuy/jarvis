@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -18,7 +18,9 @@ from app.schemas.briefing import (
     ProactiveInsightOut,
     ProactiveInsightsResponse,
 )
+from app.schemas.calendar import CalendarConflictItem, CalendarEventOut
 from app.schemas.preference import ProactivityLevel
+from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.common import resolve_timezone
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
@@ -42,6 +44,8 @@ class _BriefingContext:
     upcoming_reminders: list[Reminder]
     pending_approvals_count: int
     insights: list[ProactiveInsightOut]
+    calendar_events: list[CalendarEventOut] = field(default_factory=list)
+    calendar_conflicts: list[CalendarConflictItem] = field(default_factory=list)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -100,6 +104,7 @@ async def _collect_briefing_context(
     user_id: str,
     *,
     now_utc: datetime | None = None,
+    settings: Settings | None = None,
 ) -> _BriefingContext:
     pref = await get_or_create_preference(db, user_id)
     zone, timezone_label = resolve_timezone(pref.timezone)
@@ -175,7 +180,42 @@ async def _collect_briefing_context(
     )
     pending_approvals_count = int((await db.execute(approvals_query)).scalar() or 0)
 
+    calendar_events: list[CalendarEventOut] = []
+    calendar_conflicts: list[CalendarConflictItem] = []
+    if settings is not None:
+        try:
+            cal_res = await list_calendar_events(
+                db,
+                user_id,
+                settings,
+                time_min=start_of_today_utc,
+                time_max=end_of_today_utc,
+                max_results=20,
+            )
+            if cal_res.connected and cal_res.items:
+                calendar_events = cal_res.items
+                calendar_conflicts = detect_calendar_conflicts(calendar_events)
+        except Exception:
+            calendar_events = []
+            calendar_conflicts = []
+
     candidates: list[ProactiveInsightOut] = []
+
+    if calendar_conflicts:
+        conflict_count = len(calendar_conflicts)
+        candidates.append(
+            ProactiveInsightOut(
+                code="calendar_conflicts",
+                severity="high",
+                title="Bentrok jadwal kalender" if is_id else "Calendar conflicts",
+                message=(
+                    f"Ada {conflict_count} bentrok jadwal kalender hari ini."
+                    if is_id
+                    else f"You have {conflict_count} overlapping calendar conflict(s) today."
+                ),
+                count=conflict_count,
+            )
+        )
 
     if overdue_tasks:
         overdue_count = len(overdue_tasks)
@@ -279,6 +319,8 @@ async def _collect_briefing_context(
         unscheduled_tasks=unscheduled_tasks,
         upcoming_reminders=upcoming_reminders,
         pending_approvals_count=pending_approvals_count,
+        calendar_events=calendar_events,
+        calendar_conflicts=calendar_conflicts,
         insights=filtered_insights,
     )
 
@@ -288,8 +330,9 @@ async def compute_proactive_insights(
     user_id: str,
     *,
     now_utc: datetime | None = None,
+    settings: Settings | None = None,
 ) -> ProactiveInsightsResponse:
-    ctx = await _collect_briefing_context(db, user_id, now_utc=now_utc)
+    ctx = await _collect_briefing_context(db, user_id, now_utc=now_utc, settings=settings)
     return ProactiveInsightsResponse(
         briefing_date=ctx.briefing_date,
         timezone=ctx.timezone,
@@ -309,6 +352,13 @@ def _build_highlights(ctx: _BriefingContext) -> list[str]:
             highlights.append(f"Terlambat ({len(ctx.overdue_tasks)}): {titles}")
         else:
             highlights.append(f"Overdue ({len(ctx.overdue_tasks)}): {titles}")
+
+    if ctx.calendar_events:
+        summaries = ", ".join(ev.summary for ev in ctx.calendar_events[:3])
+        if is_id:
+            highlights.append(f"Agenda kalender hari ini ({len(ctx.calendar_events)}): {summaries}")
+        else:
+            highlights.append(f"Calendar today ({len(ctx.calendar_events)}): {summaries}")
 
     if ctx.today_tasks:
         titles = ", ".join(task.title for task in ctx.today_tasks[:3])
@@ -345,6 +395,11 @@ def _build_deterministic_summary(ctx: _BriefingContext) -> str:
             parts.append(
                 f"Anda memiliki {len(ctx.overdue_tasks)} tugas terlambat (terdekat: {top_overdue})."
             )
+        if ctx.calendar_events:
+            top_event = ctx.calendar_events[0].summary
+            parts.append(
+                f"Ada {len(ctx.calendar_events)} agenda kalender hari ini (diawali {top_event})."
+            )
         if ctx.today_tasks:
             top_today = ctx.today_tasks[0].title
             parts.append(
@@ -370,6 +425,12 @@ def _build_deterministic_summary(ctx: _BriefingContext) -> str:
         top_overdue = ctx.overdue_tasks[0].title
         parts.append(
             f"You have {len(ctx.overdue_tasks)} overdue task(s), starting with {top_overdue}."
+        )
+    if ctx.calendar_events:
+        top_event = ctx.calendar_events[0].summary
+        parts.append(
+            f"You have {len(ctx.calendar_events)} calendar event(s) today, "
+            f"starting with {top_event}."
         )
     if ctx.today_tasks:
         top_today = ctx.today_tasks[0].title
@@ -414,6 +475,8 @@ def _build_briefing_llm_messages(
         f"{ctx.local_time} ({ctx.timezone})\n"
         f"Counts: overdue={len(ctx.overdue_tasks)}, today={len(ctx.today_tasks)}, "
         f"unscheduled={len(ctx.unscheduled_tasks)}, reminders_24h={len(ctx.upcoming_reminders)}, "
+        f"calendar_events={len(ctx.calendar_events)}, "
+        f"calendar_conflicts={len(ctx.calendar_conflicts)}, "
         f"pending_approvals={ctx.pending_approvals_count}\n"
         f"Highlights:\n{bullet_lines}\n"
         f"Insights:\n{insight_lines}"
@@ -439,7 +502,7 @@ async def get_or_generate_today_briefing(
     force_refresh: bool = False,
     now_utc: datetime | None = None,
 ) -> DailyBriefingOut:
-    ctx = await _collect_briefing_context(db, user_id, now_utc=now_utc)
+    ctx = await _collect_briefing_context(db, user_id, now_utc=now_utc, settings=settings)
 
     existing_result = await db.execute(
         select(DailyBriefing).where(

@@ -1,14 +1,21 @@
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import HTTPException
+from pydantic import TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.schemas.autonomy import ActionProposalOut
+from app.schemas.calendar import CalendarConflictsResponse
 from app.services.autonomy import propose_or_execute_action
+from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.memory import list_memories, search_memories
 from app.services.reminder import list_reminders
 from app.services.task import list_tasks
+
+_DATETIME_ADAPTER = TypeAdapter(datetime)
 
 ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
@@ -251,6 +258,106 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "required": ["memory_id"],
         },
     },
+    {
+        "name": "list_calendar_events",
+        "description": "List events from the user's connected Google Calendar.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "time_min": {
+                    "type": "string",
+                    "description": "Start of time window in ISO 8601 format",
+                },
+                "time_max": {
+                    "type": "string",
+                    "description": "End of time window in ISO 8601 format",
+                },
+                "max_results": {
+                    "type": "integer",
+                    "description": "Maximum number of calendar events to return",
+                },
+            },
+        },
+    },
+    {
+        "name": "check_calendar_conflicts",
+        "description": (
+            "Check for overlapping calendar events or whether a proposed time slot "
+            "conflicts with existing events."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "time_min": {
+                    "type": "string",
+                    "description": "Start of time window in ISO 8601 format",
+                },
+                "time_max": {
+                    "type": "string",
+                    "description": "End of time window in ISO 8601 format",
+                },
+                "proposed_start": {
+                    "type": "string",
+                    "description": "Proposed event start in ISO 8601 format",
+                },
+                "proposed_end": {
+                    "type": "string",
+                    "description": "Proposed event end in ISO 8601 format",
+                },
+            },
+        },
+    },
+    {
+        "name": "create_calendar_event",
+        "description": "Propose creating a new event on the user's Google Calendar.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "summary": {"type": "string", "description": "Event title"},
+                "start": {
+                    "type": "string",
+                    "description": "Event start in ISO 8601 format with UTC offset",
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Event end in ISO 8601 format with UTC offset",
+                },
+                "description": {"type": "string", "description": "Optional event description"},
+                "location": {"type": "string", "description": "Optional event location"},
+                "all_day": {"type": "boolean", "description": "Whether this is an all-day event"},
+            },
+            "required": ["summary", "start", "end"],
+        },
+    },
+    {
+        "name": "update_calendar_event",
+        "description": "Propose updating an existing event on the user's Google Calendar.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "event_id": {"type": "string", "description": "Google Calendar event ID"},
+                "summary": {"type": "string", "description": "Updated event title"},
+                "start": {"type": "string", "description": "Updated start in ISO 8601 format"},
+                "end": {"type": "string", "description": "Updated end in ISO 8601 format"},
+                "description": {"type": "string", "description": "Updated event description"},
+                "location": {"type": "string", "description": "Updated event location"},
+                "all_day": {"type": "boolean", "description": "Whether this is an all-day event"},
+            },
+            "required": ["event_id"],
+        },
+    },
+    {
+        "name": "delete_calendar_event",
+        "description": "Propose deleting an event from the user's Google Calendar.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "event_id": {"type": "string", "description": "Google Calendar event ID"},
+                "reason": {"type": "string", "description": "Optional reason for deletion"},
+            },
+            "required": ["event_id"],
+        },
+    },
 ]
 
 
@@ -264,6 +371,9 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "delete_reminder",
         "save_memory",
         "delete_memory",
+        "create_calendar_event",
+        "update_calendar_event",
+        "delete_calendar_event",
     }
 )
 
@@ -283,6 +393,12 @@ def _parse_optional_limit(raw: Any, default: int = 100) -> int:
     return int(raw)
 
 
+def _parse_optional_datetime(raw: Any) -> datetime | None:
+    if raw is None or raw == "":
+        return None
+    return _DATETIME_ADAPTER.validate_python(raw)
+
+
 async def dispatch_tool_call(
     db: AsyncSession,
     user_id: str,
@@ -291,6 +407,7 @@ async def dispatch_tool_call(
     tool_name: str,
     arguments: Any,
     require_approval: bool = False,
+    settings: Settings | None = None,
 ) -> ToolExecutionResult:
     if not isinstance(arguments, dict):
         return ToolExecutionResult(
@@ -372,6 +489,67 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Found {len(items)} memory item(s)",
                 output={"memories": items, "total": len(items)},
+                proposal=None,
+            )
+
+        elif tool_name == "list_calendar_events":
+            cfg = settings or get_settings()
+            cal_res = await list_calendar_events(
+                db,
+                user_id,
+                cfg,
+                time_min=_parse_optional_datetime(clean_args.get("time_min")),
+                time_max=_parse_optional_datetime(clean_args.get("time_max")),
+                max_results=_parse_optional_limit(clean_args.get("max_results"), 50),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {cal_res.total} calendar event(s)",
+                output=cal_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "check_calendar_conflicts":
+            cfg = settings or get_settings()
+            p_start = _parse_optional_datetime(clean_args.get("proposed_start"))
+            p_end = _parse_optional_datetime(clean_args.get("proposed_end"))
+            ev_res = await list_calendar_events(
+                db,
+                user_id,
+                cfg,
+                time_min=_parse_optional_datetime(clean_args.get("time_min")),
+                time_max=_parse_optional_datetime(clean_args.get("time_max")),
+                max_results=250,
+            )
+            if not ev_res.connected:
+                out = CalendarConflictsResponse(
+                    connected=False,
+                    has_conflicts=False,
+                    conflicts=[],
+                    total=0,
+                )
+            else:
+                conflicts = detect_calendar_conflicts(
+                    ev_res.items,
+                    proposed_start=p_start,
+                    proposed_end=p_end,
+                )
+                out = CalendarConflictsResponse(
+                    connected=True,
+                    has_conflicts=bool(conflicts),
+                    conflicts=conflicts,
+                    total=len(conflicts),
+                )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=(
+                    f"Found {out.total} calendar conflict(s)"
+                    if out.has_conflicts
+                    else "No calendar conflicts found"
+                ),
+                output=out.model_dump(mode="json"),
                 proposal=None,
             )
 
