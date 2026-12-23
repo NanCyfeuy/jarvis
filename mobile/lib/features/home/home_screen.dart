@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
+import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/action_cards.dart';
 import 'home_controller.dart';
 
@@ -11,11 +12,13 @@ class HomeScreen extends StatefulWidget {
     required this.controller,
     this.onQuickChatSubmit,
     this.onOpenAiSettings,
+    this.onScanReceipt,
   });
 
   final HomeController controller;
   final ValueChanged<String>? onQuickChatSubmit;
   final VoidCallback? onOpenAiSettings;
+  final ValueChanged<VisionImageSource>? onScanReceipt;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -419,6 +422,62 @@ class _HomeScreenState extends State<HomeScreen> {
         currency: currency,
       ),
     );
+  }
+
+  Future<void> _openScanReceiptSheet() async {
+    final tokens = context.jarvis;
+    final source = await showModalBottomSheet<VisionImageSource>(
+      context: context,
+      backgroundColor: tokens.bgSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(JarvisRadii.card),
+        ),
+      ),
+      builder: (sheetContext) {
+        final sheetTextTheme = Theme.of(sheetContext).textTheme;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+            child: Column(
+              key: const Key('home_scan_receipt_sheet'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Scan Receipt', style: sheetTextTheme.titleMedium),
+                const SizedBox(height: 6),
+                Text(
+                  'Choose a receipt photo to extract and record a transaction in Chat.',
+                  style: sheetTextTheme.bodySmall?.copyWith(
+                    color: tokens.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  key: const Key('home_scan_receipt_camera_btn'),
+                  onPressed: () =>
+                      Navigator.of(sheetContext).pop(VisionImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                  label: const Text('Take Receipt Photo'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('home_scan_receipt_gallery_btn'),
+                  onPressed: () =>
+                      Navigator.of(sheetContext).pop(VisionImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined, size: 18),
+                  label: const Text('Choose from Gallery'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (source != null && mounted) {
+      widget.onScanReceipt?.call(source);
+    }
   }
 
   Future<void> _openCreateRoutineSheet() async {
@@ -892,6 +951,29 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
+          if (widget.onScanReceipt != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('home_finance_scan_btn'),
+                onPressed: widget.controller.isSubmittingFinance
+                    ? null
+                    : _openScanReceiptSheet,
+                icon: const Icon(Icons.document_scanner_outlined, size: 16),
+                label: const Text('Scan Receipt'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ),
+          ],
           if (finance.budgets.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(

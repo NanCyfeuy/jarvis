@@ -153,6 +153,13 @@ class _JarvisShellState extends State<JarvisShell> {
     _chatController?.sendMessage(prompt);
   }
 
+  void _handleScanReceipt(VisionImageSource source) {
+    setState(() {
+      _selectedIndex = 1;
+    });
+    _chatController?.analyzePickedImage(source: source, mode: 'receipt');
+  }
+
   void _openAiSettings() {
     setState(() {
       _selectedIndex = 3;
@@ -171,6 +178,7 @@ class _JarvisShellState extends State<JarvisShell> {
           controller: _homeController!,
           onQuickChatSubmit: _handleQuickChatSubmit,
           onOpenAiSettings: _openAiSettings,
+          onScanReceipt: _handleScanReceipt,
         )
       else
         _PlaceholderTabView(spec: _tabs[0]),

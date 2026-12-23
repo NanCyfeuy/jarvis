@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,8 +8,11 @@ import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/vision/vision_image_picker.dart';
+import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
 import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
 
 void main() {
@@ -679,4 +683,303 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'HomeScreen Finance card exposes Scan Receipt button and forwards Camera/Gallery choice at 360x800 light',
+    (WidgetTester tester) async {
+      await setViewport(tester, const Size(360, 800));
+      final storage = MemoryTokenStorage(
+        initialServerUrl: 'http://192.168.1.5:8000',
+        initialAccessToken: 'tok-1',
+        initialRefreshToken: 'ref-1',
+      );
+      final chosenSources = <VisionImageSource>[];
+
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET' && path == '/api/v1/finance/summary') {
+          return http.Response(jsonEncode(sampleFinanceSummary()), 200);
+        }
+        if (baseHomeResponses(path).isNotEmpty) {
+          return http.Response(jsonEncode(baseHomeResponses(path)), 200);
+        }
+        return http.Response('{}', 404);
+      });
+
+      final api = JarvisApiClient(storage: storage, httpClient: client);
+      final home = HomeController(apiClient: api);
+      addTearDown(home.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.light(),
+          home: Scaffold(
+            body: HomeScreen(
+              controller: home,
+              onScanReceipt: chosenSources.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scanBtn = find.byKey(const Key('home_finance_scan_btn'));
+      await tester.scrollUntilVisible(
+        scanBtn,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(scanBtn, findsOneWidget);
+
+      await tester.tap(scanBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_scan_receipt_sheet')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('home_scan_receipt_camera_btn')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(scanBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home_scan_receipt_gallery_btn')));
+      await tester.pumpAndSettle();
+
+      expect(chosenSources, <VisionImageSource>[
+        VisionImageSource.camera,
+        VisionImageSource.gallery,
+      ]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'JarvisShell Scan Receipt from Home switches to Chat and analyzes receipt in receipt mode',
+    (WidgetTester tester) async {
+      await setViewport(tester, const Size(390, 844));
+      final storage = MemoryTokenStorage(
+        initialServerUrl: 'http://192.168.1.5:8000',
+        initialAccessToken: 'tok-1',
+        initialRefreshToken: 'ref-1',
+      );
+      Map<String, dynamic>? sentVisionBody;
+
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET' && path == '/api/v1/finance/summary') {
+          return http.Response(jsonEncode(sampleFinanceSummary()), 200);
+        }
+        if (request.method == 'GET' && path == '/api/v1/conversations') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'items': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 'conv-rec-1',
+                  'title': 'Receipts',
+                  'created_at': '2026-12-23T04:00:00Z',
+                  'updated_at': '2026-12-23T04:00:00Z',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' &&
+            path == '/api/v1/conversations/conv-rec-1') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'id': 'conv-rec-1',
+              'title': 'Receipts',
+              'created_at': '2026-12-23T04:00:00Z',
+              'updated_at': '2026-12-23T04:00:00Z',
+              'messages': <Map<String, dynamic>>[],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'POST' && path == '/api/v1/conversations') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'id': 'conv-rec-1',
+              'title': 'Receipts',
+              'created_at': '2026-12-23T04:00:00Z',
+              'updated_at': '2026-12-23T04:00:00Z',
+            }),
+            201,
+          );
+        }
+        if (request.method == 'POST' && path == '/api/v1/vision/analyze') {
+          sentVisionBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'mode': 'receipt',
+              'detected_kind': 'receipt',
+              'summary': 'Scanned coffee receipt 30,000 IDR.',
+              'extracted_text': 'Coffee 30000',
+              'proposals': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 'prop-rec-1',
+                  'user_id': 'u1',
+                  'conversation_id': 'conv-rec-1',
+                  'action_type': 'record_transaction',
+                  'risk_level': 'low',
+                  'payload': <String, dynamic>{
+                    'tx_type': 'expense',
+                    'amount': 30000,
+                    'currency': 'IDR',
+                    'category': 'food',
+                    'description': 'Coffee',
+                  },
+                  'status': 'pending',
+                  'result': null,
+                  'can_undo': false,
+                  'created_at': '2026-12-23T04:05:00Z',
+                  'updated_at': '2026-12-23T04:05:00Z',
+                },
+              ],
+              'provider': 'gemini',
+              'model_name': 'gemini-3.5-flash-lite',
+            }),
+            200,
+          );
+        }
+        if (baseHomeResponses(path).isNotEmpty) {
+          return http.Response(jsonEncode(baseHomeResponses(path)), 200);
+        }
+        return http.Response(jsonEncode(<String, dynamic>{'items': []}), 200);
+      });
+
+      final api = JarvisApiClient(storage: storage, httpClient: client);
+      final auth = AuthController(apiClient: api, storage: storage);
+      addTearDown(auth.dispose);
+
+      final fakePicker = _TestReceiptPicker(
+        PickedVisionImage(
+          bytes: Uint8List.fromList(<int>[
+            0xFF,
+            0xD8,
+            0xFF,
+            0xE0,
+            0x00,
+            0x10,
+            0x4A,
+            0x46,
+            0x49,
+            0x46,
+            0x00,
+            0x01,
+            0xFF,
+            0xD9,
+          ]),
+          mimeType: 'image/jpeg',
+          fileName: 'receipt.jpg',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.dark(),
+          home: JarvisShell(authController: auth, visionPicker: fakePicker),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scanBtn = find.byKey(const Key('home_finance_scan_btn'));
+      await tester.scrollUntilVisible(
+        scanBtn,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(scanBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home_scan_receipt_camera_btn')));
+      await tester.pumpAndSettle();
+
+      expect(sentVisionBody, isNotNull);
+      expect(sentVisionBody!['mode'], 'receipt');
+      expect(sentVisionBody!['mime_type'], 'image/jpeg');
+      expect(
+        find.textContaining('Scanned coffee receipt 30,000 IDR.'),
+        findsOneWidget,
+      );
+      expect(find.text('Approve'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Hold-out: dismissing Scan Receipt sheet calls nothing and null callback hides button',
+    (WidgetTester tester) async {
+      await setViewport(tester, const Size(390, 844));
+      final storage = MemoryTokenStorage(
+        initialServerUrl: 'http://192.168.1.5:8000',
+        initialAccessToken: 'tok-1',
+        initialRefreshToken: 'ref-1',
+      );
+      var callbackCalls = 0;
+
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET' && path == '/api/v1/finance/summary') {
+          return http.Response(jsonEncode(sampleFinanceSummary()), 200);
+        }
+        if (baseHomeResponses(path).isNotEmpty) {
+          return http.Response(jsonEncode(baseHomeResponses(path)), 200);
+        }
+        return http.Response('{}', 404);
+      });
+
+      final api = JarvisApiClient(storage: storage, httpClient: client);
+      final home = HomeController(apiClient: api);
+      addTearDown(home.dispose);
+
+      // With callback: dismiss sheet via back button -> 0 calls.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.dark(),
+          home: Scaffold(
+            body: HomeScreen(
+              controller: home,
+              onScanReceipt: (_) => callbackCalls++,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scanBtn = find.byKey(const Key('home_finance_scan_btn'));
+      await tester.scrollUntilVisible(
+        scanBtn,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(scanBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_scan_receipt_sheet')), findsOneWidget);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_scan_receipt_sheet')), findsNothing);
+      expect(callbackCalls, 0);
+
+      // Without callback: Scan Receipt button stays hidden.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.dark(),
+          home: Scaffold(body: HomeScreen(controller: home)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_finance_scan_btn')), findsNothing);
+    },
+  );
+}
+
+class _TestReceiptPicker implements VisionImagePicker {
+  _TestReceiptPicker(this._image);
+
+  final PickedVisionImage _image;
+
+  @override
+  Future<PickedVisionImage?> pickImage(VisionImageSource source) async =>
+      _image;
 }
