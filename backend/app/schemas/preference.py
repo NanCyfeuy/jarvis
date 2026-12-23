@@ -34,6 +34,10 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "delete_calendar_event": 3,
     "create_email_draft": 3,
     "send_email": 3,
+    "record_transaction": 4,
+    "set_budget": 3,
+    "update_savings_goal": 3,
+    "delete_transaction": 3,
 }
 
 

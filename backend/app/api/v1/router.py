@@ -8,6 +8,7 @@ from app.api.v1.calendar import router as calendar_router
 from app.api.v1.conversations import router as conversations_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.drive import router as drive_router
+from app.api.v1.finance import router as finance_router
 from app.api.v1.gmail import router as gmail_router
 from app.api.v1.integrations import router as integrations_router
 from app.api.v1.llm_configs import router as llm_configs_router
@@ -44,3 +45,4 @@ api_v1_router.include_router(calendar_router)
 api_v1_router.include_router(gmail_router)
 api_v1_router.include_router(drive_router)
 api_v1_router.include_router(notion_router)
+api_v1_router.include_router(finance_router)

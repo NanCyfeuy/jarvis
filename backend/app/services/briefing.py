@@ -22,6 +22,7 @@ from app.schemas.calendar import CalendarConflictItem, CalendarEventOut
 from app.schemas.preference import ProactivityLevel
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.common import resolve_timezone
+from app.services.finance import get_finance_summary
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
 from app.services.preference import get_or_create_preference
@@ -299,6 +300,48 @@ async def _collect_briefing_context(
                 count=unsched_count,
             )
         )
+
+    try:
+        fin_summary = await get_finance_summary(db, user_id)
+        over_budgets = [b for b in fin_summary.budgets if b.is_over_budget]
+        warning_budgets = [
+            b for b in fin_summary.budgets if not b.is_over_budget and b.percent_used >= 80.0
+        ]
+        if over_budgets:
+            over_names = ", ".join(b.category for b in over_budgets[:3])
+            candidates.append(
+                ProactiveInsightOut(
+                    code="budget_exceeded",
+                    severity="high",
+                    title="Anggaran terlampaui" if is_id else "Budget exceeded",
+                    message=(
+                        f"Ada {len(over_budgets)} kategori anggaran melampaui batas bulan ini "
+                        f"({over_names})."
+                        if is_id
+                        else f"{len(over_budgets)} monthly budget(s) exceeded ({over_names})."
+                    ),
+                    count=len(over_budgets),
+                )
+            )
+        if warning_budgets:
+            warn_names = ", ".join(b.category for b in warning_budgets[:3])
+            candidates.append(
+                ProactiveInsightOut(
+                    code="budget_warning",
+                    severity="medium",
+                    title="Anggaran mendekati batas" if is_id else "Budget nearing limit",
+                    message=(
+                        f"Ada {len(warning_budgets)} kategori anggaran sudah mencapai >= 80% "
+                        f"batas bulan ini ({warn_names})."
+                        if is_id
+                        else f"{len(warning_budgets)} monthly budget(s) reached >= 80% "
+                        f"({warn_names})."
+                    ),
+                    count=len(warning_budgets),
+                )
+            )
+    except Exception:
+        pass
 
     filtered_insights = _filter_insights(
         candidates,

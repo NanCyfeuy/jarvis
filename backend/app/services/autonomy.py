@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, tzinfo
+from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -10,11 +11,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.models.autonomy import ActionProposal
 from app.models.base import utcnow
+from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction
 from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
 from app.schemas.autonomy import (
     ActionProposalListResponse,
     ActionProposalOut,
+)
+from app.schemas.finance import (
+    BudgetUpsert,
+    SavingsGoalCreate,
+    SavingsGoalUpdate,
+    TransactionCreate,
 )
 from app.schemas.memory import MemoryCreate
 from app.schemas.preference import EXTERNAL_WRITE_ACTIONS
@@ -27,6 +35,18 @@ from app.services.calendar import (
     execute_update_calendar_event,
 )
 from app.services.common import ensure_utc, resolve_timezone
+from app.services.finance import (
+    create_savings_goal,
+    create_transaction,
+    delete_budget,
+    delete_savings_goal,
+    delete_transaction,
+    to_budget_out,
+    to_goal_out,
+    to_transaction_out,
+    update_savings_goal,
+    upsert_budget,
+)
 from app.services.gmail import execute_create_email_draft, execute_send_email
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
@@ -50,6 +70,10 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "delete_calendar_event": "high",
     "create_email_draft": "medium",
     "send_email": "high",
+    "record_transaction": "low",
+    "set_budget": "medium",
+    "update_savings_goal": "medium",
+    "delete_transaction": "high",
 }
 
 
@@ -101,6 +125,10 @@ def _normalize_action_payload_times(
     normalized = dict(payload)
     if action_type == "create_reminder" and "remind_at" in normalized:
         normalized["remind_at"] = _localize_naive_timestamp(normalized["remind_at"], user_tz)
+    elif action_type == "record_transaction" and "occurred_at" in normalized:
+        normalized["occurred_at"] = _localize_naive_timestamp(normalized["occurred_at"], user_tz)
+    elif action_type == "update_savings_goal" and "target_date" in normalized:
+        normalized["target_date"] = _localize_naive_timestamp(normalized["target_date"], user_tz)
     elif action_type in ("create_task", "update_task") and "due_at" in normalized:
         normalized["due_at"] = _localize_naive_timestamp(normalized["due_at"], user_tz)
     elif action_type in ("create_calendar_event", "update_calendar_event"):
@@ -159,6 +187,12 @@ def _infer_target_type(action_type: str) -> str:
         return "calendar_event"
     if "email" in action_type:
         return "email"
+    if "transaction" in action_type:
+        return "finance_transaction"
+    if "budget" in action_type:
+        return "finance_budget"
+    if "savings_goal" in action_type or "goal" in action_type:
+        return "finance_goal"
     return "unknown"
 
 
@@ -427,6 +461,106 @@ async def _execute_action_inner(
         result = await execute_send_email(db, user_id, payload, cfg)
         return result, None, "email", result.get("message_id")
 
+    if action_type == "record_transaction":
+        req = TransactionCreate.model_validate(payload)
+        out = await create_transaction(db, user_id, req, record_audit=False, commit=False)
+        result = {"transaction_id": out.id, "transaction": out.model_dump(mode="json")}
+        undo = {"undo_action": "delete_transaction", "transaction_id": out.id}
+        return result, undo, "finance_transaction", out.id
+
+    if action_type == "set_budget":
+        req = BudgetUpsert.model_validate(payload)
+        existing_budget = (
+            await db.execute(
+                select(FinanceBudget).where(
+                    FinanceBudget.user_id == user_id,
+                    FinanceBudget.category == req.category,
+                )
+            )
+        ).scalar_one_or_none()
+        prev_snapshot = (
+            to_budget_out(existing_budget).model_dump(mode="json")
+            if existing_budget is not None
+            else None
+        )
+        out = await upsert_budget(db, user_id, req, record_audit=False, commit=False)
+        result = {"budget_id": out.id, "budget": out.model_dump(mode="json")}
+        undo = {"undo_action": "restore_budget", "budget_id": out.id, "previous": prev_snapshot}
+        return result, undo, "finance_budget", out.id
+
+    if action_type == "update_savings_goal":
+        goal_id = payload.get("goal_id")
+        if goal_id and isinstance(goal_id, str):
+            existing_goal = (
+                await db.execute(
+                    select(FinanceGoal).where(
+                        FinanceGoal.id == goal_id,
+                        FinanceGoal.user_id == user_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_goal is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail={
+                        "code": "GOAL_NOT_FOUND",
+                        "message": "Savings goal not found",
+                        "details": {},
+                    },
+                )
+            prev_snapshot = to_goal_out(existing_goal).model_dump(mode="json")
+            fields = {k: v for k, v in payload.items() if k != "goal_id"}
+            req = SavingsGoalUpdate.model_validate(fields)
+            out = await update_savings_goal(
+                db, user_id, goal_id, req, record_audit=False, commit=False
+            )
+            result = {"goal_id": out.id, "goal": out.model_dump(mode="json")}
+            undo = {
+                "undo_action": "restore_savings_goal",
+                "goal_id": out.id,
+                "previous": prev_snapshot,
+            }
+            return result, undo, "finance_goal", out.id
+        req_create = SavingsGoalCreate.model_validate(payload)
+        out = await create_savings_goal(db, user_id, req_create, record_audit=False, commit=False)
+        result = {"goal_id": out.id, "goal": out.model_dump(mode="json")}
+        undo = {"undo_action": "restore_savings_goal", "goal_id": out.id, "previous": None}
+        return result, undo, "finance_goal", out.id
+
+    if action_type == "delete_transaction":
+        tx_id = payload.get("transaction_id")
+        if not tx_id or not isinstance(tx_id, str):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_PAYLOAD",
+                    "message": "transaction_id is required",
+                    "details": {},
+                },
+            )
+        existing_tx = (
+            await db.execute(
+                select(FinanceTransaction).where(
+                    FinanceTransaction.id == tx_id,
+                    FinanceTransaction.user_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_tx is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "TRANSACTION_NOT_FOUND",
+                    "message": "Transaction not found",
+                    "details": {},
+                },
+            )
+        snapshot = to_transaction_out(existing_tx).model_dump(mode="json")
+        await delete_transaction(db, user_id, tx_id, record_audit=False, commit=False)
+        result = {"deleted_transaction_id": tx_id}
+        undo = {"undo_action": "recreate_transaction", "transaction": snapshot}
+        return result, undo, "finance_transaction", tx_id
+
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
         detail={
@@ -592,6 +726,112 @@ async def _perform_undo(
             )
             db.add(new_mem)
         return "memory", m_id
+
+    if undo_action == "delete_transaction":
+        tx_id = undo_payload.get("transaction_id")
+        if tx_id:
+            res = await db.execute(
+                select(FinanceTransaction).where(
+                    FinanceTransaction.id == tx_id,
+                    FinanceTransaction.user_id == user_id,
+                )
+            )
+            if res.scalar_one_or_none() is not None:
+                await delete_transaction(db, user_id, tx_id, record_audit=False, commit=False)
+        return "finance_transaction", tx_id
+
+    if undo_action == "recreate_transaction":
+        snap = undo_payload.get("transaction", {})
+        tx_id = snap.get("id")
+        res = await db.execute(
+            select(FinanceTransaction).where(
+                FinanceTransaction.id == tx_id,
+                FinanceTransaction.user_id == user_id,
+            )
+        )
+        if res.scalar_one_or_none() is None:
+            occ_val = snap.get("occurred_at")
+            occ_dt = ensure_utc(datetime.fromisoformat(occ_val)) if occ_val else utcnow()
+            new_tx = FinanceTransaction(
+                id=tx_id,
+                user_id=user_id,
+                tx_type=snap.get("tx_type", "expense"),
+                amount=Decimal(str(round(float(snap.get("amount", 0)), 2))).quantize(
+                    Decimal("0.01")
+                ),
+                currency=snap.get("currency", "IDR"),
+                category=snap.get("category", "other"),
+                description=snap.get("description", ""),
+                occurred_at=occ_dt,
+                notes=snap.get("notes"),
+            )
+            db.add(new_tx)
+        return "finance_transaction", tx_id
+
+    if undo_action == "restore_budget":
+        b_id = undo_payload.get("budget_id")
+        prev = undo_payload.get("previous")
+        if prev is None:
+            if b_id:
+                res = await db.execute(
+                    select(FinanceBudget).where(
+                        FinanceBudget.id == b_id,
+                        FinanceBudget.user_id == user_id,
+                    )
+                )
+                if res.scalar_one_or_none() is not None:
+                    await delete_budget(db, user_id, b_id, record_audit=False, commit=False)
+        elif b_id:
+            res = await db.execute(
+                select(FinanceBudget).where(
+                    FinanceBudget.id == b_id,
+                    FinanceBudget.user_id == user_id,
+                )
+            )
+            existing = res.scalar_one_or_none()
+            if existing is not None:
+                existing.monthly_limit = Decimal(
+                    str(round(float(prev.get("monthly_limit", 0)), 2))
+                ).quantize(Decimal("0.01"))
+                existing.currency = prev.get("currency", existing.currency)
+        return "finance_budget", b_id
+
+    if undo_action == "restore_savings_goal":
+        g_id = undo_payload.get("goal_id")
+        prev = undo_payload.get("previous")
+        if prev is None:
+            if g_id:
+                res = await db.execute(
+                    select(FinanceGoal).where(
+                        FinanceGoal.id == g_id,
+                        FinanceGoal.user_id == user_id,
+                    )
+                )
+                if res.scalar_one_or_none() is not None:
+                    await delete_savings_goal(db, user_id, g_id, record_audit=False, commit=False)
+        elif g_id:
+            res = await db.execute(
+                select(FinanceGoal).where(
+                    FinanceGoal.id == g_id,
+                    FinanceGoal.user_id == user_id,
+                )
+            )
+            existing = res.scalar_one_or_none()
+            if existing is not None:
+                existing.name = prev.get("name", existing.name)
+                existing.target_amount = Decimal(
+                    str(round(float(prev.get("target_amount", 0)), 2))
+                ).quantize(Decimal("0.01"))
+                existing.current_amount = Decimal(
+                    str(round(float(prev.get("current_amount", 0)), 2))
+                ).quantize(Decimal("0.01"))
+                existing.currency = prev.get("currency", existing.currency)
+                td_val = prev.get("target_date")
+                existing.target_date = (
+                    ensure_utc(datetime.fromisoformat(td_val)) if td_val else None
+                )
+                existing.status = prev.get("status", existing.status)
+        return "finance_goal", g_id
 
     return "unknown", None
 

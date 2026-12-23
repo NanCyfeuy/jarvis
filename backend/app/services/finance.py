@@ -1,0 +1,883 @@
+import re
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.base import utcnow
+from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction
+from app.schemas.finance import (
+    BudgetListResponse,
+    BudgetOut,
+    BudgetStatusOut,
+    BudgetUpsert,
+    CategorySpendingItem,
+    FinanceSummaryResponse,
+    GoalStatus,
+    SavingsGoalCreate,
+    SavingsGoalListResponse,
+    SavingsGoalOut,
+    SavingsGoalUpdate,
+    TransactionCreate,
+    TransactionListResponse,
+    TransactionOut,
+    TransactionType,
+    TransactionUpdate,
+)
+from app.services.audit import record_audit_log
+from app.services.common import ensure_utc, resolve_timezone
+from app.services.preference import get_or_create_preference
+
+_MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+
+_CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "salary",
+        ("gaji", "salary", "bonus", "payroll", "thr"),
+    ),
+    (
+        "food",
+        (
+            "kopi",
+            "coffee",
+            "makan",
+            "lunch",
+            "dinner",
+            "breakfast",
+            "sarapan",
+            "cafe",
+            "kafe",
+            "food",
+            "restoran",
+            "restaurant",
+            "warteg",
+            "bakso",
+            "nasi",
+            "snack",
+            "boba",
+            "steak",
+            "gofood",
+            "grabfood",
+        ),
+    ),
+    (
+        "transport",
+        (
+            "grab",
+            "gojek",
+            "bensin",
+            "bbm",
+            "pertamax",
+            "pertalite",
+            "uber",
+            "parkir",
+            "parking",
+            "transport",
+            "toll",
+            "tol ",
+            "kereta",
+            "krl",
+            "mrt",
+            "lrt",
+            "bus",
+            "flight",
+            "pesawat",
+            "taxi",
+            "taksi",
+            "ojek",
+        ),
+    ),
+    (
+        "bills",
+        (
+            "listrik",
+            "pln",
+            "wifi",
+            "internet",
+            "indihome",
+            "kos",
+            "kost",
+            "rent",
+            "sewa",
+            "tagihan",
+            "bill",
+            "pdam",
+            "pulsa",
+            "paket data",
+            "asuransi",
+            "insurance",
+            "bpjs",
+        ),
+    ),
+    (
+        "shopping",
+        (
+            "belanja",
+            "shopping",
+            "tokopedia",
+            "shopee",
+            "lazada",
+            "supermarket",
+            "indomaret",
+            "alfamart",
+            "groceries",
+        ),
+    ),
+    (
+        "health",
+        (
+            "obat",
+            "apotek",
+            "dokter",
+            "doctor",
+            "hospital",
+            "rumah sakit",
+            "klinik",
+            "clinic",
+            "vitamin",
+            "gym",
+            "fitness",
+        ),
+    ),
+    (
+        "entertainment",
+        (
+            "bioskop",
+            "cinema",
+            "netflix",
+            "spotify",
+            "youtube",
+            "game",
+            "steam",
+            "konser",
+            "concert",
+            "hiburan",
+        ),
+    ),
+)
+
+
+def _to_decimal(value: float | Decimal) -> Decimal:
+    return Decimal(str(round(float(value), 2))).quantize(Decimal("0.01"))
+
+
+def infer_finance_category(description: str, tx_type: str = "expense") -> str:
+    text = f" {description.lower().strip()} "
+    if tx_type == "income":
+        for kw in _CATEGORY_KEYWORDS[0][1]:
+            if kw in text:
+                return "salary"
+    for category, keywords in _CATEGORY_KEYWORDS:
+        if tx_type == "expense" and category == "salary":
+            continue
+        for kw in keywords:
+            if kw in text:
+                return category
+    return "other"
+
+
+def to_transaction_out(row: FinanceTransaction) -> TransactionOut:
+    return TransactionOut(
+        id=row.id,
+        user_id=row.user_id,
+        tx_type=row.tx_type,  # type: ignore[arg-type]
+        amount=float(row.amount),
+        currency=row.currency,
+        category=row.category,
+        description=row.description,
+        occurred_at=ensure_utc(row.occurred_at) or utcnow(),
+        notes=row.notes,
+        created_at=ensure_utc(row.created_at) or utcnow(),
+        updated_at=ensure_utc(row.updated_at) or utcnow(),
+    )
+
+
+def to_budget_out(row: FinanceBudget) -> BudgetOut:
+    return BudgetOut(
+        id=row.id,
+        user_id=row.user_id,
+        category=row.category,
+        monthly_limit=float(row.monthly_limit),
+        currency=row.currency,
+        created_at=ensure_utc(row.created_at) or utcnow(),
+        updated_at=ensure_utc(row.updated_at) or utcnow(),
+    )
+
+
+def to_goal_out(row: FinanceGoal) -> SavingsGoalOut:
+    target = float(row.target_amount)
+    current = float(row.current_amount)
+    progress = round(min((current / target) * 100.0, 100.0), 1) if target > 0 else 0.0
+    return SavingsGoalOut(
+        id=row.id,
+        user_id=row.user_id,
+        name=row.name,
+        target_amount=target,
+        current_amount=current,
+        currency=row.currency,
+        target_date=ensure_utc(row.target_date),
+        status=row.status,  # type: ignore[arg-type]
+        progress_percent=progress,
+        created_at=ensure_utc(row.created_at) or utcnow(),
+        updated_at=ensure_utc(row.updated_at) or utcnow(),
+    )
+
+
+async def create_transaction(
+    db: AsyncSession,
+    user_id: str,
+    req: TransactionCreate,
+    *,
+    record_audit: bool = True,
+    commit: bool = True,
+) -> TransactionOut:
+    category = req.category or infer_finance_category(req.description, req.tx_type)
+    occurred_at = ensure_utc(req.occurred_at) if req.occurred_at is not None else utcnow()
+
+    tx = FinanceTransaction(
+        user_id=user_id,
+        tx_type=req.tx_type,
+        amount=_to_decimal(req.amount),
+        currency=req.currency,
+        category=category,
+        description=req.description,
+        occurred_at=occurred_at,
+        notes=req.notes,
+    )
+    db.add(tx)
+    await db.flush()
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="record_transaction",
+            target_type="finance_transaction",
+            target_id=tx.id,
+            status="success",
+            details={
+                "tx_type": tx.tx_type,
+                "amount": float(tx.amount),
+                "currency": tx.currency,
+                "category": tx.category,
+            },
+            commit=False,
+        )
+
+    if commit:
+        await db.commit()
+        await db.refresh(tx)
+
+    return to_transaction_out(tx)
+
+
+async def list_transactions(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    tx_type: TransactionType | None = None,
+    category: str | None = None,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
+    limit: int = 100,
+) -> TransactionListResponse:
+    query = select(FinanceTransaction).where(FinanceTransaction.user_id == user_id)
+    count_query = (
+        select(func.count())
+        .select_from(FinanceTransaction)
+        .where(FinanceTransaction.user_id == user_id)
+    )
+
+    if tx_type is not None:
+        query = query.where(FinanceTransaction.tx_type == tx_type)
+        count_query = count_query.where(FinanceTransaction.tx_type == tx_type)
+
+    if category is not None and category.strip():
+        cat_norm = category.strip().lower()
+        query = query.where(FinanceTransaction.category == cat_norm)
+        count_query = count_query.where(FinanceTransaction.category == cat_norm)
+
+    if start_date is not None:
+        start_utc = ensure_utc(start_date)
+        query = query.where(FinanceTransaction.occurred_at >= start_utc)
+        count_query = count_query.where(FinanceTransaction.occurred_at >= start_utc)
+
+    if end_date is not None:
+        end_utc = ensure_utc(end_date)
+        query = query.where(FinanceTransaction.occurred_at <= end_utc)
+        count_query = count_query.where(FinanceTransaction.occurred_at <= end_utc)
+
+    total = int((await db.execute(count_query)).scalar() or 0)
+    query = query.order_by(
+        FinanceTransaction.occurred_at.desc(),
+        FinanceTransaction.created_at.desc(),
+        FinanceTransaction.id.desc(),
+    ).limit(limit)
+    rows = (await db.execute(query)).scalars().all()
+    return TransactionListResponse(items=[to_transaction_out(r) for r in rows], total=total)
+
+
+async def update_transaction(
+    db: AsyncSession,
+    user_id: str,
+    transaction_id: str,
+    req: TransactionUpdate,
+    *,
+    record_audit: bool = True,
+    commit: bool = True,
+) -> TransactionOut:
+    res = await db.execute(
+        select(FinanceTransaction).where(
+            FinanceTransaction.id == transaction_id,
+            FinanceTransaction.user_id == user_id,
+        )
+    )
+    tx = res.scalar_one_or_none()
+    if tx is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "TRANSACTION_NOT_FOUND",
+                "message": "Transaction not found",
+                "details": {},
+            },
+        )
+
+    fields_set = req.model_fields_set
+    if "tx_type" in fields_set and req.tx_type is not None:
+        tx.tx_type = req.tx_type
+    if "amount" in fields_set and req.amount is not None:
+        tx.amount = _to_decimal(req.amount)
+    if "currency" in fields_set and req.currency is not None:
+        tx.currency = req.currency
+    if "category" in fields_set and req.category is not None:
+        tx.category = req.category
+    if "description" in fields_set and req.description is not None:
+        tx.description = req.description
+    if "occurred_at" in fields_set and req.occurred_at is not None:
+        tx.occurred_at = ensure_utc(req.occurred_at) or tx.occurred_at
+    if "notes" in fields_set:
+        tx.notes = req.notes
+
+    await db.flush()
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="update_transaction",
+            target_type="finance_transaction",
+            target_id=tx.id,
+            status="success",
+            details={"fields": sorted(fields_set)},
+            commit=False,
+        )
+
+    if commit:
+        await db.commit()
+        await db.refresh(tx)
+
+    return to_transaction_out(tx)
+
+
+async def delete_transaction(
+    db: AsyncSession,
+    user_id: str,
+    transaction_id: str,
+    *,
+    record_audit: bool = True,
+    commit: bool = True,
+) -> None:
+    res = await db.execute(
+        select(FinanceTransaction).where(
+            FinanceTransaction.id == transaction_id,
+            FinanceTransaction.user_id == user_id,
+        )
+    )
+    tx = res.scalar_one_or_none()
+    if tx is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "TRANSACTION_NOT_FOUND",
+                "message": "Transaction not found",
+                "details": {},
+            },
+        )
+
+    await db.delete(tx)
+    await db.flush()
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="delete_transaction",
+            target_type="finance_transaction",
+            target_id=transaction_id,
+            status="success",
+            details={"deleted_transaction_id": transaction_id},
+            commit=False,
+        )
+
+    if commit:
+        await db.commit()
+
+
+async def upsert_budget(
+    db: AsyncSession,
+    user_id: str,
+    req: BudgetUpsert,
+    *,
+    record_audit: bool = True,
+    commit: bool = True,
+) -> BudgetOut:
+    res = await db.execute(
+        select(FinanceBudget).where(
+            FinanceBudget.user_id == user_id,
+            FinanceBudget.category == req.category,
+        )
+    )
+    budget = res.scalar_one_or_none()
+    if budget is None:
+        budget = FinanceBudget(
+            user_id=user_id,
+            category=req.category,
+            monthly_limit=_to_decimal(req.monthly_limit),
+            currency=req.currency,
+        )
+        db.add(budget)
+    else:
+        budget.monthly_limit = _to_decimal(req.monthly_limit)
+        budget.currency = req.currency
+
+    await db.flush()
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="set_budget",
+            target_type="finance_budget",
+            target_id=budget.id,
+            status="success",
+            details={
+                "category": budget.category,
+                "monthly_limit": float(budget.monthly_limit),
+                "currency": budget.currency,
+            },
+            commit=False,
+        )
+
+    if commit:
+        await db.commit()
+        await db.refresh(budget)
+
+    return to_budget_out(budget)
+
+
+async def list_budgets(db: AsyncSession, user_id: str) -> BudgetListResponse:
+    rows = (
+        (
+            await db.execute(
+                select(FinanceBudget)
+                .where(FinanceBudget.user_id == user_id)
+                .order_by(FinanceBudget.category.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    items = [to_budget_out(r) for r in rows]
+    return BudgetListResponse(items=items, total=len(items))
+
+
+async def delete_budget(
+    db: AsyncSession,
+    user_id: str,
+    budget_id: str,
+    *,
+    record_audit: bool = True,
+    commit: bool = True,
+) -> None:
+    res = await db.execute(
+        select(FinanceBudget).where(
+            FinanceBudget.id == budget_id,
+            FinanceBudget.user_id == user_id,
+        )
+    )
+    budget = res.scalar_one_or_none()
+    if budget is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "BUDGET_NOT_FOUND",
+                "message": "Budget not found",
+                "details": {},
+            },
+        )
+
+    await db.delete(budget)
+    await db.flush()
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="delete_budget",
+            target_type="finance_budget",
+            target_id=budget_id,
+            status="success",
+            details={"deleted_budget_id": budget_id},
+            commit=False,
+        )
+
+    if commit:
+        await db.commit()
+
+
+async def create_savings_goal(
+    db: AsyncSession,
+    user_id: str,
+    req: SavingsGoalCreate,
+    *,
+    record_audit: bool = True,
+    commit: bool = True,
+) -> SavingsGoalOut:
+    target_dec = _to_decimal(req.target_amount)
+    current_dec = _to_decimal(req.current_amount)
+    goal_status: GoalStatus = "completed" if current_dec >= target_dec else "active"
+
+    goal = FinanceGoal(
+        user_id=user_id,
+        name=req.name,
+        target_amount=target_dec,
+        current_amount=current_dec,
+        currency=req.currency,
+        target_date=ensure_utc(req.target_date),
+        status=goal_status,
+    )
+    db.add(goal)
+    await db.flush()
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="create_savings_goal",
+            target_type="finance_goal",
+            target_id=goal.id,
+            status="success",
+            details={
+                "name": goal.name,
+                "target_amount": float(goal.target_amount),
+                "current_amount": float(goal.current_amount),
+            },
+            commit=False,
+        )
+
+    if commit:
+        await db.commit()
+        await db.refresh(goal)
+
+    return to_goal_out(goal)
+
+
+async def list_savings_goals(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    status_filter: GoalStatus | None = None,
+) -> SavingsGoalListResponse:
+    query = select(FinanceGoal).where(FinanceGoal.user_id == user_id)
+    if status_filter is not None:
+        query = query.where(FinanceGoal.status == status_filter)
+    query = query.order_by(FinanceGoal.created_at.desc(), FinanceGoal.id.desc())
+    rows = (await db.execute(query)).scalars().all()
+    items = [to_goal_out(r) for r in rows]
+    return SavingsGoalListResponse(items=items, total=len(items))
+
+
+async def update_savings_goal(
+    db: AsyncSession,
+    user_id: str,
+    goal_id: str,
+    req: SavingsGoalUpdate,
+    *,
+    record_audit: bool = True,
+    commit: bool = True,
+) -> SavingsGoalOut:
+    res = await db.execute(
+        select(FinanceGoal).where(
+            FinanceGoal.id == goal_id,
+            FinanceGoal.user_id == user_id,
+        )
+    )
+    goal = res.scalar_one_or_none()
+    if goal is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "GOAL_NOT_FOUND",
+                "message": "Savings goal not found",
+                "details": {},
+            },
+        )
+
+    fields_set = req.model_fields_set
+    if "name" in fields_set and req.name is not None:
+        goal.name = req.name
+    if "target_amount" in fields_set and req.target_amount is not None:
+        goal.target_amount = _to_decimal(req.target_amount)
+    if "current_amount" in fields_set and req.current_amount is not None:
+        goal.current_amount = _to_decimal(req.current_amount)
+    if "add_amount" in fields_set and req.add_amount is not None:
+        new_current = _to_decimal(goal.current_amount) + _to_decimal(req.add_amount)
+        if new_current < Decimal("0.00"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_AMOUNT",
+                    "message": "Resulting current_amount cannot be negative",
+                    "details": {},
+                },
+            )
+        goal.current_amount = new_current
+    if "target_date" in fields_set:
+        goal.target_date = ensure_utc(req.target_date)
+
+    explicit_status = req.status if "status" in fields_set else None
+    if explicit_status is not None:
+        goal.status = explicit_status
+
+    if goal.current_amount >= goal.target_amount and explicit_status != "paused":
+        goal.status = "completed"
+
+    await db.flush()
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="update_savings_goal",
+            target_type="finance_goal",
+            target_id=goal.id,
+            status="success",
+            details={"fields": sorted(fields_set), "status": goal.status},
+            commit=False,
+        )
+
+    if commit:
+        await db.commit()
+        await db.refresh(goal)
+
+    return to_goal_out(goal)
+
+
+async def delete_savings_goal(
+    db: AsyncSession,
+    user_id: str,
+    goal_id: str,
+    *,
+    record_audit: bool = True,
+    commit: bool = True,
+) -> None:
+    res = await db.execute(
+        select(FinanceGoal).where(
+            FinanceGoal.id == goal_id,
+            FinanceGoal.user_id == user_id,
+        )
+    )
+    goal = res.scalar_one_or_none()
+    if goal is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "GOAL_NOT_FOUND",
+                "message": "Savings goal not found",
+                "details": {},
+            },
+        )
+
+    await db.delete(goal)
+    await db.flush()
+
+    if record_audit:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="delete_savings_goal",
+            target_type="finance_goal",
+            target_id=goal_id,
+            status="success",
+            details={"deleted_goal_id": goal_id},
+            commit=False,
+        )
+
+    if commit:
+        await db.commit()
+
+
+async def get_finance_summary(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    month: str | None = None,
+    days: int | None = None,
+) -> FinanceSummaryResponse:
+    pref = await get_or_create_preference(db, user_id)
+    zone, _ = resolve_timezone(pref.timezone)
+    now_utc = utcnow()
+    now_local = now_utc.astimezone(zone)
+
+    inclusive_end = False
+    if month is not None:
+        match = _MONTH_RE.fullmatch(month.strip())
+        if match is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_MONTH",
+                    "message": "month must follow YYYY-MM format",
+                    "details": {"month": month},
+                },
+            )
+        year = int(match.group(1))
+        mon = int(match.group(2))
+        start_local = datetime(year, mon, 1, 0, 0, 0, tzinfo=zone)
+        next_year = year + 1 if mon == 12 else year
+        next_mon = 1 if mon == 12 else mon + 1
+        end_local = datetime(next_year, next_mon, 1, 0, 0, 0, tzinfo=zone)
+    elif days is not None:
+        end_local = now_local
+        start_local = now_local - timedelta(days=days)
+        inclusive_end = True
+    else:
+        start_local = now_local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        next_year = start_local.year + 1 if start_local.month == 12 else start_local.year
+        next_mon = 1 if start_local.month == 12 else start_local.month + 1
+        end_local = datetime(next_year, next_mon, 1, 0, 0, 0, tzinfo=zone)
+
+    period_start_utc = start_local.astimezone(UTC)
+    period_end_utc = end_local.astimezone(UTC)
+
+    tx_query = select(FinanceTransaction).where(
+        FinanceTransaction.user_id == user_id,
+        FinanceTransaction.occurred_at >= period_start_utc,
+    )
+    if inclusive_end:
+        tx_query = tx_query.where(FinanceTransaction.occurred_at <= period_end_utc)
+    else:
+        tx_query = tx_query.where(FinanceTransaction.occurred_at < period_end_utc)
+
+    tx_rows = (await db.execute(tx_query)).scalars().all()
+    budget_rows = (
+        (
+            await db.execute(
+                select(FinanceBudget)
+                .where(FinanceBudget.user_id == user_id)
+                .order_by(FinanceBudget.category.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    goal_rows = (
+        (
+            await db.execute(
+                select(FinanceGoal)
+                .where(FinanceGoal.user_id == user_id)
+                .order_by(FinanceGoal.created_at.desc(), FinanceGoal.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    total_income_dec = Decimal("0.00")
+    total_expense_dec = Decimal("0.00")
+    cat_totals: dict[str, Decimal] = {}
+    cat_counts: dict[str, int] = {}
+
+    for tx in tx_rows:
+        amt = _to_decimal(tx.amount)
+        if tx.tx_type == "income":
+            total_income_dec += amt
+        else:
+            total_expense_dec += amt
+            cat_totals[tx.category] = cat_totals.get(tx.category, Decimal("0.00")) + amt
+            cat_counts[tx.category] = cat_counts.get(tx.category, 0) + 1
+
+    total_income = float(total_income_dec)
+    total_expense = float(total_expense_dec)
+    net_cashflow = float(total_income_dec - total_expense_dec)
+
+    by_category: list[CategorySpendingItem] = []
+    for cat, amt_dec in sorted(cat_totals.items(), key=lambda kv: (-kv[1], kv[0])):
+        amt_float = float(amt_dec)
+        share = round((amt_float / total_expense) * 100.0, 1) if total_expense > 0 else 0.0
+        by_category.append(
+            CategorySpendingItem(
+                category=cat,
+                total=amt_float,
+                count=cat_counts[cat],
+                share_percent=share,
+            )
+        )
+
+    budgets_status: list[BudgetStatusOut] = []
+    for b in budget_rows:
+        limit_dec = _to_decimal(b.monthly_limit)
+        spent_dec = (
+            total_expense_dec
+            if b.category == "overall"
+            else cat_totals.get(b.category, Decimal("0.00"))
+        )
+        limit_val = float(limit_dec)
+        spent_val = float(spent_dec)
+        remaining_val = float(limit_dec - spent_dec)
+        percent_used = round((spent_val / limit_val) * 100.0, 1) if limit_val > 0 else 0.0
+        budgets_status.append(
+            BudgetStatusOut(
+                id=b.id,
+                category=b.category,
+                monthly_limit=limit_val,
+                currency=b.currency,
+                spent=spent_val,
+                remaining=remaining_val,
+                percent_used=percent_used,
+                is_over_budget=spent_dec > limit_dec,
+            )
+        )
+
+    goals_out = [to_goal_out(g) for g in goal_rows]
+
+    currency = "IDR"
+    if tx_rows:
+        currency = tx_rows[0].currency
+    elif budget_rows:
+        currency = budget_rows[0].currency
+    elif goal_rows:
+        currency = goal_rows[0].currency
+
+    return FinanceSummaryResponse(
+        period_start=period_start_utc,
+        period_end=period_end_utc,
+        currency=currency,
+        total_income=total_income,
+        total_expense=total_expense,
+        net_cashflow=net_cashflow,
+        by_category=by_category,
+        budgets=budgets_status,
+        goals=goals_out,
+    )

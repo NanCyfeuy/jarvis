@@ -12,6 +12,7 @@ from app.schemas.calendar import CalendarConflictsResponse
 from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.drive import read_drive_file_text, search_drive_files
+from app.services.finance import get_finance_summary, list_transactions
 from app.services.gmail import (
     get_gmail_message,
     list_gmail_messages,
@@ -502,6 +503,162 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "required": ["page_id"],
         },
     },
+    {
+        "name": "get_finance_summary",
+        "description": (
+            "Get personal finance summary including income, expenses, net cashflow, "
+            "spending by category, budget status, and savings goals."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "Optional month filter in YYYY-MM format",
+                },
+                "days": {
+                    "type": "integer",
+                    "description": "Optional trailing window in days (1-365)",
+                },
+            },
+        },
+    },
+    {
+        "name": "list_transactions",
+        "description": "List the user's personal finance transactions with optional filters.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "tx_type": {
+                    "type": "string",
+                    "enum": ["expense", "income"],
+                    "description": "Filter by transaction type",
+                },
+                "category": {
+                    "type": "string",
+                    "description": "Filter by category name",
+                },
+                "start_date": {
+                    "type": "string",
+                    "description": "Start timestamp in ISO 8601 format",
+                },
+                "end_date": {
+                    "type": "string",
+                    "description": "End timestamp in ISO 8601 format",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of transactions to return",
+                },
+            },
+        },
+    },
+    {
+        "name": "record_transaction",
+        "description": "Record a new personal finance expense or income transaction.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "tx_type": {
+                    "type": "string",
+                    "enum": ["expense", "income"],
+                    "description": "Transaction type",
+                },
+                "amount": {
+                    "type": "number",
+                    "description": "Positive transaction amount",
+                },
+                "description": {
+                    "type": "string",
+                    "description": "Short description of the transaction",
+                },
+                "category": {
+                    "type": "string",
+                    "description": "Optional category (auto-categorized if omitted)",
+                },
+                "currency": {
+                    "type": "string",
+                    "description": "Currency code (default IDR)",
+                },
+                "occurred_at": {
+                    "type": "string",
+                    "description": "Optional ISO 8601 timestamp when transaction occurred",
+                },
+                "notes": {
+                    "type": "string",
+                    "description": "Optional notes",
+                },
+            },
+            "required": ["tx_type", "amount", "description"],
+        },
+    },
+    {
+        "name": "set_budget",
+        "description": "Set or update a monthly spending budget for a category or 'overall'.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string",
+                    "description": "Category name or 'overall'",
+                },
+                "monthly_limit": {
+                    "type": "number",
+                    "description": "Monthly spending limit",
+                },
+                "currency": {
+                    "type": "string",
+                    "description": "Currency code (default IDR)",
+                },
+            },
+            "required": ["category", "monthly_limit"],
+        },
+    },
+    {
+        "name": "update_savings_goal",
+        "description": "Create or update a personal savings goal.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "goal_id": {
+                    "type": "string",
+                    "description": "Existing goal ID to update (omit to create a new goal)",
+                },
+                "name": {"type": "string", "description": "Savings goal name"},
+                "target_amount": {"type": "number", "description": "Target savings amount"},
+                "current_amount": {"type": "number", "description": "Current saved amount"},
+                "add_amount": {
+                    "type": "number",
+                    "description": "Amount to add to current savings",
+                },
+                "currency": {"type": "string", "description": "Currency code (default IDR)"},
+                "target_date": {
+                    "type": "string",
+                    "description": "Optional target date in ISO 8601 format",
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["active", "completed", "paused"],
+                    "description": "Goal status",
+                },
+            },
+        },
+    },
+    {
+        "name": "delete_transaction",
+        "description": "Delete an existing personal finance transaction by ID.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "transaction_id": {
+                    "type": "string",
+                    "description": "ID of the transaction to delete",
+                },
+                "reason": {"type": "string", "description": "Optional reason for deletion"},
+            },
+            "required": ["transaction_id"],
+        },
+    },
 ]
 
 
@@ -520,6 +677,10 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "delete_calendar_event",
         "create_email_draft",
         "send_email",
+        "record_transaction",
+        "set_budget",
+        "update_savings_goal",
+        "delete_transaction",
     }
 )
 
@@ -842,6 +1003,52 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Read Notion page '{page_res.page.title}'",
                 output=page_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "list_transactions":
+            tx_res = await list_transactions(
+                db,
+                user_id,
+                tx_type=clean_args.get("tx_type"),
+                category=clean_args.get("category"),
+                start_date=_parse_optional_datetime(clean_args.get("start_date")),
+                end_date=_parse_optional_datetime(clean_args.get("end_date")),
+                limit=_parse_optional_limit(clean_args.get("limit"), 100),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {tx_res.total} transaction(s)",
+                output=tx_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "get_finance_summary":
+            days_val = (
+                int(clean_args["days"])
+                if clean_args.get("days") is not None
+                else None
+            )
+            month_val = (
+                str(clean_args["month"])
+                if clean_args.get("month") is not None
+                else None
+            )
+            fin_res = await get_finance_summary(
+                db,
+                user_id,
+                month=month_val,
+                days=days_val,
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=(
+                    f"Finance summary: income={fin_res.total_income}, "
+                    f"expense={fin_res.total_expense}, net={fin_res.net_cashflow}"
+                ),
+                output=fin_res.model_dump(mode="json"),
                 proposal=None,
             )
 
