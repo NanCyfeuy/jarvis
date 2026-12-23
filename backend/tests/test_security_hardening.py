@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,11 @@ from sqlalchemy import select
 
 from app.core.config import Settings
 from app.core.rate_limit import SlidingWindowRateLimiter
-from app.core.url_safety import validate_ics_url
+from app.core.url_safety import (
+    clear_dns_cache,
+    validate_ics_url,
+    validate_ics_url_async,
+)
 from app.main import create_app
 from app.models.routine import RoutineRun
 from app.services import routine_scheduler as sched_mod
@@ -610,3 +615,270 @@ def test_holdout_rate_limiter_disabled_when_limit_zero() -> None:
         allowed, retry_after = limiter.check_and_record("user-1", limit=0, window_seconds=60.0)
         assert allowed is True
         assert retry_after == 0
+
+
+@pytest.mark.anyio
+async def test_validate_ics_url_async_does_not_block_event_loop() -> None:
+    started = threading.Event()
+    release = threading.Event()
+    main_thread_id = threading.get_ident()
+    resolver_thread_ids: list[int] = []
+
+    def _slow_sync_resolve(_host: str) -> list[str]:
+        resolver_thread_ids.append(threading.get_ident())
+        started.set()
+        release.wait(timeout=5.0)
+        return ["93.184.216.34"]
+
+    validate_task = asyncio.create_task(
+        validate_ics_url_async(
+            "https://slow.example.com/calendar.ics",
+            allow_private=False,
+            resolve_host=_slow_sync_resolve,
+        )
+    )
+
+    ticks = 0
+    while not started.is_set():
+        await asyncio.sleep(0.01)
+
+    for _ in range(3):
+        assert not validate_task.done()
+        ticks += 1
+        await asyncio.sleep(0.01)
+
+    release.set()
+    resolved_url = await validate_task
+    assert resolved_url == "https://slow.example.com/calendar.ics"
+    assert ticks == 3
+    assert resolver_thread_ids and resolver_thread_ids[0] != main_thread_id
+
+    async def _async_resolve(_host: str) -> list[str]:
+        await asyncio.sleep(0)
+        return ["93.184.216.34"]
+
+    async_url = await validate_ics_url_async(
+        "https://async.example.com/calendar.ics",
+        allow_private=False,
+        resolve_host=_async_resolve,
+    )
+    assert async_url == "https://async.example.com/calendar.ics"
+
+
+@pytest.mark.anyio
+async def test_validate_ics_url_async_dns_cache_ttl_and_ssrf_guards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clear_dns_cache()
+    clock = _FakeClock(100.0)
+    monkeypatch.setattr("app.core.url_safety._dns_clock", clock)
+
+    resolve_calls: list[str] = []
+
+    def _counting_resolve(host: str) -> list[str]:
+        resolve_calls.append(host)
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr("app.core.url_safety._default_resolve_host", _counting_resolve)
+
+    # First call resolves; second call within TTL hits cache.
+    url1 = await validate_ics_url_async(
+        "https://cached.example.com/feed.ics",
+        allow_private=False,
+        cache_ttl_seconds=30.0,
+    )
+    assert url1 == "https://cached.example.com/feed.ics"
+    assert len(resolve_calls) == 1
+
+    clock.now = 115.0
+    url2 = await validate_ics_url_async(
+        "https://cached.example.com/feed.ics",
+        allow_private=False,
+        cache_ttl_seconds=30.0,
+    )
+    assert url2 == "https://cached.example.com/feed.ics"
+    assert len(resolve_calls) == 1
+
+    # After TTL expires, resolver is invoked again.
+    clock.now = 131.0
+    url3 = await validate_ics_url_async(
+        "https://cached.example.com/feed.ics",
+        allow_private=False,
+        cache_ttl_seconds=30.0,
+    )
+    assert url3 == "https://cached.example.com/feed.ics"
+    assert len(resolve_calls) == 2
+
+    # Clearing cache forces re-resolution.
+    clear_dns_cache()
+    url4 = await validate_ics_url_async(
+        "https://cached.example.com/feed.ics",
+        allow_private=False,
+        cache_ttl_seconds=30.0,
+    )
+    assert url4 == "https://cached.example.com/feed.ics"
+    assert len(resolve_calls) == 3
+
+    # OSError failures are never cached.
+    error_calls = 0
+
+    def _failing_resolve(_host: str) -> list[str]:
+        nonlocal error_calls
+        error_calls += 1
+        raise OSError("temporary DNS failure")
+
+    monkeypatch.setattr("app.core.url_safety._default_resolve_host", _failing_resolve)
+    for _ in range(2):
+        with pytest.raises(HTTPException) as exc_err:
+            await validate_ics_url_async(
+                "https://broken.example.com/feed.ics",
+                allow_private=False,
+                cache_ttl_seconds=30.0,
+            )
+        assert exc_err.value.status_code == 400
+        assert exc_err.value.detail["code"] == "INVALID_ICS_URL"
+    assert error_calls == 2
+
+    # Empty DNS results are never cached.
+    empty_calls = 0
+
+    def _empty_resolve(_host: str) -> list[str]:
+        nonlocal empty_calls
+        empty_calls += 1
+        return []
+
+    monkeypatch.setattr("app.core.url_safety._default_resolve_host", _empty_resolve)
+    for _ in range(2):
+        with pytest.raises(HTTPException) as exc_empty:
+            await validate_ics_url_async(
+                "https://empty.example.com/feed.ics",
+                allow_private=False,
+                cache_ttl_seconds=30.0,
+            )
+        assert exc_empty.value.status_code == 400
+        assert exc_empty.value.detail["code"] == "INVALID_ICS_URL"
+    assert empty_calls == 2
+
+    # SSRF vectors remain rejected with 400 INVALID_ICS_URL.
+    ssrf_urls = [
+        "http://metadata.google.internal/computeMetadata/v1/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1/cal.ics",
+        "http://[::ffff:127.0.0.1]/cal.ics",
+    ]
+    for bad_url in ssrf_urls:
+        with pytest.raises(HTTPException) as exc_ssrf:
+            await validate_ics_url_async(bad_url, allow_private=False)
+        assert exc_ssrf.value.status_code == 400
+        assert exc_ssrf.value.detail["code"] == "INVALID_ICS_URL"
+
+    # DNS resolving to private IP is rejected with 400 INVALID_ICS_URL.
+    with pytest.raises(HTTPException) as exc_priv_dns:
+        await validate_ics_url_async(
+            "https://rebind.example.com/cal.ics",
+            allow_private=False,
+            resolve_host=lambda _h: ["10.1.2.3"],
+        )
+    assert exc_priv_dns.value.status_code == 400
+    assert exc_priv_dns.value.detail["code"] == "INVALID_ICS_URL"
+
+    # Redirect to metadata endpoint is rejected with 400 INVALID_ICS_URL.
+    from app.services.calendar import _fetch_ics_with_safe_redirects
+
+    def _redirect_metadata(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            302,
+            headers={"Location": "http://169.254.169.254/latest/meta-data/"},
+        )
+
+    async with _REAL_ASYNC_CLIENT(transport=httpx.MockTransport(_redirect_metadata)) as client:
+        with pytest.raises(HTTPException) as exc_redir:
+            await _fetch_ics_with_safe_redirects(
+                client,
+                "https://calendar.example.com/start.ics",
+                allow_private=False,
+            )
+        assert exc_redir.value.status_code == 400
+        assert exc_redir.value.detail["code"] == "INVALID_ICS_URL"
+
+    clear_dns_cache()
+
+
+@pytest.mark.anyio
+async def test_holdout_validate_ics_url_async_coroutine_resolver_zero_ttl_and_capacity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core import url_safety as url_safety_mod
+
+    clear_dns_cache()
+
+    async def _async_public(_host: str) -> list[str]:
+        await asyncio.sleep(0)
+        return ["93.184.216.34"]
+
+    async def _async_private(_host: str) -> list[str]:
+        await asyncio.sleep(0)
+        return ["192.168.10.20"]
+
+    async def _async_fail(_host: str) -> list[str]:
+        await asyncio.sleep(0)
+        raise OSError("async dns failure")
+
+    assert (
+        await validate_ics_url_async(
+            "https://async-ok.example.com/cal.ics",
+            allow_private=False,
+            resolve_host=_async_public,
+        )
+        == "https://async-ok.example.com/cal.ics"
+    )
+    with pytest.raises(HTTPException) as exc_priv:
+        await validate_ics_url_async(
+            "https://async-priv.example.com/cal.ics",
+            allow_private=False,
+            resolve_host=_async_private,
+        )
+    assert exc_priv.value.status_code == 400
+    assert exc_priv.value.detail["code"] == "INVALID_ICS_URL"
+
+    with pytest.raises(HTTPException) as exc_fail:
+        await validate_ics_url_async(
+            "https://async-fail.example.com/cal.ics",
+            allow_private=False,
+            resolve_host=_async_fail,
+        )
+    assert exc_fail.value.status_code == 400
+    assert exc_fail.value.detail["code"] == "INVALID_ICS_URL"
+
+    # cache_ttl_seconds=0 bypasses cache completely.
+    zero_ttl_calls = 0
+
+    def _zero_ttl_resolver(_host: str) -> list[str]:
+        nonlocal zero_ttl_calls
+        zero_ttl_calls += 1
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr(url_safety_mod, "_default_resolve_host", _zero_ttl_resolver)
+    for _ in range(2):
+        await validate_ics_url_async(
+            "https://nocache.example.com/feed.ics",
+            allow_private=False,
+            cache_ttl_seconds=0.0,
+        )
+    assert zero_ttl_calls == 2
+
+    # Cache capacity eviction keeps cache bounded at _DNS_CACHE_MAX_ENTRIES.
+    clock = _FakeClock(500.0)
+    monkeypatch.setattr(url_safety_mod, "_dns_clock", clock)
+    monkeypatch.setattr(url_safety_mod, "_DNS_CACHE_MAX_ENTRIES", 2)
+    monkeypatch.setattr(url_safety_mod, "_default_resolve_host", lambda _h: ["93.184.216.34"])
+
+    for idx in range(3):
+        clock.advance(1.0)
+        await validate_ics_url_async(
+            f"https://host{idx}.example.com/feed.ics",
+            allow_private=False,
+            cache_ttl_seconds=30.0,
+        )
+    assert len(url_safety_mod._DNS_CACHE) == 2
+    clear_dns_cache()

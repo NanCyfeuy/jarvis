@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.security import decode_token, decrypt_secret, encrypt_secret
-from app.core.url_safety import validate_ics_url
+from app.core.url_safety import validate_ics_url_async
 from app.models.integration import IntegrationConnection
 from app.schemas.integration import (
     IntegrationAuthType,
@@ -633,7 +633,7 @@ async def connect_direct_integration(
 
     credential = req.credential
     if req.auth_type == "ics_url":
-        credential = validate_ics_url(
+        credential = await validate_ics_url_async(
             req.credential,
             allow_private=settings.allow_private_ics_urls,
         )

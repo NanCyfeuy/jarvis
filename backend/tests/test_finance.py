@@ -12,7 +12,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.core.config import Settings
 from app.main import create_app
-from app.services.tools import dispatch_tool_call
+from app.services.tools import ASSISTANT_TOOLS, dispatch_tool_call
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -941,3 +941,188 @@ async def test_holdout_finance_transactions_december_rollover_and_trimmed_month(
         assert res_jan.status_code == 200, res_jan.text
         assert res_jan.json()["total"] == 1
         assert [item["id"] for item in res_jan.json()["items"]] == [tx_jan_id]
+
+
+def test_assistant_list_transactions_tool_schema_includes_month() -> None:
+    tool_schema = next(t for t in ASSISTANT_TOOLS if t["name"] == "list_transactions")
+    props = tool_schema["parameters"]["properties"]
+    assert "month" in props
+    assert props["month"]["type"] == "string"
+    assert "YYYY-MM" in props["month"]["description"]
+
+
+@pytest.mark.asyncio
+async def test_assistant_list_transactions_tool_month_filter_timezone_and_composition(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "fin_tool_month.db"
+    async for client, app, cfg in _make_app_client(db_path):
+        headers, uid = await _setup_owner(client)
+        pref = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"timezone": "Asia/Jakarta"},
+        )
+        assert pref.status_code == 200, pref.text
+
+        payloads = [
+            {
+                "tx_type": "expense",
+                "amount": 30000,
+                "category": "food",
+                "description": "Late night WIB May 31",
+                "occurred_at": "2026-05-31T16:30:00Z",
+            },
+            {
+                "tx_type": "expense",
+                "amount": 45000,
+                "category": "food",
+                "description": "Late night WIB June 1",
+                "occurred_at": "2026-05-31T18:30:00Z",
+            },
+            {
+                "tx_type": "expense",
+                "amount": 60000,
+                "category": "food",
+                "description": "June mid-month lunch",
+                "occurred_at": "2026-06-15T10:00:00Z",
+            },
+            {
+                "tx_type": "expense",
+                "amount": 25000,
+                "category": "transport",
+                "description": "June ride",
+                "occurred_at": "2026-06-20T09:00:00Z",
+            },
+            {
+                "tx_type": "income",
+                "amount": 5000000,
+                "category": "salary",
+                "description": "June salary",
+                "occurred_at": "2026-06-25T10:00:00Z",
+            },
+        ]
+        created: dict[str, str] = {}
+        for payload in payloads:
+            r = await client.post("/api/v1/finance/transactions", headers=headers, json=payload)
+            assert r.status_code == 201, r.text
+            created[str(payload["description"])] = r.json()["id"]
+
+        async with app.state.db_session_factory() as db:
+            res_june = await dispatch_tool_call(
+                db,
+                uid,
+                tool_name="list_transactions",
+                arguments={"month": "2026-06"},
+                settings=cfg,
+            )
+            assert res_june.state == "completed"
+            assert res_june.output["total"] == 4
+            assert [item["id"] for item in res_june.output["items"]] == [
+                created["June salary"],
+                created["June ride"],
+                created["June mid-month lunch"],
+                created["Late night WIB June 1"],
+            ]
+
+            res_composed = await dispatch_tool_call(
+                db,
+                uid,
+                tool_name="list_transactions",
+                arguments={
+                    "month": "2026-06",
+                    "tx_type": "expense",
+                    "category": "food",
+                    "limit": 1,
+                },
+                settings=cfg,
+            )
+            assert res_composed.state == "completed"
+            assert res_composed.output["total"] == 2
+            assert len(res_composed.output["items"]) == 1
+            assert res_composed.output["items"][0]["id"] == created["June mid-month lunch"]
+
+
+@pytest.mark.asyncio
+async def test_assistant_list_transactions_tool_invalid_month_returns_failed(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "fin_tool_month_invalid.db"
+    async for client, app, cfg in _make_app_client(db_path):
+        _headers, uid = await _setup_owner(client)
+
+        async with app.state.db_session_factory() as db:
+            for bad_month in ("2026-13", ""):
+                res = await dispatch_tool_call(
+                    db,
+                    uid,
+                    tool_name="list_transactions",
+                    arguments={"month": bad_month},
+                    settings=cfg,
+                )
+                assert res.state == "failed"
+                assert "YYYY-MM" in res.summary
+                assert "YYYY-MM" in str(res.output.get("error", ""))
+
+
+@pytest.mark.asyncio
+async def test_holdout_assistant_list_transactions_tool_trimmed_month_and_null_month(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "fin_tool_month_holdout.db"
+    async for client, app, cfg in _make_app_client(db_path):
+        headers, uid = await _setup_owner(client)
+        pref = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"timezone": "Asia/Jakarta"},
+        )
+        assert pref.status_code == 200, pref.text
+
+        # 2026-12-31T16:59:59Z == 2026-12-31 23:59:59 WIB (Dec)
+        r_dec = await client.post(
+            "/api/v1/finance/transactions",
+            headers=headers,
+            json={
+                "tx_type": "expense",
+                "amount": 80000,
+                "category": "food",
+                "description": "Dec Eve WIB",
+                "occurred_at": "2026-12-31T16:59:59Z",
+            },
+        )
+        # 2026-12-31T17:00:00Z == 2027-01-01 00:00:00 WIB (Jan)
+        r_jan = await client.post(
+            "/api/v1/finance/transactions",
+            headers=headers,
+            json={
+                "tx_type": "expense",
+                "amount": 90000,
+                "category": "food",
+                "description": "Jan Start WIB",
+                "occurred_at": "2026-12-31T17:00:00Z",
+            },
+        )
+        assert r_dec.status_code == 201 and r_jan.status_code == 201
+
+        async with app.state.db_session_factory() as db:
+            res_dec = await dispatch_tool_call(
+                db,
+                uid,
+                tool_name="list_transactions",
+                arguments={"month": " 2026-12 "},
+                settings=cfg,
+            )
+            assert res_dec.state == "completed"
+            assert res_dec.output["total"] == 1
+            assert [item["id"] for item in res_dec.output["items"]] == [r_dec.json()["id"]]
+
+            res_all = await dispatch_tool_call(
+                db,
+                uid,
+                tool_name="list_transactions",
+                arguments={"month": None},
+                settings=cfg,
+            )
+            assert res_all.state == "completed"
+            assert res_all.output["total"] == 2
