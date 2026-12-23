@@ -1,5 +1,5 @@
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
 
 from fastapi import HTTPException, status
@@ -31,6 +31,26 @@ from app.services.common import ensure_utc, resolve_timezone
 from app.services.preference import get_or_create_preference
 
 _MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+
+
+def _resolve_month_bounds(month: str, zone: tzinfo) -> tuple[datetime, datetime]:
+    match = _MONTH_RE.fullmatch(month.strip())
+    if match is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "INVALID_MONTH",
+                "message": "month must follow YYYY-MM format",
+                "details": {"month": month},
+            },
+        )
+    year = int(match.group(1))
+    mon = int(match.group(2))
+    start_local = datetime(year, mon, 1, 0, 0, 0, tzinfo=zone)
+    next_year = year + 1 if mon == 12 else year
+    next_mon = 1 if mon == 12 else mon + 1
+    end_local = datetime(next_year, next_mon, 1, 0, 0, 0, tzinfo=zone)
+    return start_local.astimezone(UTC), end_local.astimezone(UTC)
 
 _CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
@@ -280,6 +300,7 @@ async def list_transactions(
     *,
     tx_type: TransactionType | None = None,
     category: str | None = None,
+    month: str | None = None,
     start_date: datetime | None = None,
     end_date: datetime | None = None,
     limit: int = 100,
@@ -299,6 +320,19 @@ async def list_transactions(
         cat_norm = category.strip().lower()
         query = query.where(FinanceTransaction.category == cat_norm)
         count_query = count_query.where(FinanceTransaction.category == cat_norm)
+
+    if month is not None:
+        pref = await get_or_create_preference(db, user_id)
+        zone, _ = resolve_timezone(pref.timezone)
+        month_start_utc, month_end_utc = _resolve_month_bounds(month, zone)
+        query = query.where(
+            FinanceTransaction.occurred_at >= month_start_utc,
+            FinanceTransaction.occurred_at < month_end_utc,
+        )
+        count_query = count_query.where(
+            FinanceTransaction.occurred_at >= month_start_utc,
+            FinanceTransaction.occurred_at < month_end_utc,
+        )
 
     if start_date is not None:
         start_utc = ensure_utc(start_date)
@@ -742,34 +776,20 @@ async def get_finance_summary(
 
     inclusive_end = False
     if month is not None:
-        match = _MONTH_RE.fullmatch(month.strip())
-        if match is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={
-                    "code": "INVALID_MONTH",
-                    "message": "month must follow YYYY-MM format",
-                    "details": {"month": month},
-                },
-            )
-        year = int(match.group(1))
-        mon = int(match.group(2))
-        start_local = datetime(year, mon, 1, 0, 0, 0, tzinfo=zone)
-        next_year = year + 1 if mon == 12 else year
-        next_mon = 1 if mon == 12 else mon + 1
-        end_local = datetime(next_year, next_mon, 1, 0, 0, 0, tzinfo=zone)
+        period_start_utc, period_end_utc = _resolve_month_bounds(month, zone)
     elif days is not None:
         end_local = now_local
         start_local = now_local - timedelta(days=days)
         inclusive_end = True
+        period_start_utc = start_local.astimezone(UTC)
+        period_end_utc = end_local.astimezone(UTC)
     else:
         start_local = now_local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         next_year = start_local.year + 1 if start_local.month == 12 else start_local.year
         next_mon = 1 if start_local.month == 12 else start_local.month + 1
         end_local = datetime(next_year, next_mon, 1, 0, 0, 0, tzinfo=zone)
-
-    period_start_utc = start_local.astimezone(UTC)
-    period_end_utc = end_local.astimezone(UTC)
+        period_start_utc = start_local.astimezone(UTC)
+        period_end_utc = end_local.astimezone(UTC)
 
     tx_query = select(FinanceTransaction).where(
         FinanceTransaction.user_id == user_id,

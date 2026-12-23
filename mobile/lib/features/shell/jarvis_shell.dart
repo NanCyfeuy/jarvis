@@ -98,18 +98,19 @@ class _JarvisShellState extends State<JarvisShell> {
           widget.notificationScheduler ?? auth.notificationScheduler,
       onWorkspaceMutated: () => home.load(),
     );
+    final profile = ProfileController(
+      apiClient: auth.apiClient,
+      onWorkspaceMutated: () => home.load(),
+    );
     final chat = ChatController(
       apiClient: auth.apiClient,
       voiceService: widget.voiceService,
       visionPicker: widget.visionPicker,
+      preferredLanguageGetter: () => profile.preferences?.language ?? 'id',
       onWorkspaceMutated: () {
         home.load();
         tasks.load();
       },
-    );
-    final profile = ProfileController(
-      apiClient: auth.apiClient,
-      onWorkspaceMutated: () => home.load(),
     );
     _homeController = home;
     _chatController = chat;
