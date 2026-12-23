@@ -2,6 +2,34 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [0.4.0] - 2026-12-23
+
+Personal Digital Control Center release (**Phase 4**): Personal Finance, Camera & Visual Input, and User-Defined Routines & Trusted Automation.
+
+### Added
+- **Personal Finance (`backend/`, `mobile/`):**
+  - `finance_transactions`, `finance_budgets`, and `finance_goals` tables (Alembic migration `0004`, dual-mode SQLite/Postgres) with `Numeric(14, 2)` precision and strict `user_id` isolation.
+  - CRUD endpoints (`/api/v1/finance/{transactions,budgets,goals,summary}`), deterministic auto-categorization, local-timezone monthly/custom-range cashflow analytics, budget tracking, and savings goals with auto-completion.
+  - 6 assistant tools + Autonomy Engine integration (`record_transaction` Level 4 with Undo; `set_budget`, `update_savings_goal`, `delete_transaction` Level 3 with full Undo) and `budget_exceeded` / `budget_warning` (`>=80%`) Daily Briefing insights.
+  - Mobile Home `Finance Snapshot` card (`Spent`/`Income`/`Net`, over-budget badges, savings goal progress, `+ Record` bottom sheet, `Budget` upsert dialog) and numeric Finance preview/editing in `ApprovalActionCard` and `ExecutedActionStrip`.
+- **Camera & Visual Input (`backend/`, `mobile/`):**
+  - Multimodal image input support across all 5 LLM adapter providers (`gemini` `inlineData`, `openai`/`openrouter`/`ollama` `image_url`, `anthropic` base64 image blocks) preserving existing text, tool calling, and `raw_turn` signatures.
+  - `POST /api/v1/vision/analyze` with JPEG/PNG/WEBP magic-byte verification, 5 MiB payload guard (`413`), conversation isolation, graceful non-JSON fallback, and mandatory `require_approval=True` (`pending` proposals for extracted receipts, tasks, reminders, and memories).
+  - Mobile `image_picker` integration with injectable `VisionImagePicker`, client-side magic-byte/size pre-validation, 1600px downscale, 65s upload timeout, and Chat camera capture sheet (`Auto`/`Receipt`/`Note`/`Document`) rendering inline `ApprovalActionCard`s.
+- **User-Defined Routines & Trusted Automation (`backend/`, `mobile/`):**
+  - `routines` and `routine_runs` tables (Alembic migration `0005`, reversible) with strict multi-user and conversation isolation.
+  - 3 idempotent built-in presets (`morning_kickoff`, `evening_wrapup`, `weekly_review`), cross-domain pipeline steps (`summarize_tasks`, `check_calendar`, `summarize_unread_emails`, `finance_check`, `daily_briefing`, `propose_task`, `propose_reminder`), per-step error isolation (`completed`/`partial`/`failed`), `dry_run` preview, `ROUTINE_DISABLED` guard, and `auto_execute` Trusted Automation vs mandatory approval gates.
+  - `/api/v1/routines/*` REST API, 2 assistant tools (`list_routines`, `run_routine`), and Mobile Home `Routines` card with 1-tap preset installation, enable/disable switch, 1-tap `Run` + summary banner, and custom routine creation sheet.
+
+### Fixed
+- Rejected JSON boolean coercion (`true` -> `1.0`) on numeric Finance fields (`mode="before"` validators) and non-finite `NaN`/`Infinity` values in Mobile Finance inputs.
+- Fixed microtask re-entrancy race on Chat image picker (`_isPickingImage` guard set synchronously before `await`) and corrected Gmail summary field (`summary_text`) in connected Routine runs.
+- Hardened `mobile/android/gradle.properties` (`-Xmx2G`, `kotlin.daemon.jvmargs=-Xmx1G`, `kotlin.incremental=false`) to prevent Windows paging-file OOM and cross-drive Kotlin incremental compilation failures during release APK builds.
+
+### Verification
+- Backend: `ruff check backend` clean, `pytest backend/tests` (252 passed), `backend/scripts/smoke_e2e.py` (`SMOKE_E2E: PASS`), Alembic `0005` reversible `upgrade/check/downgrade/upgrade` clean.
+- Mobile: `flutter analyze` clean (0 issues), `flutter test` (135 passed), Android release APK built cleanly (`53.0 MB`).
+
 ## [0.3.0] - 2026-12-23
 
 Connected JARVIS release (**Phase 3**): external account vault, Google Calendar, Gmail Intelligence, Google Drive, and Notion integrations.
