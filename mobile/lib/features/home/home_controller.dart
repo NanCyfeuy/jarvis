@@ -17,7 +17,9 @@ class HomeController extends ChangeNotifier {
   DashboardSummary? _summary;
   DailyBriefingItem? _briefing;
   CalendarEventsSnapshot? _calendarEvents;
+  FinanceSummaryItem? _financeSummary;
   bool _isRefreshingBriefing = false;
+  bool _isSubmittingFinance = false;
   bool? _smartSlotConfigured;
   List<ActionProposalItem> _pendingProposals = const <ActionProposalItem>[];
   List<ActionProposalItem> _recentExecuted = const <ActionProposalItem>[];
@@ -31,7 +33,9 @@ class HomeController extends ChangeNotifier {
   DashboardSummary? get summary => _summary;
   DailyBriefingItem? get briefing => _briefing;
   CalendarEventsSnapshot? get calendarEvents => _calendarEvents;
+  FinanceSummaryItem? get financeSummary => _financeSummary;
   bool get isRefreshingBriefing => _isRefreshingBriefing;
+  bool get isSubmittingFinance => _isSubmittingFinance;
   bool? get smartSlotConfigured => _smartSlotConfigured;
   List<ActionProposalItem> get pendingProposals =>
       List<ActionProposalItem>.unmodifiable(_pendingProposals);
@@ -143,6 +147,19 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  Future<FinanceSummaryItem?> _fetchFinanceSummary() async {
+    try {
+      final decoded = await _apiClient.getJson('/api/v1/finance/summary');
+      if (decoded is Map<String, dynamic> &&
+          decoded.containsKey('total_expense')) {
+        return FinanceSummaryItem.fromJson(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
@@ -168,6 +185,7 @@ class HomeController extends ChangeNotifier {
         _fetchSmartSlotConfigured(),
         _fetchTodayBriefing(),
         _fetchTodayCalendarEvents(),
+        _fetchFinanceSummary(),
       ]);
 
       final summaryJson = results[0];
@@ -179,6 +197,7 @@ class HomeController extends ChangeNotifier {
       _smartSlotConfigured = results[3] as bool?;
       _briefing = results[4] as DailyBriefingItem?;
       _calendarEvents = results[5] as CalendarEventsSnapshot?;
+      _financeSummary = results[6] as FinanceSummaryItem?;
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -342,6 +361,104 @@ class HomeController extends ChangeNotifier {
       _errorMessage = e.toString();
     } finally {
       _busyTaskIds.remove(task.id);
+      _safeNotify();
+    }
+  }
+
+  Future<bool> recordQuickTransaction({
+    required String txType,
+    required double amount,
+    required String description,
+    String? category,
+    String currency = 'IDR',
+  }) async {
+    if (_isSubmittingFinance) {
+      return false;
+    }
+    _isSubmittingFinance = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final trimmedCategory = category?.trim();
+      final body = <String, dynamic>{
+        'tx_type': txType,
+        'amount': amount,
+        'description': description.trim(),
+        'currency': currency,
+        if (trimmedCategory != null && trimmedCategory.isNotEmpty)
+          'category': trimmedCategory,
+      };
+      await _apiClient.postJson('/api/v1/finance/transactions', body: body);
+      final refreshed = await Future.wait<dynamic>([
+        _fetchFinanceSummary(),
+        _fetchTodayBriefing(),
+      ]);
+      final nextFinance = refreshed[0] as FinanceSummaryItem?;
+      if (nextFinance != null) {
+        _financeSummary = nextFinance;
+      }
+      final nextBriefing = refreshed[1] as DailyBriefingItem?;
+      if (nextBriefing != null) {
+        _briefing = nextBriefing;
+      }
+      _onWorkspaceMutated?.call();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _isSubmittingFinance = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> upsertBudget({
+    required String category,
+    required double monthlyLimit,
+    String currency = 'IDR',
+  }) async {
+    if (_isSubmittingFinance) {
+      return false;
+    }
+    _isSubmittingFinance = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      await _apiClient.putJson(
+        '/api/v1/finance/budgets',
+        body: <String, dynamic>{
+          'category': category.trim(),
+          'monthly_limit': monthlyLimit,
+          'currency': currency,
+        },
+      );
+      final refreshed = await Future.wait<dynamic>([
+        _fetchFinanceSummary(),
+        _fetchTodayBriefing(),
+      ]);
+      final nextFinance = refreshed[0] as FinanceSummaryItem?;
+      if (nextFinance != null) {
+        _financeSummary = nextFinance;
+      }
+      final nextBriefing = refreshed[1] as DailyBriefingItem?;
+      if (nextBriefing != null) {
+        _briefing = nextBriefing;
+      }
+      _onWorkspaceMutated?.call();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _isSubmittingFinance = false;
       _safeNotify();
     }
   }

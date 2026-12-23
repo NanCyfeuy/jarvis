@@ -40,6 +40,16 @@ int _asInt(dynamic value) {
   return int.tryParse(value?.toString() ?? '') ?? 0;
 }
 
+double _asDouble(dynamic value) {
+  if (value is double) {
+    return value;
+  }
+  if (value is num) {
+    return value.toDouble();
+  }
+  return double.tryParse(value?.toString() ?? '') ?? 0.0;
+}
+
 class TaskItem {
   const TaskItem({
     required this.id,
@@ -285,6 +295,27 @@ class ActionProposalItem {
     final content = payload['content']?.toString().trim();
     if (content != null && content.isNotEmpty) {
       return content;
+    }
+
+    final description = payload['description']?.toString().trim();
+    if (description != null && description.isNotEmpty) {
+      if (actionType == 'record_transaction') {
+        return description;
+      }
+      return description;
+    }
+
+    final name = payload['name']?.toString().trim();
+    if (name != null && name.isNotEmpty) {
+      if (actionType == 'update_savings_goal') {
+        return 'Update goal "$name"';
+      }
+      return name;
+    }
+
+    final category = payload['category']?.toString().trim();
+    if (category != null && category.isNotEmpty && actionType == 'set_budget') {
+      return 'Set budget "$category"';
     }
 
     return actionType.replaceAll('_', ' ');
@@ -1021,4 +1052,212 @@ class CalendarEventsSnapshot {
   final String? warning;
 
   bool get isReadOnly => authType == 'ics_url';
+}
+
+class FinanceTransactionItem {
+  const FinanceTransactionItem({
+    required this.id,
+    required this.userId,
+    required this.txType,
+    required this.amount,
+    required this.currency,
+    required this.category,
+    required this.description,
+    required this.occurredAt,
+    required this.notes,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory FinanceTransactionItem.fromJson(Map<String, dynamic> json) {
+    return FinanceTransactionItem(
+      id: (json['id'] ?? '').toString(),
+      userId: (json['user_id'] ?? '').toString(),
+      txType: (json['tx_type'] ?? 'expense').toString(),
+      amount: _asDouble(json['amount']),
+      currency: (json['currency'] ?? 'IDR').toString(),
+      category: (json['category'] ?? 'other').toString(),
+      description: (json['description'] ?? '').toString(),
+      occurredAt: _parseDateTime(json['occurred_at']),
+      notes: json['notes']?.toString(),
+      createdAt: _parseDateTime(json['created_at']),
+      updatedAt: _parseDateTime(json['updated_at']),
+    );
+  }
+
+  final String id;
+  final String userId;
+  final String txType;
+  final double amount;
+  final String currency;
+  final String category;
+  final String description;
+  final DateTime occurredAt;
+  final String? notes;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+}
+
+class FinanceBudgetStatusItem {
+  const FinanceBudgetStatusItem({
+    required this.id,
+    required this.category,
+    required this.monthlyLimit,
+    required this.currency,
+    required this.spent,
+    required this.remaining,
+    required this.percentUsed,
+    required this.isOverBudget,
+  });
+
+  factory FinanceBudgetStatusItem.fromJson(Map<String, dynamic> json) {
+    return FinanceBudgetStatusItem(
+      id: (json['id'] ?? '').toString(),
+      category: (json['category'] ?? '').toString(),
+      monthlyLimit: _asDouble(json['monthly_limit']),
+      currency: (json['currency'] ?? 'IDR').toString(),
+      spent: _asDouble(json['spent']),
+      remaining: _asDouble(json['remaining']),
+      percentUsed: _asDouble(json['percent_used']),
+      isOverBudget: json['is_over_budget'] == true,
+    );
+  }
+
+  final String id;
+  final String category;
+  final double monthlyLimit;
+  final String currency;
+  final double spent;
+  final double remaining;
+  final double percentUsed;
+  final bool isOverBudget;
+}
+
+class FinanceGoalItem {
+  const FinanceGoalItem({
+    required this.id,
+    required this.userId,
+    required this.name,
+    required this.targetAmount,
+    required this.currentAmount,
+    required this.currency,
+    required this.targetDate,
+    required this.status,
+    required this.progressPercent,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory FinanceGoalItem.fromJson(Map<String, dynamic> json) {
+    return FinanceGoalItem(
+      id: (json['id'] ?? '').toString(),
+      userId: (json['user_id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      targetAmount: _asDouble(json['target_amount']),
+      currentAmount: _asDouble(json['current_amount']),
+      currency: (json['currency'] ?? 'IDR').toString(),
+      targetDate: _parseNullableDateTime(json['target_date']),
+      status: (json['status'] ?? 'active').toString(),
+      progressPercent: _asDouble(json['progress_percent']),
+      createdAt: _parseDateTime(json['created_at']),
+      updatedAt: _parseDateTime(json['updated_at']),
+    );
+  }
+
+  final String id;
+  final String userId;
+  final String name;
+  final double targetAmount;
+  final double currentAmount;
+  final String currency;
+  final DateTime? targetDate;
+  final String status;
+  final double progressPercent;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+}
+
+class CategorySpendingItem {
+  const CategorySpendingItem({
+    required this.category,
+    required this.total,
+    required this.count,
+    required this.sharePercent,
+  });
+
+  factory CategorySpendingItem.fromJson(Map<String, dynamic> json) {
+    return CategorySpendingItem(
+      category: (json['category'] ?? '').toString(),
+      total: _asDouble(json['total']),
+      count: _asInt(json['count']),
+      sharePercent: _asDouble(json['share_percent']),
+    );
+  }
+
+  final String category;
+  final double total;
+  final int count;
+  final double sharePercent;
+}
+
+class FinanceSummaryItem {
+  const FinanceSummaryItem({
+    required this.periodStart,
+    required this.periodEnd,
+    required this.currency,
+    required this.totalIncome,
+    required this.totalExpense,
+    required this.netCashflow,
+    required this.byCategory,
+    required this.budgets,
+    required this.goals,
+  });
+
+  factory FinanceSummaryItem.fromJson(Map<String, dynamic> json) {
+    final rawByCategory = json['by_category'];
+    final byCategory = rawByCategory is List
+        ? rawByCategory
+              .whereType<Map>()
+              .map((item) => CategorySpendingItem.fromJson(_asStringMap(item)))
+              .toList()
+        : const <CategorySpendingItem>[];
+    final rawBudgets = json['budgets'];
+    final budgets = rawBudgets is List
+        ? rawBudgets
+              .whereType<Map>()
+              .map(
+                (item) => FinanceBudgetStatusItem.fromJson(_asStringMap(item)),
+              )
+              .toList()
+        : const <FinanceBudgetStatusItem>[];
+    final rawGoals = json['goals'];
+    final goals = rawGoals is List
+        ? rawGoals
+              .whereType<Map>()
+              .map((item) => FinanceGoalItem.fromJson(_asStringMap(item)))
+              .toList()
+        : const <FinanceGoalItem>[];
+
+    return FinanceSummaryItem(
+      periodStart: _parseDateTime(json['period_start']),
+      periodEnd: _parseDateTime(json['period_end']),
+      currency: (json['currency'] ?? 'IDR').toString(),
+      totalIncome: _asDouble(json['total_income']),
+      totalExpense: _asDouble(json['total_expense']),
+      netCashflow: _asDouble(json['net_cashflow']),
+      byCategory: byCategory,
+      budgets: budgets,
+      goals: goals,
+    );
+  }
+
+  final DateTime periodStart;
+  final DateTime periodEnd;
+  final String currency;
+  final double totalIncome;
+  final double totalExpense;
+  final double netCashflow;
+  final List<CategorySpendingItem> byCategory;
+  final List<FinanceBudgetStatusItem> budgets;
+  final List<FinanceGoalItem> goals;
 }

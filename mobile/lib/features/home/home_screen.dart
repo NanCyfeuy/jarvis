@@ -374,6 +374,339 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  String _formatMoney(double amount, String currency) {
+    final isNegative = amount < 0;
+    final absVal = amount.abs();
+    final isWhole = (absVal - absVal.truncateToDouble()).abs() < 0.005;
+    final raw = isWhole ? absVal.round().toString() : absVal.toStringAsFixed(2);
+    final parts = raw.split('.');
+    final intPart = parts[0];
+    final buffer = StringBuffer();
+    for (var i = 0; i < intPart.length; i++) {
+      final remaining = intPart.length - i;
+      if (i > 0 && remaining % 3 == 0) {
+        buffer.write(',');
+      }
+      buffer.write(intPart[i]);
+    }
+    final formatted = parts.length > 1 ? '$buffer.${parts[1]}' : '$buffer';
+    final prefix = isNegative ? '-' : '';
+    return '$prefix$currency $formatted';
+  }
+
+  Future<void> _openQuickRecordSheet(String currency) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.jarvis.bgSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(JarvisRadii.card),
+        ),
+      ),
+      builder: (_) => _QuickRecordSheet(
+        controller: widget.controller,
+        currency: currency,
+      ),
+    );
+  }
+
+  Future<void> _openUpsertBudgetDialog(String currency) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _UpsertBudgetDialog(
+        controller: widget.controller,
+        currency: currency,
+      ),
+    );
+  }
+
+  Widget _buildFinanceCard(
+    FinanceSummaryItem finance,
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    final currency = finance.currency.isNotEmpty ? finance.currency : 'IDR';
+    final netColor = finance.netCashflow >= 0
+        ? tokens.semanticSuccess
+        : tokens.semanticDanger;
+
+    Widget buildMetricCell({
+      required String label,
+      required String value,
+      required Color valueColor,
+    }) {
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          decoration: BoxDecoration(
+            color: tokens.bgSurfaceRaised,
+            borderRadius: BorderRadius.circular(JarvisRadii.button),
+            border: Border.all(color: tokens.borderSubtle),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelSmall?.copyWith(color: tokens.textMuted),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: textTheme.labelMedium?.copyWith(
+                    color: valueColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      key: const Key('home_finance_card'),
+      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 16,
+                color: tokens.brandAccent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Finance Snapshot',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleSmall,
+                ),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton(
+                key: const Key('home_finance_budget_btn'),
+                onPressed: widget.controller.isSubmittingFinance
+                    ? null
+                    : () => _openUpsertBudgetDialog(currency),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Budget'),
+              ),
+              const SizedBox(width: 6),
+              FilledButton(
+                key: const Key('home_finance_add_btn'),
+                onPressed: widget.controller.isSubmittingFinance
+                    ? null
+                    : () => _openQuickRecordSheet(currency),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('+ Record'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              buildMetricCell(
+                label: 'Spent',
+                value: _formatMoney(finance.totalExpense, currency),
+                valueColor: tokens.textPrimary,
+              ),
+              const SizedBox(width: 6),
+              buildMetricCell(
+                label: 'Income',
+                value: _formatMoney(finance.totalIncome, currency),
+                valueColor: tokens.semanticSuccess,
+              ),
+              const SizedBox(width: 6),
+              buildMetricCell(
+                label: 'Net',
+                value: _formatMoney(finance.netCashflow, currency),
+                valueColor: netColor,
+              ),
+            ],
+          ),
+          if (finance.budgets.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Budgets',
+              style: textTheme.labelMedium?.copyWith(color: tokens.textMuted),
+            ),
+            const SizedBox(height: 6),
+            for (var i = 0; i < finance.budgets.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              _buildBudgetRow(finance.budgets[i], tokens, textTheme),
+            ],
+          ],
+          if (finance.goals.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Savings Goals',
+              style: textTheme.labelMedium?.copyWith(color: tokens.textMuted),
+            ),
+            const SizedBox(height: 6),
+            for (var i = 0; i < finance.goals.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              _buildGoalRow(finance.goals[i], tokens, textTheme),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBudgetRow(
+    FinanceBudgetStatusItem budget,
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    final isWarning = !budget.isOverBudget && budget.percentUsed >= 80;
+    final barColor = budget.isOverBudget
+        ? tokens.semanticDanger
+        : isWarning
+        ? tokens.semanticWarning
+        : tokens.brandAccent;
+    final progress = (budget.percentUsed / 100.0).clamp(0.0, 1.0);
+    final budgetCurrency = budget.currency.isNotEmpty ? budget.currency : 'IDR';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    budget.category,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (budget.isOverBudget)
+                    _buildBriefingBadge(
+                      label: 'Over budget',
+                      fg: tokens.semanticDanger,
+                      bg: tokens.semanticDangerSurface,
+                      border: tokens.semanticDangerBorder,
+                      textTheme: textTheme,
+                    )
+                  else if (isWarning)
+                    _buildBriefingBadge(
+                      label: '${budget.percentUsed.round()}%',
+                      fg: tokens.semanticWarning,
+                      bg: tokens.semanticWarningSurface,
+                      border: tokens.semanticWarningBorder,
+                      textTheme: textTheme,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${_formatMoney(budget.spent, budgetCurrency)} / ${_formatMoney(budget.monthlyLimit, budgetCurrency)}',
+              style: textTheme.labelSmall?.copyWith(
+                color: tokens.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(JarvisRadii.pill),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 5,
+            backgroundColor: tokens.bgSurfaceRaised,
+            valueColor: AlwaysStoppedAnimation<Color>(barColor),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGoalRow(
+    FinanceGoalItem goal,
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    final progress = (goal.progressPercent / 100.0).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                goal.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${goal.progressPercent.round()}%',
+              style: textTheme.labelSmall?.copyWith(
+                color: tokens.semanticSuccess,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(JarvisRadii.pill),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 5,
+            backgroundColor: tokens.bgSurfaceRaised,
+            valueColor: AlwaysStoppedAnimation<Color>(tokens.semanticSuccess),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
@@ -385,6 +718,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final summary = widget.controller.summary;
         final briefing = widget.controller.briefing;
         final calendar = widget.controller.calendarEvents;
+        final finance = widget.controller.financeSummary;
         final tasks = summary?.todayTasks ?? const <TaskItem>[];
         final overdueCount = summary?.overdueCount ?? 0;
         final reminders = summary?.upcomingReminders ?? const <ReminderItem>[];
@@ -512,6 +846,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (calendar != null && calendar.connected) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   _buildCalendarCard(calendar, tokens, textTheme),
+                ],
+                if (finance != null) ...[
+                  const SizedBox(height: JarvisSpacing.sectionGap),
+                  _buildFinanceCard(finance, tokens, textTheme),
                 ],
                 if (widget.controller.errorMessage != null) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),
@@ -830,6 +1168,340 @@ class _TaskRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _QuickRecordSheet extends StatefulWidget {
+  const _QuickRecordSheet({
+    required this.controller,
+    required this.currency,
+  });
+
+  final HomeController controller;
+  final String currency;
+
+  @override
+  State<_QuickRecordSheet> createState() => _QuickRecordSheetState();
+}
+
+class _QuickRecordSheetState extends State<_QuickRecordSheet> {
+  final TextEditingController _amountController = TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
+  final TextEditingController _categoryController = TextEditingController();
+
+  String _txType = 'expense';
+  String? _amountError;
+  String? _descriptionError;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _descriptionController.dispose();
+    _categoryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final rawAmount = _amountController.text.replaceAll(',', '').trim();
+    final parsedAmount = double.tryParse(rawAmount);
+    final description = _descriptionController.text.trim();
+
+    String? amountErr;
+    String? descErr;
+    if (parsedAmount == null || !parsedAmount.isFinite || parsedAmount <= 0) {
+      amountErr = 'Enter an amount greater than 0.';
+    }
+    if (description.isEmpty) {
+      descErr = 'Description is required.';
+    }
+
+    if (amountErr != null || descErr != null) {
+      setState(() {
+        _amountError = amountErr;
+        _descriptionError = descErr;
+      });
+      return;
+    }
+
+    setState(() {
+      _amountError = null;
+      _descriptionError = null;
+      _submitting = true;
+    });
+
+    final ok = await widget.controller.recordQuickTransaction(
+      txType: _txType,
+      amount: parsedAmount!,
+      description: description,
+      category: _categoryController.text.trim(),
+      currency: widget.currency,
+    );
+
+    if (!mounted) {
+      return;
+    }
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        _submitting = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        JarvisSpacing.screenHorizontal,
+        16,
+        JarvisSpacing.screenHorizontal,
+        16 + bottomInset,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Record Transaction', style: textTheme.titleMedium),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Expense'),
+                  selected: _txType == 'expense',
+                  onSelected: _submitting
+                      ? null
+                      : (_) => setState(() => _txType = 'expense'),
+                ),
+                ChoiceChip(
+                  label: const Text('Income'),
+                  selected: _txType == 'income',
+                  onSelected: _submitting
+                      ? null
+                      : (_) => setState(() => _txType = 'income'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('finance_amount_input'),
+              controller: _amountController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Amount (${widget.currency})',
+                hintText: 'e.g. 35000',
+                errorText: _amountError,
+              ),
+              onChanged: (_) {
+                if (_amountError != null) {
+                  setState(() => _amountError = null);
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('finance_description_input'),
+              controller: _descriptionController,
+              decoration: InputDecoration(
+                labelText: 'Description',
+                hintText: 'e.g. Kopi pagi',
+                errorText: _descriptionError,
+              ),
+              onChanged: (_) {
+                if (_descriptionError != null) {
+                  setState(() => _descriptionError = null);
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('finance_category_input'),
+              controller: _categoryController,
+              decoration: const InputDecoration(
+                labelText: 'Category (optional)',
+                hintText: 'e.g. food, transport',
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('finance_submit_btn'),
+                onPressed: _submitting ? null : _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: tokens.brandAccent,
+                  foregroundColor: tokens.brandOnAccent,
+                ),
+                child: _submitting
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tokens.brandOnAccent,
+                        ),
+                      )
+                    : const Text('Save Transaction'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UpsertBudgetDialog extends StatefulWidget {
+  const _UpsertBudgetDialog({
+    required this.controller,
+    required this.currency,
+  });
+
+  final HomeController controller;
+  final String currency;
+
+  @override
+  State<_UpsertBudgetDialog> createState() => _UpsertBudgetDialogState();
+}
+
+class _UpsertBudgetDialogState extends State<_UpsertBudgetDialog> {
+  final TextEditingController _categoryController = TextEditingController();
+  final TextEditingController _limitController = TextEditingController();
+
+  String? _categoryError;
+  String? _limitError;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _categoryController.dispose();
+    _limitController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final category = _categoryController.text.trim();
+    final rawLimit = _limitController.text.replaceAll(',', '').trim();
+    final parsedLimit = double.tryParse(rawLimit);
+
+    String? catErr;
+    String? limErr;
+    if (category.isEmpty) {
+      catErr = 'Category is required.';
+    }
+    if (parsedLimit == null || !parsedLimit.isFinite || parsedLimit <= 0) {
+      limErr = 'Enter a monthly limit greater than 0.';
+    }
+
+    if (catErr != null || limErr != null) {
+      setState(() {
+        _categoryError = catErr;
+        _limitError = limErr;
+      });
+      return;
+    }
+
+    setState(() {
+      _categoryError = null;
+      _limitError = null;
+      _submitting = true;
+    });
+
+    final ok = await widget.controller.upsertBudget(
+      category: category,
+      monthlyLimit: parsedLimit!,
+      currency: widget.currency,
+    );
+
+    if (!mounted) {
+      return;
+    }
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        _submitting = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+
+    return AlertDialog(
+      backgroundColor: tokens.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        side: BorderSide(color: tokens.borderSubtle),
+      ),
+      title: Text('Monthly Budget', style: textTheme.titleMedium),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                key: const Key('finance_budget_category_input'),
+                controller: _categoryController,
+                decoration: InputDecoration(
+                  labelText: 'Category',
+                  hintText: 'e.g. food, transport',
+                  errorText: _categoryError,
+                ),
+                onChanged: (_) {
+                  if (_categoryError != null) {
+                    setState(() => _categoryError = null);
+                  }
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('finance_budget_limit_input'),
+                controller: _limitController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Monthly Limit (${widget.currency})',
+                  hintText: 'e.g. 300000',
+                  errorText: _limitError,
+                ),
+                onChanged: (_) {
+                  if (_limitError != null) {
+                    setState(() => _limitError = null);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('finance_budget_submit_btn'),
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Save Budget'),
+        ),
+      ],
     );
   }
 }

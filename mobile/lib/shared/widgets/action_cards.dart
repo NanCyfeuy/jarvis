@@ -51,6 +51,14 @@ class ApprovalActionCard extends StatelessWidget {
     'remind_at',
     'priority',
     'category',
+    'tx_type',
+    'amount',
+    'monthly_limit',
+    'current_amount',
+    'add_amount',
+    'target_amount',
+    'currency',
+    'name',
   ];
 
   bool get _isDestructive => actionType.startsWith('delete_');
@@ -62,6 +70,11 @@ class ApprovalActionCard extends StatelessWidget {
       actionType == 'create_calendar_event' ||
       actionType == 'update_calendar_event' ||
       actionType == 'delete_calendar_event';
+  bool get _isFinanceAction =>
+      actionType == 'record_transaction' ||
+      actionType == 'set_budget' ||
+      actionType == 'update_savings_goal' ||
+      actionType == 'delete_transaction';
 
   String _structuredFieldLabel(String key) {
     return switch (key) {
@@ -82,6 +95,14 @@ class ApprovalActionCard extends StatelessWidget {
       'remind_at' => 'Remind At (ISO-8601)',
       'priority' => 'Priority',
       'category' => 'Category',
+      'tx_type' => 'Type',
+      'amount' => 'Amount',
+      'monthly_limit' => 'Monthly Limit',
+      'current_amount' => 'Current Amount',
+      'add_amount' => 'Add Amount',
+      'target_amount' => 'Target Amount',
+      'currency' => 'Currency',
+      'name' => 'Name',
       _ => key,
     };
   }
@@ -93,6 +114,14 @@ class ApprovalActionCard extends StatelessWidget {
       'body' => 'Email message body',
       'due_at' || 'remind_at' || 'start' || 'end' => 'YYYY-MM-DDTHH:MM:SSZ',
       'priority' => 'low, medium, high, urgent',
+      'tx_type' => 'expense or income',
+      'amount' ||
+      'monthly_limit' ||
+      'current_amount' ||
+      'add_amount' ||
+      'target_amount' => 'e.g. 250000',
+      'currency' => 'IDR, USD',
+      'name' => 'Goal name',
       _ => null,
     };
   }
@@ -275,6 +304,9 @@ class ApprovalActionCard extends StatelessWidget {
           ] else if (_isEmailAction) ...[
             const SizedBox(height: 8),
             _buildEmailPreview(tokens, textTheme),
+          ] else if (_isFinanceAction) ...[
+            const SizedBox(height: 8),
+            _buildFinancePreview(tokens, textTheme),
           ] else if (reason != null) ...[
             const SizedBox(height: 6),
             Text(
@@ -558,6 +590,134 @@ class ApprovalActionCard extends StatelessWidget {
       ),
     );
   }
+
+  String _formatFinanceNumber(dynamic raw, String currency) {
+    final parsed = raw is num
+        ? raw.toDouble()
+        : double.tryParse(raw?.toString() ?? '');
+    if (parsed == null) {
+      return raw?.toString() ?? '';
+    }
+    final isNegative = parsed < 0;
+    final absVal = parsed.abs();
+    final isWhole = (absVal - absVal.truncateToDouble()).abs() < 0.005;
+    final digits = isWhole
+        ? absVal.round().toString()
+        : absVal.toStringAsFixed(2);
+    final parts = digits.split('.');
+    final intPart = parts[0];
+    final buffer = StringBuffer();
+    for (var i = 0; i < intPart.length; i++) {
+      final remaining = intPart.length - i;
+      if (i > 0 && remaining % 3 == 0) {
+        buffer.write(',');
+      }
+      buffer.write(intPart[i]);
+    }
+    final formatted = parts.length > 1 ? '$buffer.${parts[1]}' : '$buffer';
+    final prefix = isNegative ? '-' : '';
+    return currency.isNotEmpty ? '$prefix$currency $formatted' : '$prefix$formatted';
+  }
+
+  Widget _buildFinancePreview(JarvisTokens tokens, TextTheme textTheme) {
+    final currency = (payload['currency']?.toString().trim().isNotEmpty ?? false)
+        ? payload['currency'].toString().trim()
+        : 'IDR';
+    final txType = payload['tx_type']?.toString().trim() ?? '';
+    final category = payload['category']?.toString().trim() ?? '';
+    final description = payload['description']?.toString().trim() ?? '';
+    final name = payload['name']?.toString().trim() ?? '';
+    final transactionId = payload['transaction_id']?.toString().trim() ?? '';
+    final isDelete = actionType == 'delete_transaction';
+
+    Widget buildRow(String label, String value, {bool tabular = false}) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 94,
+              child: Text(
+                label,
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.textPrimary,
+                  fontFeatures: tabular
+                      ? const [FontFeature.tabularFigures()]
+                      : null,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: tokens.bgSurfaceRaised,
+        borderRadius: BorderRadius.circular(JarvisRadii.banner),
+        border: Border.all(
+          color: isDelete ? tokens.semanticDangerBorder : tokens.borderSubtle,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (txType.isNotEmpty) buildRow('Type', txType.toUpperCase()),
+          if (payload['amount'] != null)
+            buildRow(
+              'Amount',
+              _formatFinanceNumber(payload['amount'], currency),
+              tabular: true,
+            ),
+          if (payload['monthly_limit'] != null)
+            buildRow(
+              'Monthly Limit',
+              _formatFinanceNumber(payload['monthly_limit'], currency),
+              tabular: true,
+            ),
+          if (name.isNotEmpty) buildRow('Goal', name),
+          if (payload['target_amount'] != null)
+            buildRow(
+              'Target',
+              _formatFinanceNumber(payload['target_amount'], currency),
+              tabular: true,
+            ),
+          if (payload['current_amount'] != null)
+            buildRow(
+              'Current',
+              _formatFinanceNumber(payload['current_amount'], currency),
+              tabular: true,
+            ),
+          if (payload['add_amount'] != null)
+            buildRow(
+              'Add Amount',
+              _formatFinanceNumber(payload['add_amount'], currency),
+              tabular: true,
+            ),
+          if (category.isNotEmpty) buildRow('Category', category),
+          if (description.isNotEmpty) buildRow('Description', description),
+          if (isDelete && transactionId.isNotEmpty)
+            buildRow('Transaction ID', transactionId),
+        ],
+      ),
+    );
+  }
 }
 
 class _ProposalStatusBadge extends StatelessWidget {
@@ -645,6 +805,10 @@ class ExecutedActionStrip extends StatelessWidget {
       'delete_calendar_event' => 'Calendar Event Deleted',
       'create_email_draft' => 'Email Draft Created',
       'send_email' => 'Email Sent',
+      'record_transaction' => 'Transaction Recorded',
+      'set_budget' => 'Budget Updated',
+      'update_savings_goal' => 'Savings Goal Updated',
+      'delete_transaction' => 'Transaction Deleted',
       _ => actionType,
     };
   }
@@ -757,6 +921,24 @@ class _EditProposalPayloadDialog extends StatefulWidget {
 class _EditProposalPayloadDialogState
     extends State<_EditProposalPayloadDialog> {
   static const JsonEncoder _encoder = JsonEncoder.withIndent('  ');
+  static const Set<String> _positiveNumericKeys = <String>{
+    'amount',
+    'monthly_limit',
+    'target_amount',
+  };
+  static const Set<String> _nonNegativeNumericKeys = <String>{
+    'current_amount',
+  };
+  static const Set<String> _anyNumericKeys = <String>{
+    'add_amount',
+  };
+  static const Set<String> _allNumericKeys = <String>{
+    'amount',
+    'monthly_limit',
+    'target_amount',
+    'current_amount',
+    'add_amount',
+  };
 
   late Map<String, dynamic> _workingPayload;
   late List<String> _editableKeys;
@@ -800,7 +982,10 @@ class _EditProposalPayloadDialogState
     final merged = Map<String, dynamic>.from(base);
     for (final key in _editableKeys) {
       final trimmed = _fieldControllers[key]?.text.trim() ?? '';
-      if ((key == 'cc' ||
+      if (_allNumericKeys.contains(key)) {
+        final parsed = double.tryParse(trimmed.replaceAll(',', ''));
+        merged[key] = parsed ?? trimmed;
+      } else if ((key == 'cc' ||
               key == 'bcc' ||
               key == 'due_at' ||
               key == 'remind_at' ||
@@ -829,6 +1014,27 @@ class _EditProposalPayloadDialogState
       if ((key == 'to' || key == 'cc' || key == 'bcc' || key == 'subject') &&
           (raw.contains('\r') || raw.contains('\n'))) {
         _fieldErrors[key] = 'Must be a single line without line breaks.';
+        continue;
+      }
+      if (_positiveNumericKeys.contains(key)) {
+        final parsed = double.tryParse(trimmed.replaceAll(',', ''));
+        if (parsed == null || !parsed.isFinite || parsed <= 0) {
+          _fieldErrors[key] = 'Enter a number greater than 0.';
+        }
+        continue;
+      }
+      if (_nonNegativeNumericKeys.contains(key)) {
+        final parsed = double.tryParse(trimmed.replaceAll(',', ''));
+        if (parsed == null || !parsed.isFinite || parsed < 0) {
+          _fieldErrors[key] = 'Enter a number 0 or greater.';
+        }
+        continue;
+      }
+      if (_anyNumericKeys.contains(key)) {
+        final parsed = double.tryParse(trimmed.replaceAll(',', ''));
+        if (parsed == null || !parsed.isFinite) {
+          _fieldErrors[key] = 'Enter a valid number.';
+        }
         continue;
       }
       if (key == 'due_at' ||
@@ -959,6 +1165,9 @@ class _EditProposalPayloadDialogState
                       'action_edit_field_${_editableKeys[i]}_${widget.proposalId}',
                     ),
                     controller: _fieldControllers[_editableKeys[i]],
+                    keyboardType: _allNumericKeys.contains(_editableKeys[i])
+                        ? const TextInputType.numberWithOptions(decimal: true)
+                        : null,
                     minLines: _editableKeys[i] == 'body'
                         ? 4
                         : (_editableKeys[i] == 'content' ||
