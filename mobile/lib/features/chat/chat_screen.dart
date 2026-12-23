@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
+import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/action_cards.dart';
 import 'chat_controller.dart';
 
@@ -66,12 +67,12 @@ class _ChatScreenState extends State<ChatScreen> {
   String _computeScrollSignature() {
     final messages = widget.controller.messages;
     if (messages.isEmpty) {
-      return '0:${widget.controller.isStreaming}';
+      return '0:${widget.controller.isStreaming}:${widget.controller.isAnalyzingImage}';
     }
     final last = messages.last;
     return '${messages.length}:${last.id}:${last.content.length}:'
         '${last.inlineActions.length}:${last.toolStatuses.length}:'
-        '${widget.controller.isStreaming}';
+        '${widget.controller.isStreaming}:${widget.controller.isAnalyzingImage}';
   }
 
   void _handleControllerChanged() {
@@ -143,7 +144,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendMessage() async {
     final text = _inputController.text;
-    if (text.trim().isEmpty || widget.controller.isStreaming) {
+    if (text.trim().isEmpty ||
+        widget.controller.isStreaming ||
+        widget.controller.isAnalyzingImage) {
       return;
     }
     if (widget.controller.isListening) {
@@ -151,6 +154,39 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     final ok = await widget.controller.sendMessage(text);
     if (ok && mounted) {
+      _inputController.clear();
+    }
+  }
+
+  Future<void> _openVisionCaptureSheet() async {
+    if (widget.controller.isStreaming || widget.controller.isAnalyzingImage) {
+      return;
+    }
+    final tokens = context.jarvis;
+    final initialDraft = _inputController.text.trim();
+    final selection = await showModalBottomSheet<_VisionCaptureSelection>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: tokens.bgSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(JarvisRadii.card),
+        ),
+      ),
+      builder: (_) => _VisionCaptureSheet(initialPrompt: initialDraft),
+    );
+    if (selection == null || !mounted) {
+      return;
+    }
+    final ok = await widget.controller.analyzePickedImage(
+      source: selection.source,
+      mode: selection.mode,
+      prompt: selection.prompt,
+    );
+    if (ok &&
+        mounted &&
+        initialDraft.isNotEmpty &&
+        _inputController.text.trim() == initialDraft) {
       _inputController.clear();
     }
   }
@@ -315,13 +351,17 @@ class _ChatScreenState extends State<ChatScreen> {
         final errorMessage = widget.controller.errorMessage;
         final errorCode = widget.controller.errorCode;
         final isListening = widget.controller.isListening;
+        final isAnalyzingImage = widget.controller.isAnalyzingImage;
+        final isComposerBusy = widget.controller.isStreaming || isAnalyzingImage;
         final voiceErrorMessage = widget.controller.voiceErrorMessage;
         final autoReadReplies = widget.controller.autoReadReplies;
         final speakingMessageId = widget.controller.speakingMessageId;
 
-        return SafeArea(
-          bottom: false,
-          child: Column(
+        return Material(
+          color: tokens.bgCanvas,
+          child: SafeArea(
+            bottom: false,
+            child: Column(
             children: [
               Container(
                 padding: const EdgeInsets.fromLTRB(8, 8, 16, 10),
@@ -531,7 +571,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             ),
                           ],
                         ),
-                        if (errorCode == 'LLM_NOT_CONFIGURED') ...[
+                        if (errorCode == 'LLM_NOT_CONFIGURED' &&
+                            widget.onOpenAiSettings != null) ...[
                           const SizedBox(height: 10),
                           OutlinedButton.icon(
                             key: const Key('chat_open_ai_settings_button'),
@@ -672,13 +713,43 @@ class _ChatScreenState extends State<ChatScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     SizedBox(
-                      width: JarvisSpacing.minTouchTarget,
-                      height: JarvisSpacing.minTouchTarget,
+                      width: 44,
+                      height: 44,
+                      child: OutlinedButton(
+                        key: const Key('chat_camera_button'),
+                        onPressed: isComposerBusy
+                            ? null
+                            : _openVisionCaptureSheet,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          backgroundColor: tokens.bgSurfaceRaised,
+                          foregroundColor: tokens.textPrimary,
+                          side: BorderSide(color: tokens.borderStrong),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              JarvisRadii.banner,
+                            ),
+                          ),
+                        ),
+                        child: isAnalyzingImage
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: tokens.brandAccent,
+                                ),
+                              )
+                            : const Icon(Icons.photo_camera_outlined, size: 20),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: 44,
+                      height: 44,
                       child: OutlinedButton(
                         key: const Key('chat_mic_button'),
-                        onPressed: widget.controller.isStreaming
-                            ? null
-                            : _toggleVoiceInput,
+                        onPressed: isComposerBusy ? null : _toggleVoiceInput,
                         style: OutlinedButton.styleFrom(
                           padding: EdgeInsets.zero,
                           backgroundColor: isListening
@@ -704,7 +775,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: JarvisSpacing.buttonGap),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: TextField(
                         key: const Key('chat_input_field'),
@@ -718,15 +789,13 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: JarvisSpacing.buttonGap),
+                    const SizedBox(width: 6),
                     SizedBox(
-                      width: JarvisSpacing.minTouchTarget,
-                      height: JarvisSpacing.minTouchTarget,
+                      width: 44,
+                      height: 44,
                       child: FilledButton(
                         key: const Key('chat_send_button'),
-                        onPressed: widget.controller.isStreaming
-                            ? null
-                            : _sendMessage,
+                        onPressed: isComposerBusy ? null : _sendMessage,
                         style: FilledButton.styleFrom(
                           padding: EdgeInsets.zero,
                           shape: RoundedRectangleBorder(
@@ -752,8 +821,148 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ],
           ),
-        );
+        ),
+      );
       },
+    );
+  }
+}
+
+class _VisionCaptureSelection {
+  const _VisionCaptureSelection({
+    required this.source,
+    required this.mode,
+    required this.prompt,
+  });
+
+  final VisionImageSource source;
+  final String mode;
+  final String prompt;
+}
+
+class _VisionCaptureSheet extends StatefulWidget {
+  const _VisionCaptureSheet({required this.initialPrompt});
+
+  final String initialPrompt;
+
+  @override
+  State<_VisionCaptureSheet> createState() => _VisionCaptureSheetState();
+}
+
+class _VisionCaptureSheetState extends State<_VisionCaptureSheet> {
+  static const List<({String value, String label, Key key})> _modes = [
+    (value: 'auto', label: 'Auto', key: Key('vision_mode_auto')),
+    (value: 'receipt', label: 'Receipt', key: Key('vision_mode_receipt')),
+    (value: 'note', label: 'Note', key: Key('vision_mode_note')),
+    (value: 'document', label: 'Document', key: Key('vision_mode_document')),
+  ];
+
+  late final TextEditingController _promptController;
+  String _selectedMode = 'auto';
+
+  @override
+  void initState() {
+    super.initState();
+    _promptController = TextEditingController(text: widget.initialPrompt);
+  }
+
+  @override
+  void dispose() {
+    _promptController.dispose();
+    super.dispose();
+  }
+
+  void _submit(VisionImageSource source) {
+    Navigator.of(context).pop(
+      _VisionCaptureSelection(
+        source: source,
+        mode: _selectedMode,
+        prompt: _promptController.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 20 + bottomInset),
+        child: SizedBox(
+          key: const Key('vision_capture_sheet'),
+          width: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Scan Photo', style: textTheme.titleMedium),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final option in _modes)
+                    ChoiceChip(
+                      key: option.key,
+                      label: Text(option.label),
+                      selected: _selectedMode == option.value,
+                      selectedColor: tokens.brandAccentContainer,
+                      backgroundColor: tokens.bgSurfaceRaised,
+                      side: BorderSide(
+                        color: _selectedMode == option.value
+                            ? tokens.brandAccent
+                            : tokens.borderSubtle,
+                      ),
+                      labelStyle: textTheme.labelMedium?.copyWith(
+                        color: _selectedMode == option.value
+                            ? tokens.brandOnAccentContainer
+                            : tokens.textPrimary,
+                      ),
+                      onSelected: (_) {
+                        setState(() {
+                          _selectedMode = option.value;
+                        });
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('vision_prompt_field'),
+                controller: _promptController,
+                minLines: 1,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  hintText: 'Optional note or instruction...',
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('vision_take_photo_btn'),
+                  onPressed: () => _submit(VisionImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                  label: const Text('Take Photo'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const Key('vision_gallery_btn'),
+                  onPressed: () => _submit(VisionImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined, size: 18),
+                  label: const Text('Choose from Gallery'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

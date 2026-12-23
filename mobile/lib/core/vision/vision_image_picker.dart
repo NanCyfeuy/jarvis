@@ -1,0 +1,110 @@
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+
+const int kMaxVisionImageBytes = 5 * 1024 * 1024;
+
+enum VisionImageSource { camera, gallery }
+
+class PickedVisionImage {
+  const PickedVisionImage({
+    required this.bytes,
+    required this.mimeType,
+    required this.fileName,
+  });
+
+  final Uint8List bytes;
+  final String mimeType;
+  final String fileName;
+}
+
+class VisionPickerException implements Exception {
+  const VisionPickerException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+String? inferVisionMimeType(Uint8List bytes) {
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xFF &&
+      bytes[1] == 0xD8 &&
+      bytes[2] == 0xFF) {
+    return 'image/jpeg';
+  }
+  if (bytes.length >= 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4E &&
+      bytes[3] == 0x47 &&
+      bytes[4] == 0x0D &&
+      bytes[5] == 0x0A &&
+      bytes[6] == 0x1A &&
+      bytes[7] == 0x0A) {
+    return 'image/png';
+  }
+  if (bytes.length >= 12 &&
+      bytes[0] == 0x52 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x46 &&
+      bytes[8] == 0x57 &&
+      bytes[9] == 0x45 &&
+      bytes[10] == 0x42 &&
+      bytes[11] == 0x50) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+abstract class VisionImagePicker {
+  Future<PickedVisionImage?> pickImage(VisionImageSource source);
+}
+
+class DeviceVisionImagePicker implements VisionImagePicker {
+  DeviceVisionImagePicker({ImagePicker? picker})
+    : _picker = picker ?? ImagePicker();
+
+  final ImagePicker _picker;
+
+  @override
+  Future<PickedVisionImage?> pickImage(VisionImageSource source) async {
+    final imageSource = source == VisionImageSource.camera
+        ? ImageSource.camera
+        : ImageSource.gallery;
+    try {
+      final xFile = await _picker.pickImage(
+        source: imageSource,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (xFile == null) {
+        return null;
+      }
+      final bytes = await xFile.readAsBytes();
+      final mime =
+          inferVisionMimeType(bytes) ??
+          xFile.mimeType ??
+          'application/octet-stream';
+      final fileName = xFile.name.isNotEmpty ? xFile.name : 'photo.jpg';
+      return PickedVisionImage(
+        bytes: bytes,
+        mimeType: mime,
+        fileName: fileName,
+      );
+    } on MissingPluginException {
+      throw const VisionPickerException(
+        'Camera and photo gallery are unavailable on this device.',
+      );
+    } on PlatformException catch (e) {
+      final details = e.message?.trim();
+      throw VisionPickerException(
+        details != null && details.isNotEmpty
+            ? details
+            : 'Unable to access camera or photo gallery.',
+      );
+    }
+  }
+}

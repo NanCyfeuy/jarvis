@@ -1261,3 +1261,42 @@ class FinanceSummaryItem {
   final List<FinanceBudgetStatusItem> budgets;
   final List<FinanceGoalItem> goals;
 }
+
+class VisionAnalyzeResult {
+  const VisionAnalyzeResult({
+    required this.mode,
+    required this.detectedKind,
+    required this.summary,
+    required this.extractedText,
+    required this.proposals,
+    required this.provider,
+    required this.modelName,
+  });
+
+  factory VisionAnalyzeResult.fromJson(Map<String, dynamic> json) {
+    final rawProposals = json['proposals'];
+    final proposals = rawProposals is List
+        ? rawProposals
+              .whereType<Map>()
+              .map((item) => ActionProposalItem.fromJson(_asStringMap(item)))
+              .toList()
+        : const <ActionProposalItem>[];
+    return VisionAnalyzeResult(
+      mode: (json['mode'] ?? 'auto').toString(),
+      detectedKind: (json['detected_kind'] ?? 'general').toString(),
+      summary: (json['summary'] ?? '').toString(),
+      extractedText: (json['extracted_text'] ?? '').toString(),
+      proposals: proposals,
+      provider: (json['provider'] ?? '').toString(),
+      modelName: (json['model_name'] ?? '').toString(),
+    );
+  }
+
+  final String mode;
+  final String detectedKind;
+  final String summary;
+  final String extractedText;
+  final List<ActionProposalItem> proposals;
+  final String provider;
+  final String modelName;
+}

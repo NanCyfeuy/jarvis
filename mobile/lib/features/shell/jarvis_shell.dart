@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
+import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
 import '../auth/auth_controller.dart';
 import '../chat/chat_controller.dart';
@@ -19,11 +20,13 @@ class JarvisShell extends StatefulWidget {
     this.authController,
     this.notificationScheduler,
     this.voiceService,
+    this.visionPicker,
   });
 
   final AuthController? authController;
   final ReminderNotificationScheduler? notificationScheduler;
   final VoiceInteractionService? voiceService;
+  final VisionImagePicker? visionPicker;
 
   @override
   State<JarvisShell> createState() => _JarvisShellState();
@@ -98,6 +101,7 @@ class _JarvisShellState extends State<JarvisShell> {
     final chat = ChatController(
       apiClient: auth.apiClient,
       voiceService: widget.voiceService,
+      visionPicker: widget.visionPicker,
       onWorkspaceMutated: () {
         home.load();
         tasks.load();
@@ -129,7 +133,8 @@ class _JarvisShellState extends State<JarvisShell> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.authController != widget.authController ||
         oldWidget.notificationScheduler != widget.notificationScheduler ||
-        oldWidget.voiceService != widget.voiceService) {
+        oldWidget.voiceService != widget.voiceService ||
+        oldWidget.visionPicker != widget.visionPicker) {
       _disposeTabControllers();
       _initTabControllers();
     }

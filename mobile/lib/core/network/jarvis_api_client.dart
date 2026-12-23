@@ -152,11 +152,13 @@ class JarvisApiClient {
   Future<dynamic> postJson(
     String path, {
     Map<String, dynamic>? body,
+    Duration? timeout,
   }) async {
     final response = await _sendAuthenticated(
       method: 'POST',
       path: path,
       body: body,
+      timeout: timeout,
     );
     return _decodeJsonBody(response.body);
   }

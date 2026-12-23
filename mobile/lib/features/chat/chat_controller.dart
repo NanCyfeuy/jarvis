@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
 
 class ChatController extends ChangeNotifier {
@@ -12,15 +14,18 @@ class ChatController extends ChangeNotifier {
     required JarvisApiClient apiClient,
     VoidCallback? onWorkspaceMutated,
     VoiceInteractionService? voiceService,
+    VisionImagePicker? visionPicker,
     String Function()? preferredLanguageGetter,
   })  : _apiClient = apiClient,
         _onWorkspaceMutated = onWorkspaceMutated,
         _voiceService = voiceService ?? DeviceVoiceInteractionService(),
+        _visionPicker = visionPicker ?? DeviceVisionImagePicker(),
         _preferredLanguageGetter = preferredLanguageGetter;
 
   final JarvisApiClient _apiClient;
   final VoidCallback? _onWorkspaceMutated;
   final VoiceInteractionService _voiceService;
+  final VisionImagePicker _visionPicker;
   final String Function()? _preferredLanguageGetter;
 
   List<ConversationSummary> _conversations = const <ConversationSummary>[];
@@ -29,6 +34,8 @@ class ChatController extends ChangeNotifier {
   bool _isLoadingConversations = false;
   bool _isLoadingMessages = false;
   bool _isStreaming = false;
+  bool _isPickingImage = false;
+  bool _isAnalyzingImage = false;
   bool _hasLoadedConversations = false;
   String? _errorMessage;
   String? _errorCode;
@@ -51,6 +58,7 @@ class ChatController extends ChangeNotifier {
   bool get isLoadingConversations => _isLoadingConversations;
   bool get isLoadingMessages => _isLoadingMessages;
   bool get isStreaming => _isStreaming;
+  bool get isAnalyzingImage => _isAnalyzingImage;
   bool get hasLoadedConversations => _hasLoadedConversations;
   String? get errorMessage => _errorMessage;
   String? get errorCode => _errorCode;
@@ -386,7 +394,7 @@ class ChatController extends ChangeNotifier {
 
   Future<bool> sendMessage(String text) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty || _isStreaming) {
+    if (trimmed.isEmpty || _isStreaming || _isAnalyzingImage) {
       return false;
     }
 
@@ -626,6 +634,176 @@ class ChatController extends ChangeNotifier {
       rollbackOrFinalizeFailedTurn();
       _safeNotify();
       return false;
+    }
+  }
+
+  Future<bool> analyzePickedImage({
+    required VisionImageSource source,
+    String mode = 'auto',
+    String? prompt,
+  }) async {
+    if (_isStreaming || _isAnalyzingImage || _isPickingImage) {
+      return false;
+    }
+
+    _isPickingImage = true;
+    PickedVisionImage? picked;
+    try {
+      await stopVoiceInteraction();
+      picked = await _visionPicker.pickImage(source);
+    } catch (e) {
+      _errorCode = 'IMAGE_PICK_ERROR';
+      _errorMessage = e.toString();
+      _safeNotify();
+      return false;
+    } finally {
+      _isPickingImage = false;
+    }
+
+    if (picked == null) {
+      return false;
+    }
+
+    if (picked.bytes.isEmpty) {
+      _errorCode = 'EMPTY_IMAGE';
+      _errorMessage = 'Selected image is empty.';
+      _safeNotify();
+      return false;
+    }
+
+    if (picked.bytes.length > kMaxVisionImageBytes) {
+      _errorCode = 'IMAGE_TOO_LARGE';
+      _errorMessage = 'Image exceeds the 5 MB limit.';
+      _safeNotify();
+      return false;
+    }
+
+    final detectedMime = inferVisionMimeType(picked.bytes);
+    if (detectedMime == null) {
+      _errorCode = 'UNSUPPORTED_IMAGE_FORMAT';
+      _errorMessage = 'Only JPEG, PNG, and WEBP images are supported.';
+      _safeNotify();
+      return false;
+    }
+
+    _errorCode = null;
+    _errorMessage = null;
+    _safeNotify();
+
+    if (_activeConversation == null) {
+      final created = await createNewConversation();
+      if (created == null) {
+        return false;
+      }
+    }
+
+    final convId = _activeConversation!.id;
+    final trimmedPrompt = prompt?.trim() ?? '';
+    final now = DateTime.now().toUtc();
+    final userMsgId = 'local-vision-user-${++_tempIdCounter}';
+    final assistantMsgId = 'local-vision-assistant-${++_tempIdCounter}';
+
+    final userMessage = ChatMessageItem(
+      id: userMsgId,
+      conversationId: convId,
+      role: 'user',
+      content:
+          '[Photo · $mode] ${trimmedPrompt.isNotEmpty ? trimmedPrompt : picked.fileName}',
+      metadata: null,
+      createdAt: now,
+    );
+    final assistantPlaceholder = ChatMessageItem(
+      id: assistantMsgId,
+      conversationId: convId,
+      role: 'assistant',
+      content: 'Analyzing image...',
+      metadata: null,
+      createdAt: now,
+      isStreaming: true,
+    );
+
+    _messages = <ChatMessageItem>[
+      ..._messages,
+      userMessage,
+      assistantPlaceholder,
+    ];
+    _isAnalyzingImage = true;
+    _safeNotify();
+
+    void rollbackPlaceholder() {
+      _messages = _messages
+          .where((msg) => msg.id != userMsgId && msg.id != assistantMsgId)
+          .toList();
+    }
+
+    try {
+      final decoded = await _apiClient.postJson(
+        '/api/v1/vision/analyze',
+        body: <String, dynamic>{
+          'image_base64': base64Encode(picked.bytes),
+          'mime_type': detectedMime,
+          'mode': mode,
+          if (trimmedPrompt.isNotEmpty) 'prompt': trimmedPrompt,
+          'conversation_id': convId,
+          'create_proposals': true,
+        },
+        timeout: _apiClient.startupTimeout,
+      );
+      if (decoded is! Map<String, dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Unexpected vision analysis response format',
+        );
+      }
+      final result = VisionAnalyzeResult.fromJson(decoded);
+      final inlineActions = result.proposals
+          .map(
+            (proposal) => InlineActionItem(
+              proposalId: proposal.id,
+              actionType: proposal.actionType,
+              summary: proposal.displayTitle,
+              isApprovalCard: true,
+              riskLevel: proposal.riskLevel,
+              payload: proposal.payload,
+              canUndo: proposal.canUndo,
+              status: proposal.status,
+            ),
+          )
+          .toList();
+      final summaryText = result.summary.trim().isNotEmpty
+          ? result.summary.trim()
+          : 'Image analyzed.';
+
+      _messages = _messages
+          .map(
+            (msg) => msg.id == assistantMsgId
+                ? msg.copyWith(
+                    content: summaryText,
+                    isStreaming: false,
+                    inlineActions: inlineActions,
+                  )
+                : msg,
+          )
+          .toList();
+
+      if (result.proposals.isNotEmpty) {
+        _onWorkspaceMutated?.call();
+      }
+      return true;
+    } on ApiException catch (e) {
+      _errorCode = e.code;
+      _errorMessage = e.message;
+      rollbackPlaceholder();
+      return false;
+    } catch (e) {
+      _errorCode = 'VISION_ANALYZE_ERROR';
+      _errorMessage = e.toString();
+      rollbackPlaceholder();
+      return false;
+    } finally {
+      _isAnalyzingImage = false;
+      _safeNotify();
     }
   }
 
