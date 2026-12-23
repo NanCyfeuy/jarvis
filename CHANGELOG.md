@@ -2,6 +2,34 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [0.3.0] - 2026-12-23
+
+Connected JARVIS release (**Phase 3**): external account vault, Google Calendar, Gmail Intelligence, Google Drive, and Notion integrations.
+
+### Added
+- **External Integration Foundation & OAuth2 Vault (`backend/`):**
+  - `integration_connections` table (Alembic migration `0003`, dual-mode SQLite/Postgres) storing Fernet-encrypted OAuth2 tokens and direct credentials (`ics_url`, `api_token`) scoped per `user_id`.
+  - `/api/v1/integrations` catalog (`google_calendar`, `gmail`, `google_drive`, `notion`), single-use JWT CSRF `state`, OAuth2 authorize/callback (with XSS-escaped browser-friendly HTML confirmation when `Accept: text/html`), automatic token refresh with secret sanitization and honest `needs_reauth` vs transient `503` handling, and clean disconnect with audit logging.
+  - Mandatory Level 3 Approval guard for `EXTERNAL_WRITE_ACTIONS` (`create/update/delete_calendar_event`, `create_email_draft`, `send_email`) preventing silent external mutations.
+- **Google Calendar Integration (`backend/`, `mobile/`):**
+  - Dual-mode connector supporting OAuth2 Google Calendar REST v3 (read + write via Approval Card) and pure-Python RFC 5545 `.ics` read-only feeds (including all-day `VALUE=DATE` and `TZID` handling).
+  - `/api/v1/calendar/{events,conflicts}`, overlap conflict detection, 5 assistant tools (`list_calendar_events`, `check_calendar_conflicts`, `create/update/delete_calendar_event`), atomic `/approve` execution hooks (`commit=False` during refresh), and best-effort integration into Daily Briefing (`calendar_conflicts` insight) and Context Assembly.
+  - Mobile `Connected Accounts` card outside *Advanced Settings* (`url_launcher` 1-tap OAuth with clipboard fallback, direct ICS/Notion token dialog, `needs_reauth` reconnect banner, manual Refresh button, and one-shot `AppLifecycleState.resumed` auto-refresh), best-effort Home `Today's Calendar` card, and structured calendar payload editing in `ApprovalActionCard`.
+- **Gmail Intelligence (`backend/`, `mobile/`):**
+  - Gmail REST v1 connector (`/api/v1/gmail/messages`, `/messages/{id}`, `/summarize` with LLM + deterministic fallback, `/messages/{id}/extract-actions` strictly proposing `pending` tasks/reminders per PRD §7.6).
+  - 5 assistant tools (`list_emails`, `read_email`, `summarize_emails`, `create_email_draft`, `send_email`), atomic `/approve` execution hooks with CRLF header-injection protection, high-risk styling and structured `To`/`CC`/`BCC`/`Subject`/`Body` editor in `ApprovalActionCard`, and `ExecutedActionStrip` email labels.
+- **Google Drive & Notion Read-Only Discovery (`backend/`):**
+  - Google Drive REST v3 search (safe query escaping, `trashed = false`), Google Docs/Slides/Sheets export and text media retrieval (rejecting binary files with `400 UNSUPPORTED_FILE_TYPE`).
+  - Notion API search and rich-text block extraction supporting both `oauth2` and direct `api_token` (`Notion-Version: 2022-06-28`).
+  - `/api/v1/drive/*`, `/api/v1/notion/*`, 4 read-only Level 0 assistant tools (`search_drive_files`, `read_drive_file`, `search_notion_pages`, `read_notion_page`), and zero-network `Connected External Integrations:` system prompt hints in `context_builder.py`.
+
+### Fixed
+- Eliminated UTC midnight boundary flake in `backend/tests/test_calendar.py` briefing merge test.
+
+### Verification
+- Backend: `ruff check backend` clean, `pytest backend/tests` (213 passed), `backend/scripts/smoke_e2e.py` (`SMOKE_E2E: PASS`), Alembic `upgrade head` + `check` clean.
+- Mobile: `flutter analyze` clean (0 issues), `flutter test` (109 passed).
+
 ## [0.2.0] - 2026-12-22
 
 Personal Intelligence release (**Phase 2**) and daily-use hardening.

@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     )
 
     jarvis_app_name: str = "JARVIS"
-    jarvis_version: str = "0.2.0"
+    jarvis_version: str = "0.3.0"
     jarvis_env: str = "development"
     jarvis_host: str = "0.0.0.0"
     jarvis_port: int = 8000
