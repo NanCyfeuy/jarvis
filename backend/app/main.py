@@ -1,6 +1,7 @@
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -11,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
+from app.services.routine_scheduler import routine_scheduler_loop
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +27,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         cfg.ensure_sqlite_dir()
-        yield
-        await db_engine.dispose()
+        stop_event = asyncio.Event()
+        scheduler_task: asyncio.Task[None] | None = None
+        if cfg.jarvis_routine_scheduler_enabled and cfg.jarvis_env != "test":
+            scheduler_task = asyncio.create_task(
+                routine_scheduler_loop(db_session_factory, cfg, stop_event)
+            )
+        application.state.routine_scheduler_task = scheduler_task
+        try:
+            yield
+        finally:
+            stop_event.set()
+            if scheduler_task is not None:
+                try:
+                    await asyncio.wait_for(scheduler_task, timeout=5.0)
+                except TimeoutError:
+                    scheduler_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await scheduler_task
+            await db_engine.dispose()
 
     application = FastAPI(
         title=cfg.jarvis_app_name,

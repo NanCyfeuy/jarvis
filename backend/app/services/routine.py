@@ -29,7 +29,7 @@ from app.services.audit import record_audit_log
 from app.services.autonomy import propose_or_execute_action
 from app.services.briefing import get_or_generate_today_briefing
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
-from app.services.common import resolve_timezone
+from app.services.common import ensure_utc, resolve_timezone
 from app.services.finance import get_finance_summary
 from app.services.gmail import summarize_gmail_messages
 from app.services.preference import get_or_create_preference
@@ -730,6 +730,7 @@ async def execute_routine(
     dry_run: bool = False,
     conversation_id: str | None = None,
     triggered_by: str = "manual",
+    run_at_utc: datetime | None = None,
 ) -> RoutineRunOut:
     routine = await _get_owned_routine(db, user_id, routine_id)
     if not routine.is_enabled:
@@ -761,9 +762,10 @@ async def execute_routine(
                 },
             )
 
+    effective_now = ensure_utc(run_at_utc) or utcnow()
     pref = await get_or_create_preference(db, user_id)
     zone, _ = resolve_timezone(pref.timezone)
-    now_local = utcnow().astimezone(zone)
+    now_local = effective_now.astimezone(zone)
     local_day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
     day_start_utc = local_day_start.astimezone(UTC)
     day_end_utc = (local_day_start + timedelta(days=1)).astimezone(UTC)
@@ -808,7 +810,7 @@ async def execute_routine(
             proposals_created=0,
             proposals=[],
             triggered_by=triggered_by,
-            created_at=utcnow(),
+            created_at=effective_now,
         )
 
     run_row = RoutineRun(
@@ -819,11 +821,12 @@ async def execute_routine(
         step_results_json=[r.model_dump(mode="json") for r in step_results],
         proposals_created=len(proposals),
         triggered_by=triggered_by,
+        created_at=effective_now,
     )
     db.add(run_row)
     await db.flush()
 
-    routine.last_run_at = utcnow()
+    routine.last_run_at = effective_now
     await record_audit_log(
         db,
         user_id,

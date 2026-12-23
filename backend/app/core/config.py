@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     jarvis_port: int = 8000
     jarvis_cors_origins: str = "*"
 
+    jarvis_routine_scheduler_enabled: bool = True
+    jarvis_routine_scheduler_poll_seconds: int = 60
+
     database_url: str = "sqlite+aiosqlite:///./data/jarvis.db"
 
     jarvis_jwt_secret: str = DEFAULT_DEV_JWT_SECRET

@@ -22,6 +22,7 @@ from app.services.routine import (
     list_routines,
     update_routine,
 )
+from app.services.routine_scheduler import run_due_scheduled_routines
 
 router = APIRouter(prefix="/routines", tags=["routines"])
 
@@ -57,6 +58,16 @@ async def post_install_routine_preset(
     db: DbSessionDep,
 ) -> RoutineOut:
     return await install_preset_routine(db, current_user.id, slug)
+
+
+@router.post("/run-due", response_model=RoutineRunListResponse)
+async def post_run_due_routines(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    settings: SettingsDep,
+) -> RoutineRunListResponse:
+    runs = await run_due_scheduled_routines(db, settings, user_id=current_user.id)
+    return RoutineRunListResponse(items=runs, total=len(runs))
 
 
 @router.get("/{routine_id}", response_model=RoutineOut)
