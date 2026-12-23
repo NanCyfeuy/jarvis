@@ -435,6 +435,40 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _confirmDeleteRoutine(RoutineItem routine) async {
+    final tokens = context.jarvis;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('delete_routine_dialog'),
+        backgroundColor: tokens.bgSurface,
+        title: const Text('Delete Routine'),
+        content: Text(
+          'Delete "${routine.name}"? Its run history will also be removed.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('delete_routine_cancel_btn'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('delete_routine_confirm_btn'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: tokens.semanticDanger,
+              foregroundColor: tokens.brandOnAccent,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await widget.controller.deleteRoutine(routine.id);
+    }
+  }
+
   String _formatRoutineSubtitle(RoutineItem routine) {
     final stepCount = routine.steps.length;
     final stepLabel = stepCount == 1 ? '1 step' : '$stepCount steps';
@@ -631,6 +665,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 )
               : const Text('Run'),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          key: Key('home_routine_delete_${routine.id}'),
+          onPressed: isBusy ? null : () => _confirmDeleteRoutine(routine),
+          tooltip: 'Delete routine',
+          icon: Icon(
+            Icons.delete_outline,
+            size: 18,
+            color: tokens.textMuted,
+          ),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          padding: EdgeInsets.zero,
         ),
       ],
     );

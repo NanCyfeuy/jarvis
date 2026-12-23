@@ -639,6 +639,9 @@ class HomeController extends ChangeNotifier {
     try {
       await _apiClient.delete('/api/v1/routines/$routineId');
       _routines = _routines.where((item) => item.id != routineId).toList();
+      if (_lastRoutineRun?.routineId == routineId) {
+        _lastRoutineRun = null;
+      }
       return true;
     } on ApiException catch (e) {
       _errorMessage = e.message;

@@ -722,4 +722,269 @@ void main() {
       expect(dashboardFetches, 1);
     },
   );
+
+  testWidgets(
+    'HomeScreen delete routine dialog cancels safely and deletes on confirm at 360x800 light',
+    (WidgetTester tester) async {
+      final storage = await _seededStorage();
+      var deleteCalls = 0;
+      final stored = <Map<String, dynamic>>[
+        _routineJson(
+          id: 'r-del-1',
+          name: 'Morning Kickoff',
+          slug: 'morning_kickoff',
+          isPreset: true,
+        ),
+      ];
+
+      final mockClient = MockClient((http.Request request) async {
+        final path = request.url.path;
+        if (path == '/api/v1/dashboard/summary') {
+          return http.Response(jsonEncode(_emptyDashboard()), 200);
+        }
+        if (path == '/api/v1/actions' || path == '/api/v1/llm-configs') {
+          return http.Response(jsonEncode(<String, dynamic>{'items': []}), 200);
+        }
+        if (request.method == 'GET' && path == '/api/v1/routines') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'items': stored,
+              'total': stored.length,
+            }),
+            200,
+          );
+        }
+        if (path == '/api/v1/routines/presets') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'items': _samplePresets()}),
+            200,
+          );
+        }
+        if (request.method == 'DELETE' && path == '/api/v1/routines/r-del-1') {
+          deleteCalls++;
+          stored.removeWhere((item) => item['id'] == 'r-del-1');
+          return http.Response('', 204);
+        }
+        return http.Response(jsonEncode(<String, dynamic>{}), 200);
+      });
+
+      final controller = HomeController(
+        apiClient: JarvisApiClient(storage: storage, httpClient: mockClient),
+      );
+      addTearDown(controller.dispose);
+
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        _wrapHome(
+          HomeScreen(controller: controller),
+          theme: JarvisTheme.light(),
+          size: const Size(360, 800),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final deleteBtn = find.byKey(const Key('home_routine_delete_r-del-1'));
+      await tester.scrollUntilVisible(
+        deleteBtn,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(deleteBtn, findsOneWidget);
+
+      // Cancel keeps routine intact.
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('delete_routine_dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('delete_routine_cancel_btn')));
+      await tester.pumpAndSettle();
+      expect(deleteCalls, 0);
+      expect(find.text('Morning Kickoff'), findsOneWidget);
+
+      // Confirm deletes routine and restores preset quick-install button.
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete_routine_confirm_btn')));
+      await tester.pumpAndSettle();
+
+      expect(deleteCalls, 1);
+      expect(find.byKey(const Key('home_routine_delete_r-del-1')), findsNothing);
+      expect(
+        find.byKey(const Key('home_routine_install_morning_kickoff')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Deleting a routine clears stale lastRoutineRun banner for that routine',
+    (WidgetTester tester) async {
+      final storage = await _seededStorage();
+      final stored = <Map<String, dynamic>>[
+        _routineJson(id: 'r-banner-1', name: 'Evening Check'),
+      ];
+
+      final mockClient = MockClient((http.Request request) async {
+        final path = request.url.path;
+        if (path == '/api/v1/dashboard/summary') {
+          return http.Response(jsonEncode(_emptyDashboard()), 200);
+        }
+        if (path == '/api/v1/actions' ||
+            path == '/api/v1/llm-configs' ||
+            path == '/api/v1/routines/presets') {
+          return http.Response(jsonEncode(<String, dynamic>{'items': []}), 200);
+        }
+        if (request.method == 'GET' && path == '/api/v1/routines') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'items': stored,
+              'total': stored.length,
+            }),
+            200,
+          );
+        }
+        if (request.method == 'POST' && path == '/api/v1/routines/r-banner-1/run') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'id': 'run-b1',
+              'routine_id': 'r-banner-1',
+              'status': 'completed',
+              'summary_text': 'Evening check done.',
+              'step_results': <Map<String, dynamic>>[],
+              'proposals_created': 0,
+              'proposals': <Map<String, dynamic>>[],
+              'triggered_by': 'manual',
+              'created_at': '2026-12-23T08:00:00Z',
+            }),
+            200,
+          );
+        }
+        if (request.method == 'DELETE' && path == '/api/v1/routines/r-banner-1') {
+          stored.clear();
+          return http.Response('', 204);
+        }
+        return http.Response(jsonEncode(<String, dynamic>{}), 200);
+      });
+
+      final controller = HomeController(
+        apiClient: JarvisApiClient(storage: storage, httpClient: mockClient),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrapHome(HomeScreen(controller: controller)));
+      await tester.pumpAndSettle();
+
+      final runBtn = find.byKey(const Key('home_routine_run_r-banner-1'));
+      await tester.scrollUntilVisible(
+        runBtn,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(runBtn);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('home_routine_last_run_banner')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('home_routine_delete_r-banner-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete_routine_confirm_btn')));
+      await tester.pumpAndSettle();
+
+      expect(controller.lastRoutineRun, isNull);
+      expect(
+        find.byKey(const Key('home_routine_last_run_banner')),
+        findsNothing,
+      );
+    },
+  );
+
+  test(
+    'Hold-out: deleting routine B preserves routine A banner and failed DELETE keeps routine intact',
+    () async {
+      final storage = await _seededStorage();
+      final mockClient = MockClient((http.Request request) async {
+        final path = request.url.path;
+        if (path == '/api/v1/dashboard/summary') {
+          return http.Response(jsonEncode(_emptyDashboard()), 200);
+        }
+        if (path == '/api/v1/actions' ||
+            path == '/api/v1/llm-configs' ||
+            path == '/api/v1/routines/presets') {
+          return http.Response(jsonEncode(<String, dynamic>{'items': []}), 200);
+        }
+        if (request.method == 'GET' && path == '/api/v1/routines') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'items': <Map<String, dynamic>>[
+                _routineJson(id: 'r-a', name: 'Routine A'),
+                _routineJson(id: 'r-b', name: 'Routine B'),
+              ],
+              'total': 2,
+            }),
+            200,
+          );
+        }
+        if (request.method == 'POST' && path == '/api/v1/routines/r-a/run') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'id': 'run-a',
+              'routine_id': 'r-a',
+              'status': 'completed',
+              'summary_text': 'Routine A ran.',
+              'step_results': <Map<String, dynamic>>[],
+              'proposals_created': 0,
+              'proposals': <Map<String, dynamic>>[],
+              'triggered_by': 'manual',
+              'created_at': '2026-12-23T09:00:00Z',
+            }),
+            200,
+          );
+        }
+        if (request.method == 'DELETE' && path == '/api/v1/routines/r-b') {
+          return http.Response('', 204);
+        }
+        if (request.method == 'DELETE' && path == '/api/v1/routines/r-a') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'error': <String, dynamic>{
+                'code': 'INTERNAL_ERROR',
+                'message': 'Database busy',
+              },
+            }),
+            500,
+          );
+        }
+        return http.Response(jsonEncode(<String, dynamic>{}), 200);
+      });
+
+      final controller = HomeController(
+        apiClient: JarvisApiClient(storage: storage, httpClient: mockClient),
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      await controller.runRoutine('r-a', dryRun: true);
+      expect(controller.lastRoutineRun?.routineId, 'r-a');
+
+      // Deleting routine B preserves routine A's run banner.
+      expect(await controller.deleteRoutine('r-b'), isTrue);
+      expect(controller.routines.map((r) => r.id), <String>['r-a']);
+      expect(controller.lastRoutineRun?.routineId, 'r-a');
+
+      // Failed DELETE for routine A keeps routine A and its banner intact.
+      expect(await controller.deleteRoutine('r-a'), isFalse);
+      expect(controller.routines.map((r) => r.id), <String>['r-a']);
+      expect(controller.lastRoutineRun?.routineId, 'r-a');
+      expect(controller.errorMessage, 'Database busy');
+    },
+  );
 }
