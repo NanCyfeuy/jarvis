@@ -1,72 +1,128 @@
 # JARVIS — Personal AI Operating Layer
 
-JARVIS is an open-source, self-hostable personal AI assistant designed as a mobile-first digital control center. It unifies conversational AI, controlled personal memory, task & reminder management, and risk-tiered action approvals under full user control.
+[![Release](https://img.shields.io/github/v/release/NanCyfeuy/jarvis)](https://github.com/NanCyfeuy/jarvis/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## Key Features (Phase 1 Core)
-- **Self-Hostable & Privacy-First:** Single-user default (`ALLOW_SIGNUP=false`) with multi-tenant-ready schema (`user_id` scoping) and local JWT auth.
-- **Dual-Mode Storage:** Zero-setup SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose.
-- **Model Flexibility (BYOK):** Multi-provider adapter supporting Google Gemini, OpenAI, Anthropic, OpenRouter, and local Ollama with `smart` and `fast` model slots.
-- **Supervised Autonomy:** Five-level permission model (Levels 0–4) with one-tap Undo for low-risk actions, Approval Cards for destructive/batch/implicit actions, and immutable audit logs.
-- **Mobile-First Android Client:** Flutter app with 4-tab Command Center UX (`Home`, `Chat`, `Tasks`, `Profile`), SSE streaming responses, and offline-capable local scheduled reminders.
+JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-first digital control center. It unifies conversational AI, hybrid personal memory, productivity workflows, connected workspace tools, personal finance, visual receipt/note extraction, and user-defined routines behind a risk-tiered supervised autonomy engine.
 
-## Repository Layout
+---
+
+## Key Capabilities (`v0.4.1`)
+
+### Core Intelligence & Autonomy
+- **Self-Hostable & Privacy-First:** Single-user default (`ALLOW_SIGNUP=false`) with `user_id`-scoped multi-tenant schema, Argon2 password hashing, JWT access/refresh rotation, and Fernet encryption at rest for API keys and OAuth tokens.
+- **Dual-Mode Database:** Zero-Docker SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose and reversible Alembic migrations (`0001`–`0005`).
+- **Multi-Provider BYOK LLM Adapter:** Supports **Google Gemini**, **OpenAI**, **Anthropic**, **OpenRouter**, and local keyless **Ollama** across `smart` and `fast` slots (text, tool calling, reasoning signatures, and multimodal image analysis).
+- **Supervised Autonomy (Levels 0–4):** Low-risk explicit actions execute with one-tap **Undo**; destructive, batch, implicit memory, vision-extracted, and external write actions always require explicit confirmation via inline **Approval Cards** (`Approve` / `Edit` / `Reject`) with immutable **Audit Logs**.
+
+### Personal Intelligence
+- **Daily Briefing & Proactive Insights:** Timezone-aware daily briefings with caching, LLM narrative generation + deterministic fallback, `proactivity_level` controls, and cross-midnight `quiet_hours`.
+- **Smart Personal Memory:** Local 64-dim hybrid retrieval (`BM25/IDF + cosine + tag + recency`), exact deduplication with undo safety, and explicit vs implicit memory gates.
+- **On-Device Voice & Background Sync:** Zero-cost Android/Web Speech-to-Text (`speech_to_text`), Text-to-Speech (`flutter_tts`) with auto-read toggle, Android scheduled local reminder alarms, and `WorkManager` periodic background sync.
+
+### Connected Workspace
+- **Google Calendar:** Dual-mode connector supporting OAuth2 Google Calendar REST v3 (read + approval-gated write) and read-only RFC 5545 `.ics` feeds, conflict detection, and Home agenda merge.
+- **Gmail Intelligence:** Search, read, and summarize inbox threads, extract deadlines/tasks strictly as `pending` proposals, and create drafts or send emails through CRLF-hardened Approval Cards.
+- **Google Drive & Notion (Read-Only):** Search and read Docs/Slides/Sheets/text files in Google Drive and pages/blocks in Notion directly from Chat assistant tools.
+
+### Personal Digital Control Center
+- **Personal Finance:** Decimal-accurate (`Numeric(14, 2)`) expense/income tracking, deterministic auto-categorization, monthly budgets with Daily Briefing over-budget/warning alerts, savings goals, 6 assistant tools, and Home `Finance Snapshot` card.
+- **Camera & Visual Input:** Snap or pick photos of receipts, notes, or documents (`JPEG`/`PNG`/`WEBP`, magic-byte verified, 5 MiB limit) from Chat or 1-tap `Scan Receipt` on Home to extract `pending` transactions, tasks, reminders, or memories.
+- **User-Defined Routines & Scheduler:** Built-in idempotent presets (*Morning Kickoff*, *Evening Wrap-Up*, *Weekly Review*), custom multi-step pipelines across Tasks/Calendar/Gmail/Finance/Briefing, `dry_run` preview, `auto_execute` trusted automation vs approval gates, and an automatic `asyncio` server-side routine scheduler (`POST /api/v1/routines/run-due`).
+
+---
+
+## Architecture & Repository Layout
+
 ```text
 Jarvis/
-├── backend/             # Python 3.12 FastAPI server (uv + SQLAlchemy + Alembic)
-├── mobile/              # Flutter Android-first client
-├── docs/                # Technical architecture & specifications
-│   ├── ARCHITECTURE.md
-│   └── PHASE1_SPEC.md
-├── docker-compose.yml   # FastAPI + PostgreSQL (pgvector) stack
-└── .env.example         # Environment configuration template
+├── backend/                  # Python 3.12 FastAPI server (uv + SQLAlchemy + Alembic)
+│   ├── app/
+│   │   ├── api/v1/           # REST & SSE endpoints (auth, chat, tasks, finance, vision, routines, integrations)
+│   │   ├── core/             # Settings, dual-mode DB, JWT & Fernet security
+│   │   ├── models/           # SQLAlchemy ORM models
+│   │   ├── schemas/          # Pydantic v2 contracts & validators
+│   │   └── services/         # Domain logic, LLM adapter, Autonomy Engine, Routine Scheduler
+│   ├── alembic/              # Reversible schema migrations (0001–0005)
+│   ├── scripts/smoke_e2e.py  # Cross-process real HTTP/SSE end-to-end smoke check
+│   └── tests/                # Pytest async test suite (260 tests)
+├── mobile/                   # Flutter Android-first & Web client
+│   ├── lib/                  # 4-tab Command Center (Home, Chat, Tasks, Profile)
+│   └── test/                 # Flutter unit & widget test suite (141 tests)
+├── docs/                     # Architecture, API spec, deploy guide, design assets, PRD
+├── docker-compose.yml        # FastAPI + PostgreSQL (pgvector) production stack
+├── render.yaml               # One-click Docker deployment blueprint
+├── CHANGELOG.md              # Release history (v0.1.0 – v0.4.1)
+└── .env.example              # Environment configuration template
 ```
 
-## Quick Start (Zero-Docker SQLite Mode)
+---
 
-### 1. Backend
+## Quick Start
+
+### 1. Backend (Zero-Docker SQLite Mode)
+Requires **Python 3.12+** and [`uv`](https://docs.astral.sh/uv/).
 ```bash
 cp .env.example .env
+# Optional: set JARVIS_LLM_SMART_API_KEY in .env, or configure BYOK keys later in the mobile app
 cd backend
 uv sync
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
-Verify health endpoint:
+Verify the server is running:
 ```bash
 curl http://localhost:8000/health
 ```
 
-### 2. Production / Docker Compose (PostgreSQL + pgvector)
+### 2. Backend (Production Docker Compose — PostgreSQL + pgvector)
 ```bash
 cp .env.example .env
-# Edit .env to set strong POSTGRES_PASSWORD, JARVIS_JWT_SECRET, and JARVIS_ENCRYPTION_KEY
+# Set strong POSTGRES_PASSWORD, JARVIS_JWT_SECRET, and JARVIS_ENCRYPTION_KEY in .env
 docker compose up -d --build
 ```
+The container automatically runs `alembic upgrade head` before starting `uvicorn`.
 
 ### 3. Mobile & Web Client (Flutter)
+Requires **Flutter 3.x** (Dart SDK `^3.11.5`).
 ```bash
 cd mobile
 flutter pub get
 flutter test
-flutter run             # Android device / emulator
-flutter run -d chrome   # Flutter Web
+flutter run                 # Android device / emulator
+flutter run -d chrome       # Flutter Web
+```
+To build an Android release APK with a prefilled server URL:
+```bash
+cd mobile
+flutter build apk --release --dart-define=JARVIS_DEFAULT_SERVER_URL=https://your-jarvis-host.example.com
 ```
 
-### 4. Cross-Process HTTP/SSE Smoke Verification
-Runs an isolated end-to-end check against a real `uvicorn` process (`JARVIS_ENV=production`), a temporary Alembic-migrated SQLite database, and a local OpenAI-compatible stub server (Auth/JWT rotation, keyless Ollama BYOK, real HTTP SSE streaming + `create_task` tool execution, Undo, Dashboard summary, and Audit logs):
+---
+
+## Verification & Testing
+
 ```bash
-# From repository root
+# Backend lint & test suite (260 tests)
+uv run --project backend ruff check backend
+uv run --project backend pytest backend
+
+# Cross-process real HTTP/SSE end-to-end smoke test (uvicorn + temp SQLite + stub LLM)
 uv run --project backend python backend/scripts/smoke_e2e.py
 
-# Or from backend/
-cd backend
-uv run python scripts/smoke_e2e.py
+# Mobile static analysis & test suite (141 tests)
+cd mobile
+flutter analyze
+flutter test
 ```
+
+---
 
 ## Documentation
 - [Technical Architecture](docs/ARCHITECTURE.md)
 - [Phase 1 Specification & API Contract](docs/PHASE1_SPEC.md)
-- [Free Cloud Deployment Guide (Render/Koyeb + Neon)](docs/DEPLOY_FREE.md)
+- [Free Cloud Deployment Guide](docs/DEPLOY_FREE.md)
+- [Changelog](CHANGELOG.md)
 - [Product Requirements Document](docs/ref/PRD%20Jarvis.md)
 
 ## License
