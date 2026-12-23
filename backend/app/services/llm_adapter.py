@@ -138,10 +138,25 @@ async def call_llm(
         for m in messages:
             if m.get("role") == "assistant" and isinstance(m.get("raw_turn"), dict):
                 openai_messages.append(m["raw_turn"])
-            elif "raw_turn" in m:
-                openai_messages.append({k: v for k, v in m.items() if k != "raw_turn"})
-            else:
-                openai_messages.append(m)
+                continue
+            images = m.get("images")
+            cleaned = {k: v for k, v in m.items() if k not in ("raw_turn", "images")}
+            if m.get("role") == "user" and isinstance(images, list) and images:
+                content_blocks: list[dict[str, Any]] = [
+                    {"type": "text", "text": str(m.get("content", ""))}
+                ]
+                for img in images:
+                    if isinstance(img, dict) and img.get("mime_type") and img.get("data_base64"):
+                        content_blocks.append(
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:{img['mime_type']};base64,{img['data_base64']}"
+                                },
+                            }
+                        )
+                cleaned["content"] = content_blocks
+            openai_messages.append(cleaned)
 
         payload: dict[str, Any] = {
             "model": config.model_name,
@@ -245,7 +260,24 @@ async def call_llm(
             if role == "system":
                 continue
             elif role == "user":
-                contents.append({"role": "user", "parts": [{"text": m.get("content", "")}]})
+                user_parts: list[dict[str, Any]] = [{"text": m.get("content", "")}]
+                images = m.get("images")
+                if isinstance(images, list):
+                    for img in images:
+                        if (
+                            isinstance(img, dict)
+                            and img.get("mime_type")
+                            and img.get("data_base64")
+                        ):
+                            user_parts.append(
+                                {
+                                    "inlineData": {
+                                        "mimeType": img["mime_type"],
+                                        "data": img["data_base64"],
+                                    }
+                                }
+                            )
+                contents.append({"role": "user", "parts": user_parts})
             elif role == "assistant":
                 raw_parts = m.get("raw_turn")
                 if isinstance(raw_parts, list):
@@ -398,7 +430,29 @@ async def call_llm(
             if role == "system":
                 continue
             elif role == "user":
-                anthropic_messages.append({"role": "user", "content": m.get("content", "")})
+                images = m.get("images")
+                if isinstance(images, list) and images:
+                    user_blocks: list[dict[str, Any]] = []
+                    for img in images:
+                        if (
+                            isinstance(img, dict)
+                            and img.get("mime_type")
+                            and img.get("data_base64")
+                        ):
+                            user_blocks.append(
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": img["mime_type"],
+                                        "data": img["data_base64"],
+                                    },
+                                }
+                            )
+                    user_blocks.append({"type": "text", "text": str(m.get("content", ""))})
+                    anthropic_messages.append({"role": "user", "content": user_blocks})
+                else:
+                    anthropic_messages.append({"role": "user", "content": m.get("content", "")})
             elif role == "assistant":
                 raw_blocks = m.get("raw_turn")
                 if isinstance(raw_blocks, list):

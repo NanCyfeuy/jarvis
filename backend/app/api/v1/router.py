@@ -17,6 +17,7 @@ from app.api.v1.notion import router as notion_router
 from app.api.v1.preferences import router as preferences_router
 from app.api.v1.reminders import router as reminders_router
 from app.api.v1.tasks import router as tasks_router
+from app.api.v1.vision import router as vision_router
 
 api_v1_router = APIRouter(prefix="/api/v1", tags=["v1"])
 
@@ -46,3 +47,4 @@ api_v1_router.include_router(gmail_router)
 api_v1_router.include_router(drive_router)
 api_v1_router.include_router(notion_router)
 api_v1_router.include_router(finance_router)
+api_v1_router.include_router(vision_router)
