@@ -2,6 +2,25 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [0.4.1] - 2026-12-23
+
+Patch release adding server-side routine scheduling, Home routine deletion UI, and 1-tap receipt scanning from Finance Snapshot.
+
+### Added
+- **Server-Side Routine Scheduler (`backend/`):**
+  - Background `asyncio` scheduler loop wired into FastAPI `lifespan` (`jarvis_routine_scheduler_enabled`, `jarvis_routine_scheduler_poll_seconds`, disabled automatically in `test` env) running `trigger_type == "schedule"` routines according to `schedule_time`, `schedule_days`, user local timezone, `quiet_hours`, and same-day idempotency.
+  - User-scoped `POST /api/v1/routines/run-due` endpoint for manual, cron, or WorkManager scheduled routine triggers.
+- **Mobile Home UX Polish (`mobile/`):**
+  - Routine delete button with destructive confirmation dialog on Home `Routines` card, clearing any stale `lastRoutineRun` banner matching the deleted routine.
+  - 1-tap `Scan Receipt` shortcut on Home `Finance Snapshot` card with Camera/Gallery bottom sheet switching straight into Chat receipt extraction (`mode: 'receipt'`).
+
+### Fixed
+- Snapshotted due routine targets and user preferences before loop execution with `db.rollback()` error isolation in `routine_scheduler.py` to prevent async SQLAlchemy `MissingGreenlet` errors when one scheduled routine fails.
+
+### Verification
+- Backend: `ruff check backend` clean, `pytest backend/tests` (260 passed), `backend/scripts/smoke_e2e.py` (`SMOKE_E2E: PASS`), Alembic `0005` clean.
+- Mobile: `flutter analyze` clean (0 issues), `flutter test` (141 passed), Android release APK built cleanly (`53.0 MB`).
+
 ## [0.4.0] - 2026-12-23
 
 Personal Digital Control Center release (**Phase 4**): Personal Finance, Camera & Visual Input, and User-Defined Routines & Trusted Automation.
