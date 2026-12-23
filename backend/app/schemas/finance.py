@@ -8,6 +8,12 @@ TransactionType = Literal["expense", "income"]
 GoalStatus = Literal["active", "completed", "paused"]
 
 
+def _reject_bool_input(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("Amount must be a number, not a boolean")
+    return value
+
+
 def _validate_positive_amount(value: float) -> float:
     if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
         raise ValueError("Amount must be a finite number greater than 0")
@@ -54,6 +60,11 @@ class TransactionCreate(BaseModel):
     occurred_at: datetime | None = None
     notes: str | None = None
 
+    @field_validator("amount", mode="before")
+    @classmethod
+    def reject_bool_amount(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
     @field_validator("amount")
     @classmethod
     def validate_amount(cls, v: float) -> float:
@@ -86,6 +97,11 @@ class TransactionUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     occurred_at: datetime | None = None
     notes: str | None = None
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def reject_bool_amount(cls, v: object) -> object:
+        return _reject_bool_input(v)
 
     @field_validator("amount")
     @classmethod
@@ -147,6 +163,11 @@ class BudgetUpsert(BaseModel):
     def validate_category(cls, v: str) -> str:
         return _validate_non_blank(v, "Category").lower()
 
+    @field_validator("monthly_limit", mode="before")
+    @classmethod
+    def reject_bool_monthly_limit(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
     @field_validator("monthly_limit")
     @classmethod
     def validate_monthly_limit(cls, v: float) -> float:
@@ -198,6 +219,11 @@ class SavingsGoalCreate(BaseModel):
     def validate_name(cls, v: str) -> str:
         return _validate_non_blank(v, "Name")
 
+    @field_validator("target_amount", "current_amount", mode="before")
+    @classmethod
+    def reject_bool_goal_amounts(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
     @field_validator("target_amount")
     @classmethod
     def validate_target_amount(cls, v: float) -> float:
@@ -229,6 +255,11 @@ class SavingsGoalUpdate(BaseModel):
             return None
         return _validate_non_blank(v, "Name")
 
+    @field_validator("target_amount", "current_amount", mode="before")
+    @classmethod
+    def reject_bool_goal_amounts(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
     @field_validator("target_amount")
     @classmethod
     def validate_target_amount(cls, v: float | None) -> float | None:
@@ -242,6 +273,11 @@ class SavingsGoalUpdate(BaseModel):
         if v is None:
             return None
         return _validate_non_negative_amount(v)
+
+    @field_validator("add_amount", mode="before")
+    @classmethod
+    def reject_bool_add_amount(cls, v: object) -> object:
+        return _reject_bool_input(v)
 
     @field_validator("add_amount")
     @classmethod

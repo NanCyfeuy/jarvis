@@ -172,6 +172,13 @@ async def test_finance_transaction_rejects_invalid_amount_and_blank_description(
         )
         assert bad_desc.status_code == 422
 
+        bad_bool = await client.post(
+            "/api/v1/finance/transactions",
+            headers=headers,
+            json={"tx_type": "expense", "amount": True, "description": "Bool amount"},
+        )
+        assert bad_bool.status_code == 422
+
 
 @pytest.mark.asyncio
 async def test_finance_budgets_upsert_summary_and_over_budget_detection(tmp_path: Path) -> None:
