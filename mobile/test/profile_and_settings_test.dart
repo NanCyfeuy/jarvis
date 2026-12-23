@@ -477,8 +477,10 @@ void main() {
     expect(await storage.readThemeMode(), 'light');
 
     // Sign Out -> returns to AuthGateScreen
-    await tester.ensureVisible(find.byKey(const Key('profile_sign_out_button')));
-    await tester.tap(find.byKey(const Key('profile_sign_out_button')));
+    final signOutBtn = find.byKey(const Key('profile_sign_out_button'));
+    await tester.ensureVisible(signOutBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(signOutBtn);
     await tester.pumpAndSettle();
 
     expect(loggedOut, isTrue);
