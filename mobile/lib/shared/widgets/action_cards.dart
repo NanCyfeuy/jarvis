@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../core/utils/currency_formatter.dart';
 
 class ApprovalActionCard extends StatelessWidget {
   const ApprovalActionCard({
@@ -591,34 +592,6 @@ class ApprovalActionCard extends StatelessWidget {
     );
   }
 
-  String _formatFinanceNumber(dynamic raw, String currency) {
-    final parsed = raw is num
-        ? raw.toDouble()
-        : double.tryParse(raw?.toString() ?? '');
-    if (parsed == null) {
-      return raw?.toString() ?? '';
-    }
-    final isNegative = parsed < 0;
-    final absVal = parsed.abs();
-    final isWhole = (absVal - absVal.truncateToDouble()).abs() < 0.005;
-    final digits = isWhole
-        ? absVal.round().toString()
-        : absVal.toStringAsFixed(2);
-    final parts = digits.split('.');
-    final intPart = parts[0];
-    final buffer = StringBuffer();
-    for (var i = 0; i < intPart.length; i++) {
-      final remaining = intPart.length - i;
-      if (i > 0 && remaining % 3 == 0) {
-        buffer.write(',');
-      }
-      buffer.write(intPart[i]);
-    }
-    final formatted = parts.length > 1 ? '$buffer.${parts[1]}' : '$buffer';
-    final prefix = isNegative ? '-' : '';
-    return currency.isNotEmpty ? '$prefix$currency $formatted' : '$prefix$formatted';
-  }
-
   Widget _buildFinancePreview(JarvisTokens tokens, TextTheme textTheme) {
     final currency = (payload['currency']?.toString().trim().isNotEmpty ?? false)
         ? payload['currency'].toString().trim()
@@ -682,32 +655,32 @@ class ApprovalActionCard extends StatelessWidget {
           if (payload['amount'] != null)
             buildRow(
               'Amount',
-              _formatFinanceNumber(payload['amount'], currency),
+              formatFinanceNumber(payload['amount'], currency),
               tabular: true,
             ),
           if (payload['monthly_limit'] != null)
             buildRow(
               'Monthly Limit',
-              _formatFinanceNumber(payload['monthly_limit'], currency),
+              formatFinanceNumber(payload['monthly_limit'], currency),
               tabular: true,
             ),
           if (name.isNotEmpty) buildRow('Goal', name),
           if (payload['target_amount'] != null)
             buildRow(
               'Target',
-              _formatFinanceNumber(payload['target_amount'], currency),
+              formatFinanceNumber(payload['target_amount'], currency),
               tabular: true,
             ),
           if (payload['current_amount'] != null)
             buildRow(
               'Current',
-              _formatFinanceNumber(payload['current_amount'], currency),
+              formatFinanceNumber(payload['current_amount'], currency),
               tabular: true,
             ),
           if (payload['add_amount'] != null)
             buildRow(
               'Add Amount',
-              _formatFinanceNumber(payload['add_amount'], currency),
+              formatFinanceNumber(payload['add_amount'], currency),
               tabular: true,
             ),
           if (category.isNotEmpty) buildRow('Category', category),

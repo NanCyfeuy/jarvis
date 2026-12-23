@@ -4,6 +4,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/action_cards.dart';
+import '../../shared/widgets/markdown_message_text.dart';
 import 'chat_controller.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -1037,8 +1038,9 @@ class _AssistantMessageBlock extends StatelessWidget {
           const SizedBox(height: 8),
         ],
         if (message.content.isNotEmpty)
-          Text(
-            message.content,
+          MarkdownMessageText(
+            key: Key('chat_markdown_${message.id}'),
+            text: message.content,
             style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
           )
         else if (message.isStreaming)

@@ -33,6 +33,7 @@ class HomeController extends ChangeNotifier {
   final Set<String> _busyProposalIds = <String>{};
   final Set<String> _busyTaskIds = <String>{};
   final Set<String> _busyRoutineIds = <String>{};
+  final Set<String> _busyTransactionIds = <String>{};
   bool _disposed = false;
 
   DashboardSummary? get summary => _summary;
@@ -57,6 +58,8 @@ class HomeController extends ChangeNotifier {
   Set<String> get busyProposalIds => Set<String>.unmodifiable(_busyProposalIds);
   Set<String> get busyTaskIds => Set<String>.unmodifiable(_busyTaskIds);
   Set<String> get busyRoutineIds => Set<String>.unmodifiable(_busyRoutineIds);
+  Set<String> get busyTransactionIds =>
+      Set<String>.unmodifiable(_busyTransactionIds);
 
   void _safeNotify() {
     if (!_disposed) {
@@ -473,6 +476,74 @@ class HomeController extends ChangeNotifier {
       return false;
     } finally {
       _isSubmittingFinance = false;
+      _safeNotify();
+    }
+  }
+
+  Future<List<FinanceTransactionItem>> fetchTransactions({
+    required String month,
+    String? txType,
+    int limit = 100,
+  }) async {
+    final trimmedType = txType?.trim();
+    final queryParameters = <String, String>{
+      'month': month,
+      'limit': limit.toString(),
+      if (trimmedType != null && trimmedType.isNotEmpty) 'tx_type': trimmedType,
+    };
+    final decoded = await _apiClient.getJson(
+      '/api/v1/finance/transactions',
+      queryParameters: queryParameters,
+    );
+    if (decoded is! Map<String, dynamic>) {
+      return const <FinanceTransactionItem>[];
+    }
+    final rawItems = decoded['items'];
+    if (rawItems is! List) {
+      return const <FinanceTransactionItem>[];
+    }
+    return rawItems
+        .whereType<Map>()
+        .map(
+          (item) => FinanceTransactionItem.fromJson(
+            item.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
+        .toList();
+  }
+
+  Future<bool> deleteTransaction(String transactionId) async {
+    if (_busyTransactionIds.contains(transactionId)) {
+      return false;
+    }
+    _busyTransactionIds.add(transactionId);
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      await _apiClient.delete('/api/v1/finance/transactions/$transactionId');
+      final refreshed = await Future.wait<dynamic>([
+        _fetchFinanceSummary(),
+        _fetchTodayBriefing(),
+      ]);
+      final nextFinance = refreshed[0] as FinanceSummaryItem?;
+      if (nextFinance != null) {
+        _financeSummary = nextFinance;
+      }
+      final nextBriefing = refreshed[1] as DailyBriefingItem?;
+      if (nextBriefing != null) {
+        _briefing = nextBriefing;
+      }
+      _onWorkspaceMutated?.call();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _busyTransactionIds.remove(transactionId);
       _safeNotify();
     }
   }
