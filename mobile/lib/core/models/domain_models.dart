@@ -1300,3 +1300,240 @@ class VisionAnalyzeResult {
   final String provider;
   final String modelName;
 }
+
+class RoutineStepItem {
+  const RoutineStepItem({
+    required this.stepType,
+    required this.config,
+  });
+
+  factory RoutineStepItem.fromJson(Map<String, dynamic> json) {
+    return RoutineStepItem(
+      stepType: (json['step_type'] ?? '').toString(),
+      config: _asStringMap(json['config']),
+    );
+  }
+
+  final String stepType;
+  final Map<String, dynamic> config;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'step_type': stepType,
+    'config': config,
+  };
+}
+
+class RoutineItem {
+  const RoutineItem({
+    required this.id,
+    required this.name,
+    required this.slug,
+    required this.description,
+    required this.triggerType,
+    required this.scheduleTime,
+    required this.scheduleDays,
+    required this.steps,
+    required this.isEnabled,
+    required this.isPreset,
+    required this.lastRunAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory RoutineItem.fromJson(Map<String, dynamic> json) {
+    final rawDays = json['schedule_days'];
+    final scheduleDays = rawDays is List
+        ? rawDays.map(_asInt).toList()
+        : null;
+    final rawSteps = json['steps'];
+    final steps = rawSteps is List
+        ? rawSteps
+              .whereType<Map>()
+              .map((item) => RoutineStepItem.fromJson(_asStringMap(item)))
+              .toList()
+        : const <RoutineStepItem>[];
+    return RoutineItem(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      slug: json['slug']?.toString(),
+      description: json['description']?.toString(),
+      triggerType: (json['trigger_type'] ?? 'manual').toString(),
+      scheduleTime: json['schedule_time']?.toString(),
+      scheduleDays: scheduleDays,
+      steps: steps,
+      isEnabled: json['is_enabled'] is bool
+          ? json['is_enabled'] as bool
+          : true,
+      isPreset: json['is_preset'] == true,
+      lastRunAt: _parseNullableDateTime(json['last_run_at']),
+      createdAt: _parseDateTime(json['created_at']),
+      updatedAt: _parseDateTime(json['updated_at']),
+    );
+  }
+
+  final String id;
+  final String name;
+  final String? slug;
+  final String? description;
+  final String triggerType;
+  final String? scheduleTime;
+  final List<int>? scheduleDays;
+  final List<RoutineStepItem> steps;
+  final bool isEnabled;
+  final bool isPreset;
+  final DateTime? lastRunAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  RoutineItem copyWith({
+    String? id,
+    String? name,
+    String? slug,
+    String? description,
+    String? triggerType,
+    String? scheduleTime,
+    List<int>? scheduleDays,
+    List<RoutineStepItem>? steps,
+    bool? isEnabled,
+    bool? isPreset,
+    DateTime? lastRunAt,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return RoutineItem(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      slug: slug ?? this.slug,
+      description: description ?? this.description,
+      triggerType: triggerType ?? this.triggerType,
+      scheduleTime: scheduleTime ?? this.scheduleTime,
+      scheduleDays: scheduleDays ?? this.scheduleDays,
+      steps: steps ?? this.steps,
+      isEnabled: isEnabled ?? this.isEnabled,
+      isPreset: isPreset ?? this.isPreset,
+      lastRunAt: lastRunAt ?? this.lastRunAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+}
+
+class RoutinePresetItem {
+  const RoutinePresetItem({
+    required this.slug,
+    required this.name,
+    required this.description,
+    required this.triggerType,
+    required this.scheduleTime,
+    required this.scheduleDays,
+    required this.steps,
+  });
+
+  factory RoutinePresetItem.fromJson(Map<String, dynamic> json) {
+    final rawDays = json['schedule_days'];
+    final scheduleDays = rawDays is List
+        ? rawDays.map(_asInt).toList()
+        : null;
+    final rawSteps = json['steps'];
+    final steps = rawSteps is List
+        ? rawSteps
+              .whereType<Map>()
+              .map((item) => RoutineStepItem.fromJson(_asStringMap(item)))
+              .toList()
+        : const <RoutineStepItem>[];
+    return RoutinePresetItem(
+      slug: (json['slug'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      triggerType: (json['trigger_type'] ?? 'schedule').toString(),
+      scheduleTime: json['schedule_time']?.toString(),
+      scheduleDays: scheduleDays,
+      steps: steps,
+    );
+  }
+
+  final String slug;
+  final String name;
+  final String description;
+  final String triggerType;
+  final String? scheduleTime;
+  final List<int>? scheduleDays;
+  final List<RoutineStepItem> steps;
+}
+
+class RoutineRunStepResultItem {
+  const RoutineRunStepResultItem({
+    required this.stepType,
+    required this.status,
+    required this.summary,
+    required this.data,
+  });
+
+  factory RoutineRunStepResultItem.fromJson(Map<String, dynamic> json) {
+    return RoutineRunStepResultItem(
+      stepType: (json['step_type'] ?? '').toString(),
+      status: (json['status'] ?? 'completed').toString(),
+      summary: (json['summary'] ?? '').toString(),
+      data: _asStringMap(json['data']),
+    );
+  }
+
+  final String stepType;
+  final String status;
+  final String summary;
+  final Map<String, dynamic> data;
+}
+
+class RoutineRunItem {
+  const RoutineRunItem({
+    required this.id,
+    required this.routineId,
+    required this.status,
+    required this.summaryText,
+    required this.stepResults,
+    required this.proposalsCreated,
+    required this.proposals,
+    required this.triggeredBy,
+    required this.createdAt,
+  });
+
+  factory RoutineRunItem.fromJson(Map<String, dynamic> json) {
+    final rawStepResults = json['step_results'];
+    final stepResults = rawStepResults is List
+        ? rawStepResults
+              .whereType<Map>()
+              .map(
+                (item) => RoutineRunStepResultItem.fromJson(_asStringMap(item)),
+              )
+              .toList()
+        : const <RoutineRunStepResultItem>[];
+    final rawProposals = json['proposals'];
+    final proposals = rawProposals is List
+        ? rawProposals
+              .whereType<Map>()
+              .map((item) => ActionProposalItem.fromJson(_asStringMap(item)))
+              .toList()
+        : const <ActionProposalItem>[];
+    return RoutineRunItem(
+      id: (json['id'] ?? '').toString(),
+      routineId: (json['routine_id'] ?? '').toString(),
+      status: (json['status'] ?? 'completed').toString(),
+      summaryText: (json['summary_text'] ?? '').toString(),
+      stepResults: stepResults,
+      proposalsCreated: _asInt(json['proposals_created']),
+      proposals: proposals,
+      triggeredBy: (json['triggered_by'] ?? 'manual').toString(),
+      createdAt: _parseDateTime(json['created_at']),
+    );
+  }
+
+  final String id;
+  final String routineId;
+  final String status;
+  final String summaryText;
+  final List<RoutineRunStepResultItem> stepResults;
+  final int proposalsCreated;
+  final List<ActionProposalItem> proposals;
+  final String triggeredBy;
+  final DateTime createdAt;
+}

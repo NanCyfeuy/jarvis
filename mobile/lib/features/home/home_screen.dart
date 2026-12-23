@@ -421,6 +421,293 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _openCreateRoutineSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.jarvis.bgSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(JarvisRadii.card),
+        ),
+      ),
+      builder: (_) => _CreateRoutineSheet(controller: widget.controller),
+    );
+  }
+
+  String _formatRoutineSubtitle(RoutineItem routine) {
+    final stepCount = routine.steps.length;
+    final stepLabel = stepCount == 1 ? '1 step' : '$stepCount steps';
+    final scheduleTime = routine.scheduleTime?.trim();
+    if (routine.triggerType == 'schedule' &&
+        scheduleTime != null &&
+        scheduleTime.isNotEmpty) {
+      return '$scheduleTime · $stepLabel';
+    }
+    return 'Manual · $stepLabel';
+  }
+
+  Widget _buildRoutinesCard(JarvisTokens tokens, TextTheme textTheme) {
+    final routines = widget.controller.routines;
+    final presets = widget.controller.routinePresets;
+    final lastRun = widget.controller.lastRoutineRun;
+    final isSubmitting = widget.controller.isSubmittingRoutine;
+    final installedSlugs = routines
+        .map((r) => r.slug)
+        .whereType<String>()
+        .toSet();
+    final availablePresets = presets
+        .where((preset) => !installedSlugs.contains(preset.slug))
+        .toList();
+
+    return Container(
+      key: const Key('home_routines_card'),
+      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.auto_awesome_outlined,
+                size: 16,
+                color: tokens.brandAccent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Routines',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleSmall,
+                ),
+              ),
+              const SizedBox(width: 6),
+              FilledButton(
+                key: const Key('home_routines_new_btn'),
+                onPressed: isSubmitting ? null : _openCreateRoutineSheet,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('+ New'),
+              ),
+            ],
+          ),
+          if (routines.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (var i = 0; i < routines.length; i++) ...[
+              if (i > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Divider(color: tokens.borderSubtle, height: 1),
+                ),
+              _buildRoutineRow(routines[i], tokens, textTheme),
+            ],
+          ],
+          if (availablePresets.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Quick Presets',
+              style: textTheme.labelSmall?.copyWith(color: tokens.textMuted),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final preset in availablePresets)
+                  OutlinedButton(
+                    key: Key('home_routine_install_${preset.slug}'),
+                    onPressed: isSubmitting
+                        ? null
+                        : () => widget.controller.installRoutinePreset(
+                            preset.slug,
+                          ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 34),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text('+ ${preset.name}'),
+                  ),
+              ],
+            ),
+          ],
+          if (routines.isEmpty && availablePresets.isEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'No routines configured yet.',
+              style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            ),
+          ],
+          if (lastRun != null) ...[
+            const SizedBox(height: 10),
+            _buildLastRoutineRunBanner(lastRun, tokens, textTheme),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoutineRow(
+    RoutineItem routine,
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    final isBusy = widget.controller.busyRoutineIds.contains(routine.id);
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                routine.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: routine.isEnabled
+                      ? tokens.textPrimary
+                      : tokens.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                _formatRoutineSubtitle(routine),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.textSecondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 4),
+        Switch(
+          key: Key('home_routine_toggle_${routine.id}'),
+          value: routine.isEnabled,
+          onChanged: isBusy
+              ? null
+              : (_) => widget.controller.toggleRoutineEnabled(routine),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        const SizedBox(width: 4),
+        OutlinedButton(
+          key: Key('home_routine_run_${routine.id}'),
+          onPressed: (!routine.isEnabled || isBusy)
+              ? null
+              : () => widget.controller.runRoutine(routine.id),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 34),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: isBusy
+              ? SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: tokens.brandAccent,
+                  ),
+                )
+              : const Text('Run'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLastRoutineRunBanner(
+    RoutineRunItem run,
+    JarvisTokens tokens,
+    TextTheme textTheme,
+  ) {
+    final normalizedStatus = run.status.toUpperCase();
+    final (fg, bg, border) = switch (normalizedStatus) {
+      'FAILED' => (
+        tokens.semanticDanger,
+        tokens.semanticDangerSurface,
+        tokens.semanticDangerBorder,
+      ),
+      'PARTIAL' => (
+        tokens.semanticWarning,
+        tokens.semanticWarningSurface,
+        tokens.semanticWarningBorder,
+      ),
+      _ => (
+        tokens.semanticSuccess,
+        tokens.bgSurfaceRaised,
+        tokens.borderSubtle,
+      ),
+    };
+
+    return Container(
+      key: const Key('home_routine_last_run_banner'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(JarvisRadii.banner),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _buildBriefingBadge(
+                label: normalizedStatus,
+                fg: fg,
+                bg: bg,
+                border: fg,
+                textTheme: textTheme,
+              ),
+              if (run.proposalsCreated > 0) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${run.proposalsCreated} proposal(s) created',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: tokens.brandAccent,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (run.summaryText.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              run.summaryText.trim(),
+              style: textTheme.bodySmall?.copyWith(color: tokens.textPrimary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildFinanceCard(
     FinanceSummaryItem finance,
     JarvisTokens tokens,
@@ -851,6 +1138,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   _buildFinanceCard(finance, tokens, textTheme),
                 ],
+                const SizedBox(height: JarvisSpacing.sectionGap),
+                _buildRoutinesCard(tokens, textTheme),
                 if (widget.controller.errorMessage != null) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   Container(
@@ -1502,6 +1791,259 @@ class _UpsertBudgetDialogState extends State<_UpsertBudgetDialog> {
           child: const Text('Save Budget'),
         ),
       ],
+    );
+  }
+}
+
+class _CreateRoutineSheet extends StatefulWidget {
+  const _CreateRoutineSheet({required this.controller});
+
+  final HomeController controller;
+
+  @override
+  State<_CreateRoutineSheet> createState() => _CreateRoutineSheetState();
+}
+
+class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
+  static final RegExp _scheduleTimePattern = RegExp(
+    r'^([01]\d|2[0-3]):[0-5]\d$',
+  );
+
+  static const List<(String, String)> _stepOptions = <(String, String)>[
+    ('summarize_tasks', 'Summarize Tasks'),
+    ('check_calendar', 'Check Calendar'),
+    ('summarize_unread_emails', 'Unread Emails'),
+    ('finance_check', 'Finance Check'),
+    ('daily_briefing', 'Daily Briefing'),
+    ('propose_task', 'Propose Task'),
+    ('propose_reminder', 'Propose Reminder'),
+  ];
+
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _scheduleTimeController = TextEditingController(
+    text: '08:00',
+  );
+
+  final Set<String> _selectedSteps = <String>{'summarize_tasks'};
+  String _triggerType = 'manual';
+  String? _nameError;
+  String? _stepsError;
+  String? _scheduleTimeError;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _scheduleTimeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _nameController.text.trim();
+    final isScheduled = _triggerType == 'schedule';
+    final rawScheduleTime = _scheduleTimeController.text.trim();
+
+    String? nameErr;
+    String? stepsErr;
+    String? timeErr;
+
+    if (name.isEmpty) {
+      nameErr = 'Routine name is required.';
+    }
+    if (_selectedSteps.isEmpty) {
+      stepsErr = 'Select at least one step.';
+    }
+    if (isScheduled && !_scheduleTimePattern.hasMatch(rawScheduleTime)) {
+      timeErr = 'Enter time as HH:MM (00:00–23:59).';
+    }
+
+    if (nameErr != null || stepsErr != null || timeErr != null) {
+      setState(() {
+        _nameError = nameErr;
+        _stepsError = stepsErr;
+        _scheduleTimeError = timeErr;
+      });
+      return;
+    }
+
+    setState(() {
+      _nameError = null;
+      _stepsError = null;
+      _scheduleTimeError = null;
+      _submitting = true;
+    });
+
+    final orderedSteps = _stepOptions
+        .map((entry) => entry.$1)
+        .where(_selectedSteps.contains)
+        .toList();
+
+    final ok = await widget.controller.createCustomRoutine(
+      name: name,
+      stepTypes: orderedSteps,
+      triggerType: _triggerType,
+      scheduleTime: isScheduled ? rawScheduleTime : null,
+    );
+
+    if (!mounted) {
+      return;
+    }
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        _submitting = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        JarvisSpacing.screenHorizontal,
+        16,
+        JarvisSpacing.screenHorizontal,
+        16 + bottomInset,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('New Routine', style: textTheme.titleMedium),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('create_routine_name_field'),
+              controller: _nameController,
+              decoration: InputDecoration(
+                labelText: 'Routine Name',
+                hintText: 'e.g. Friday Pulse',
+                errorText: _nameError,
+              ),
+              onChanged: (_) {
+                if (_nameError != null) {
+                  setState(() => _nameError = null);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Steps',
+              style: textTheme.labelMedium?.copyWith(color: tokens.textMuted),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (stepType, label) in _stepOptions)
+                  FilterChip(
+                    key: Key('create_routine_step_$stepType'),
+                    label: Text(label),
+                    selected: _selectedSteps.contains(stepType),
+                    onSelected: _submitting
+                        ? null
+                        : (selected) {
+                            setState(() {
+                              if (selected) {
+                                _selectedSteps.add(stepType);
+                              } else {
+                                _selectedSteps.remove(stepType);
+                              }
+                              if (_stepsError != null &&
+                                  _selectedSteps.isNotEmpty) {
+                                _stepsError = null;
+                              }
+                            });
+                          },
+                  ),
+              ],
+            ),
+            if (_stepsError != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _stepsError!,
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.semanticDanger,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              'Trigger',
+              style: textTheme.labelMedium?.copyWith(color: tokens.textMuted),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Manual'),
+                  selected: _triggerType == 'manual',
+                  onSelected: _submitting
+                      ? null
+                      : (_) => setState(() {
+                          _triggerType = 'manual';
+                          _scheduleTimeError = null;
+                        }),
+                ),
+                ChoiceChip(
+                  label: const Text('Scheduled'),
+                  selected: _triggerType == 'schedule',
+                  onSelected: _submitting
+                      ? null
+                      : (_) => setState(() => _triggerType = 'schedule'),
+                ),
+              ],
+            ),
+            if (_triggerType == 'schedule') ...[
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('create_routine_schedule_time_field'),
+                controller: _scheduleTimeController,
+                decoration: InputDecoration(
+                  labelText: 'Schedule Time (HH:MM)',
+                  hintText: '08:00',
+                  errorText: _scheduleTimeError,
+                ),
+                onChanged: (_) {
+                  if (_scheduleTimeError != null) {
+                    setState(() => _scheduleTimeError = null);
+                  }
+                },
+              ),
+            ],
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('create_routine_submit_btn'),
+                onPressed: _submitting ? null : _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: tokens.brandAccent,
+                  foregroundColor: tokens.brandOnAccent,
+                ),
+                child: _submitting
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tokens.brandOnAccent,
+                        ),
+                      )
+                    : const Text('Create Routine'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

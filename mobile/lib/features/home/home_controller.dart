@@ -18,8 +18,12 @@ class HomeController extends ChangeNotifier {
   DailyBriefingItem? _briefing;
   CalendarEventsSnapshot? _calendarEvents;
   FinanceSummaryItem? _financeSummary;
+  List<RoutineItem> _routines = const <RoutineItem>[];
+  List<RoutinePresetItem> _routinePresets = const <RoutinePresetItem>[];
+  RoutineRunItem? _lastRoutineRun;
   bool _isRefreshingBriefing = false;
   bool _isSubmittingFinance = false;
+  bool _isSubmittingRoutine = false;
   bool? _smartSlotConfigured;
   List<ActionProposalItem> _pendingProposals = const <ActionProposalItem>[];
   List<ActionProposalItem> _recentExecuted = const <ActionProposalItem>[];
@@ -28,14 +32,20 @@ class HomeController extends ChangeNotifier {
   String? _errorMessage;
   final Set<String> _busyProposalIds = <String>{};
   final Set<String> _busyTaskIds = <String>{};
+  final Set<String> _busyRoutineIds = <String>{};
   bool _disposed = false;
 
   DashboardSummary? get summary => _summary;
   DailyBriefingItem? get briefing => _briefing;
   CalendarEventsSnapshot? get calendarEvents => _calendarEvents;
   FinanceSummaryItem? get financeSummary => _financeSummary;
+  List<RoutineItem> get routines => List<RoutineItem>.unmodifiable(_routines);
+  List<RoutinePresetItem> get routinePresets =>
+      List<RoutinePresetItem>.unmodifiable(_routinePresets);
+  RoutineRunItem? get lastRoutineRun => _lastRoutineRun;
   bool get isRefreshingBriefing => _isRefreshingBriefing;
   bool get isSubmittingFinance => _isSubmittingFinance;
+  bool get isSubmittingRoutine => _isSubmittingRoutine;
   bool? get smartSlotConfigured => _smartSlotConfigured;
   List<ActionProposalItem> get pendingProposals =>
       List<ActionProposalItem>.unmodifiable(_pendingProposals);
@@ -46,6 +56,7 @@ class HomeController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   Set<String> get busyProposalIds => Set<String>.unmodifiable(_busyProposalIds);
   Set<String> get busyTaskIds => Set<String>.unmodifiable(_busyTaskIds);
+  Set<String> get busyRoutineIds => Set<String>.unmodifiable(_busyRoutineIds);
 
   void _safeNotify() {
     if (!_disposed) {
@@ -160,6 +171,52 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  Future<List<RoutineItem>> _fetchRoutines() async {
+    try {
+      final decoded = await _apiClient.getJson('/api/v1/routines');
+      if (decoded is! Map<String, dynamic>) {
+        return const <RoutineItem>[];
+      }
+      final rawItems = decoded['items'];
+      if (rawItems is! List) {
+        return const <RoutineItem>[];
+      }
+      return rawItems
+          .whereType<Map>()
+          .map(
+            (item) => RoutineItem.fromJson(
+              item.map((k, v) => MapEntry(k.toString(), v)),
+            ),
+          )
+          .toList();
+    } catch (_) {
+      return const <RoutineItem>[];
+    }
+  }
+
+  Future<List<RoutinePresetItem>> _fetchRoutinePresets() async {
+    try {
+      final decoded = await _apiClient.getJson('/api/v1/routines/presets');
+      if (decoded is! Map<String, dynamic>) {
+        return const <RoutinePresetItem>[];
+      }
+      final rawItems = decoded['items'];
+      if (rawItems is! List) {
+        return const <RoutinePresetItem>[];
+      }
+      return rawItems
+          .whereType<Map>()
+          .map(
+            (item) => RoutinePresetItem.fromJson(
+              item.map((k, v) => MapEntry(k.toString(), v)),
+            ),
+          )
+          .toList();
+    } catch (_) {
+      return const <RoutinePresetItem>[];
+    }
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
@@ -186,6 +243,8 @@ class HomeController extends ChangeNotifier {
         _fetchTodayBriefing(),
         _fetchTodayCalendarEvents(),
         _fetchFinanceSummary(),
+        _fetchRoutines(),
+        _fetchRoutinePresets(),
       ]);
 
       final summaryJson = results[0];
@@ -198,6 +257,8 @@ class HomeController extends ChangeNotifier {
       _briefing = results[4] as DailyBriefingItem?;
       _calendarEvents = results[5] as CalendarEventsSnapshot?;
       _financeSummary = results[6] as FinanceSummaryItem?;
+      _routines = results[7] as List<RoutineItem>;
+      _routinePresets = results[8] as List<RoutinePresetItem>;
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -459,6 +520,174 @@ class HomeController extends ChangeNotifier {
       return false;
     } finally {
       _isSubmittingFinance = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> installRoutinePreset(String slug) async {
+    if (_isSubmittingRoutine) {
+      return false;
+    }
+    _isSubmittingRoutine = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      await _apiClient.postJson('/api/v1/routines/presets/$slug/install');
+      _routines = await _fetchRoutines();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _isSubmittingRoutine = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> createCustomRoutine({
+    required String name,
+    required List<String> stepTypes,
+    String triggerType = 'manual',
+    String? scheduleTime,
+    List<int>? scheduleDays,
+  }) async {
+    if (_isSubmittingRoutine) {
+      return false;
+    }
+    _isSubmittingRoutine = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final trimmedScheduleTime = scheduleTime?.trim();
+      final body = <String, dynamic>{
+        'name': name.trim(),
+        'trigger_type': triggerType,
+        if (trimmedScheduleTime != null && trimmedScheduleTime.isNotEmpty)
+          'schedule_time': trimmedScheduleTime,
+        if (scheduleDays != null && scheduleDays.isNotEmpty)
+          'schedule_days': scheduleDays,
+        'steps': stepTypes
+            .map(
+              (t) => <String, dynamic>{
+                'step_type': t,
+                'config': <String, dynamic>{},
+              },
+            )
+            .toList(),
+      };
+      await _apiClient.postJson('/api/v1/routines', body: body);
+      _routines = await _fetchRoutines();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _isSubmittingRoutine = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> toggleRoutineEnabled(RoutineItem routine) async {
+    if (_busyRoutineIds.contains(routine.id)) {
+      return false;
+    }
+    _busyRoutineIds.add(routine.id);
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final nextEnabled = !routine.isEnabled;
+      final decoded = await _apiClient.patchJson(
+        '/api/v1/routines/${routine.id}',
+        body: <String, dynamic>{'is_enabled': nextEnabled},
+      );
+      final updated = decoded is Map<String, dynamic>
+          ? RoutineItem.fromJson(decoded)
+          : routine.copyWith(isEnabled: nextEnabled);
+      _routines = _routines
+          .map((item) => item.id == routine.id ? updated : item)
+          .toList();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _busyRoutineIds.remove(routine.id);
+      _safeNotify();
+    }
+  }
+
+  Future<bool> deleteRoutine(String routineId) async {
+    if (_busyRoutineIds.contains(routineId)) {
+      return false;
+    }
+    _busyRoutineIds.add(routineId);
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      await _apiClient.delete('/api/v1/routines/$routineId');
+      _routines = _routines.where((item) => item.id != routineId).toList();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _busyRoutineIds.remove(routineId);
+      _safeNotify();
+    }
+  }
+
+  Future<RoutineRunItem?> runRoutine(
+    String routineId, {
+    bool dryRun = false,
+  }) async {
+    if (_busyRoutineIds.contains(routineId)) {
+      return null;
+    }
+    _busyRoutineIds.add(routineId);
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final decoded = await _apiClient.postJson(
+        '/api/v1/routines/$routineId/run',
+        body: <String, dynamic>{'dry_run': dryRun},
+        timeout: _apiClient.startupTimeout,
+      );
+      if (decoded is! Map<String, dynamic>) {
+        return null;
+      }
+      final run = RoutineRunItem.fromJson(decoded);
+      _lastRoutineRun = run;
+      _safeNotify();
+      if (!dryRun) {
+        await load();
+        _onWorkspaceMutated?.call();
+      }
+      return run;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return null;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return null;
+    } finally {
+      _busyRoutineIds.remove(routineId);
       _safeNotify();
     }
   }
