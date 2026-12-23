@@ -7,6 +7,7 @@ from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction
 from app.models.integration import IntegrationConnection
 from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
+from app.models.routine import Routine, RoutineRun
 from app.models.user import LLMConfig, RefreshToken, User, UserPreference
 
 __all__ = [
@@ -24,6 +25,8 @@ __all__ = [
     "Message",
     "RefreshToken",
     "Reminder",
+    "Routine",
+    "RoutineRun",
     "Task",
     "TimestampMixin",
     "User",

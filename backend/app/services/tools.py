@@ -21,6 +21,11 @@ from app.services.gmail import (
 from app.services.memory import list_memories, search_memories
 from app.services.notion import read_notion_page, search_notion_pages
 from app.services.reminder import list_reminders
+from app.services.routine import (
+    execute_routine,
+    list_routines,
+    resolve_routine_by_identifier,
+)
 from app.services.task import list_tasks
 
 _DATETIME_ADAPTER = TypeAdapter(datetime)
@@ -659,6 +664,36 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "required": ["transaction_id"],
         },
     },
+    {
+        "name": "list_routines",
+        "description": "List the user's configured routines.",
+        "parameters": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "run_routine",
+        "description": (
+            "Run one of the user's enabled routines by ID, slug, or case-insensitive name."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "routine": {
+                    "type": "string",
+                    "description": "Routine ID, slug, or case-insensitive name",
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "description": (
+                        "If true, preview steps without mutating state or creating proposals"
+                    ),
+                },
+            },
+            "required": ["routine"],
+        },
+    },
 ]
 
 
@@ -1049,6 +1084,62 @@ async def dispatch_tool_call(
                     f"expense={fin_res.total_expense}, net={fin_res.net_cashflow}"
                 ),
                 output=fin_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "list_routines":
+            routines_res = await list_routines(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {routines_res.total} routine(s)",
+                output=routines_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "run_routine":
+            cfg = settings or get_settings()
+            routine_ref = str(clean_args.get("routine") or "").strip()
+            if not routine_ref:
+                return ToolExecutionResult(
+                    tool_name=tool_name,
+                    state="failed",
+                    summary="Tool error: routine is required",
+                    output={"error": "routine is required"},
+                    proposal=None,
+                )
+            routine_row = await resolve_routine_by_identifier(db, user_id, routine_ref)
+            dry_run = bool(clean_args.get("dry_run", False))
+            run_out = await execute_routine(
+                db,
+                user_id,
+                routine_row.id,
+                cfg,
+                dry_run=dry_run,
+                conversation_id=conversation_id,
+                triggered_by="assistant",
+            )
+            proposal_ids = [p.id for p in run_out.proposals]
+            has_pending = any(p.status == "pending" for p in run_out.proposals)
+            output: dict[str, Any] = {
+                "routine_id": run_out.routine_id,
+                "run_id": run_out.id,
+                "status": run_out.status,
+                "summary_text": run_out.summary_text,
+                "proposals_created": run_out.proposals_created,
+                "proposal_ids": proposal_ids,
+                "requires_user_approval": has_pending,
+            }
+            if has_pending:
+                output["note"] = (
+                    "One or more routine actions created pending proposals awaiting explicit "
+                    "user approval. Do not claim those proposed actions are already executed."
+                )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Routine '{routine_row.name}' finished with status '{run_out.status}'",
+                output=output,
                 proposal=None,
             )
 
