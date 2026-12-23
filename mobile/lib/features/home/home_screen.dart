@@ -2247,8 +2247,14 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
   List<FinanceTransactionItem> _items = const <FinanceTransactionItem>[];
   bool _isLoading = true;
   String? _error;
-  String? _deleteError;
+  String? _actionError;
   final Set<String> _deletingIds = <String>{};
+  final Set<String> _savingIds = <String>{};
+  String? _editingTransactionId;
+  final TextEditingController _editAmountController = TextEditingController();
+  final TextEditingController _editCategoryController = TextEditingController();
+  String? _editAmountError;
+  String? _editCategoryError;
   int _loadGeneration = 0;
 
   @override
@@ -2260,17 +2266,120 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _editAmountController.dispose();
+    _editCategoryController.dispose();
+    super.dispose();
+  }
+
   String get _monthParam =>
       '${_selectedYear.toString().padLeft(4, '0')}-${_selectedMonth.toString().padLeft(2, '0')}';
 
   String get _monthLabel => '${_monthNames[_selectedMonth - 1]} $_selectedYear';
+
+  String _formatEditableAmount(double amount) {
+    if (!amount.isFinite) {
+      return '';
+    }
+    if ((amount - amount.truncateToDouble()).abs() < 0.005) {
+      return amount.truncate().toString();
+    }
+    return amount.toStringAsFixed(2);
+  }
+
+  void _startEditing(FinanceTransactionItem tx) {
+    if (_deletingIds.contains(tx.id) || _savingIds.contains(tx.id)) {
+      return;
+    }
+    setState(() {
+      _editingTransactionId = tx.id;
+      _editAmountController.text = _formatEditableAmount(tx.amount);
+      _editCategoryController.text = tx.category;
+      _editAmountError = null;
+      _editCategoryError = null;
+      _actionError = null;
+    });
+  }
+
+  void _cancelEditing() {
+    if (_editingTransactionId == null &&
+        _editAmountError == null &&
+        _editCategoryError == null) {
+      return;
+    }
+    setState(() {
+      _editingTransactionId = null;
+      _editAmountError = null;
+      _editCategoryError = null;
+    });
+  }
+
+  Future<void> _saveEdit(FinanceTransactionItem tx) async {
+    if (_savingIds.contains(tx.id) || _deletingIds.contains(tx.id)) {
+      return;
+    }
+    final rawAmount = _editAmountController.text.replaceAll(',', '').trim();
+    final parsedAmount = double.tryParse(rawAmount);
+    String? amountError;
+    if (rawAmount.isEmpty ||
+        parsedAmount == null ||
+        !parsedAmount.isFinite ||
+        parsedAmount <= 0) {
+      amountError = 'Enter a positive amount';
+    }
+    final trimmedCategory = _editCategoryController.text.trim().toLowerCase();
+    String? categoryError;
+    if (trimmedCategory.isEmpty) {
+      categoryError = 'Category is required';
+    }
+    if (amountError != null || categoryError != null) {
+      setState(() {
+        _editAmountError = amountError;
+        _editCategoryError = categoryError;
+      });
+      return;
+    }
+
+    setState(() {
+      _savingIds.add(tx.id);
+      _editAmountError = null;
+      _editCategoryError = null;
+      _actionError = null;
+    });
+
+    final updated = await widget.controller.updateTransaction(
+      tx.id,
+      amount: parsedAmount,
+      category: trimmedCategory,
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _savingIds.remove(tx.id);
+      if (updated != null) {
+        _items = _items
+            .map((item) => item.id == tx.id ? updated : item)
+            .toList();
+        if (_editingTransactionId == tx.id) {
+          _editingTransactionId = null;
+          _editAmountError = null;
+          _editCategoryError = null;
+        }
+      } else {
+        _actionError =
+            widget.controller.errorMessage ?? 'Failed to update transaction.';
+      }
+    });
+  }
 
   Future<void> _load() async {
     final generation = ++_loadGeneration;
     setState(() {
       _isLoading = true;
       _error = null;
-      _deleteError = null;
+      _actionError = null;
     });
     try {
       final items = await widget.controller.fetchTransactions(
@@ -2305,6 +2414,7 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
       month = 1;
       year += 1;
     }
+    _cancelEditing();
     setState(() {
       _selectedYear = year;
       _selectedMonth = month;
@@ -2316,6 +2426,7 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
     if (_selectedType == txType) {
       return;
     }
+    _cancelEditing();
     setState(() {
       _selectedType = txType;
     });
@@ -2332,7 +2443,7 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
   }
 
   Future<void> _confirmAndDelete(FinanceTransactionItem tx) async {
-    if (_deletingIds.contains(tx.id)) {
+    if (_deletingIds.contains(tx.id) || _savingIds.contains(tx.id)) {
       return;
     }
     final itemCurrency = tx.currency.trim().isNotEmpty
@@ -2375,7 +2486,7 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
 
     setState(() {
       _deletingIds.add(tx.id);
-      _deleteError = null;
+      _actionError = null;
     });
     final ok = await widget.controller.deleteTransaction(tx.id);
     if (!mounted) {
@@ -2385,8 +2496,13 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
       _deletingIds.remove(tx.id);
       if (ok) {
         _items = _items.where((item) => item.id != tx.id).toList();
+        if (_editingTransactionId == tx.id) {
+          _editingTransactionId = null;
+          _editAmountError = null;
+          _editCategoryError = null;
+        }
       } else {
-        _deleteError =
+        _actionError =
             widget.controller.errorMessage ?? 'Failed to delete transaction.';
       }
     });
@@ -2396,111 +2512,119 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
+    final viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
 
-    return SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            JarvisSpacing.screenHorizontal,
-            16,
-            JarvisSpacing.screenHorizontal,
-            16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Transaction History',
-                      style: textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close, size: 20),
-                    tooltip: 'Close',
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                decoration: BoxDecoration(
-                  color: tokens.bgSurfaceRaised,
-                  borderRadius: BorderRadius.circular(JarvisRadii.button),
-                  border: Border.all(color: tokens.borderSubtle),
-                ),
-                child: Row(
+    return Padding(
+      padding: EdgeInsets.only(bottom: viewInsetsBottom),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              JarvisSpacing.screenHorizontal,
+              16,
+              JarvisSpacing.screenHorizontal,
+              16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    IconButton(
-                      key: const Key('finance_history_prev_month'),
-                      onPressed: () => _shiftMonth(-1),
-                      icon: const Icon(Icons.chevron_left),
-                      tooltip: 'Previous month',
-                      visualDensity: VisualDensity.compact,
-                    ),
                     Expanded(
-                      child: Center(
-                        child: Text(
-                          _monthLabel,
-                          key: const Key('finance_history_month_label'),
-                          style: textTheme.titleSmall,
-                        ),
+                      child: Text(
+                        'Transaction History',
+                        style: textTheme.titleMedium,
                       ),
                     ),
                     IconButton(
-                      key: const Key('finance_history_next_month'),
-                      onPressed: () => _shiftMonth(1),
-                      icon: const Icon(Icons.chevron_right),
-                      tooltip: 'Next month',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close, size: 20),
+                      tooltip: 'Close',
                       visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  ChoiceChip(
-                    label: const Text('All'),
-                    selected: _selectedType == null,
-                    onSelected: (_) => _selectType(null),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Expense'),
-                    selected: _selectedType == 'expense',
-                    onSelected: (_) => _selectType('expense'),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Income'),
-                    selected: _selectedType == 'income',
-                    onSelected: (_) => _selectType('income'),
-                  ),
-                ],
-              ),
-              if (_deleteError != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _deleteError!,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: tokens.semanticDanger,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.bgSurfaceRaised,
+                    borderRadius: BorderRadius.circular(JarvisRadii.button),
+                    border: Border.all(color: tokens.borderSubtle),
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        key: const Key('finance_history_prev_month'),
+                        onPressed: () => _shiftMonth(-1),
+                        icon: const Icon(Icons.chevron_left),
+                        tooltip: 'Previous month',
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            _monthLabel,
+                            key: const Key('finance_history_month_label'),
+                            style: textTheme.titleSmall,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('finance_history_next_month'),
+                        onPressed: () => _shiftMonth(1),
+                        icon: const Icon(Icons.chevron_right),
+                        tooltip: 'Next month',
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('All'),
+                      selected: _selectedType == null,
+                      onSelected: (_) => _selectType(null),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Expense'),
+                      selected: _selectedType == 'expense',
+                      onSelected: (_) => _selectType('expense'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Income'),
+                      selected: _selectedType == 'income',
+                      onSelected: (_) => _selectType('income'),
+                    ),
+                  ],
+                ),
+                if (_actionError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _actionError!,
+                    key: const Key('finance_history_action_error'),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.semanticDanger,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Flexible(
+                  child: _buildBody(tokens, textTheme),
+                ),
               ],
-              const SizedBox(height: 12),
-              Flexible(
-                child: _buildBody(tokens, textTheme),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -2579,66 +2703,192 @@ class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
         final amountText =
             '${isIncome ? '+' : '-'}${formatMoney(tx.amount, itemCurrency)}';
         final isDeleting = _deletingIds.contains(tx.id);
+        final isSaving = _savingIds.contains(tx.id);
+        final isEditing = _editingTransactionId == tx.id;
         final title = tx.description.trim().isNotEmpty
             ? tx.description.trim()
             : tx.category;
 
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: tokens.textPrimary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${tx.category} · ${_formatLocalTime(tx.occurredAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: tokens.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 136),
+                  child: Text(
+                    amountText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: tokens.textPrimary,
-                      fontWeight: FontWeight.w500,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: isIncome
+                          ? tokens.semanticSuccess
+                          : tokens.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${tx.category} · ${_formatLocalTime(tx.occurredAt)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: tokens.textMuted,
-                    ),
+                ),
+                const SizedBox(width: 2),
+                IconButton(
+                  key: Key('finance_tx_edit_${tx.id}'),
+                  onPressed: (isDeleting || isSaving)
+                      ? null
+                      : () {
+                          if (isEditing) {
+                            _cancelEditing();
+                          } else {
+                            _startEditing(tx);
+                          }
+                        },
+                  icon: Icon(
+                    Icons.edit_outlined,
+                    size: 18,
+                    color: isEditing ? tokens.brandAccent : tokens.textMuted,
                   ),
-                ],
-              ),
+                  tooltip: 'Edit transaction',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  padding: EdgeInsets.zero,
+                ),
+                IconButton(
+                  key: Key('finance_tx_delete_${tx.id}'),
+                  onPressed: (isDeleting || isSaving)
+                      ? null
+                      : () => _confirmAndDelete(tx),
+                  icon: isDeleting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          Icons.delete_outline,
+                          size: 18,
+                          color: tokens.textMuted,
+                        ),
+                  tooltip: 'Delete transaction',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  padding: EdgeInsets.zero,
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            Text(
-              amountText,
-              style: textTheme.labelMedium?.copyWith(
-                color: isIncome ? tokens.semanticSuccess : tokens.textPrimary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            const SizedBox(width: 2),
-            IconButton(
-              key: Key('finance_tx_delete_${tx.id}'),
-              onPressed: isDeleting ? null : () => _confirmAndDelete(tx),
-              icon: isDeleting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      Icons.delete_outline,
-                      size: 18,
-                      color: tokens.textMuted,
+            if (isEditing) ...[
+              const SizedBox(height: 8),
+              Container(
+                key: Key('finance_tx_editor_${tx.id}'),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: tokens.bgSurfaceRaised,
+                  borderRadius: BorderRadius.circular(JarvisRadii.button),
+                  border: Border.all(color: tokens.borderSubtle),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      key: Key('finance_tx_edit_amount_${tx.id}'),
+                      controller: _editAmountController,
+                      enabled: !isSaving,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Amount ($itemCurrency)',
+                        isDense: true,
+                        errorText: _editAmountError,
+                      ),
+                      onChanged: (_) {
+                        if (_editAmountError != null) {
+                          setState(() => _editAmountError = null);
+                        }
+                      },
                     ),
-              tooltip: 'Delete transaction',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              padding: EdgeInsets.zero,
-            ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: Key('finance_tx_edit_category_${tx.id}'),
+                      controller: _editCategoryController,
+                      enabled: !isSaving,
+                      decoration: InputDecoration(
+                        labelText: 'Category',
+                        isDense: true,
+                        errorText: _editCategoryError,
+                      ),
+                      onChanged: (_) {
+                        if (_editCategoryError != null) {
+                          setState(() => _editCategoryError = null);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          key: Key('finance_tx_edit_cancel_${tx.id}'),
+                          onPressed: isSaving ? null : _cancelEditing,
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          key: Key('finance_tx_edit_save_${tx.id}'),
+                          onPressed: isSaving ? null : () => _saveEdit(tx),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: tokens.brandAccent,
+                            foregroundColor: tokens.brandOnAccent,
+                          ),
+                          child: isSaving
+                              ? SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: tokens.brandOnAccent,
+                                  ),
+                                )
+                              : const Text('Save'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         );
       },

@@ -548,6 +548,71 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  Future<FinanceTransactionItem?> updateTransaction(
+    String transactionId, {
+    double? amount,
+    String? category,
+  }) async {
+    if (_busyTransactionIds.contains(transactionId)) {
+      return null;
+    }
+    final body = <String, dynamic>{};
+    if (amount != null) {
+      if (!amount.isFinite || amount <= 0) {
+        return null;
+      }
+      body['amount'] = amount;
+    }
+    if (category != null) {
+      final trimmed = category.trim().toLowerCase();
+      if (trimmed.isEmpty) {
+        return null;
+      }
+      body['category'] = trimmed;
+    }
+    if (body.isEmpty) {
+      return null;
+    }
+
+    _busyTransactionIds.add(transactionId);
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final decoded = await _apiClient.patchJson(
+        '/api/v1/finance/transactions/$transactionId',
+        body: body,
+      );
+      if (decoded is! Map<String, dynamic>) {
+        return null;
+      }
+      final updated = FinanceTransactionItem.fromJson(decoded);
+      final refreshed = await Future.wait<dynamic>([
+        _fetchFinanceSummary(),
+        _fetchTodayBriefing(),
+      ]);
+      final nextFinance = refreshed[0] as FinanceSummaryItem?;
+      if (nextFinance != null) {
+        _financeSummary = nextFinance;
+      }
+      final nextBriefing = refreshed[1] as DailyBriefingItem?;
+      if (nextBriefing != null) {
+        _briefing = nextBriefing;
+      }
+      _onWorkspaceMutated?.call();
+      return updated;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return null;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return null;
+    } finally {
+      _busyTransactionIds.remove(transactionId);
+      _safeNotify();
+    }
+  }
+
   Future<bool> upsertBudget({
     required String category,
     required double monthlyLimit,
