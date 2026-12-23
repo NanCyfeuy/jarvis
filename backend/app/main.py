@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.services.routine_scheduler import routine_scheduler_loop
 
 logger = logging.getLogger(__name__)
@@ -56,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.settings = cfg
     application.state.db_engine = db_engine
     application.state.db_session_factory = db_session_factory
+    application.state.vision_rate_limiter = SlidingWindowRateLimiter()
 
     application.add_middleware(
         CORSMiddleware,
@@ -86,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "details": details,
                 }
             },
+            headers=exc.headers,
         )
 
     @application.exception_handler(RequestValidationError)

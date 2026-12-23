@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     jarvis_routine_scheduler_enabled: bool = True
     jarvis_routine_scheduler_poll_seconds: int = 60
 
+    jarvis_allow_private_ics_urls: bool | None = None
+    jarvis_vision_rate_limit_per_minute: int = 10
+
     database_url: str = "sqlite+aiosqlite:///./data/jarvis.db"
 
     jarvis_jwt_secret: str = DEFAULT_DEV_JWT_SECRET
@@ -51,6 +54,12 @@ class Settings(BaseSettings):
     notion_oauth_client_id: str = ""
     notion_oauth_client_secret: str = ""
     notion_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/notion/callback"
+
+    @property
+    def allow_private_ics_urls(self) -> bool:
+        if self.jarvis_allow_private_ics_urls is not None:
+            return self.jarvis_allow_private_ics_urls
+        return self.jarvis_env.strip().lower() in {"development", "test"}
 
     @property
     def cors_origins_list(self) -> list[str]:

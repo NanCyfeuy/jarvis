@@ -1,7 +1,7 @@
 import re
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 
 import httpx
 from fastapi import HTTPException, status
@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.url_safety import validate_ics_url
 from app.models.integration import IntegrationConnection
 from app.schemas.calendar import (
     CalendarConflictItem,
@@ -27,6 +28,34 @@ GOOGLE_CALENDAR_EVENTS_URL = (
 )
 
 _ICS_UNESCAPE_RE = re.compile(r"\\([\\,;nN])")
+_REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
+
+
+async def _fetch_ics_with_safe_redirects(
+    client: httpx.AsyncClient,
+    ics_url: str,
+    *,
+    allow_private: bool,
+    max_redirects: int = 3,
+) -> httpx.Response:
+    current_url = ics_url
+    for _ in range(max_redirects + 1):
+        resp = await client.get(current_url, follow_redirects=False)
+        if resp.status_code not in _REDIRECT_STATUS_CODES:
+            return resp
+        location = resp.headers.get("location")
+        if not location:
+            return resp
+        next_url = urljoin(current_url, location.strip())
+        current_url = validate_ics_url(next_url, allow_private=allow_private)
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={
+            "code": "CALENDAR_UPSTREAM_UNAVAILABLE",
+            "message": "Calendar feed exceeded maximum redirect limit",
+            "details": {"provider": "google_calendar"},
+        },
+    )
 
 
 def _unescape_ics_text(value: str) -> str:
@@ -317,12 +346,29 @@ async def list_calendar_events(
                     "details": {"provider": "google_calendar"},
                 },
             )
+        allow_private = settings.allow_private_ics_urls
+        ics_url = validate_ics_url(ics_url, allow_private=allow_private)
         try:
             if http_client is not None:
-                resp = await http_client.get(ics_url)
+                if allow_private:
+                    resp = await http_client.get(ics_url)
+                else:
+                    resp = await _fetch_ics_with_safe_redirects(
+                        http_client,
+                        ics_url,
+                        allow_private=False,
+                    )
             else:
-                async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
-                    resp = await client.get(ics_url)
+                if allow_private:
+                    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+                        resp = await client.get(ics_url)
+                else:
+                    async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
+                        resp = await _fetch_ics_with_safe_redirects(
+                            client,
+                            ics_url,
+                            allow_private=False,
+                        )
         except httpx.HTTPError as err:
             sanitized = _sanitize_error_text(str(err), (ics_url,))
             raise HTTPException(

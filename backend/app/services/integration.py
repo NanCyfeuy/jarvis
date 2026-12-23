@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.security import decode_token, decrypt_secret, encrypt_secret
+from app.core.url_safety import validate_ics_url
 from app.models.integration import IntegrationConnection
 from app.schemas.integration import (
     IntegrationAuthType,
@@ -630,7 +631,14 @@ async def connect_direct_integration(
             },
         )
 
-    cred_payload = {req.auth_type: req.credential}
+    credential = req.credential
+    if req.auth_type == "ics_url":
+        credential = validate_ics_url(
+            req.credential,
+            allow_private=settings.allow_private_ics_urls,
+        )
+
+    cred_payload = {req.auth_type: credential}
     encrypted = encrypt_secret(json.dumps(cred_payload), settings.jarvis_encryption_key)
 
     existing = (

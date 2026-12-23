@@ -1,10 +1,10 @@
 import asyncio
 import logging
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -21,33 +21,33 @@ logger = logging.getLogger(__name__)
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
-def is_routine_due(
+def _compute_scheduled_start_utc(
     routine: Routine,
     *,
     now_utc: datetime,
     user_timezone: str,
     quiet_hours: dict[str, Any] | None = None,
     window_minutes: int = 15,
-) -> bool:
+) -> datetime | None:
     if not routine.is_enabled or routine.trigger_type != "schedule":
-        return False
+        return None
     if not isinstance(routine.schedule_time, str) or not _HHMM_RE.fullmatch(
         routine.schedule_time
     ):
-        return False
+        return None
 
     now_utc_aware = ensure_utc(now_utc)
     if now_utc_aware is None:
-        return False
+        return None
 
     zone, _ = resolve_timezone(user_timezone)
     now_local = now_utc_aware.astimezone(zone)
 
     if is_quiet_hours_active(quiet_hours, now_local):
-        return False
+        return None
 
     if routine.schedule_days and now_local.weekday() not in routine.schedule_days:
-        return False
+        return None
 
     sched_hour = int(routine.schedule_time[:2])
     sched_min = int(routine.schedule_time[3:5])
@@ -60,14 +60,35 @@ def is_routine_due(
 
     delta_sec = (now_local - scheduled_local).total_seconds()
     if not (0 <= delta_sec < window_minutes * 60):
-        return False
+        return None
 
+    scheduled_start_utc = scheduled_local.astimezone(UTC)
     if routine.last_run_at is not None:
         last_run_utc = ensure_utc(routine.last_run_at)
-        if last_run_utc is not None and last_run_utc.astimezone(zone) >= scheduled_local:
-            return False
+        if last_run_utc is not None and last_run_utc >= scheduled_start_utc:
+            return None
 
-    return True
+    return scheduled_start_utc
+
+
+def is_routine_due(
+    routine: Routine,
+    *,
+    now_utc: datetime,
+    user_timezone: str,
+    quiet_hours: dict[str, Any] | None = None,
+    window_minutes: int = 15,
+) -> bool:
+    return (
+        _compute_scheduled_start_utc(
+            routine,
+            now_utc=now_utc,
+            user_timezone=user_timezone,
+            quiet_hours=quiet_hours,
+            window_minutes=window_minutes,
+        )
+        is not None
+    )
 
 
 async def run_due_scheduled_routines(
@@ -89,7 +110,7 @@ async def run_due_scheduled_routines(
 
     routines = (await db.execute(stmt)).scalars().all()
     prefs_by_user: dict[str, tuple[str, dict[str, Any] | None]] = {}
-    due_targets: list[tuple[str, str]] = []
+    due_targets: list[tuple[str, str, datetime]] = []
 
     for routine in routines:
         pref_data = prefs_by_user.get(routine.user_id)
@@ -99,18 +120,37 @@ async def run_due_scheduled_routines(
             prefs_by_user[routine.user_id] = pref_data
 
         user_tz, quiet_hours = pref_data
-        if is_routine_due(
+        scheduled_start_utc = _compute_scheduled_start_utc(
             routine,
             now_utc=effective_now,
             user_timezone=user_tz,
             quiet_hours=quiet_hours,
             window_minutes=window_minutes,
-        ):
-            due_targets.append((routine.id, routine.user_id))
+        )
+        if scheduled_start_utc is not None:
+            due_targets.append((routine.id, routine.user_id, scheduled_start_utc))
 
     executed: list[RoutineRunOut] = []
-    for routine_id, routine_user_id in due_targets:
+    for routine_id, routine_user_id, scheduled_start_utc in due_targets:
         try:
+            claim_stmt = (
+                update(Routine)
+                .where(
+                    Routine.id == routine_id,
+                    Routine.user_id == routine_user_id,
+                    Routine.is_enabled.is_(True),
+                    or_(
+                        Routine.last_run_at.is_(None),
+                        Routine.last_run_at < scheduled_start_utc,
+                    ),
+                )
+                .values(last_run_at=effective_now)
+            )
+            claim_res = await db.execute(claim_stmt)
+            await db.commit()
+            if (claim_res.rowcount or 0) != 1:
+                continue
+
             run_out = await execute_routine(
                 db,
                 routine_user_id,
@@ -137,14 +177,21 @@ async def routine_scheduler_loop(
     session_factory: Any,
     settings: Settings,
     stop_event: asyncio.Event,
+    *,
+    tick_lock: asyncio.Lock | None = None,
 ) -> None:
     poll_seconds = max(5, settings.jarvis_routine_scheduler_poll_seconds)
+    lock = tick_lock or asyncio.Lock()
     while not stop_event.is_set():
-        try:
-            async with session_factory() as db:
-                await run_due_scheduled_routines(db, settings)
-        except Exception:
-            logger.warning("Routine scheduler tick failed", exc_info=True)
+        if lock.locked():
+            logger.debug("Skipping routine scheduler tick: previous tick is still running")
+        else:
+            async with lock:
+                try:
+                    async with session_factory() as db:
+                        await run_due_scheduled_routines(db, settings)
+                except Exception:
+                    logger.warning("Routine scheduler tick failed", exc_info=True)
 
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=poll_seconds)
