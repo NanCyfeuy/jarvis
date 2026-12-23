@@ -689,3 +689,255 @@ async def test_holdout_finance_summary_month_validation_and_exact_filtering(
         )
         assert may.status_code == 200
         assert may.json()["total_expense"] == 50000.0
+
+
+@pytest.mark.asyncio
+async def test_finance_transactions_month_filter_invalid_month_rejected(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "fin_tx_month_invalid.db"
+    async for client, _app, _cfg in _make_app_client(db_path):
+        headers, _uid = await _setup_owner(client)
+
+        for bad_month in ("2026-13", "2026-00", "2026/05", "abc", ""):
+            res = await client.get(
+                "/api/v1/finance/transactions",
+                params={"month": bad_month},
+                headers=headers,
+            )
+            assert res.status_code == 400, f"expected 400 for {bad_month!r}, got {res.status_code}"
+            assert res.json()["error"]["code"] == "INVALID_MONTH"
+
+
+@pytest.mark.asyncio
+async def test_finance_transactions_month_filter_combined_filters_total_and_order(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "fin_tx_month_combo.db"
+    async for client, _app, _cfg in _make_app_client(db_path):
+        headers, _uid = await _setup_owner(client)
+
+        payloads = [
+            {
+                "tx_type": "expense",
+                "amount": 30000,
+                "category": "food",
+                "description": "May lunch",
+                "occurred_at": "2026-05-20T12:00:00Z",
+            },
+            {
+                "tx_type": "expense",
+                "amount": 40000,
+                "category": "food",
+                "description": "June breakfast",
+                "occurred_at": "2026-06-05T08:00:00Z",
+            },
+            {
+                "tx_type": "expense",
+                "amount": 55000,
+                "category": "food",
+                "description": "June dinner",
+                "occurred_at": "2026-06-18T19:00:00Z",
+            },
+            {
+                "tx_type": "expense",
+                "amount": 25000,
+                "category": "transport",
+                "description": "June grab",
+                "occurred_at": "2026-06-20T09:00:00Z",
+            },
+            {
+                "tx_type": "income",
+                "amount": 5000000,
+                "category": "salary",
+                "description": "June salary",
+                "occurred_at": "2026-06-25T10:00:00Z",
+            },
+            {
+                "tx_type": "expense",
+                "amount": 60000,
+                "category": "food",
+                "description": "July lunch",
+                "occurred_at": "2026-07-02T12:00:00Z",
+            },
+        ]
+        created: dict[str, str] = {}
+        for payload in payloads:
+            r = await client.post("/api/v1/finance/transactions", headers=headers, json=payload)
+            assert r.status_code == 201, r.text
+            created[str(payload["description"])] = r.json()["id"]
+
+        june_all = await client.get(
+            "/api/v1/finance/transactions",
+            params={"month": "2026-06"},
+            headers=headers,
+        )
+        assert june_all.status_code == 200, june_all.text
+        june_data = june_all.json()
+        assert june_data["total"] == 4
+        assert [item["id"] for item in june_data["items"]] == [
+            created["June salary"],
+            created["June grab"],
+            created["June dinner"],
+            created["June breakfast"],
+        ]
+
+        june_food_limited = await client.get(
+            "/api/v1/finance/transactions",
+            params={
+                "month": "2026-06",
+                "tx_type": "expense",
+                "category": "food",
+                "limit": 1,
+            },
+            headers=headers,
+        )
+        assert june_food_limited.status_code == 200, june_food_limited.text
+        limited_data = june_food_limited.json()
+        assert limited_data["total"] == 2
+        assert len(limited_data["items"]) == 1
+        assert limited_data["items"][0]["id"] == created["June dinner"]
+
+        june_window = await client.get(
+            "/api/v1/finance/transactions",
+            params={
+                "month": "2026-06",
+                "start_date": "2026-06-10T00:00:00Z",
+                "end_date": "2026-06-21T00:00:00Z",
+            },
+            headers=headers,
+        )
+        assert june_window.status_code == 200, june_window.text
+        window_data = june_window.json()
+        assert window_data["total"] == 2
+        assert [item["id"] for item in window_data["items"]] == [
+            created["June grab"],
+            created["June dinner"],
+        ]
+
+
+@pytest.mark.asyncio
+async def test_finance_transactions_month_filter_respects_non_utc_timezone(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "fin_tx_month_tz.db"
+    async for client, _app, _cfg in _make_app_client(db_path):
+        headers, _uid = await _setup_owner(client)
+
+        pref = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"timezone": "Asia/Jakarta"},
+        )
+        assert pref.status_code == 200, pref.text
+
+        # 2026-05-31T18:30:00Z == 2026-06-01 01:30 WIB (belongs to 2026-06)
+        r_june = await client.post(
+            "/api/v1/finance/transactions",
+            headers=headers,
+            json={
+                "tx_type": "expense",
+                "amount": 45000,
+                "category": "food",
+                "description": "Late night WIB June 1",
+                "occurred_at": "2026-05-31T18:30:00Z",
+            },
+        )
+        assert r_june.status_code == 201, r_june.text
+        tx_june_id = r_june.json()["id"]
+
+        # 2026-05-31T16:30:00Z == 2026-05-31 23:30 WIB (belongs to 2026-05)
+        r_may = await client.post(
+            "/api/v1/finance/transactions",
+            headers=headers,
+            json={
+                "tx_type": "expense",
+                "amount": 35000,
+                "category": "food",
+                "description": "Late night WIB May 31",
+                "occurred_at": "2026-05-31T16:30:00Z",
+            },
+        )
+        assert r_may.status_code == 201, r_may.text
+        tx_may_id = r_may.json()["id"]
+
+        res_june = await client.get(
+            "/api/v1/finance/transactions",
+            params={"month": "2026-06"},
+            headers=headers,
+        )
+        assert res_june.status_code == 200, res_june.text
+        assert res_june.json()["total"] == 1
+        assert [item["id"] for item in res_june.json()["items"]] == [tx_june_id]
+
+        res_may = await client.get(
+            "/api/v1/finance/transactions",
+            params={"month": "2026-05"},
+            headers=headers,
+        )
+        assert res_may.status_code == 200, res_may.text
+        assert res_may.json()["total"] == 1
+        assert [item["id"] for item in res_may.json()["items"]] == [tx_may_id]
+
+
+@pytest.mark.asyncio
+async def test_holdout_finance_transactions_december_rollover_and_trimmed_month(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "fin_tx_dec_rollover.db"
+    async for client, _app, _cfg in _make_app_client(db_path):
+        headers, _uid = await _setup_owner(client)
+        pref = await client.patch(
+            "/api/v1/preferences",
+            headers=headers,
+            json={"timezone": "Asia/Jakarta"},
+        )
+        assert pref.status_code == 200, pref.text
+
+        # 2026-12-31T16:59:59Z == 2026-12-31 23:59:59 WIB (belongs to 2026-12)
+        r_dec = await client.post(
+            "/api/v1/finance/transactions",
+            headers=headers,
+            json={
+                "tx_type": "expense",
+                "amount": 99000,
+                "category": "food",
+                "description": "New Year Eve WIB",
+                "occurred_at": "2026-12-31T16:59:59Z",
+            },
+        )
+        assert r_dec.status_code == 201, r_dec.text
+        tx_dec_id = r_dec.json()["id"]
+
+        # 2026-12-31T17:00:00Z == 2027-01-01 00:00:00 WIB (exact boundary -> 2027-01)
+        r_jan = await client.post(
+            "/api/v1/finance/transactions",
+            headers=headers,
+            json={
+                "tx_type": "expense",
+                "amount": 120000,
+                "category": "food",
+                "description": "New Year Midnight WIB",
+                "occurred_at": "2026-12-31T17:00:00Z",
+            },
+        )
+        assert r_jan.status_code == 201, r_jan.text
+        tx_jan_id = r_jan.json()["id"]
+
+        res_dec = await client.get(
+            "/api/v1/finance/transactions",
+            params={"month": " 2026-12 "},
+            headers=headers,
+        )
+        assert res_dec.status_code == 200, res_dec.text
+        assert res_dec.json()["total"] == 1
+        assert [item["id"] for item in res_dec.json()["items"]] == [tx_dec_id]
+
+        res_jan = await client.get(
+            "/api/v1/finance/transactions",
+            params={"month": "2027-01"},
+            headers=headers,
+        )
+        assert res_jan.status_code == 200, res_jan.text
+        assert res_jan.json()["total"] == 1
+        assert [item["id"] for item in res_jan.json()["items"]] == [tx_jan_id]
