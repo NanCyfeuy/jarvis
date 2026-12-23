@@ -1,5 +1,6 @@
 # JARVIS — Personal AI Operating Layer
 
+[![CI](https://github.com/NanCyfeuy/jarvis/actions/workflows/ci.yml/badge.svg)](https://github.com/NanCyfeuy/jarvis/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/NanCyfeuy/jarvis)](https://github.com/NanCyfeuy/jarvis/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
