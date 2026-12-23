@@ -543,6 +543,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Filter by category name",
                 },
+                "month": {
+                    "type": "string",
+                    "description": "Optional month filter in YYYY-MM format",
+                },
                 "start_date": {
                     "type": "string",
                     "description": "Start timestamp in ISO 8601 format",
@@ -1042,11 +1046,17 @@ async def dispatch_tool_call(
             )
 
         elif tool_name == "list_transactions":
+            month_val = (
+                str(clean_args["month"])
+                if clean_args.get("month") is not None
+                else None
+            )
             tx_res = await list_transactions(
                 db,
                 user_id,
                 tx_type=clean_args.get("tx_type"),
                 category=clean_args.get("category"),
+                month=month_val,
                 start_date=_parse_optional_datetime(clean_args.get("start_date")),
                 end_date=_parse_optional_datetime(clean_args.get("end_date")),
                 limit=_parse_optional_limit(clean_args.get("limit"), 100),

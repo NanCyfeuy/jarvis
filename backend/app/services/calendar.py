@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.url_safety import validate_ics_url
+from app.core.url_safety import validate_ics_url_async
 from app.models.integration import IntegrationConnection
 from app.schemas.calendar import (
     CalendarConflictItem,
@@ -47,7 +47,7 @@ async def _fetch_ics_with_safe_redirects(
         if not location:
             return resp
         next_url = urljoin(current_url, location.strip())
-        current_url = validate_ics_url(next_url, allow_private=allow_private)
+        current_url = await validate_ics_url_async(next_url, allow_private=allow_private)
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail={
@@ -347,7 +347,7 @@ async def list_calendar_events(
                 },
             )
         allow_private = settings.allow_private_ics_urls
-        ics_url = validate_ics_url(ics_url, allow_private=allow_private)
+        ics_url = await validate_ics_url_async(ics_url, allow_private=allow_private)
         try:
             if http_client is not None:
                 if allow_private:
