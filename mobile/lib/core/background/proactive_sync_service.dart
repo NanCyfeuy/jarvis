@@ -8,6 +8,8 @@ import '../network/api_models.dart';
 import '../network/jarvis_api_client.dart';
 import '../notifications/reminder_notification_service.dart';
 import '../storage/token_storage.dart';
+import 'android_host_check_stub.dart'
+    if (dart.library.io) 'android_host_check_io.dart';
 
 const String kJarvisProactiveSyncUniqueName = 'jarvis_proactive_sync_periodic';
 const String kJarvisProactiveSyncTaskName = 'jarvisProactiveSync';
@@ -204,7 +206,9 @@ abstract class BackgroundSyncScheduler {
 
 class WorkmanagerBackgroundSyncScheduler implements BackgroundSyncScheduler {
   bool get _isAndroid =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      isAndroidHost;
 
   @override
   Future<void> initialize() async {
