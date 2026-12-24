@@ -13,6 +13,7 @@ from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.finance import get_finance_summary, list_transactions
+from app.services.finance_wallets import list_wallets, resolve_wallet_by_ref
 from app.services.gmail import (
     get_gmail_message,
     list_gmail_messages,
@@ -529,6 +530,19 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "list_wallets",
+        "description": "List the user's finance wallets with current balances and currency totals.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "include_archived": {
+                    "type": "boolean",
+                    "description": "Whether to include archived wallets (default false)",
+                },
+            },
+        },
+    },
+    {
         "name": "list_transactions",
         "description": "List the user's personal finance transactions with optional filters.",
         "parameters": {
@@ -542,6 +556,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 "category": {
                     "type": "string",
                     "description": "Filter by category name",
+                },
+                "wallet": {
+                    "type": "string",
+                    "description": "Optional wallet name (case-insensitive) or wallet ID",
                 },
                 "month": {
                     "type": "string",
@@ -581,6 +599,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Short description of the transaction",
                 },
+                "wallet": {
+                    "type": "string",
+                    "description": "Optional wallet name (case-insensitive) or wallet ID",
+                },
                 "category": {
                     "type": "string",
                     "description": "Optional category (auto-categorized if omitted)",
@@ -599,6 +621,36 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["tx_type", "amount", "description"],
+        },
+    },
+    {
+        "name": "transfer_between_wallets",
+        "description": "Transfer money between two wallets of the same currency.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "from_wallet": {
+                    "type": "string",
+                    "description": "Source wallet name (case-insensitive) or wallet ID",
+                },
+                "to_wallet": {
+                    "type": "string",
+                    "description": "Destination wallet name (case-insensitive) or wallet ID",
+                },
+                "amount": {
+                    "type": "number",
+                    "description": "Positive transfer amount",
+                },
+                "occurred_at": {
+                    "type": "string",
+                    "description": "Optional ISO 8601 timestamp when transfer occurred",
+                },
+                "notes": {
+                    "type": "string",
+                    "description": "Optional notes",
+                },
+            },
+            "required": ["from_wallet", "to_wallet", "amount"],
         },
     },
     {
@@ -720,6 +772,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "set_budget",
         "update_savings_goal",
         "delete_transaction",
+        "transfer_between_wallets",
     }
 )
 
@@ -1045,7 +1098,44 @@ async def dispatch_tool_call(
                 proposal=None,
             )
 
+        elif tool_name == "list_wallets":
+            wallets_res = await list_wallets(
+                db,
+                user_id,
+                include_archived=bool(clean_args.get("include_archived", False)),
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {wallets_res.total} wallet(s)",
+                output=wallets_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
         elif tool_name == "list_transactions":
+            wallet_id_filter: str | None = None
+            raw_wallet = clean_args.get("wallet")
+            if raw_wallet is not None and str(raw_wallet).strip():
+                wallet_ref = str(raw_wallet).strip()
+                resolved_wallet, available_names = await resolve_wallet_by_ref(
+                    db, user_id, wallet_ref
+                )
+                if resolved_wallet is None:
+                    avail_str = ", ".join(available_names)
+                    msg = f"Wallet '{wallet_ref}' not found. Available wallets: {avail_str}"
+                    return ToolExecutionResult(
+                        tool_name=tool_name,
+                        state="failed",
+                        summary=msg,
+                        output={
+                            "error": "WALLET_NOT_FOUND",
+                            "message": msg,
+                            "available_wallets": available_names,
+                        },
+                        proposal=None,
+                    )
+                wallet_id_filter = resolved_wallet.id
+
             month_val = (
                 str(clean_args["month"])
                 if clean_args.get("month") is not None
@@ -1056,6 +1146,7 @@ async def dispatch_tool_call(
                 user_id,
                 tx_type=clean_args.get("tx_type"),
                 category=clean_args.get("category"),
+                wallet_id=wallet_id_filter,
                 month=month_val,
                 start_date=_parse_optional_datetime(clean_args.get("start_date")),
                 end_date=_parse_optional_datetime(clean_args.get("end_date")),
@@ -1154,11 +1245,84 @@ async def dispatch_tool_call(
             )
 
         elif tool_name in WRITE_TOOLS:
+            action_payload = dict(clean_args)
+            if tool_name == "record_transaction":
+                raw_wallet = action_payload.pop("wallet", None)
+                if raw_wallet is not None and str(raw_wallet).strip():
+                    wallet_ref = str(raw_wallet).strip()
+                    resolved_wallet, available_names = await resolve_wallet_by_ref(
+                        db, user_id, wallet_ref
+                    )
+                    if resolved_wallet is None:
+                        avail_str = ", ".join(available_names)
+                        msg = f"Wallet '{wallet_ref}' not found. Available wallets: {avail_str}"
+                        return ToolExecutionResult(
+                            tool_name=tool_name,
+                            state="failed",
+                            summary=msg,
+                            output={
+                                "error": "WALLET_NOT_FOUND",
+                                "message": msg,
+                                "available_wallets": available_names,
+                            },
+                            proposal=None,
+                        )
+                    action_payload["wallet_id"] = resolved_wallet.id
+                    action_payload["wallet_name"] = resolved_wallet.name
+            elif tool_name == "transfer_between_wallets":
+                raw_from = action_payload.pop("from_wallet", None)
+                raw_to = action_payload.pop("to_wallet", None)
+                from_ref = str(raw_from or "").strip()
+                to_ref = str(raw_to or "").strip()
+                if not from_ref or not to_ref:
+                    msg = "Both from_wallet and to_wallet are required"
+                    return ToolExecutionResult(
+                        tool_name=tool_name,
+                        state="failed",
+                        summary=msg,
+                        output={"error": "INVALID_PAYLOAD", "message": msg},
+                        proposal=None,
+                    )
+                from_wallet, avail_from = await resolve_wallet_by_ref(db, user_id, from_ref)
+                if from_wallet is None:
+                    avail_str = ", ".join(avail_from)
+                    msg = f"Wallet '{from_ref}' not found. Available wallets: {avail_str}"
+                    return ToolExecutionResult(
+                        tool_name=tool_name,
+                        state="failed",
+                        summary=msg,
+                        output={
+                            "error": "WALLET_NOT_FOUND",
+                            "message": msg,
+                            "available_wallets": avail_from,
+                        },
+                        proposal=None,
+                    )
+                to_wallet, avail_to = await resolve_wallet_by_ref(db, user_id, to_ref)
+                if to_wallet is None:
+                    avail_str = ", ".join(avail_to)
+                    msg = f"Wallet '{to_ref}' not found. Available wallets: {avail_str}"
+                    return ToolExecutionResult(
+                        tool_name=tool_name,
+                        state="failed",
+                        summary=msg,
+                        output={
+                            "error": "WALLET_NOT_FOUND",
+                            "message": msg,
+                            "available_wallets": avail_to,
+                        },
+                        proposal=None,
+                    )
+                action_payload["from_wallet_id"] = from_wallet.id
+                action_payload["from_wallet_name"] = from_wallet.name
+                action_payload["to_wallet_id"] = to_wallet.id
+                action_payload["to_wallet_name"] = to_wallet.name
+
             proposal = await propose_or_execute_action(
                 db,
                 user_id,
                 action_type=tool_name,
-                payload=clean_args,
+                payload=action_payload,
                 conversation_id=conversation_id,
                 actor="assistant",
                 require_approval=require_approval,

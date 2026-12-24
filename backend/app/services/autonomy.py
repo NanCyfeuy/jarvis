@@ -11,7 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.models.autonomy import ActionProposal
 from app.models.base import utcnow
-from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction
+from app.models.finance import (
+    FinanceBudget,
+    FinanceGoal,
+    FinanceTransaction,
+    FinanceTransfer,
+    FinanceWallet,
+)
 from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
 from app.schemas.autonomy import (
@@ -23,6 +29,7 @@ from app.schemas.finance import (
     SavingsGoalCreate,
     SavingsGoalUpdate,
     TransactionCreate,
+    TransferCreate,
 )
 from app.schemas.memory import MemoryCreate
 from app.schemas.preference import EXTERNAL_WRITE_ACTIONS
@@ -46,6 +53,11 @@ from app.services.finance import (
     to_transaction_out,
     update_savings_goal,
     upsert_budget,
+)
+from app.services.finance_wallets import (
+    create_transfer,
+    delete_transfer,
+    resolve_wallet_for_transaction,
 )
 from app.services.gmail import execute_create_email_draft, execute_send_email
 from app.services.memory import _to_memory_out, create_memory, delete_memory
@@ -74,6 +86,7 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "set_budget": "medium",
     "update_savings_goal": "medium",
     "delete_transaction": "high",
+    "transfer_between_wallets": "medium",
 }
 
 
@@ -125,7 +138,9 @@ def _normalize_action_payload_times(
     normalized = dict(payload)
     if action_type == "create_reminder" and "remind_at" in normalized:
         normalized["remind_at"] = _localize_naive_timestamp(normalized["remind_at"], user_tz)
-    elif action_type == "record_transaction" and "occurred_at" in normalized:
+    elif action_type in ("record_transaction", "transfer_between_wallets") and (
+        "occurred_at" in normalized
+    ):
         normalized["occurred_at"] = _localize_naive_timestamp(normalized["occurred_at"], user_tz)
     elif action_type == "update_savings_goal" and "target_date" in normalized:
         normalized["target_date"] = _localize_naive_timestamp(normalized["target_date"], user_tz)
@@ -189,6 +204,8 @@ def _infer_target_type(action_type: str) -> str:
         return "email"
     if "transaction" in action_type:
         return "finance_transaction"
+    if "transfer" in action_type:
+        return "finance_transfer"
     if "budget" in action_type:
         return "finance_budget"
     if "savings_goal" in action_type or "goal" in action_type:
@@ -527,6 +544,13 @@ async def _execute_action_inner(
         undo = {"undo_action": "restore_savings_goal", "goal_id": out.id, "previous": None}
         return result, undo, "finance_goal", out.id
 
+    if action_type == "transfer_between_wallets":
+        req = TransferCreate.model_validate(payload)
+        out = await create_transfer(db, user_id, req, record_audit=False, commit=False)
+        result = {"transfer_id": out.id, "transfer": out.model_dump(mode="json")}
+        undo = {"undo_action": "delete_transfer", "transfer_id": out.id}
+        return result, undo, "finance_transfer", out.id
+
     if action_type == "delete_transaction":
         tx_id = payload.get("transaction_id")
         if not tx_id or not isinstance(tx_id, str):
@@ -740,6 +764,19 @@ async def _perform_undo(
                 await delete_transaction(db, user_id, tx_id, record_audit=False, commit=False)
         return "finance_transaction", tx_id
 
+    if undo_action == "delete_transfer":
+        tr_id = undo_payload.get("transfer_id")
+        if tr_id:
+            res = await db.execute(
+                select(FinanceTransfer).where(
+                    FinanceTransfer.id == tr_id,
+                    FinanceTransfer.user_id == user_id,
+                )
+            )
+            if res.scalar_one_or_none() is not None:
+                await delete_transfer(db, user_id, tr_id, record_audit=False, commit=False)
+        return "finance_transfer", tr_id
+
     if undo_action == "recreate_transaction":
         snap = undo_payload.get("transaction", {})
         tx_id = snap.get("id")
@@ -752,14 +789,39 @@ async def _perform_undo(
         if res.scalar_one_or_none() is None:
             occ_val = snap.get("occurred_at")
             occ_dt = ensure_utc(datetime.fromisoformat(occ_val)) if occ_val else utcnow()
+            snap_wallet_id = snap.get("wallet_id")
+            snap_currency = snap.get("currency", "IDR")
+            resolved_wallet: FinanceWallet | None = None
+            if snap_wallet_id and isinstance(snap_wallet_id, str):
+                resolved_wallet = (
+                    await db.execute(
+                        select(FinanceWallet).where(
+                            FinanceWallet.id == snap_wallet_id,
+                            FinanceWallet.user_id == user_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+            if resolved_wallet is not None:
+                wallet_id = resolved_wallet.id
+                currency = resolved_wallet.currency
+            else:
+                fallback_wallet, currency = await resolve_wallet_for_transaction(
+                    db,
+                    user_id,
+                    wallet_id=None,
+                    currency=snap_currency,
+                    currency_explicit=True,
+                )
+                wallet_id = fallback_wallet.id
             new_tx = FinanceTransaction(
                 id=tx_id,
                 user_id=user_id,
+                wallet_id=wallet_id,
                 tx_type=snap.get("tx_type", "expense"),
                 amount=Decimal(str(round(float(snap.get("amount", 0)), 2))).quantize(
                     Decimal("0.01")
                 ),
-                currency=snap.get("currency", "IDR"),
+                currency=currency,
                 category=snap.get("category", "other"),
                 description=snap.get("description", ""),
                 occurred_at=occ_dt,

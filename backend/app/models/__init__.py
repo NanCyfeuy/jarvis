@@ -3,7 +3,13 @@ from app.models.autonomy import ActionProposal, AuditLog
 from app.models.base import TimestampMixin, generate_uuid, utcnow
 from app.models.briefing import DailyBriefing
 from app.models.conversation import Conversation, Message
-from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction
+from app.models.finance import (
+    FinanceBudget,
+    FinanceGoal,
+    FinanceTransaction,
+    FinanceTransfer,
+    FinanceWallet,
+)
 from app.models.integration import IntegrationConnection
 from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
@@ -19,6 +25,8 @@ __all__ = [
     "FinanceBudget",
     "FinanceGoal",
     "FinanceTransaction",
+    "FinanceTransfer",
+    "FinanceWallet",
     "IntegrationConnection",
     "LLMConfig",
     "Memory",

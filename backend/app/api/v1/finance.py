@@ -18,6 +18,15 @@ from app.schemas.finance import (
     TransactionOut,
     TransactionType,
     TransactionUpdate,
+    TransferCreate,
+    TransferListResponse,
+    TransferOut,
+    TransferUpdate,
+    WalletCreate,
+    WalletListResponse,
+    WalletOrderUpdate,
+    WalletOut,
+    WalletUpdate,
 )
 from app.services.finance import (
     create_savings_goal,
@@ -33,8 +42,112 @@ from app.services.finance import (
     update_transaction,
     upsert_budget,
 )
+from app.services.finance_wallets import (
+    create_transfer,
+    create_wallet,
+    delete_transfer,
+    delete_wallet,
+    list_transfers,
+    list_wallets,
+    reorder_wallets,
+    update_transfer,
+    update_wallet,
+)
 
 router = APIRouter(prefix="/finance", tags=["finance"])
+
+
+@router.get("/wallets", response_model=WalletListResponse)
+async def get_wallets(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    include_archived: bool = False,
+) -> WalletListResponse:
+    return await list_wallets(db, current_user.id, include_archived=include_archived)
+
+
+@router.post("/wallets", response_model=WalletOut, status_code=status.HTTP_201_CREATED)
+async def post_wallet(
+    req: WalletCreate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> WalletOut:
+    return await create_wallet(db, current_user.id, req)
+
+
+@router.put("/wallets/order", response_model=WalletListResponse)
+async def put_wallets_order(
+    req: WalletOrderUpdate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> WalletListResponse:
+    return await reorder_wallets(db, current_user.id, req)
+
+
+@router.patch("/wallets/{wallet_id}", response_model=WalletOut)
+async def patch_wallet(
+    wallet_id: str,
+    req: WalletUpdate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> WalletOut:
+    return await update_wallet(db, current_user.id, wallet_id, req)
+
+
+@router.delete("/wallets/{wallet_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_wallet_by_id(
+    wallet_id: str,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> None:
+    await delete_wallet(db, current_user.id, wallet_id)
+
+
+@router.get("/transfers", response_model=TransferListResponse)
+async def get_transfers(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    wallet_id: str | None = None,
+    month: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> TransferListResponse:
+    return await list_transfers(
+        db,
+        current_user.id,
+        wallet_id=wallet_id,
+        month=month,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.post("/transfers", response_model=TransferOut, status_code=status.HTTP_201_CREATED)
+async def post_transfer(
+    req: TransferCreate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> TransferOut:
+    return await create_transfer(db, current_user.id, req)
+
+
+@router.patch("/transfers/{transfer_id}", response_model=TransferOut)
+async def patch_transfer(
+    transfer_id: str,
+    req: TransferUpdate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> TransferOut:
+    return await update_transfer(db, current_user.id, transfer_id, req)
+
+
+@router.delete("/transfers/{transfer_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_transfer_by_id(
+    transfer_id: str,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> None:
+    await delete_transfer(db, current_user.id, transfer_id)
 
 
 @router.post("/transactions", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
@@ -52,20 +165,26 @@ async def get_transactions(
     db: DbSessionDep,
     tx_type: TransactionType | None = None,
     category: str | None = None,
+    wallet_id: str | None = None,
     month: str | None = None,
     start_date: datetime | None = None,
     end_date: datetime | None = None,
+    q: str | None = None,
     limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
 ) -> TransactionListResponse:
     return await list_transactions(
         db,
         current_user.id,
         tx_type=tx_type,
         category=category,
+        wallet_id=wallet_id,
         month=month,
         start_date=start_date,
         end_date=end_date,
+        q=q,
         limit=limit,
+        offset=offset,
     )
 
 
