@@ -334,6 +334,15 @@ class FinanceController extends ChangeNotifier {
   Future<String?> deleteBudget(String id) =>
       _write(() => _apiClient.delete('$_basePath/budgets/$id'));
 
+  Future<String?> createSavingsGoal(Map<String, dynamic> body) =>
+      _write(() => _apiClient.postJson('$_basePath/goals', body: body));
+
+  Future<String?> updateSavingsGoal(String id, Map<String, dynamic> changes) =>
+      _write(() => _apiClient.patchJson('$_basePath/goals/$id', body: changes));
+
+  Future<String?> deleteSavingsGoal(String id) =>
+      _write(() => _apiClient.delete('$_basePath/goals/$id'));
+
   Future<String?> createRecurringRule(Map<String, dynamic> body) =>
       _write(() => _apiClient.postJson('$_basePath/recurring', body: body));
 

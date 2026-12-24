@@ -143,7 +143,36 @@ Transactions, budgets, and recurring rules refer to a category by `key` (lowerca
 
 ## 6. Budgets and goals
 
-`PUT /budgets`, `GET /budgets`, `DELETE /budgets/{id}`, `GET|POST /goals`, `PATCH|DELETE /goals/{id}`, and `GET /summary?month=&days=` keep their existing shape. `overall` is the budget key for all spending. `GET /summary` returns budget progress and covers only transactions in the default wallet's currency.
+`PUT /budgets`, `GET /budgets`, `DELETE /budgets/{id}`, and `GET /summary?month=&days=` keep their existing shape. `overall` is the budget key for all spending. `GET /summary` returns budget progress and covers only transactions in the default wallet's currency.
+
+### Savings goals
+
+A goal is a separate record: adding or withdrawing money does not change any wallet balance.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /goals?status=` | `{items, total}`, newest first |
+| `POST /goals` | Create; returns `201` |
+| `PATCH /goals/{id}` | Change the fields present in the body |
+| `DELETE /goals/{id}` | Delete; returns `204` |
+
+Goal fields: `id`, `user_id`, `name`, `target_amount`, `current_amount`, `currency`, `target_date` (nullable), `status` (`active`, `completed`, `paused`), `progress_percent` (0 to 100), `created_at`, `updated_at`.
+
+`POST` takes `name` (up to 120 characters), `target_amount` (above 0), and optionally `current_amount` (default 0), `currency` (default `IDR`), and `target_date`.
+
+`PATCH` takes any of `name`, `target_amount`, `current_amount`, `add_amount`, `target_date`, and `status`. The currency cannot be changed. `add_amount` is added to the saved amount and may be negative. `target_date: null` removes the date.
+
+Amounts must be below `1e12`.
+
+Status rules:
+
+- A new goal whose saved amount reaches the target is `completed`, otherwise `active`.
+- An update that changes the saved amount or target so that the target is reached sets `completed`, unless the request sets `paused`.
+- A `completed` goal whose saved amount or target changes so that it falls below the target becomes `active`, unless the request sets a status.
+- A request that sets `active` for a goal that has reached its target results in `completed`.
+- Other updates keep the current status.
+
+Errors: `404 GOAL_NOT_FOUND`; `400 INVALID_AMOUNT` when `add_amount` would make the saved amount negative or `1e12` or more; `422 VALIDATION_ERROR` for invalid fields.
 
 ## 7. Statistics
 

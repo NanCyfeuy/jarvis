@@ -1183,6 +1183,16 @@ class FinanceGoalItem {
   final double progressPercent;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// Whole percent saved, rounded down so an unfinished goal never reads 100%.
+  int get percentSaved {
+    final target = (targetAmount * 100).round();
+    if (target <= 0) {
+      return 0;
+    }
+    final saved = (currentAmount * 100).round();
+    return (saved * 100 ~/ target).clamp(0, 100);
+  }
 }
 
 class CategorySpendingItem {
