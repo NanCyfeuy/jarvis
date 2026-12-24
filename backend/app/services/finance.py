@@ -3,11 +3,11 @@ from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import utcnow
-from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction
+from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction, FinanceWallet
 from app.schemas.finance import (
     BudgetListResponse,
     BudgetOut,
@@ -28,6 +28,7 @@ from app.schemas.finance import (
 )
 from app.services.audit import record_audit_log
 from app.services.common import ensure_utc, resolve_timezone
+from app.services.finance_wallets import resolve_wallet_for_transaction
 from app.services.preference import get_or_create_preference
 
 _MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
@@ -202,6 +203,7 @@ def to_transaction_out(row: FinanceTransaction) -> TransactionOut:
     return TransactionOut(
         id=row.id,
         user_id=row.user_id,
+        wallet_id=row.wallet_id,
         tx_type=row.tx_type,  # type: ignore[arg-type]
         amount=float(row.amount),
         currency=row.currency,
@@ -253,14 +255,23 @@ async def create_transaction(
     record_audit: bool = True,
     commit: bool = True,
 ) -> TransactionOut:
+    currency_explicit = "currency" in req.model_fields_set and req.currency is not None
+    wallet, resolved_currency = await resolve_wallet_for_transaction(
+        db,
+        user_id,
+        wallet_id=req.wallet_id,
+        currency=req.currency,
+        currency_explicit=currency_explicit,
+    )
     category = req.category or infer_finance_category(req.description, req.tx_type)
     occurred_at = ensure_utc(req.occurred_at) if req.occurred_at is not None else utcnow()
 
     tx = FinanceTransaction(
         user_id=user_id,
+        wallet_id=wallet.id,
         tx_type=req.tx_type,
         amount=_to_decimal(req.amount),
-        currency=req.currency,
+        currency=resolved_currency,
         category=category,
         description=req.description,
         occurred_at=occurred_at,
@@ -279,6 +290,7 @@ async def create_transaction(
             target_id=tx.id,
             status="success",
             details={
+                "wallet_id": tx.wallet_id,
                 "tx_type": tx.tx_type,
                 "amount": float(tx.amount),
                 "currency": tx.currency,
@@ -300,10 +312,13 @@ async def list_transactions(
     *,
     tx_type: TransactionType | None = None,
     category: str | None = None,
+    wallet_id: str | None = None,
     month: str | None = None,
     start_date: datetime | None = None,
     end_date: datetime | None = None,
+    q: str | None = None,
     limit: int = 100,
+    offset: int = 0,
 ) -> TransactionListResponse:
     query = select(FinanceTransaction).where(FinanceTransaction.user_id == user_id)
     count_query = (
@@ -320,6 +335,11 @@ async def list_transactions(
         cat_norm = category.strip().lower()
         query = query.where(FinanceTransaction.category == cat_norm)
         count_query = count_query.where(FinanceTransaction.category == cat_norm)
+
+    if wallet_id is not None and wallet_id.strip():
+        wid = wallet_id.strip()
+        query = query.where(FinanceTransaction.wallet_id == wid)
+        count_query = count_query.where(FinanceTransaction.wallet_id == wid)
 
     if month is not None:
         pref = await get_or_create_preference(db, user_id)
@@ -344,12 +364,27 @@ async def list_transactions(
         query = query.where(FinanceTransaction.occurred_at <= end_utc)
         count_query = count_query.where(FinanceTransaction.occurred_at <= end_utc)
 
+    if q is not None and q.strip():
+        q_clean = q.strip()
+        escaped = q_clean.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        q_cond = or_(
+            FinanceTransaction.description.ilike(pattern, escape="\\"),
+            FinanceTransaction.notes.ilike(pattern, escape="\\"),
+        )
+        query = query.where(q_cond)
+        count_query = count_query.where(q_cond)
+
     total = int((await db.execute(count_query)).scalar() or 0)
-    query = query.order_by(
-        FinanceTransaction.occurred_at.desc(),
-        FinanceTransaction.created_at.desc(),
-        FinanceTransaction.id.desc(),
-    ).limit(limit)
+    query = (
+        query.order_by(
+            FinanceTransaction.occurred_at.desc(),
+            FinanceTransaction.created_at.desc(),
+            FinanceTransaction.id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    )
     rows = (await db.execute(query)).scalars().all()
     return TransactionListResponse(items=[to_transaction_out(r) for r in rows], total=total)
 
@@ -381,12 +416,84 @@ async def update_transaction(
         )
 
     fields_set = req.model_fields_set
+    wallet_in_req = "wallet_id" in fields_set and req.wallet_id is not None
+    currency_in_req = "currency" in fields_set and req.currency is not None
+
+    if wallet_in_req:
+        target_wallet = (
+            await db.execute(
+                select(FinanceWallet).where(
+                    FinanceWallet.id == req.wallet_id,
+                    FinanceWallet.user_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if target_wallet is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "WALLET_NOT_FOUND",
+                    "message": "Wallet not found",
+                    "details": {},
+                },
+            )
+        if target_wallet.id != tx.wallet_id and target_wallet.is_archived:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "WALLET_ARCHIVED",
+                    "message": "Cannot move a transaction to an archived wallet",
+                    "details": {},
+                },
+            )
+        if currency_in_req and req.currency != target_wallet.currency:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "WALLET_CURRENCY_MISMATCH",
+                    "message": (
+                        f"Currency '{req.currency}' does not match wallet currency "
+                        f"'{target_wallet.currency}'"
+                    ),
+                    "details": {
+                        "requested": req.currency,
+                        "wallet_currency": target_wallet.currency,
+                    },
+                },
+            )
+        tx.wallet_id = target_wallet.id
+        tx.currency = target_wallet.currency
+    elif currency_in_req:
+        current_wallet = (
+            await db.execute(
+                select(FinanceWallet).where(
+                    FinanceWallet.id == tx.wallet_id,
+                    FinanceWallet.user_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        expected_currency = current_wallet.currency if current_wallet is not None else tx.currency
+        if req.currency != expected_currency:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "WALLET_CURRENCY_MISMATCH",
+                    "message": (
+                        f"Currency '{req.currency}' does not match wallet currency "
+                        f"'{expected_currency}'"
+                    ),
+                    "details": {
+                        "requested": req.currency,
+                        "wallet_currency": expected_currency,
+                    },
+                },
+            )
+        tx.currency = expected_currency
+
     if "tx_type" in fields_set and req.tx_type is not None:
         tx.tx_type = req.tx_type
     if "amount" in fields_set and req.amount is not None:
         tx.amount = _to_decimal(req.amount)
-    if "currency" in fields_set and req.currency is not None:
-        tx.currency = req.currency
     if "category" in fields_set and req.category is not None:
         tx.category = req.category
     if "description" in fields_set and req.description is not None:
