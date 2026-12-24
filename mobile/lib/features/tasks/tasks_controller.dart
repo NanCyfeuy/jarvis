@@ -7,7 +7,13 @@ import '../../core/notifications/reminder_notification_service.dart';
 
 enum TasksTabSegment { tasks, reminders }
 
-enum TaskFilter { all, todo, overdue, done }
+enum TaskFilter { all, todo, inProgress, overdue, done, archived }
+
+const int kTasksListLimit = 500;
+
+/// Overdue for display and counting: an archived task is never overdue.
+bool isTaskOverdue(TaskItem task) =>
+    task.status != 'archived' && task.isOverdue;
 
 class TasksController extends ChangeNotifier {
   TasksController({
@@ -34,25 +40,70 @@ class TasksController extends ChangeNotifier {
   final Set<String> _busyTaskIds = <String>{};
   final Set<String> _busyReminderIds = <String>{};
   bool _disposed = false;
+  String? _priorityFilter;
+  String? _projectFilter;
+  int _taskTotal = 0;
+  int _reminderTotal = 0;
 
   TasksTabSegment get segment => _segment;
   TaskFilter get taskFilter => _taskFilter;
   List<TaskItem> get tasks => List<TaskItem>.unmodifiable(_tasks);
-  List<ReminderItem> get reminders => List<ReminderItem>.unmodifiable(_reminders);
+  List<ReminderItem> get reminders =>
+      List<ReminderItem>.unmodifiable(_reminders);
 
-  List<TaskItem> get filteredTasks {
-    return switch (_taskFilter) {
-      TaskFilter.all => tasks,
-      TaskFilter.todo =>
-        _tasks.where((task) => !task.isDone).toList(growable: false),
-      TaskFilter.overdue =>
-        _tasks.where((task) => task.isOverdue).toList(growable: false),
-      TaskFilter.done =>
-        _tasks.where((task) => task.isDone).toList(growable: false),
+  String? get priorityFilter => _priorityFilter;
+  String? get projectFilter => _projectFilter;
+  int get activePropertyFilterCount =>
+      (_priorityFilter == null ? 0 : 1) + (_projectFilter == null ? 0 : 1);
+  int get taskTotal => _taskTotal;
+  int get reminderTotal => _reminderTotal;
+  bool get hasArchivedTasks => _tasks.any((task) => task.status == 'archived');
+  int get unarchivedCount =>
+      _tasks.where((task) => task.status != 'archived').length;
+
+  /// Project tags carried by the loaded tasks, sorted.
+  List<String> get projectTags {
+    final tags = <String>{
+      for (final task in _tasks)
+        if ((task.projectTag?.trim() ?? '').isNotEmpty) task.projectTag!.trim(),
     };
+    return tags.toList()..sort();
   }
 
-  int get overdueCount => _tasks.where((task) => task.isOverdue).length;
+  TaskItem? taskById(String id) {
+    for (final task in _tasks) {
+      if (task.id == id) {
+        return task;
+      }
+    }
+    return null;
+  }
+
+  List<TaskItem> get filteredTasks {
+    bool matchesStatus(TaskItem task) {
+      final archived = task.status == 'archived';
+      return switch (_taskFilter) {
+        TaskFilter.all => !archived,
+        TaskFilter.todo => !archived && !task.isDone,
+        TaskFilter.inProgress => task.status == 'in_progress',
+        TaskFilter.overdue => isTaskOverdue(task),
+        TaskFilter.done => task.isDone,
+        TaskFilter.archived => archived,
+      };
+    }
+
+    return _tasks
+        .where(
+          (task) =>
+              matchesStatus(task) &&
+              (_priorityFilter == null || task.priority == _priorityFilter) &&
+              (_projectFilter == null ||
+                  task.projectTag?.trim() == _projectFilter),
+        )
+        .toList(growable: false);
+  }
+
+  int get overdueCount => _tasks.where(isTaskOverdue).length;
   int get syncedAlarmsCount => _notificationScheduler.syncedCount;
   ReminderNotificationPermissionStatus get notificationPermissionStatus =>
       _notificationScheduler.permissionStatus;
@@ -106,6 +157,66 @@ class TasksController extends ChangeNotifier {
     _safeNotify();
   }
 
+  void setPropertyFilters({String? priority, String? projectTag}) {
+    _priorityFilter = priority;
+    _projectFilter = projectTag;
+    _safeNotify();
+  }
+
+  /// The archived filter has no pill once nothing is archived.
+  void _leaveEmptyArchive() {
+    if (_taskFilter == TaskFilter.archived && !hasArchivedTasks) {
+      _taskFilter = TaskFilter.all;
+    }
+  }
+
+  /// Same order as the server: open before closed, then by due date.
+  void _sortTasks() {
+    int closed(TaskItem t) => t.isDone || t.status == 'archived' ? 1 : 0;
+    _tasks = List<TaskItem>.of(_tasks)
+      ..sort((a, b) {
+        final byState = closed(a).compareTo(closed(b));
+        if (byState != 0) {
+          return byState;
+        }
+        final aDue = a.dueAt;
+        final bDue = b.dueAt;
+        if (aDue != null && bDue != null) {
+          final byDue = aDue.compareTo(bDue);
+          if (byDue != 0) {
+            return byDue;
+          }
+        } else if (aDue != null || bDue != null) {
+          return aDue != null ? -1 : 1;
+        }
+        return b.createdAt.compareTo(a.createdAt);
+      });
+    _leaveEmptyArchive();
+  }
+
+  /// Same order as the server: upcoming first (soonest first), then the rest
+  /// with the latest first.
+  void _sortReminders() {
+    final now = DateTime.now().toUtc();
+    bool upcoming(ReminderItem r) =>
+        r.status == 'scheduled' && !r.remindAt.toUtc().isBefore(now);
+    _reminders = List<ReminderItem>.of(_reminders)
+      ..sort((a, b) {
+        final aUpcoming = upcoming(a);
+        if (aUpcoming != upcoming(b)) {
+          return aUpcoming ? -1 : 1;
+        }
+        return aUpcoming
+            ? a.remindAt.compareTo(b.remindAt)
+            : b.remindAt.compareTo(a.remindAt);
+      });
+  }
+
+  int _parseTotal(dynamic decoded, int loaded) {
+    final total = decoded is Map<String, dynamic> ? decoded['total'] : null;
+    return total is int ? total : loaded;
+  }
+
   List<TaskItem> _parseTaskList(dynamic decoded) {
     if (decoded is! Map<String, dynamic>) {
       return const <TaskItem>[];
@@ -117,9 +228,8 @@ class TasksController extends ChangeNotifier {
     return rawItems
         .whereType<Map>()
         .map(
-          (item) => TaskItem.fromJson(
-            item.map((k, v) => MapEntry(k.toString(), v)),
-          ),
+          (item) =>
+              TaskItem.fromJson(item.map((k, v) => MapEntry(k.toString(), v))),
         )
         .toList();
   }
@@ -187,8 +297,14 @@ class TasksController extends ChangeNotifier {
 
     try {
       final results = await Future.wait<dynamic>([
-        _apiClient.getJson('/api/v1/tasks'),
-        _apiClient.getJson('/api/v1/reminders'),
+        _apiClient.getJson(
+          '/api/v1/tasks',
+          queryParameters: const {'limit': '$kTasksListLimit'},
+        ),
+        _apiClient.getJson(
+          '/api/v1/reminders',
+          queryParameters: const {'limit': '$kTasksListLimit'},
+        ),
       ]);
       if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
         return;
@@ -196,6 +312,9 @@ class TasksController extends ChangeNotifier {
 
       _tasks = _parseTaskList(results[0]);
       _reminders = _parseReminderList(results[1]);
+      _taskTotal = _parseTotal(results[0], _tasks.length);
+      _reminderTotal = _parseTotal(results[1], _reminders.length);
+      _leaveEmptyArchive();
       await _notificationScheduler.syncReminders(_reminders);
       if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
         return;
@@ -218,6 +337,7 @@ class TasksController extends ChangeNotifier {
     String priority = 'medium',
     DateTime? dueAt,
     String? projectTag,
+    String? parentTaskId,
   }) async {
     final trimmedTitle = title.trim();
     if (trimmedTitle.isEmpty) {
@@ -237,6 +357,7 @@ class TasksController extends ChangeNotifier {
         if (dueAt != null) 'due_at': dueAt.toUtc().toIso8601String(),
         if (projectTag != null && projectTag.trim().isNotEmpty)
           'project_tag': projectTag.trim(),
+        'parent_task_id': ?parentTaskId,
       };
       final decoded = await _apiClient.postJson('/api/v1/tasks', body: body);
       if (decoded is! Map<String, dynamic>) {
@@ -244,6 +365,8 @@ class TasksController extends ChangeNotifier {
       }
       final created = TaskItem.fromJson(decoded);
       _tasks = <TaskItem>[created, ..._tasks];
+      _taskTotal++;
+      _sortTasks();
       _errorMessage = null;
       _onWorkspaceMutated?.call();
       return created;
@@ -259,35 +382,63 @@ class TasksController extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleTaskDone(TaskItem task) async {
-    if (_busyTaskIds.contains(task.id)) {
-      return;
+  /// Returns the task from the reply, or null when the change failed.
+  Future<TaskItem?> toggleTaskDone(TaskItem task) {
+    return updateTask(task.id, <String, dynamic>{
+      'status': task.isDone ? 'todo' : 'done',
+    });
+  }
+
+  /// Sends only the given fields; a null value clears the field.
+  Future<TaskItem?> updateTask(
+    String taskId,
+    Map<String, dynamic> changes,
+  ) async {
+    if (_busyTaskIds.contains(taskId)) {
+      return null;
     }
-    _busyTaskIds.add(task.id);
+    _busyTaskIds.add(taskId);
     _errorMessage = null;
     _safeNotify();
 
     try {
-      final nextStatus = task.isDone ? 'todo' : 'done';
       final decoded = await _apiClient.patchJson(
-        '/api/v1/tasks/${task.id}',
-        body: <String, dynamic>{'status': nextStatus},
+        '/api/v1/tasks/$taskId',
+        body: changes,
       );
-      final updated = decoded is Map<String, dynamic>
-          ? TaskItem.fromJson(decoded)
-          : task.copyWith(status: nextStatus);
+      if (decoded is! Map<String, dynamic>) {
+        _errorMessage = 'Unexpected task response';
+        return null;
+      }
+      final updated = TaskItem.fromJson(decoded);
       _tasks = _tasks
-          .map((item) => item.id == task.id ? updated : item)
+          .map((item) => item.id == taskId ? updated : item)
           .toList();
+      _sortTasks();
       _onWorkspaceMutated?.call();
+      return updated;
     } on ApiException catch (e) {
       _errorMessage = e.message;
+      return null;
     } catch (e) {
       _errorMessage = e.toString();
+      return null;
     } finally {
-      _busyTaskIds.remove(task.id);
+      _busyTaskIds.remove(taskId);
       _safeNotify();
     }
+  }
+
+  /// Throws when the request fails, so the caller can offer a retry.
+  Future<List<TaskItem>> fetchSubtasks(String taskId) async {
+    final decoded = await _apiClient.getJson('/api/v1/tasks/$taskId');
+    final rawItems = decoded is Map<String, dynamic>
+        ? decoded['subtasks']
+        : null;
+    if (rawItems is! List) {
+      throw const FormatException('Unexpected task response');
+    }
+    return _parseTaskList(<String, dynamic>{'items': rawItems});
   }
 
   Future<void> deleteTask(String taskId) async {
@@ -300,7 +451,15 @@ class TasksController extends ChangeNotifier {
 
     try {
       await _apiClient.delete('/api/v1/tasks/$taskId');
-      _tasks = _tasks.where((item) => item.id != taskId).toList();
+      _tasks = <TaskItem>[
+        for (final item in _tasks)
+          if (item.id != taskId)
+            item.parentTaskId == taskId ? _detached(item) : item,
+      ];
+      if (_taskTotal > 0) {
+        _taskTotal--;
+      }
+      _leaveEmptyArchive();
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -311,6 +470,20 @@ class TasksController extends ChangeNotifier {
       _safeNotify();
     }
   }
+
+  /// The server keeps the subtasks of a deleted task, without a parent.
+  TaskItem _detached(TaskItem task) => TaskItem(
+    id: task.id,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    dueAt: task.dueAt,
+    projectTag: task.projectTag,
+    parentTaskId: null,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+  );
 
   Future<ReminderItem?> createReminder({
     required String title,
@@ -346,6 +519,8 @@ class TasksController extends ChangeNotifier {
       }
       final created = ReminderItem.fromJson(decoded);
       _reminders = <ReminderItem>[created, ..._reminders];
+      _reminderTotal++;
+      _sortReminders();
       await _notificationScheduler.scheduleReminder(created);
       if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
         return null;
@@ -365,44 +540,66 @@ class TasksController extends ChangeNotifier {
     }
   }
 
-  Future<void> dismissReminder(ReminderItem reminder) async {
-    if (_busyReminderIds.contains(reminder.id)) {
-      return;
+  /// Sends only the given fields and reschedules the local alarm from the reply.
+  Future<ReminderItem?> updateReminder(
+    String reminderId,
+    Map<String, dynamic> changes,
+  ) async {
+    if (_busyReminderIds.contains(reminderId)) {
+      return null;
     }
-    _busyReminderIds.add(reminder.id);
+    final startEpoch = _notificationScheduler.lifecycleEpoch;
+    bool isStale() =>
+        _disposed || _notificationScheduler.lifecycleEpoch != startEpoch;
+    _busyReminderIds.add(reminderId);
     _errorMessage = null;
     _safeNotify();
 
     try {
       final decoded = await _apiClient.patchJson(
-        '/api/v1/reminders/${reminder.id}',
-        body: const <String, dynamic>{'status': 'dismissed'},
+        '/api/v1/reminders/$reminderId',
+        body: changes,
       );
-      final updated = decoded is Map<String, dynamic>
-          ? ReminderItem.fromJson(decoded)
-          : ReminderItem(
-              id: reminder.id,
-              taskId: reminder.taskId,
-              title: reminder.title,
-              remindAt: reminder.remindAt,
-              status: 'dismissed',
-              recurrenceRule: reminder.recurrenceRule,
-              createdAt: reminder.createdAt,
-              updatedAt: DateTime.now().toUtc(),
-            );
+      if (isStale()) {
+        return null;
+      }
+      if (decoded is! Map<String, dynamic>) {
+        _errorMessage = 'Unexpected reminder response';
+        return null;
+      }
+      final updated = ReminderItem.fromJson(decoded);
       _reminders = _reminders
-          .map((item) => item.id == reminder.id ? updated : item)
+          .map((item) => item.id == reminderId ? updated : item)
           .toList();
-      await _notificationScheduler.cancelReminder(reminder.id);
+      _sortReminders();
+      await _notificationScheduler.scheduleReminder(updated);
+      if (isStale()) {
+        return null;
+      }
       _onWorkspaceMutated?.call();
+      return updated;
     } on ApiException catch (e) {
       _errorMessage = e.message;
+      return null;
     } catch (e) {
       _errorMessage = e.toString();
+      return null;
     } finally {
-      _busyReminderIds.remove(reminder.id);
+      _busyReminderIds.remove(reminderId);
       _safeNotify();
     }
+  }
+
+  Future<void> dismissReminder(ReminderItem reminder) async {
+    await updateReminder(reminder.id, const <String, dynamic>{
+      'status': 'dismissed',
+    });
+  }
+
+  Future<void> completeReminder(ReminderItem reminder) async {
+    await updateReminder(reminder.id, const <String, dynamic>{
+      'status': 'completed',
+    });
   }
 
   Future<void> deleteReminder(String reminderId) async {
@@ -416,6 +613,9 @@ class TasksController extends ChangeNotifier {
     try {
       await _apiClient.delete('/api/v1/reminders/$reminderId');
       _reminders = _reminders.where((item) => item.id != reminderId).toList();
+      if (_reminderTotal > 0) {
+        _reminderTotal--;
+      }
       await _notificationScheduler.cancelReminder(reminderId);
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
