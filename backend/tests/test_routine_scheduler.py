@@ -13,7 +13,8 @@ from app.services.routine_scheduler import (
     routine_scheduler_loop,
     run_due_scheduled_routines,
 )
-from tests.test_routines import _make_app_client, _run_alembic, _setup_owner
+from tests.conftest import copy_migrated_db
+from tests.test_routines import _make_app_client, _setup_owner
 
 
 @pytest.mark.anyio
@@ -276,8 +277,7 @@ async def test_scheduler_loop_starts_and_shuts_down_cleanly_in_lifespan(
     from cryptography.fernet import Fernet
 
     db_path = tmp_path / "sched_lifespan.db"
-    up = _run_alembic(db_path, "upgrade", "head")
-    assert up.returncode == 0, up.stderr
+    copy_migrated_db(db_path)
 
     cfg = Settings(
         jarvis_env="development",
@@ -392,8 +392,7 @@ async def test_scheduler_holdout_disabled_in_settings_does_not_start_task(
     from cryptography.fernet import Fernet
 
     db_path = tmp_path / "sched_disabled_cfg.db"
-    up = _run_alembic(db_path, "upgrade", "head")
-    assert up.returncode == 0, up.stderr
+    copy_migrated_db(db_path)
 
     cfg = Settings(
         jarvis_env="development",
