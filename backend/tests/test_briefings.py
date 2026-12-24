@@ -15,6 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from app.core.config import Settings
 from app.main import create_app
 from app.services.llm_adapter import LLMError, LLMResponse, LLMUsage
+from tests.conftest import copy_migrated_db
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -39,7 +40,7 @@ async def _make_client(
     *,
     allow_signup: bool = False,
 ) -> AsyncGenerator[tuple[AsyncClient, Settings], None]:
-    _run_alembic_upgrade(db_path)
+    copy_migrated_db(db_path)
     cfg = Settings(
         database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",
         jarvis_jwt_secret="unit-test-signing-material-minimum-32-chars",

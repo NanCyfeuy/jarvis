@@ -1,7 +1,4 @@
 import json
-import os
-import subprocess
-import sys
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
@@ -13,23 +10,11 @@ from httpx import ASGITransport, AsyncClient
 
 from app.core.config import Settings
 from app.main import create_app
-
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
+from tests.conftest import copy_migrated_db
 
 
 def _run_alembic_upgrade(db_path: Path) -> None:
-    env = os.environ.copy()
-    env["DATABASE_URL"] = f"sqlite+aiosqlite:///{db_path.as_posix()}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), "upgrade", "head"],
-        cwd=str(BACKEND_DIR),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, f"alembic upgrade failed:\n{result.stdout}\n{result.stderr}"
+    copy_migrated_db(db_path)
 
 
 async def _make_client(
