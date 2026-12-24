@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/models/domain_models.dart';
+import '../../core/models/finance_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 
@@ -18,11 +19,11 @@ class HomeController extends ChangeNotifier {
   DailyBriefingItem? _briefing;
   CalendarEventsSnapshot? _calendarEvents;
   FinanceSummaryItem? _financeSummary;
+  List<FinanceCategoryItem> _financeCategories = const <FinanceCategoryItem>[];
   List<RoutineItem> _routines = const <RoutineItem>[];
   List<RoutinePresetItem> _routinePresets = const <RoutinePresetItem>[];
   RoutineRunItem? _lastRoutineRun;
   bool _isRefreshingBriefing = false;
-  bool _isSubmittingFinance = false;
   bool _isSubmittingRoutine = false;
   bool? _smartSlotConfigured;
   List<ActionProposalItem> _pendingProposals = const <ActionProposalItem>[];
@@ -33,19 +34,19 @@ class HomeController extends ChangeNotifier {
   final Set<String> _busyProposalIds = <String>{};
   final Set<String> _busyTaskIds = <String>{};
   final Set<String> _busyRoutineIds = <String>{};
-  final Set<String> _busyTransactionIds = <String>{};
   bool _disposed = false;
 
   DashboardSummary? get summary => _summary;
   DailyBriefingItem? get briefing => _briefing;
   CalendarEventsSnapshot? get calendarEvents => _calendarEvents;
   FinanceSummaryItem? get financeSummary => _financeSummary;
+  List<FinanceCategoryItem> get financeCategories =>
+      List<FinanceCategoryItem>.unmodifiable(_financeCategories);
   List<RoutineItem> get routines => List<RoutineItem>.unmodifiable(_routines);
   List<RoutinePresetItem> get routinePresets =>
       List<RoutinePresetItem>.unmodifiable(_routinePresets);
   RoutineRunItem? get lastRoutineRun => _lastRoutineRun;
   bool get isRefreshingBriefing => _isRefreshingBriefing;
-  bool get isSubmittingFinance => _isSubmittingFinance;
   bool get isSubmittingRoutine => _isSubmittingRoutine;
   bool? get smartSlotConfigured => _smartSlotConfigured;
   List<ActionProposalItem> get pendingProposals =>
@@ -58,8 +59,6 @@ class HomeController extends ChangeNotifier {
   Set<String> get busyProposalIds => Set<String>.unmodifiable(_busyProposalIds);
   Set<String> get busyTaskIds => Set<String>.unmodifiable(_busyTaskIds);
   Set<String> get busyRoutineIds => Set<String>.unmodifiable(_busyRoutineIds);
-  Set<String> get busyTransactionIds =>
-      Set<String>.unmodifiable(_busyTransactionIds);
 
   void _safeNotify() {
     if (!_disposed) {
@@ -174,6 +173,29 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  Future<List<FinanceCategoryItem>> _fetchFinanceCategories() async {
+    try {
+      final decoded = await _apiClient.getJson('/api/v1/finance/categories');
+      if (decoded is! Map<String, dynamic>) {
+        return const <FinanceCategoryItem>[];
+      }
+      final rawItems = decoded['items'];
+      if (rawItems is! List) {
+        return const <FinanceCategoryItem>[];
+      }
+      return rawItems
+          .whereType<Map>()
+          .map(
+            (item) => FinanceCategoryItem.fromJson(
+              item.map((k, v) => MapEntry(k.toString(), v)),
+            ),
+          )
+          .toList();
+    } catch (_) {
+      return const <FinanceCategoryItem>[];
+    }
+  }
+
   Future<List<RoutineItem>> _fetchRoutines() async {
     try {
       final decoded = await _apiClient.getJson('/api/v1/routines');
@@ -246,6 +268,7 @@ class HomeController extends ChangeNotifier {
         _fetchTodayBriefing(),
         _fetchTodayCalendarEvents(),
         _fetchFinanceSummary(),
+        _fetchFinanceCategories(),
         _fetchRoutines(),
         _fetchRoutinePresets(),
       ]);
@@ -260,8 +283,9 @@ class HomeController extends ChangeNotifier {
       _briefing = results[4] as DailyBriefingItem?;
       _calendarEvents = results[5] as CalendarEventsSnapshot?;
       _financeSummary = results[6] as FinanceSummaryItem?;
-      _routines = results[7] as List<RoutineItem>;
-      _routinePresets = results[8] as List<RoutinePresetItem>;
+      _financeCategories = results[7] as List<FinanceCategoryItem>;
+      _routines = results[8] as List<RoutineItem>;
+      _routinePresets = results[9] as List<RoutinePresetItem>;
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -425,237 +449,6 @@ class HomeController extends ChangeNotifier {
       _errorMessage = e.toString();
     } finally {
       _busyTaskIds.remove(task.id);
-      _safeNotify();
-    }
-  }
-
-  Future<bool> recordQuickTransaction({
-    required String txType,
-    required double amount,
-    required String description,
-    String? category,
-    String currency = 'IDR',
-  }) async {
-    if (_isSubmittingFinance) {
-      return false;
-    }
-    _isSubmittingFinance = true;
-    _errorMessage = null;
-    _safeNotify();
-
-    try {
-      final trimmedCategory = category?.trim();
-      final body = <String, dynamic>{
-        'tx_type': txType,
-        'amount': amount,
-        'description': description.trim(),
-        'currency': currency,
-        if (trimmedCategory != null && trimmedCategory.isNotEmpty)
-          'category': trimmedCategory,
-      };
-      await _apiClient.postJson('/api/v1/finance/transactions', body: body);
-      final refreshed = await Future.wait<dynamic>([
-        _fetchFinanceSummary(),
-        _fetchTodayBriefing(),
-      ]);
-      final nextFinance = refreshed[0] as FinanceSummaryItem?;
-      if (nextFinance != null) {
-        _financeSummary = nextFinance;
-      }
-      final nextBriefing = refreshed[1] as DailyBriefingItem?;
-      if (nextBriefing != null) {
-        _briefing = nextBriefing;
-      }
-      _onWorkspaceMutated?.call();
-      return true;
-    } on ApiException catch (e) {
-      _errorMessage = e.message;
-      return false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      return false;
-    } finally {
-      _isSubmittingFinance = false;
-      _safeNotify();
-    }
-  }
-
-  Future<List<FinanceTransactionItem>> fetchTransactions({
-    required String month,
-    String? txType,
-    int limit = 100,
-  }) async {
-    final trimmedType = txType?.trim();
-    final queryParameters = <String, String>{
-      'month': month,
-      'limit': limit.toString(),
-      if (trimmedType != null && trimmedType.isNotEmpty) 'tx_type': trimmedType,
-    };
-    final decoded = await _apiClient.getJson(
-      '/api/v1/finance/transactions',
-      queryParameters: queryParameters,
-    );
-    if (decoded is! Map<String, dynamic>) {
-      return const <FinanceTransactionItem>[];
-    }
-    final rawItems = decoded['items'];
-    if (rawItems is! List) {
-      return const <FinanceTransactionItem>[];
-    }
-    return rawItems
-        .whereType<Map>()
-        .map(
-          (item) => FinanceTransactionItem.fromJson(
-            item.map((k, v) => MapEntry(k.toString(), v)),
-          ),
-        )
-        .toList();
-  }
-
-  Future<bool> deleteTransaction(String transactionId) async {
-    if (_busyTransactionIds.contains(transactionId)) {
-      return false;
-    }
-    _busyTransactionIds.add(transactionId);
-    _errorMessage = null;
-    _safeNotify();
-
-    try {
-      await _apiClient.delete('/api/v1/finance/transactions/$transactionId');
-      final refreshed = await Future.wait<dynamic>([
-        _fetchFinanceSummary(),
-        _fetchTodayBriefing(),
-      ]);
-      final nextFinance = refreshed[0] as FinanceSummaryItem?;
-      if (nextFinance != null) {
-        _financeSummary = nextFinance;
-      }
-      final nextBriefing = refreshed[1] as DailyBriefingItem?;
-      if (nextBriefing != null) {
-        _briefing = nextBriefing;
-      }
-      _onWorkspaceMutated?.call();
-      return true;
-    } on ApiException catch (e) {
-      _errorMessage = e.message;
-      return false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      return false;
-    } finally {
-      _busyTransactionIds.remove(transactionId);
-      _safeNotify();
-    }
-  }
-
-  Future<FinanceTransactionItem?> updateTransaction(
-    String transactionId, {
-    double? amount,
-    String? category,
-  }) async {
-    if (_busyTransactionIds.contains(transactionId)) {
-      return null;
-    }
-    final body = <String, dynamic>{};
-    if (amount != null) {
-      if (!amount.isFinite || amount <= 0) {
-        return null;
-      }
-      body['amount'] = amount;
-    }
-    if (category != null) {
-      final trimmed = category.trim().toLowerCase();
-      if (trimmed.isEmpty) {
-        return null;
-      }
-      body['category'] = trimmed;
-    }
-    if (body.isEmpty) {
-      return null;
-    }
-
-    _busyTransactionIds.add(transactionId);
-    _errorMessage = null;
-    _safeNotify();
-
-    try {
-      final decoded = await _apiClient.patchJson(
-        '/api/v1/finance/transactions/$transactionId',
-        body: body,
-      );
-      if (decoded is! Map<String, dynamic>) {
-        return null;
-      }
-      final updated = FinanceTransactionItem.fromJson(decoded);
-      final refreshed = await Future.wait<dynamic>([
-        _fetchFinanceSummary(),
-        _fetchTodayBriefing(),
-      ]);
-      final nextFinance = refreshed[0] as FinanceSummaryItem?;
-      if (nextFinance != null) {
-        _financeSummary = nextFinance;
-      }
-      final nextBriefing = refreshed[1] as DailyBriefingItem?;
-      if (nextBriefing != null) {
-        _briefing = nextBriefing;
-      }
-      _onWorkspaceMutated?.call();
-      return updated;
-    } on ApiException catch (e) {
-      _errorMessage = e.message;
-      return null;
-    } catch (e) {
-      _errorMessage = e.toString();
-      return null;
-    } finally {
-      _busyTransactionIds.remove(transactionId);
-      _safeNotify();
-    }
-  }
-
-  Future<bool> upsertBudget({
-    required String category,
-    required double monthlyLimit,
-    String currency = 'IDR',
-  }) async {
-    if (_isSubmittingFinance) {
-      return false;
-    }
-    _isSubmittingFinance = true;
-    _errorMessage = null;
-    _safeNotify();
-
-    try {
-      await _apiClient.putJson(
-        '/api/v1/finance/budgets',
-        body: <String, dynamic>{
-          'category': category.trim(),
-          'monthly_limit': monthlyLimit,
-          'currency': currency,
-        },
-      );
-      final refreshed = await Future.wait<dynamic>([
-        _fetchFinanceSummary(),
-        _fetchTodayBriefing(),
-      ]);
-      final nextFinance = refreshed[0] as FinanceSummaryItem?;
-      if (nextFinance != null) {
-        _financeSummary = nextFinance;
-      }
-      final nextBriefing = refreshed[1] as DailyBriefingItem?;
-      if (nextBriefing != null) {
-        _briefing = nextBriefing;
-      }
-      _onWorkspaceMutated?.call();
-      return true;
-    } on ApiException catch (e) {
-      _errorMessage = e.message;
-      return false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      return false;
-    } finally {
-      _isSubmittingFinance = false;
       _safeNotify();
     }
   }

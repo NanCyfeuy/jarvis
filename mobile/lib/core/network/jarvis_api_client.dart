@@ -8,6 +8,18 @@ import '../storage/token_storage.dart';
 import 'api_models.dart';
 import 'sse_parser.dart';
 
+class DownloadedBytes {
+  const DownloadedBytes({
+    required this.bytes,
+    required this.contentType,
+    this.filename,
+  });
+
+  final Uint8List bytes;
+  final String contentType;
+  final String? filename;
+}
+
 String normalizeServerUrl(String rawUrl) {
   final trimmed = rawUrl.trim().replaceAll(RegExp(r'/+$'), '');
   final uri = Uri.tryParse(trimmed);
@@ -187,8 +199,55 @@ class JarvisApiClient {
     return _decodeJsonBody(response.body);
   }
 
-  Future<void> delete(String path) async {
-    await _sendAuthenticated(method: 'DELETE', path: path);
+  Future<void> delete(
+    String path, {
+    Map<String, String>? queryParameters,
+  }) async {
+    await _sendAuthenticated(
+      method: 'DELETE',
+      path: path,
+      queryParameters: queryParameters,
+    );
+  }
+
+  Future<DownloadedBytes> getBytes(
+    String path, {
+    Map<String, String>? queryParameters,
+    String accept = '*/*',
+    Duration? timeout,
+  }) async {
+    final response = await _sendAuthenticated(
+      method: 'GET',
+      path: path,
+      queryParameters: queryParameters,
+      accept: accept,
+      timeout: timeout,
+    );
+    return DownloadedBytes(
+      bytes: response.bodyBytes,
+      contentType: response.headers['content-type'] ?? 'application/octet-stream',
+      filename: _parseDispositionFilename(
+        response.headers['content-disposition'],
+      ),
+    );
+  }
+
+  String? _parseDispositionFilename(String? header) {
+    if (header == null || header.isEmpty) {
+      return null;
+    }
+    final quoted = RegExp(
+      r'''filename="([^"]+)"''',
+      caseSensitive: false,
+    ).firstMatch(header);
+    if (quoted != null) {
+      return quoted.group(1)?.trim();
+    }
+    final bare = RegExp(
+      r'filename=([^;\s]+)',
+      caseSensitive: false,
+    ).firstMatch(header);
+    return bare?.group(1)?.trim();
   }
 
   Future<UserProfile> getMe() async {
@@ -320,6 +379,7 @@ class JarvisApiClient {
     required String path,
     Map<String, String>? queryParameters,
     Map<String, dynamic>? body,
+    String accept = 'application/json',
     Duration? timeout,
   }) async {
     final baseUrl = await _requireStoredServerUrl();
@@ -332,6 +392,7 @@ class JarvisApiClient {
         uri: uri,
         accessToken: accessToken,
         body: body,
+        accept: accept,
         timeout: timeout,
       );
     }
@@ -377,10 +438,11 @@ class JarvisApiClient {
     required Uri uri,
     String? accessToken,
     Map<String, dynamic>? body,
+    String accept = 'application/json',
     Duration? timeout,
   }) async {
     final headers = <String, String>{
-      'Accept': 'application/json',
+      'Accept': accept,
       if (body != null) 'Content-Type': 'application/json',
       if (accessToken != null && accessToken.isNotEmpty)
         'Authorization': 'Bearer $accessToken',

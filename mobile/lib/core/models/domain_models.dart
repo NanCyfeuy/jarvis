@@ -1068,9 +1068,11 @@ class FinanceTransactionItem {
     required this.createdAt,
     required this.updatedAt,
     this.walletId,
+    this.recurringId,
   });
 
   factory FinanceTransactionItem.fromJson(Map<String, dynamic> json) {
+    final rawRecurring = json['recurring_id']?.toString();
     return FinanceTransactionItem(
       id: (json['id'] ?? '').toString(),
       userId: (json['user_id'] ?? '').toString(),
@@ -1084,6 +1086,8 @@ class FinanceTransactionItem {
       createdAt: _parseDateTime(json['created_at']),
       updatedAt: _parseDateTime(json['updated_at']),
       walletId: json['wallet_id']?.toString(),
+      recurringId:
+          rawRecurring == null || rawRecurring.isEmpty ? null : rawRecurring,
     );
   }
 
@@ -1099,6 +1103,7 @@ class FinanceTransactionItem {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? walletId;
+  final String? recurringId;
 }
 
 class FinanceBudgetStatusItem {
