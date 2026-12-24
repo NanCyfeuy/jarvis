@@ -247,6 +247,8 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('tasks_delete_t-over')));
     await tester.tap(find.byKey(const Key('tasks_delete_t-over')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_delete_button')));
+    await tester.pumpAndSettle();
     expect(deletedId, 't-over');
 
     // Create task via + New modal
@@ -371,6 +373,8 @@ void main() {
     // Delete r-new -> cancels local alarm for r-new
     await tester.ensureVisible(find.byKey(const Key('reminder_delete_r-new')));
     await tester.tap(find.byKey(const Key('reminder_delete_r-new')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_delete_button')));
     await tester.pumpAndSettle();
     expect(scheduler.cancelledIds, contains('r-new'));
     expect(scheduler.syncedCount, 0);

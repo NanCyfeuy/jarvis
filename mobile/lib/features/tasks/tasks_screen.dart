@@ -3,18 +3,12 @@ import 'package:flutter/material.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
+import 'confirm_delete_dialog.dart';
+import 'reminder_form_sheet.dart';
+import 'task_filter_sheet.dart';
+import 'task_form_sheet.dart';
 import 'tasks_controller.dart';
-
-enum _ReminderTimePreset { in15m, in1h, tomorrowMorning, custom }
-
-String _formatLocalDateTime(DateTime dt) {
-  final local = dt.toLocal();
-  final month = local.month.toString().padLeft(2, '0');
-  final day = local.day.toString().padLeft(2, '0');
-  final hh = local.hour.toString().padLeft(2, '0');
-  final mm = local.minute.toString().padLeft(2, '0');
-  return '${local.year}-$month-$day $hh:$mm';
-}
+import 'tasks_format.dart';
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key, required this.controller});
@@ -25,8 +19,7 @@ class TasksScreen extends StatefulWidget {
   State<TasksScreen> createState() => _TasksScreenState();
 }
 
-class _TasksScreenState extends State<TasksScreen>
-    with WidgetsBindingObserver {
+class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   static const List<FontFeature> _tabularFigures = <FontFeature>[
     FontFeature.tabularFigures(),
   ];
@@ -63,102 +56,53 @@ class _TasksScreenState extends State<TasksScreen>
     }
   }
 
-  String _formatDateTime(DateTime dt) {
-    final local = dt.toLocal();
-    final nowLocal = DateTime.now();
-    final hh = local.hour.toString().padLeft(2, '0');
-    final mm = local.minute.toString().padLeft(2, '0');
-
-    final today = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
-    final targetDay = DateTime(local.year, local.month, local.day);
-    final diffDays = targetDay.difference(today).inDays;
-
-    if (diffDays == 0) {
-      return 'Today $hh:$mm';
-    }
-    if (diffDays == 1) {
-      return 'Tomorrow $hh:$mm';
-    }
-    if (diffDays == -1) {
-      return 'Yesterday $hh:$mm';
-    }
-    final month = local.month.toString().padLeft(2, '0');
-    final day = local.day.toString().padLeft(2, '0');
-    return '${local.year}-$month-$day $hh:$mm';
-  }
-
   String _formatTaskSubtitle(TaskItem task) {
     final parts = <String>[];
+    final parentId = task.parentTaskId;
+    if (parentId != null) {
+      parts.add(widget.controller.taskById(parentId)?.title ?? 'Subtask');
+    }
     final tag = task.projectTag?.trim();
     if (tag != null && tag.isNotEmpty) {
       parts.add(tag);
     }
     if (task.isDone) {
       parts.add('Completed');
-    } else if (task.dueAt != null) {
-      parts.add(_formatDateTime(task.dueAt!));
+    } else if (task.status == 'archived') {
+      parts.add('Archived');
     } else {
-      parts.add(task.status.replaceAll('_', ' '));
+      if (task.status == 'in_progress') {
+        parts.add('In progress');
+      }
+      if (task.dueAt != null) {
+        parts.add(formatRelativeDateTime(task.dueAt!));
+      } else if (task.status != 'in_progress') {
+        parts.add(task.status.replaceAll('_', ' '));
+      }
     }
     return parts.join(' · ');
   }
 
-  DateTime _resolvePresetTime(_ReminderTimePreset preset) {
-    final now = DateTime.now();
-    return switch (preset) {
-      _ReminderTimePreset.in15m => now.toUtc().add(const Duration(minutes: 15)),
-      _ReminderTimePreset.in1h => now.toUtc().add(const Duration(hours: 1)),
-      _ReminderTimePreset.tomorrowMorning => DateTime(
-        now.year,
-        now.month,
-        now.day + 1,
-        9,
-        0,
-      ).toUtc(),
-      _ReminderTimePreset.custom => now.toUtc().add(const Duration(hours: 1)),
-    };
+  Future<void> _openCreateModal() {
+    final controller = widget.controller;
+    return showTasksSheet(
+      context,
+      controller.segment == TasksTabSegment.tasks
+          ? TaskFormSheet(controller: controller)
+          : ReminderFormSheet(controller: controller),
+    );
   }
 
-  Future<void> _openCreateModal() async {
-    final isTasksSegment = widget.controller.segment == TasksTabSegment.tasks;
-    if (isTasksSegment) {
-      await _showCreateTaskSheet();
-    } else {
-      await _showCreateReminderSheet();
+  Future<void> _deleteTask(TaskItem task) async {
+    if (await confirmDelete(context, kind: 'task', name: task.title)) {
+      await widget.controller.deleteTask(task.id);
     }
   }
 
-  Future<void> _showCreateTaskSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: context.jarvis.bgSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(JarvisRadii.card),
-        ),
-      ),
-      builder: (_) => _CreateTaskSheet(controller: widget.controller),
-    );
-  }
-
-  Future<void> _showCreateReminderSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: context.jarvis.bgSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(JarvisRadii.card),
-        ),
-      ),
-      builder: (_) => _CreateReminderSheet(
-        controller: widget.controller,
-        resolvePresetTime: _resolvePresetTime,
-      ),
-    );
+  Future<void> _deleteReminder(ReminderItem reminder) async {
+    if (await confirmDelete(context, kind: 'reminder', name: reminder.title)) {
+      await widget.controller.deleteReminder(reminder.id);
+    }
   }
 
   @override
@@ -170,7 +114,6 @@ class _TasksScreenState extends State<TasksScreen>
       listenable: widget.controller,
       builder: (context, _) {
         final controller = widget.controller;
-        final tasks = controller.tasks;
         final reminders = controller.reminders;
 
         return SafeArea(
@@ -195,7 +138,7 @@ class _TasksScreenState extends State<TasksScreen>
                     tokens: tokens,
                     textTheme: textTheme,
                     segment: controller.segment,
-                    tasksCount: tasks.length,
+                    tasksCount: controller.unarchivedCount,
                     remindersCount: reminders.length,
                   ),
                   if (controller.errorMessage != null) ...[
@@ -221,12 +164,20 @@ class _TasksScreenState extends State<TasksScreen>
                       selected: controller.taskFilter,
                       overdueCount: controller.overdueCount,
                     ),
+                    if (controller.activePropertyFilterCount > 0)
+                      _buildActiveFilterNote(tokens, textTheme, controller),
                     const SizedBox(height: 14),
                     _buildTasksContent(
                       tokens: tokens,
                       textTheme: textTheme,
                       controller: controller,
                     ),
+                    if (controller.taskTotal > controller.tasks.length)
+                      _buildTruncatedNote(
+                        const Key('tasks_truncated_note'),
+                        'Showing ${controller.tasks.length} of '
+                        '${controller.taskTotal} tasks.',
+                      ),
                   ] else ...[
                     const SizedBox(height: 14),
                     _buildRemindersContent(
@@ -234,6 +185,12 @@ class _TasksScreenState extends State<TasksScreen>
                       textTheme: textTheme,
                       controller: controller,
                     ),
+                    if (controller.reminderTotal > reminders.length)
+                      _buildTruncatedNote(
+                        const Key('reminders_truncated_note'),
+                        'Showing ${reminders.length} of '
+                        '${controller.reminderTotal} reminders.',
+                      ),
                   ],
                   if (controller.showNotificationPermissionWarning) ...[
                     const SizedBox(height: 14),
@@ -343,47 +300,90 @@ class _TasksScreenState extends State<TasksScreen>
     required TaskFilter selected,
     required int overdueCount,
   }) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
+    final controller = widget.controller;
+    final activeCount = controller.activePropertyFilterCount;
+    final pills = <(TaskFilter, String, String)>[
+      (TaskFilter.all, 'all', 'All'),
+      (TaskFilter.todo, 'todo', 'Todo'),
+      (TaskFilter.inProgress, 'in_progress', 'In progress'),
+      (TaskFilter.overdue, 'overdue', 'Overdue ($overdueCount)'),
+      (TaskFilter.done, 'done', 'Done'),
+      if (controller.hasArchivedTasks)
+        (TaskFilter.archived, 'archived', 'Archived'),
+    ];
+
+    // Wraps instead of scrolling, so that no filter is hidden off screen.
+    return Wrap(
+      spacing: 6,
+      children: [
+        for (final (filter, key, label) in pills)
           _FilterPill(
-            buttonKey: const Key('tasks_filter_all'),
-            label: 'All',
-            selected: selected == TaskFilter.all,
+            buttonKey: Key('tasks_filter_$key'),
+            label: label,
+            selected: selected == filter,
+            isDangerAccent: filter == TaskFilter.overdue && overdueCount > 0,
             tokens: tokens,
             textTheme: textTheme,
-            onTap: () => widget.controller.setTaskFilter(TaskFilter.all),
+            onTap: () => controller.setTaskFilter(filter),
           ),
-          const SizedBox(width: 6),
-          _FilterPill(
-            buttonKey: const Key('tasks_filter_todo'),
-            label: 'Todo',
-            selected: selected == TaskFilter.todo,
-            tokens: tokens,
-            textTheme: textTheme,
-            onTap: () => widget.controller.setTaskFilter(TaskFilter.todo),
+        _FilterPill(
+          buttonKey: const Key('tasks_filter_more'),
+          label: activeCount == 0 ? 'Filter' : 'Filter ($activeCount)',
+          icon: activeCount == 0 ? Icons.tune : Icons.filter_alt,
+          selected: activeCount > 0,
+          tokens: tokens,
+          textTheme: textTheme,
+          onTap: () =>
+              showTasksSheet(context, TaskFilterSheet(controller: controller)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActiveFilterNote(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    TasksController controller,
+  ) {
+    final priority = controller.priorityFilter;
+    final project = controller.projectFilter;
+    final parts = <String>[
+      if (priority != null) 'priority ${priority.toUpperCase()}',
+      if (project != null) 'project $project',
+    ];
+    final isStale =
+        project != null && !controller.projectTags.contains(project);
+
+    return Row(
+      key: const Key('tasks_active_filter_note'),
+      children: [
+        Expanded(
+          child: Text(
+            isStale
+                ? 'No task uses project $project anymore.'
+                : 'Filtered by ${parts.join(', ')}',
+            style: textTheme.bodySmall?.copyWith(
+              color: isStale ? tokens.semanticWarning : tokens.textSecondary,
+            ),
           ),
-          const SizedBox(width: 6),
-          _FilterPill(
-            buttonKey: const Key('tasks_filter_overdue'),
-            label: 'Overdue ($overdueCount)',
-            selected: selected == TaskFilter.overdue,
-            isDangerAccent: overdueCount > 0,
-            tokens: tokens,
-            textTheme: textTheme,
-            onTap: () => widget.controller.setTaskFilter(TaskFilter.overdue),
-          ),
-          const SizedBox(width: 6),
-          _FilterPill(
-            buttonKey: const Key('tasks_filter_done'),
-            label: 'Done',
-            selected: selected == TaskFilter.done,
-            tokens: tokens,
-            textTheme: textTheme,
-            onTap: () => widget.controller.setTaskFilter(TaskFilter.done),
-          ),
-        ],
+        ),
+        TextButton(
+          key: const Key('tasks_filter_reset'),
+          onPressed: () => controller.setPropertyFilters(),
+          child: const Text('Clear'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTruncatedNote(Key key, String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: JarvisSpacing.sectionGap),
+      child: Text(
+        message,
+        key: key,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall,
       ),
     );
   }
@@ -394,26 +394,25 @@ class _TasksScreenState extends State<TasksScreen>
     required TasksController controller,
   }) {
     final visible = controller.filteredTasks;
+    final isUnfiltered =
+        controller.taskFilter == TaskFilter.all &&
+        controller.activePropertyFilterCount == 0;
     if (visible.isEmpty) {
       return _buildEmptyCard(
         tokens: tokens,
         textTheme: textTheme,
         icon: Icons.check_circle_outline,
-        title: controller.taskFilter == TaskFilter.all
-            ? 'No tasks yet'
-            : 'No matching tasks',
-        subtitle: controller.taskFilter == TaskFilter.all
+        title: isUnfiltered ? 'No tasks yet' : 'No matching tasks',
+        subtitle: isUnfiltered
             ? 'Tap + New to add a task or create one in Chat.'
             : 'Try another filter or add a new task.',
       );
     }
 
     if (controller.taskFilter == TaskFilter.all) {
-      final overdueTasks = visible
-          .where((task) => task.isOverdue)
-          .toList(growable: false);
+      final overdueTasks = visible.where(isTaskOverdue).toList(growable: false);
       final activeUpcoming = visible
-          .where((task) => !task.isOverdue)
+          .where((task) => !isTaskOverdue(task))
           .toList(growable: false);
 
       return Column(
@@ -490,7 +489,11 @@ class _TasksScreenState extends State<TasksScreen>
               task: tasks[i],
               isBusy: controller.busyTaskIds.contains(tasks[i].id),
               onToggle: () => controller.toggleTaskDone(tasks[i]),
-              onDelete: () => controller.deleteTask(tasks[i].id),
+              onDelete: () => _deleteTask(tasks[i]),
+              onOpen: () => showTasksSheet(
+                context,
+                TaskFormSheet(controller: controller, task: tasks[i]),
+              ),
             ),
             if (i < tasks.length - 1)
               Divider(height: 1, thickness: 1, color: tokens.borderSubtle),
@@ -507,9 +510,10 @@ class _TasksScreenState extends State<TasksScreen>
     required bool isBusy,
     required VoidCallback onToggle,
     required VoidCallback onDelete,
+    required VoidCallback onOpen,
   }) {
     final isDone = task.isDone;
-    final isOverdue = task.isOverdue;
+    final isOverdue = isTaskOverdue(task);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
@@ -540,11 +544,7 @@ class _TasksScreenState extends State<TasksScreen>
                     ),
                   ),
                   child: isDone
-                      ? Icon(
-                          Icons.check,
-                          size: 16,
-                          color: tokens.brandOnAccent,
-                        )
+                      ? Icon(Icons.check, size: 16, color: tokens.brandOnAccent)
                       : null,
                 ),
               ),
@@ -552,51 +552,72 @@ class _TasksScreenState extends State<TasksScreen>
           ),
           const SizedBox(width: 4),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  task.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: isDone ? tokens.textMuted : tokens.textPrimary,
+            child: Semantics(
+              button: true,
+              hint: 'Opens the task editor',
+              child: InkWell(
+                key: Key('tasks_row_${task.id}'),
+                borderRadius: BorderRadius.circular(JarvisRadii.button),
+                onTap: onOpen,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: JarvisSpacing.minTouchTarget,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              task.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyLarge?.copyWith(
+                                color: isDone
+                                    ? tokens.textMuted
+                                    : tokens.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _formatTaskSubtitle(task),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: isOverdue
+                                    ? tokens.semanticDanger
+                                    : isDone
+                                    ? tokens.textMuted
+                                    : tokens.textSecondary,
+                                fontFeatures: _tabularFigures,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildPriorityTag(
+                        tokens: tokens,
+                        textTheme: textTheme,
+                        task: task,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  _formatTaskSubtitle(task),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: isOverdue
-                        ? tokens.semanticDanger
-                        : isDone
-                        ? tokens.textMuted
-                        : tokens.textSecondary,
-                    fontFeatures: _tabularFigures,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          _buildPriorityTag(tokens: tokens, textTheme: textTheme, task: task),
           IconButton(
             key: Key('tasks_delete_${task.id}'),
             onPressed: isBusy ? null : onDelete,
             tooltip: 'Delete task',
-            visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(
-              minWidth: 40,
+              minWidth: JarvisSpacing.minTouchTarget,
               minHeight: JarvisSpacing.minTouchTarget,
             ),
-            icon: Icon(
-              Icons.delete_outline,
-              size: 18,
-              color: tokens.textMuted,
-            ),
+            icon: Icon(Icons.delete_outline, size: 18, color: tokens.textMuted),
           ),
         ],
       ),
@@ -636,10 +657,7 @@ class _TasksScreenState extends State<TasksScreen>
       'medium' => ('MED', tokens.textSecondary),
       _ => ('LOW', tokens.textMuted),
     };
-    return Text(
-      label,
-      style: textTheme.labelSmall?.copyWith(color: color),
-    );
+    return Text(label, style: textTheme.labelSmall?.copyWith(color: color));
   }
 
   Widget _buildRemindersContent({
@@ -668,7 +686,12 @@ class _TasksScreenState extends State<TasksScreen>
             reminder: reminders[i],
             isBusy: controller.busyReminderIds.contains(reminders[i].id),
             onDismiss: () => controller.dismissReminder(reminders[i]),
-            onDelete: () => controller.deleteReminder(reminders[i].id),
+            onComplete: () => controller.completeReminder(reminders[i]),
+            onDelete: () => _deleteReminder(reminders[i]),
+            onOpen: () => showTasksSheet(
+              context,
+              ReminderFormSheet(controller: controller, reminder: reminders[i]),
+            ),
           ),
           if (i < reminders.length - 1) const SizedBox(height: 10),
         ],
@@ -682,7 +705,9 @@ class _TasksScreenState extends State<TasksScreen>
     required ReminderItem reminder,
     required bool isBusy,
     required VoidCallback onDismiss,
+    required VoidCallback onComplete,
     required VoidCallback onDelete,
+    required VoidCallback onOpen,
   }) {
     final isScheduled = reminder.status == 'scheduled';
 
@@ -699,49 +724,71 @@ class _TasksScreenState extends State<TasksScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: isScheduled
-                      ? tokens.brandAccentContainer
-                      : tokens.bgSurfaceRaised,
-                  borderRadius: BorderRadius.circular(JarvisRadii.button),
-                ),
-                child: Icon(
-                  Icons.notifications_none_outlined,
-                  size: 20,
-                  color: isScheduled
-                      ? tokens.brandOnAccentContainer
-                      : tokens.textMuted,
-                ),
-              ),
-              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      reminder.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyLarge?.copyWith(
-                        color: isScheduled
-                            ? tokens.textPrimary
-                            : tokens.textMuted,
+                child: Semantics(
+                  button: true,
+                  hint: 'Opens the reminder editor',
+                  child: InkWell(
+                    key: Key('reminder_row_${reminder.id}'),
+                    borderRadius: BorderRadius.circular(JarvisRadii.button),
+                    onTap: onOpen,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: JarvisSpacing.minTouchTarget,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: isScheduled
+                                  ? tokens.brandAccentContainer
+                                  : tokens.bgSurfaceRaised,
+                              borderRadius: BorderRadius.circular(
+                                JarvisRadii.button,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.notifications_none_outlined,
+                              size: 20,
+                              color: isScheduled
+                                  ? tokens.brandOnAccentContainer
+                                  : tokens.textMuted,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  reminder.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.bodyLarge?.copyWith(
+                                    color: isScheduled
+                                        ? tokens.textPrimary
+                                        : tokens.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${formatRelativeDateTime(reminder.remindAt)} · ${reminder.status}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: tokens.textSecondary,
+                                    fontFeatures: _tabularFigures,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${_formatDateTime(reminder.remindAt)} · ${reminder.status}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textSecondary,
-                        fontFeatures: _tabularFigures,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               IconButton(
@@ -762,20 +809,27 @@ class _TasksScreenState extends State<TasksScreen>
           ),
           if (isScheduled) ...[
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton(
-                key: Key('reminder_dismiss_${reminder.id}'),
-                onPressed: isBusy ? null : onDismiss,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 40),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: JarvisSpacing.buttonGap,
+              children: [
+                for (final (key, label, onPressed) in [
+                  ('reminder_complete', 'Complete', onComplete),
+                  ('reminder_dismiss', 'Dismiss', onDismiss),
+                ])
+                  OutlinedButton(
+                    key: Key('${key}_${reminder.id}'),
+                    onPressed: isBusy ? null : onPressed,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                    ),
+                    child: Text(label),
                   ),
-                ),
-                child: const Text('Dismiss'),
-              ),
+              ],
             ),
           ],
         ],
@@ -1025,12 +1079,14 @@ class _FilterPill extends StatelessWidget {
     required this.textTheme,
     required this.onTap,
     this.isDangerAccent = false,
+    this.icon,
   });
 
   final Key buttonKey;
   final String label;
   final bool selected;
   final bool isDangerAccent;
+  final IconData? icon;
   final JarvisTokens tokens;
   final TextTheme textTheme;
   final VoidCallback onTap;
@@ -1059,479 +1115,49 @@ class _FilterPill extends StatelessWidget {
       textColor = tokens.textSecondary;
     }
 
-    return InkWell(
-      key: buttonKey,
-      borderRadius: BorderRadius.circular(JarvisRadii.button),
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 36),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          borderRadius: BorderRadius.circular(JarvisRadii.button),
-          border: Border.all(color: borderColor),
-        ),
-        child: Text(
-          label,
-          style: textTheme.labelMedium?.copyWith(
-            color: textColor,
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        key: buttonKey,
+        borderRadius: BorderRadius.circular(JarvisRadii.button),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: JarvisSpacing.minTouchTarget,
+            minHeight: JarvisSpacing.minTouchTarget,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CreateTaskSheet extends StatefulWidget {
-  const _CreateTaskSheet({required this.controller});
-
-  final TasksController controller;
-
-  @override
-  State<_CreateTaskSheet> createState() => _CreateTaskSheetState();
-}
-
-class _CreateTaskSheetState extends State<_CreateTaskSheet> {
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _projectController = TextEditingController();
-  String _selectedPriority = 'medium';
-  DateTime? _selectedDueAt;
-  String? _validationError;
-  bool _submitting = false;
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _projectController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickDueDateTime() async {
-    final now = DateTime.now();
-    final firstDate = now.subtract(const Duration(days: 365));
-    final lastDate = now.add(const Duration(days: 365 * 5));
-    final rawInitialDate = _selectedDueAt ?? now;
-    final initialDate = rawInitialDate.isBefore(firstDate)
-        ? firstDate
-        : (rawInitialDate.isAfter(lastDate) ? lastDate : rawInitialDate);
-
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: initialDate,
-      firstDate: firstDate,
-      lastDate: lastDate,
-    );
-    if (pickedDate == null || !mounted) {
-      return;
-    }
-
-    final initialTime = TimeOfDay.fromDateTime(
-      _selectedDueAt ?? now.add(const Duration(hours: 1)),
-    );
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: initialTime,
-    );
-    if (pickedTime == null || !mounted) {
-      return;
-    }
-
-    setState(() {
-      _selectedDueAt = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        pickedTime.hour,
-        pickedTime.minute,
-      );
-    });
-  }
-
-  Future<void> _submit() async {
-    final trimmed = _titleController.text.trim();
-    if (trimmed.isEmpty) {
-      setState(() {
-        _validationError = 'Title is required';
-      });
-      return;
-    }
-    setState(() {
-      _submitting = true;
-    });
-    final created = await widget.controller.createTask(
-      title: trimmed,
-      priority: _selectedPriority,
-      dueAt: _selectedDueAt?.toUtc(),
-      projectTag: _projectController.text.trim(),
-    );
-    if (!mounted) {
-      return;
-    }
-    if (created != null) {
-      Navigator.of(context).pop();
-    } else {
-      setState(() {
-        _submitting = false;
-        _validationError =
-            widget.controller.errorMessage ?? 'Unable to create task';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        JarvisSpacing.topBarHorizontal,
-        20,
-        JarvisSpacing.topBarHorizontal,
-        MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('New Task', style: textTheme.titleMedium),
-            const SizedBox(height: 14),
-            TextField(
-              key: const Key('create_task_title_field'),
-              controller: _titleController,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
-                labelText: 'Title',
-                hintText: 'What needs to be done?',
-                errorText: _validationError,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: backgroundColor,
+                borderRadius: BorderRadius.circular(JarvisRadii.button),
+                border: Border.all(color: borderColor),
               ),
-              onChanged: (_) {
-                if (_validationError != null) {
-                  setState(() {
-                    _validationError = null;
-                  });
-                }
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('create_task_project_field'),
-              controller: _projectController,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Project Tag',
-                hintText: 'Optional (e.g. jarvis, ops)',
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Priority',
-              style: textTheme.labelMedium?.copyWith(
-                color: tokens.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final option in const <String>[
-                  'low',
-                  'medium',
-                  'high',
-                  'urgent',
-                ])
-                  ChoiceChip(
-                    label: Text(option.toUpperCase()),
-                    selected: _selectedPriority == option,
-                    onSelected: _submitting
-                        ? null
-                        : (_) {
-                            setState(() {
-                              _selectedPriority = option;
-                            });
-                          },
-                  ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Due Date (Optional)',
-              style: textTheme.labelMedium?.copyWith(
-                color: tokens.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('create_task_pick_due_button'),
-                    onPressed: _submitting ? null : _pickDueDateTime,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
-                      alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 16, color: textColor),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    label,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: textColor,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
                     ),
-                    icon: const Icon(Icons.event_outlined, size: 18),
-                    label: Text(
-                      _selectedDueAt == null
-                          ? 'Select date & time'
-                          : _formatLocalDateTime(_selectedDueAt!),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontFeatures: const <FontFeature>[
-                          FontFeature.tabularFigures(),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                if (_selectedDueAt != null) ...[
-                  const SizedBox(width: 8),
-                  IconButton(
-                    key: const Key('create_task_clear_due_button'),
-                    tooltip: 'Clear due date',
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: _submitting
-                        ? null
-                        : () {
-                            setState(() {
-                              _selectedDueAt = null;
-                            });
-                          },
                   ),
                 ],
-              ],
-            ),
-            const SizedBox(height: 18),
-            FilledButton(
-              key: const Key('create_task_submit_button'),
-              onPressed: _submitting ? null : _submit,
-              child: Text(_submitting ? 'Creating...' : 'Create Task'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CreateReminderSheet extends StatefulWidget {
-  const _CreateReminderSheet({
-    required this.controller,
-    required this.resolvePresetTime,
-  });
-
-  final TasksController controller;
-  final DateTime Function(_ReminderTimePreset preset) resolvePresetTime;
-
-  @override
-  State<_CreateReminderSheet> createState() => _CreateReminderSheetState();
-}
-
-class _CreateReminderSheetState extends State<_CreateReminderSheet> {
-  final TextEditingController _titleController = TextEditingController();
-  _ReminderTimePreset _selectedPreset = _ReminderTimePreset.in1h;
-  DateTime? _customRemindAt;
-  String? _validationError;
-  bool _submitting = false;
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickCustomDateTime() async {
-    final now = DateTime.now();
-    final firstDate = now.subtract(const Duration(days: 1));
-    final lastDate = now.add(const Duration(days: 365 * 5));
-    final rawInitialDate = _customRemindAt ?? now;
-    final initialDate = rawInitialDate.isBefore(firstDate)
-        ? firstDate
-        : (rawInitialDate.isAfter(lastDate) ? lastDate : rawInitialDate);
-
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: initialDate,
-      firstDate: firstDate,
-      lastDate: lastDate,
-    );
-    if (pickedDate == null || !mounted) {
-      return;
-    }
-
-    final initialTime = TimeOfDay.fromDateTime(
-      _customRemindAt ?? now.add(const Duration(hours: 1)),
-    );
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: initialTime,
-    );
-    if (pickedTime == null || !mounted) {
-      return;
-    }
-
-    setState(() {
-      _customRemindAt = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        pickedTime.hour,
-        pickedTime.minute,
-      );
-      _selectedPreset = _ReminderTimePreset.custom;
-      if (_validationError == 'Please choose a custom date and time') {
-        _validationError = null;
-      }
-    });
-  }
-
-  Future<void> _submit() async {
-    final trimmed = _titleController.text.trim();
-    if (trimmed.isEmpty) {
-      setState(() {
-        _validationError = 'Title is required';
-      });
-      return;
-    }
-    if (_selectedPreset == _ReminderTimePreset.custom &&
-        _customRemindAt == null) {
-      setState(() {
-        _validationError = 'Please choose a custom date and time';
-      });
-      return;
-    }
-    setState(() {
-      _submitting = true;
-    });
-    final remindAt = _selectedPreset == _ReminderTimePreset.custom
-        ? _customRemindAt!.toUtc()
-        : widget.resolvePresetTime(_selectedPreset);
-    final created = await widget.controller.createReminder(
-      title: trimmed,
-      remindAt: remindAt,
-    );
-    if (!mounted) {
-      return;
-    }
-    if (created != null) {
-      Navigator.of(context).pop();
-    } else {
-      setState(() {
-        _submitting = false;
-        _validationError =
-            widget.controller.errorMessage ?? 'Unable to create reminder';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        JarvisSpacing.topBarHorizontal,
-        20,
-        JarvisSpacing.topBarHorizontal,
-        MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('New Reminder', style: textTheme.titleMedium),
-            const SizedBox(height: 14),
-            TextField(
-              key: const Key('create_reminder_title_field'),
-              controller: _titleController,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: 'Title',
-                hintText: 'What should JARVIS remind you about?',
-                errorText: _validationError,
-              ),
-              onChanged: (_) {
-                if (_validationError != null) {
-                  setState(() {
-                    _validationError = null;
-                  });
-                }
-              },
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Remind At',
-              style: textTheme.labelMedium?.copyWith(
-                color: tokens.textSecondary,
               ),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('In 15m'),
-                  selected: _selectedPreset == _ReminderTimePreset.in15m,
-                  onSelected: _submitting
-                      ? null
-                      : (_) {
-                          setState(() {
-                            _selectedPreset = _ReminderTimePreset.in15m;
-                          });
-                        },
-                ),
-                ChoiceChip(
-                  label: const Text('In 1h'),
-                  selected: _selectedPreset == _ReminderTimePreset.in1h,
-                  onSelected: _submitting
-                      ? null
-                      : (_) {
-                          setState(() {
-                            _selectedPreset = _ReminderTimePreset.in1h;
-                          });
-                        },
-                ),
-                ChoiceChip(
-                  label: const Text('Tomorrow 09:00'),
-                  selected:
-                      _selectedPreset == _ReminderTimePreset.tomorrowMorning,
-                  onSelected: _submitting
-                      ? null
-                      : (_) {
-                          setState(() {
-                            _selectedPreset =
-                                _ReminderTimePreset.tomorrowMorning;
-                          });
-                        },
-                ),
-                ChoiceChip(
-                  key: const Key('create_reminder_custom_chip'),
-                  label: Text(
-                    _customRemindAt == null
-                        ? 'Custom'
-                        : 'Custom · ${_formatLocalDateTime(_customRemindAt!)}',
-                  ),
-                  selected: _selectedPreset == _ReminderTimePreset.custom,
-                  onSelected: _submitting ? null : (_) => _pickCustomDateTime(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            FilledButton(
-              key: const Key('create_reminder_submit_button'),
-              onPressed: _submitting ? null : _submit,
-              child: Text(_submitting ? 'Scheduling...' : 'Create Reminder'),
-            ),
-          ],
+          ),
         ),
       ),
     );
