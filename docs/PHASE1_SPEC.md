@@ -66,9 +66,9 @@ All protected endpoints require `Authorization: Bearer <access_token>`. Error re
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/v1/conversations` | Lists user conversations ordered by `last_message_at DESC`. |
+| `GET` | `/api/v1/conversations` | Lists user conversations, most recent first: `last_message_at` (or `created_at` when there are no messages) `DESC`, then `created_at DESC`, `id DESC`. Paged with `limit` (1-200, default 50) and `offset`; returns `items` and `total`. |
 | `POST` | `/api/v1/conversations` | Creates a new conversation (optional `title`). |
-| `GET` | `/api/v1/conversations/{id}` | Returns conversation metadata + paginated messages. |
+| `GET` | `/api/v1/conversations/{id}` | Returns conversation metadata and one page of messages in ascending `(created_at, id)` order: the newest `limit` (1-500, default 100), or those directly before the message given by `before`. `has_more` is true while earlier messages exist; `total_messages` counts all of them. A `before` that is not a message of this conversation returns `400 INVALID_CURSOR`. |
 | `DELETE` | `/api/v1/conversations/{id}` | Deletes a conversation and its messages. |
 | `POST` | `/api/v1/conversations/{id}/messages` | Sends a user message and responds with `text/event-stream` (SSE). |
 
@@ -76,7 +76,7 @@ All protected endpoints require `Authorization: Bearer <access_token>`. Error re
 
 | Event Name | Payload Shape | UI Behavior |
 |---|---|---|
-| `message_start` | `{ "conversation_id", "user_message_id", "assistant_message_id" }` | Creates assistant placeholder bubble. |
+| `message_start` | `{ "conversation_id", "user_message_id", "assistant_message_id", "title" }` | Creates assistant placeholder bubble; updates the conversation title and moves the conversation to the top of the list. |
 | `tool_status` | `{ "tool", "state": "running\|completed\|failed", "summary" }` | Shows non-blocking inline progress pill (e.g. `"Checking tasks..."`). |
 | `token` | `{ "delta": "text chunk" }` | Appends streaming text to assistant bubble. |
 | `action_executed` | `{ "proposal_id", "action_type", "summary", "can_undo": true }` | Renders inline confirmation card with **Edit** and **Undo** buttons. |

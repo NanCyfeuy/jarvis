@@ -25,6 +25,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   String _lastScrollSignature = '';
+  String? _lastMessageId;
   bool _scrollScheduled = false;
   bool _pendingAnimate = false;
 
@@ -32,6 +33,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _lastScrollSignature = _computeScrollSignature();
+    _lastMessageId = widget.controller.messages.lastOrNull?.id;
     widget.controller.addListener(_handleControllerChanged);
     if (!widget.controller.hasLoadedConversations &&
         !widget.controller.isLoadingConversations) {
@@ -48,6 +50,7 @@ class _ChatScreenState extends State<ChatScreen> {
       oldWidget.controller.removeListener(_handleControllerChanged);
       widget.controller.addListener(_handleControllerChanged);
       _lastScrollSignature = _computeScrollSignature();
+      _lastMessageId = widget.controller.messages.lastOrNull?.id;
       if (!widget.controller.hasLoadedConversations &&
           !widget.controller.isLoadingConversations) {
         widget.controller.loadConversations();
@@ -68,10 +71,11 @@ class _ChatScreenState extends State<ChatScreen> {
   String _computeScrollSignature() {
     final messages = widget.controller.messages;
     if (messages.isEmpty) {
-      return '0:${widget.controller.isStreaming}:${widget.controller.isAnalyzingImage}';
+      return 'empty:${widget.controller.isStreaming}:${widget.controller.isAnalyzingImage}';
     }
+    // Only the newest message counts, so loading earlier ones does not scroll.
     final last = messages.last;
-    return '${messages.length}:${last.id}:${last.content.length}:'
+    return '${last.id}:${last.content.length}:'
         '${last.inlineActions.length}:${last.toolStatuses.length}:'
         '${widget.controller.isStreaming}:${widget.controller.isAnalyzingImage}';
   }
@@ -81,19 +85,20 @@ class _ChatScreenState extends State<ChatScreen> {
     if (signature == _lastScrollSignature) {
       return;
     }
-    final previousCount =
-        int.tryParse(_lastScrollSignature.split(':').first) ?? 0;
-    final currentCount = widget.controller.messages.length;
     _lastScrollSignature = signature;
+    final previousId = _lastMessageId;
+    final messages = widget.controller.messages;
+    _lastMessageId = messages.lastOrNull?.id;
 
-    if (currentCount == 0) {
+    if (messages.isEmpty) {
       return;
     }
 
+    // Animate only when a message was added to the conversation on screen.
     final shouldAnimate =
-        previousCount > 0 &&
         !widget.controller.isStreaming &&
-        currentCount > previousCount;
+        previousId != _lastMessageId &&
+        messages.any((m) => m.id == previousId);
     _scheduleScrollToBottom(animate: shouldAnimate);
   }
 
@@ -117,7 +122,8 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     final position = _scrollController.position;
-    final target = position.maxScrollExtent;
+    // The list is reversed, so the newest message is at the minimum extent.
+    final target = position.minScrollExtent;
     if ((target - position.pixels).abs() < 1.0) {
       return;
     }
@@ -232,6 +238,7 @@ class _ChatScreenState extends State<ChatScreen> {
             builder: (context, _) {
               final conversations = widget.controller.conversations;
               final activeId = widget.controller.activeConversation?.id;
+              final hasMore = widget.controller.hasMoreConversations;
 
               return Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
@@ -264,7 +271,18 @@ class _ChatScreenState extends State<ChatScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    if (conversations.isEmpty)
+                    if (conversations.isEmpty &&
+                        widget.controller.isLoadingConversations)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: tokens.brandAccent,
+                          ),
+                        ),
+                      )
+                    else if (conversations.isEmpty && !hasMore)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 20),
                         child: Text(
@@ -278,9 +296,22 @@ class _ChatScreenState extends State<ChatScreen> {
                       Flexible(
                         child: ListView.separated(
                           shrinkWrap: true,
-                          itemCount: conversations.length,
+                          itemCount: conversations.length + (hasMore ? 1 : 0),
                           separatorBuilder: (_, _) => const Divider(height: 1),
                           itemBuilder: (context, index) {
+                            if (index == conversations.length) {
+                              return _LoadMoreButton(
+                                buttonKey: const Key('conversations_load_more'),
+                                label: 'Show more',
+                                isLoading: widget
+                                    .controller
+                                    .isLoadingMoreConversations,
+                                errorMessage:
+                                    widget.controller.moreConversationsError,
+                                onPressed:
+                                    widget.controller.loadMoreConversations,
+                              );
+                            }
                             final item = conversations[index];
                             final isSelected = item.id == activeId;
                             return ListTile(
@@ -496,41 +527,60 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         ),
                       )
-                    : ListView.separated(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(
-                          JarvisSpacing.screenHorizontal,
-                          14,
-                          JarvisSpacing.screenHorizontal,
-                          16,
+                    : Align(
+                        alignment: Alignment.topCenter,
+                        child: ListView.separated(
+                          controller: _scrollController,
+                          reverse: true,
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.fromLTRB(
+                            JarvisSpacing.screenHorizontal,
+                            14,
+                            JarvisSpacing.screenHorizontal,
+                            16,
+                          ),
+                          itemCount:
+                              messages.length +
+                              (widget.controller.hasMoreMessages ? 1 : 0),
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: JarvisSpacing.sectionGap),
+                          itemBuilder: (context, index) {
+                            if (index == messages.length) {
+                              return _LoadMoreButton(
+                                buttonKey: const Key('chat_load_older'),
+                                label: 'Load earlier messages',
+                                isLoading: widget.controller.isLoadingOlder,
+                                errorMessage:
+                                    widget.controller.olderMessagesError,
+                                onPressed: widget.controller.loadOlderMessages,
+                              );
+                            }
+                            final message =
+                                messages[messages.length - 1 - index];
+                            if (message.role == 'user') {
+                              return _UserMessageBubble(message: message);
+                            }
+                            return _AssistantMessageBlock(
+                              message: message,
+                              busyProposalIds:
+                                  widget.controller.busyProposalIds,
+                              isSpeaking: speakingMessageId == message.id,
+                              onToggleSpeak: () =>
+                                  widget.controller.speakMessage(message),
+                              onApprove: (id) =>
+                                  widget.controller.approveInlineAction(id),
+                              onEditApprove: (id, overridePayload) =>
+                                  widget.controller.approveInlineAction(
+                                    id,
+                                    payloadOverride: overridePayload,
+                                  ),
+                              onReject: (id) =>
+                                  widget.controller.rejectInlineAction(id),
+                              onUndo: (id) =>
+                                  widget.controller.undoInlineAction(id),
+                            );
+                          },
                         ),
-                        itemCount: messages.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: JarvisSpacing.sectionGap),
-                        itemBuilder: (context, index) {
-                          final message = messages[index];
-                          if (message.role == 'user') {
-                            return _UserMessageBubble(message: message);
-                          }
-                          return _AssistantMessageBlock(
-                            message: message,
-                            busyProposalIds: widget.controller.busyProposalIds,
-                            isSpeaking: speakingMessageId == message.id,
-                            onToggleSpeak: () =>
-                                widget.controller.speakMessage(message),
-                            onApprove: (id) =>
-                                widget.controller.approveInlineAction(id),
-                            onEditApprove: (id, overridePayload) =>
-                                widget.controller.approveInlineAction(
-                                  id,
-                                  payloadOverride: overridePayload,
-                                ),
-                            onReject: (id) =>
-                                widget.controller.rejectInlineAction(id),
-                            onUndo: (id) =>
-                                widget.controller.undoInlineAction(id),
-                          );
-                        },
                       ),
               ),
               if (errorMessage != null)
@@ -825,6 +875,73 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
       },
+    );
+  }
+}
+
+class _LoadMoreButton extends StatelessWidget {
+  const _LoadMoreButton({
+    required this.buttonKey,
+    required this.label,
+    required this.isLoading,
+    required this.errorMessage,
+    required this.onPressed,
+  });
+
+  final Key buttonKey;
+  final String label;
+  final bool isLoading;
+  final String? errorMessage;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final error = errorMessage;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: JarvisSpacing.sectionGap / 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                error,
+                textAlign: TextAlign.center,
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.semanticDanger,
+                ),
+              ),
+            ),
+          Center(
+            child: OutlinedButton(
+              key: buttonKey,
+              onPressed: isLoading ? null : onPressed,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: tokens.brandAccent,
+                side: BorderSide(color: tokens.borderStrong),
+                minimumSize: const Size(48, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(JarvisRadii.pill),
+                ),
+              ),
+              child: isLoading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tokens.brandAccent,
+                      ),
+                    )
+                  : Text(label),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
