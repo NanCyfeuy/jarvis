@@ -247,6 +247,7 @@ Transactions, budgets, and recurring rules refer to a category by `key` (lowerca
 - `next_due_date` is `null` once `end_date` has passed, and the rule becomes inactive. Reactivating a paused rule skips the dates missed while it was paused.
 - A transaction created by a rule carries `recurring_id`; it is `null` on other transactions.
 - Archiving a wallet used by an active rule returns `409 WALLET_HAS_ACTIVE_RECURRING`.
+- Creating or editing an active rule so that more than 1000 past transactions would be due returns `400 TOO_MANY_PAST_DATES`.
 - Unknown rule: `404 RECURRING_NOT_FOUND`.
 
 ## 10. CSV export

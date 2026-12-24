@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, date, datetime, tzinfo
 from decimal import Decimal
 from typing import Any
 
@@ -14,6 +14,7 @@ from app.models.base import utcnow
 from app.models.finance import (
     FinanceBudget,
     FinanceGoal,
+    FinanceRecurringTransaction,
     FinanceTransaction,
     FinanceTransfer,
     FinanceWallet,
@@ -26,6 +27,7 @@ from app.schemas.autonomy import (
 )
 from app.schemas.finance import (
     BudgetUpsert,
+    RecurringCreate,
     SavingsGoalCreate,
     SavingsGoalUpdate,
     TransactionCreate,
@@ -53,6 +55,10 @@ from app.services.finance import (
     to_transaction_out,
     update_savings_goal,
     upsert_budget,
+)
+from app.services.finance_recurring import (
+    create_recurring_transaction,
+    delete_recurring_transaction,
 )
 from app.services.finance_wallets import (
     create_transfer,
@@ -87,6 +93,7 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "update_savings_goal": "medium",
     "delete_transaction": "high",
     "transfer_between_wallets": "medium",
+    "create_recurring_transaction": "medium",
 }
 
 
@@ -202,6 +209,8 @@ def _infer_target_type(action_type: str) -> str:
         return "calendar_event"
     if "email" in action_type:
         return "email"
+    if "recurring" in action_type:
+        return "finance_recurring_transaction"
     if "transaction" in action_type:
         return "finance_transaction"
     if "transfer" in action_type:
@@ -551,6 +560,15 @@ async def _execute_action_inner(
         undo = {"undo_action": "delete_transfer", "transfer_id": out.id}
         return result, undo, "finance_transfer", out.id
 
+    if action_type == "create_recurring_transaction":
+        req = RecurringCreate.model_validate(payload)
+        out = await create_recurring_transaction(
+            db, user_id, req, record_audit=False, commit=False
+        )
+        result = {"recurring_id": out.id, "recurring": out.model_dump(mode="json")}
+        undo = {"undo_action": "delete_recurring_transaction", "recurring_id": out.id}
+        return result, undo, "finance_recurring_transaction", out.id
+
     if action_type == "delete_transaction":
         tx_id = payload.get("transaction_id")
         if not tx_id or not isinstance(tx_id, str):
@@ -580,6 +598,10 @@ async def _execute_action_inner(
                 },
             )
         snapshot = to_transaction_out(existing_tx).model_dump(mode="json")
+        if existing_tx.recurring_occurrence_date is not None:
+            snapshot["recurring_occurrence_date"] = (
+                existing_tx.recurring_occurrence_date.isoformat()
+            )
         await delete_transaction(db, user_id, tx_id, record_audit=False, commit=False)
         result = {"deleted_transaction_id": tx_id}
         undo = {"undo_action": "recreate_transaction", "transaction": snapshot}
@@ -777,6 +799,21 @@ async def _perform_undo(
                 await delete_transfer(db, user_id, tr_id, record_audit=False, commit=False)
         return "finance_transfer", tr_id
 
+    if undo_action == "delete_recurring_transaction":
+        rec_id = undo_payload.get("recurring_id")
+        if rec_id:
+            res = await db.execute(
+                select(FinanceRecurringTransaction).where(
+                    FinanceRecurringTransaction.id == rec_id,
+                    FinanceRecurringTransaction.user_id == user_id,
+                )
+            )
+            if res.scalar_one_or_none() is not None:
+                await delete_recurring_transaction(
+                    db, user_id, rec_id, record_audit=False, commit=False
+                )
+        return "finance_recurring_transaction", rec_id
+
     if undo_action == "recreate_transaction":
         snap = undo_payload.get("transaction", {})
         tx_id = snap.get("id")
@@ -813,10 +850,25 @@ async def _perform_undo(
                     currency_explicit=True,
                 )
                 wallet_id = fallback_wallet.id
+            recurring_id: str | None = None
+            occurrence_date: date | None = None
+            if snap.get("recurring_id") and snap.get("recurring_occurrence_date"):
+                recurring_id = (
+                    await db.execute(
+                        select(FinanceRecurringTransaction.id).where(
+                            FinanceRecurringTransaction.id == snap["recurring_id"],
+                            FinanceRecurringTransaction.user_id == user_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if recurring_id is not None:
+                    occurrence_date = date.fromisoformat(snap["recurring_occurrence_date"])
             new_tx = FinanceTransaction(
                 id=tx_id,
                 user_id=user_id,
                 wallet_id=wallet_id,
+                recurring_id=recurring_id,
+                recurring_occurrence_date=occurrence_date,
                 tx_type=snap.get("tx_type", "expense"),
                 amount=Decimal(str(round(float(snap.get("amount", 0)), 2))).quantize(
                     Decimal("0.01")

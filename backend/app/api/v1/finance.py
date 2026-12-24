@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import CurrentUserDep, DbSessionDep
 from app.schemas.finance import (
@@ -16,6 +16,11 @@ from app.schemas.finance import (
     FinanceStatsResponse,
     FinanceSummaryResponse,
     GoalStatus,
+    RecurringCreate,
+    RecurringListResponse,
+    RecurringOut,
+    RecurringRunResponse,
+    RecurringUpdate,
     SavingsGoalCreate,
     SavingsGoalListResponse,
     SavingsGoalOut,
@@ -55,6 +60,14 @@ from app.services.finance_categories import (
     delete_category,
     list_categories,
     update_category,
+)
+from app.services.finance_recurring import (
+    create_recurring_transaction,
+    delete_recurring_transaction,
+    export_finance_csv,
+    list_recurring_transactions,
+    run_due_recurring_transactions,
+    update_recurring_transaction,
 )
 from app.services.finance_stats import (
     get_finance_calendar,
@@ -374,3 +387,75 @@ async def get_summary(
     days: int | None = Query(default=None, ge=1, le=365),
 ) -> FinanceSummaryResponse:
     return await get_finance_summary(db, current_user.id, month=month, days=days)
+
+
+@router.get("/recurring", response_model=RecurringListResponse)
+async def get_recurring(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> RecurringListResponse:
+    return await list_recurring_transactions(db, current_user.id)
+
+
+@router.post("/recurring", response_model=RecurringOut, status_code=status.HTTP_201_CREATED)
+async def post_recurring(
+    req: RecurringCreate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> RecurringOut:
+    return await create_recurring_transaction(db, current_user.id, req)
+
+
+@router.post("/recurring/run-due", response_model=RecurringRunResponse)
+async def post_recurring_run_due(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> RecurringRunResponse:
+    return await run_due_recurring_transactions(db, user_id=current_user.id)
+
+
+@router.patch("/recurring/{recurring_id}", response_model=RecurringOut)
+async def patch_recurring(
+    recurring_id: str,
+    req: RecurringUpdate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> RecurringOut:
+    return await update_recurring_transaction(db, current_user.id, recurring_id, req)
+
+
+@router.delete("/recurring/{recurring_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_recurring_by_id(
+    recurring_id: str,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> None:
+    await delete_recurring_transaction(db, current_user.id, recurring_id)
+
+
+@router.get("/export.csv")
+async def get_export_csv(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    wallet_id: str | None = None,
+    tx_type: TransactionType | None = None,
+    category: str | None = None,
+    include_transfers: bool = True,
+) -> Response:
+    payload, filename = await export_finance_csv(
+        db,
+        current_user.id,
+        start_date=start_date,
+        end_date=end_date,
+        wallet_id=wallet_id,
+        tx_type=tx_type,
+        category=category,
+        include_transfers=include_transfers,
+    )
+    return Response(
+        content=payload,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
