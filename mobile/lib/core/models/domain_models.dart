@@ -1067,6 +1067,7 @@ class FinanceTransactionItem {
     required this.notes,
     required this.createdAt,
     required this.updatedAt,
+    this.walletId,
   });
 
   factory FinanceTransactionItem.fromJson(Map<String, dynamic> json) {
@@ -1082,6 +1083,7 @@ class FinanceTransactionItem {
       notes: json['notes']?.toString(),
       createdAt: _parseDateTime(json['created_at']),
       updatedAt: _parseDateTime(json['updated_at']),
+      walletId: json['wallet_id']?.toString(),
     );
   }
 
@@ -1096,6 +1098,7 @@ class FinanceTransactionItem {
   final String? notes;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String? walletId;
 }
 
 class FinanceBudgetStatusItem {
