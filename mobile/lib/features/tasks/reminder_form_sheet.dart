@@ -1,0 +1,240 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/models/domain_models.dart';
+import '../../core/theme.dart';
+import 'tasks_controller.dart';
+import 'tasks_format.dart';
+
+enum _TimePreset { in15m, in1h, tomorrowMorning, custom }
+
+/// Creates a reminder, or edits [reminder] when one is given.
+class ReminderFormSheet extends StatefulWidget {
+  const ReminderFormSheet({super.key, required this.controller, this.reminder});
+
+  final TasksController controller;
+  final ReminderItem? reminder;
+
+  @override
+  State<ReminderFormSheet> createState() => _ReminderFormSheetState();
+}
+
+class _ReminderFormSheetState extends State<ReminderFormSheet> {
+  late final TextEditingController _title = TextEditingController(
+    text: widget.reminder?.title ?? '',
+  );
+
+  /// Null keeps the time the reminder already has.
+  late _TimePreset? _preset = widget.reminder == null ? _TimePreset.in1h : null;
+  DateTime? _customTime;
+  String? _titleError;
+  String? _error;
+  bool _submitting = false;
+
+  bool get _editing => widget.reminder != null;
+  String get _keyPrefix => _editing ? 'edit_reminder' : 'create_reminder';
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickCustomTime() async {
+    final picked = await pickLocalDateTime(
+      context,
+      current: _customTime ?? widget.reminder?.remindAt,
+      pastRange: const Duration(days: 1),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _customTime = picked;
+        _preset = _TimePreset.custom;
+        _error = null;
+      });
+    }
+  }
+
+  DateTime? _resolveTime() {
+    final now = DateTime.now();
+    return switch (_preset) {
+      null => null,
+      _TimePreset.in15m => now.toUtc().add(const Duration(minutes: 15)),
+      _TimePreset.in1h => now.toUtc().add(const Duration(hours: 1)),
+      _TimePreset.tomorrowMorning => DateTime(
+        now.year,
+        now.month,
+        now.day + 1,
+        9,
+      ).toUtc(),
+      _TimePreset.custom => _customTime?.toUtc(),
+    };
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) {
+      return;
+    }
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _titleError = 'Title is required');
+      return;
+    }
+    if (_preset == _TimePreset.custom && _customTime == null) {
+      setState(() => _error = 'Please choose a custom date and time');
+      return;
+    }
+
+    final reminder = widget.reminder;
+    var remindAt = _resolveTime();
+    if (remindAt != null &&
+        reminder != null &&
+        remindAt.isAtSameMomentAs(reminder.remindAt)) {
+      remindAt = null;
+    }
+    if (remindAt != null && !remindAt.isAfter(DateTime.now().toUtc())) {
+      setState(() => _error = 'Choose a time in the future');
+      return;
+    }
+
+    Map<String, dynamic>? changes;
+    if (reminder != null) {
+      changes = <String, dynamic>{
+        if (title != reminder.title) 'title': title,
+        if (remindAt != null) 'remind_at': remindAt.toIso8601String(),
+        if (remindAt != null && reminder.status != 'scheduled')
+          'status': 'scheduled',
+      };
+      if (changes.isEmpty) {
+        closeSheet(context);
+        return;
+      }
+    }
+
+    _submitting = true;
+    setState(() => _error = null);
+    final saved = reminder == null
+        ? await widget.controller.createReminder(
+            title: title,
+            remindAt: remindAt!,
+          )
+        : await widget.controller.updateReminder(reminder.id, changes!);
+    if (!mounted) {
+      return;
+    }
+    if (saved != null) {
+      closeSheet(context);
+      return;
+    }
+    setState(() {
+      _submitting = false;
+      _error =
+          widget.controller.errorMessage ??
+          (reminder == null
+              ? 'Unable to create reminder'
+              : 'Unable to save reminder');
+    });
+  }
+
+  Widget _presetChip(_TimePreset preset, String key, String label) {
+    return ChoiceChip(
+      key: Key('${_keyPrefix}_$key'),
+      label: Text(label),
+      selected: _preset == preset,
+      onSelected: _submitting
+          ? null
+          : (selected) => setState(() {
+              // When editing, deselecting returns to the current time.
+              _preset = !selected && _editing ? null : preset;
+              _error = null;
+            }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final reminder = widget.reminder;
+
+    return TasksSheetBody(
+      children: [
+        Text(
+          _editing ? 'Edit Reminder' : 'New Reminder',
+          style: textTheme.titleMedium,
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          key: Key('${_keyPrefix}_title_field'),
+          controller: _title,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [LengthLimitingTextInputFormatter(255)],
+          decoration: InputDecoration(
+            labelText: 'Title',
+            hintText: 'What should JARVIS remind you about?',
+            errorText: _titleError,
+          ),
+          onChanged: (_) {
+            if (_titleError != null) {
+              setState(() => _titleError = null);
+            }
+          },
+        ),
+        const SheetSectionLabel('Remind At'),
+        if (reminder != null) ...[
+          Text(
+            'Current: ${formatLocalDateTime(reminder.remindAt)}',
+            style: textTheme.bodyMedium?.copyWith(
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Wrap(
+          spacing: 8,
+          children: [
+            _presetChip(_TimePreset.in15m, 'preset_15m', 'In 15m'),
+            _presetChip(_TimePreset.in1h, 'preset_1h', 'In 1h'),
+            _presetChip(
+              _TimePreset.tomorrowMorning,
+              'preset_tomorrow',
+              'Tomorrow 09:00',
+            ),
+            ChoiceChip(
+              key: Key('${_keyPrefix}_custom_chip'),
+              label: Text(
+                _customTime == null
+                    ? 'Custom'
+                    : 'Custom · ${formatLocalDateTime(_customTime!)}',
+              ),
+              selected: _preset == _TimePreset.custom,
+              onSelected: _submitting ? null : (_) => _pickCustomTime(),
+            ),
+          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style: textTheme.bodySmall?.copyWith(
+                color: tokens.semanticDanger,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
+        FilledButton(
+          key: Key('${_keyPrefix}_submit_button'),
+          onPressed: _submitting ? null : _submit,
+          child: Text(
+            _editing
+                ? (_submitting ? 'Saving...' : 'Save')
+                : (_submitting ? 'Scheduling...' : 'Create Reminder'),
+          ),
+        ),
+      ],
+    );
+  }
+}
