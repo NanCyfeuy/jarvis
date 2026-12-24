@@ -33,9 +33,9 @@ const walletColors = <String>[
   '#7C3AED',
 ];
 
-const _categoryIcons = <String, IconData>{
+const categoryPickerIcons = <String, IconData>{
+  'category': Icons.category_outlined,
   'restaurant': Icons.restaurant_outlined,
-  'food': Icons.restaurant_outlined,
   'transport': Icons.directions_bus_outlined,
   'bills': Icons.receipt_long_outlined,
   'shopping': Icons.shopping_bag_outlined,
@@ -43,6 +43,20 @@ const _categoryIcons = <String, IconData>{
   'entertainment': Icons.movie_outlined,
   'salary': Icons.payments_outlined,
   'pets': Icons.pets_outlined,
+  'home': Icons.home_outlined,
+  'coffee': Icons.coffee_outlined,
+  'travel': Icons.flight_outlined,
+  'education': Icons.school_outlined,
+  'gift': Icons.card_giftcard_outlined,
+  'fitness': Icons.fitness_center_outlined,
+  'subscriptions': Icons.subscriptions_outlined,
+  'work': Icons.work_outline,
+  'savings': Icons.savings_outlined,
+};
+
+const _categoryIcons = <String, IconData>{
+  ...categoryPickerIcons,
+  'food': Icons.restaurant_outlined,
 };
 
 IconData walletIconData(String name) =>

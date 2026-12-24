@@ -152,6 +152,11 @@ class EntryRow extends StatelessWidget {
       amountColor = tokens.textSecondary;
     }
 
+    final isRecurring =
+        transaction != null &&
+        transaction.recurringId != null &&
+        transaction.recurringId!.isNotEmpty;
+
     return InkWell(
       onTap: () => showFinanceSheet<void>(
         context,
@@ -189,13 +194,36 @@ class EntryRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodyMedium,
                     ),
-                    Text(
-                      subtitle,
-                      maxLines: showDate ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textSecondary,
-                      ),
+                    Row(
+                      children: [
+                        if (isRecurring) ...[
+                          Semantics(
+                            container: true,
+                            label: 'Recurring transaction',
+                            excludeSemantics: true,
+                            child: Tooltip(
+                              message: 'Recurring',
+                              child: Icon(
+                                Icons.repeat,
+                                key: Key('tx_recurring_${transaction.id}'),
+                                size: 14,
+                                color: tokens.brandAccent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Expanded(
+                          child: Text(
+                            subtitle,
+                            maxLines: showDate ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

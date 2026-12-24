@@ -77,6 +77,7 @@ class WalletTotal {
 
 class FinanceCategoryItem {
   const FinanceCategoryItem({
+    this.id,
     required this.key,
     required this.name,
     required this.kind,
@@ -87,7 +88,9 @@ class FinanceCategoryItem {
 
   factory FinanceCategoryItem.fromJson(Map<String, dynamic> json) {
     final key = (json['key'] ?? 'other').toString();
+    final rawId = json['id']?.toString();
     return FinanceCategoryItem(
+      id: rawId == null || rawId.isEmpty ? null : rawId,
       key: key,
       name: (json['name'] ?? key).toString(),
       kind: (json['kind'] ?? 'expense').toString(),
@@ -97,6 +100,7 @@ class FinanceCategoryItem {
     );
   }
 
+  final String? id;
   final String key;
   final String name;
   final String kind;
@@ -322,4 +326,68 @@ class FinanceStats {
   final List<StatsCategory> incomeByCategory;
   final List<StatsBucket> trend;
   final List<StatsWallet> byWallet;
+}
+
+class RecurringRuleItem {
+  const RecurringRuleItem({
+    required this.id,
+    required this.txType,
+    required this.amount,
+    required this.currency,
+    required this.walletId,
+    required this.category,
+    required this.description,
+    required this.notes,
+    required this.frequency,
+    required this.interval,
+    required this.startDate,
+    required this.endDate,
+    required this.nextDueDate,
+    required this.lastRunDate,
+    required this.isActive,
+  });
+
+  factory RecurringRuleItem.fromJson(Map<String, dynamic> json) {
+    String? nullableDate(dynamic value) {
+      final raw = value?.toString().trim();
+      return raw == null || raw.isEmpty ? null : raw;
+    }
+
+    return RecurringRuleItem(
+      id: (json['id'] ?? '').toString(),
+      txType: (json['tx_type'] ?? 'expense').toString(),
+      amount: _asDouble(json['amount']),
+      currency: (json['currency'] ?? 'IDR').toString(),
+      walletId: (json['wallet_id'] ?? '').toString(),
+      category: (json['category'] ?? 'other').toString(),
+      description: (json['description'] ?? '').toString(),
+      notes: json['notes']?.toString(),
+      frequency: (json['frequency'] ?? 'monthly').toString(),
+      interval: _asInt(json['interval']) > 0 ? _asInt(json['interval']) : 1,
+      startDate: (json['start_date'] ?? '').toString(),
+      endDate: nullableDate(json['end_date']),
+      nextDueDate: nullableDate(json['next_due_date']),
+      lastRunDate: nullableDate(json['last_run_date']),
+      isActive: json['is_active'] == true,
+    );
+  }
+
+  final String id;
+  final String txType;
+  final double amount;
+  final String currency;
+  final String walletId;
+  final String category;
+  final String description;
+  final String? notes;
+  final String frequency;
+  final int interval;
+  final String startDate;
+  final String? endDate;
+  final String? nextDueDate;
+  final String? lastRunDate;
+  final bool isActive;
+
+  bool get isEnded => !isActive && nextDueDate == null;
+  bool get isPaused => !isActive && nextDueDate != null;
 }
