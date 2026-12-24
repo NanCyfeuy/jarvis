@@ -8,7 +8,7 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 
 ---
 
-## Key Capabilities (`v0.4.1`)
+## Key Capabilities (`v0.5.0`)
 
 ### Core Intelligence & Autonomy
 - **Self-Hostable & Privacy-First:** Single-user default (`ALLOW_SIGNUP=false`) with `user_id`-scoped multi-tenant schema, Argon2 password hashing, JWT access/refresh rotation, and Fernet encryption at rest for API keys and OAuth tokens.
@@ -53,7 +53,7 @@ Jarvis/
 ├── docs/                     # Architecture, API spec, deploy guide, design assets, PRD
 ├── docker-compose.yml        # FastAPI + PostgreSQL (pgvector) production stack
 ├── render.yaml               # One-click Docker deployment blueprint
-├── CHANGELOG.md              # Release history (v0.1.0 – v0.4.1)
+├── CHANGELOG.md              # Release history (v0.1.0 – v0.5.0)
 └── .env.example              # Environment configuration template
 ```
 

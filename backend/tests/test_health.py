@@ -21,7 +21,7 @@ async def test_health_endpoint_returns_ok_and_dialect() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "version": "0.4.1",
+        "version": "0.5.0",
         "db": "sqlite",
     }
 
