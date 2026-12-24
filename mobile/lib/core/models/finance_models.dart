@@ -1,0 +1,140 @@
+double _asDouble(dynamic value) {
+  if (value is num) {
+    return value.toDouble();
+  }
+  return double.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+int _asInt(dynamic value) {
+  if (value is num) {
+    return value.toInt();
+  }
+  return int.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+DateTime _asDateTime(dynamic value) {
+  return DateTime.tryParse(value?.toString() ?? '') ??
+      DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+}
+
+class WalletItem {
+  const WalletItem({
+    required this.id,
+    required this.name,
+    required this.walletType,
+    required this.icon,
+    required this.color,
+    required this.currency,
+    required this.initialBalance,
+    required this.balance,
+    required this.sortOrder,
+    required this.isDefault,
+    required this.isArchived,
+  });
+
+  factory WalletItem.fromJson(Map<String, dynamic> json) {
+    return WalletItem(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      walletType: (json['wallet_type'] ?? 'other').toString(),
+      icon: (json['icon'] ?? 'wallet').toString(),
+      color: (json['color'] ?? '').toString(),
+      currency: (json['currency'] ?? 'IDR').toString(),
+      initialBalance: _asDouble(json['initial_balance']),
+      balance: _asDouble(json['balance']),
+      sortOrder: _asInt(json['sort_order']),
+      isDefault: json['is_default'] == true,
+      isArchived: json['is_archived'] == true,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String walletType;
+  final String icon;
+  final String color;
+  final String currency;
+  final double initialBalance;
+  final double balance;
+  final int sortOrder;
+  final bool isDefault;
+  final bool isArchived;
+}
+
+class WalletTotal {
+  const WalletTotal({required this.currency, required this.balance});
+
+  factory WalletTotal.fromJson(Map<String, dynamic> json) {
+    return WalletTotal(
+      currency: (json['currency'] ?? 'IDR').toString(),
+      balance: _asDouble(json['balance']),
+    );
+  }
+
+  final String currency;
+  final double balance;
+}
+
+class FinanceCategoryItem {
+  const FinanceCategoryItem({
+    required this.key,
+    required this.name,
+    required this.kind,
+    required this.icon,
+    required this.color,
+    required this.isBuiltin,
+  });
+
+  factory FinanceCategoryItem.fromJson(Map<String, dynamic> json) {
+    final key = (json['key'] ?? 'other').toString();
+    return FinanceCategoryItem(
+      key: key,
+      name: (json['name'] ?? key).toString(),
+      kind: (json['kind'] ?? 'expense').toString(),
+      icon: (json['icon'] ?? 'category').toString(),
+      color: (json['color'] ?? '').toString(),
+      isBuiltin: json['is_builtin'] == true,
+    );
+  }
+
+  final String key;
+  final String name;
+  final String kind;
+  final String icon;
+  final String color;
+  final bool isBuiltin;
+
+  bool appliesTo(String txType) => kind == txType || kind == 'both';
+}
+
+class TransferItem {
+  const TransferItem({
+    required this.id,
+    required this.fromWalletId,
+    required this.toWalletId,
+    required this.amount,
+    required this.currency,
+    required this.occurredAt,
+    required this.notes,
+  });
+
+  factory TransferItem.fromJson(Map<String, dynamic> json) {
+    return TransferItem(
+      id: (json['id'] ?? '').toString(),
+      fromWalletId: (json['from_wallet_id'] ?? '').toString(),
+      toWalletId: (json['to_wallet_id'] ?? '').toString(),
+      amount: _asDouble(json['amount']),
+      currency: (json['currency'] ?? 'IDR').toString(),
+      occurredAt: _asDateTime(json['occurred_at']),
+      notes: json['notes']?.toString(),
+    );
+  }
+
+  final String id;
+  final String fromWalletId;
+  final String toWalletId;
+  final double amount;
+  final String currency;
+  final DateTime occurredAt;
+  final String? notes;
+}

@@ -1,0 +1,145 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
+import 'package:jarvis_mobile/core/storage/token_storage.dart';
+import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/finance/finance_shell.dart';
+import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
+
+void main() {
+  late int summaryRequests;
+
+  Future<void> pumpShell(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    summaryRequests = 0;
+    final storage = MemoryTokenStorage(
+      initialServerUrl: 'http://192.168.1.5:8000',
+      initialAccessToken: 'tok-1',
+      initialRefreshToken: 'ref-1',
+    );
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/v1/finance/summary') {
+        summaryRequests++;
+      }
+      if (path == '/api/v1/finance/wallets') {
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 'w-main',
+                'name': 'Main Wallet',
+                'currency': 'IDR',
+                'balance': 1000,
+                'is_default': true,
+              },
+            ],
+            'totals': [
+              {'currency': 'IDR', 'balance': 1000},
+            ],
+          }),
+          200,
+        );
+      }
+      if (path == '/api/v1/finance/categories') {
+        return http.Response('{}', 404);
+      }
+      if (request.method == 'POST') {
+        return http.Response('{}', 201);
+      }
+      return http.Response('{}', 200);
+    });
+    final api = JarvisApiClient(storage: storage, httpClient: client);
+    final auth = AuthController(apiClient: api, storage: storage);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.dark(),
+        home: JarvisShell(authController: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder menuEntry(String label) => find.descendant(
+    of: find.byType(NavigationBar),
+    matching: find.text(label),
+  );
+
+  int selectedDestination(WidgetTester tester) =>
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Finance opens full screen and back returns to the same tab', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    await tap(tester, menuEntry('Tasks'));
+    expect(selectedDestination(tester), 2);
+
+    await tap(tester, menuEntry('Finance'));
+    expect(find.byType(FinanceShell), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byKey(const Key('finance_nav_wallets')), findsOneWidget);
+
+    await tap(tester, find.byType(BackButton));
+    expect(find.byType(FinanceShell), findsNothing);
+    expect(selectedDestination(tester), 2);
+
+    await tap(tester, menuEntry('Finance'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(FinanceShell), findsNothing);
+    expect(selectedDestination(tester), 2);
+  });
+
+  testWidgets('Profile stays reachable after the Finance entry', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    await tap(tester, menuEntry('Profile'));
+    expect(selectedDestination(tester), 4);
+    expect(
+      tester.widget<IndexedStack>(find.byType(IndexedStack).first).index,
+      3,
+    );
+  });
+
+  testWidgets('Home reloads after a transaction is saved in Finance', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    await tap(tester, menuEntry('Finance'));
+    final before = summaryRequests;
+    await tap(tester, find.byKey(const Key('finance_nav_add')));
+    await tester.enterText(find.byKey(const Key('entry_amount')), '5000');
+    await tap(tester, find.byKey(const Key('entry_save')));
+    expect(find.byKey(const Key('entry_save')), findsNothing);
+    expect(summaryRequests, greaterThan(before));
+  });
+
+  testWidgets('Finance without an AuthController does not crash', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: JarvisTheme.dark(), home: const JarvisShell()),
+    );
+    await tap(tester, menuEntry('Finance'));
+    expect(find.byType(FinanceShell), findsNothing);
+    expect(find.text('Sign in to use Finance.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
