@@ -2,18 +2,33 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import 'add_entry_sheet.dart';
+import 'budgets_screen.dart';
 import 'calendar_view.dart';
+import 'categories_screen.dart';
+import 'export_csv_screen.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
+import 'recurring_screen.dart';
 import 'statistics_view.dart';
 import 'transactions_view.dart';
 import 'wallets_view.dart';
 
+enum FinanceEntryPoint { transactions, addSheet, budgets }
+
+enum _FinanceMenuAction { categories, budgets, recurring, exportCsv }
+
 /// Full-screen Finance section with its own bottom menu.
 class FinanceShell extends StatefulWidget {
-  const FinanceShell({super.key, required this.controller});
+  const FinanceShell({
+    super.key,
+    required this.controller,
+    this.initialEntry = FinanceEntryPoint.transactions,
+    this.shareCsvFile,
+  });
 
   final FinanceController controller;
+  final FinanceEntryPoint initialEntry;
+  final CsvShareCallback? shareCsvFile;
 
   @override
   State<FinanceShell> createState() => _FinanceShellState();
@@ -26,6 +41,19 @@ class _FinanceShellState extends State<FinanceShell> {
   void initState() {
     super.initState();
     widget.controller.load();
+    if (widget.initialEntry == FinanceEntryPoint.addSheet) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openAddSheet();
+        }
+      });
+    } else if (widget.initialEntry == FinanceEntryPoint.budgets) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openMenuAction(_FinanceMenuAction.budgets);
+        }
+      });
+    }
   }
 
   @override
@@ -43,10 +71,60 @@ class _FinanceShellState extends State<FinanceShell> {
     );
   }
 
+  void _openMenuAction(_FinanceMenuAction action) {
+    final Widget screen = switch (action) {
+      _FinanceMenuAction.categories => CategoriesScreen(
+        controller: widget.controller,
+      ),
+      _FinanceMenuAction.budgets => BudgetsScreen(
+        controller: widget.controller,
+      ),
+      _FinanceMenuAction.recurring => RecurringScreen(
+        controller: widget.controller,
+      ),
+      _FinanceMenuAction.exportCsv => ExportCsvScreen(
+        controller: widget.controller,
+        shareFile: widget.shareCsvFile,
+      ),
+    };
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Finance')),
+      appBar: AppBar(
+        title: const Text('Finance'),
+        actions: [
+          PopupMenuButton<_FinanceMenuAction>(
+            key: const Key('finance_menu'),
+            tooltip: 'More Finance options',
+            onSelected: _openMenuAction,
+            itemBuilder: (_) => const [
+              PopupMenuItem<_FinanceMenuAction>(
+                key: Key('finance_menu_categories'),
+                value: _FinanceMenuAction.categories,
+                child: Text('Categories'),
+              ),
+              PopupMenuItem<_FinanceMenuAction>(
+                key: Key('finance_menu_budgets'),
+                value: _FinanceMenuAction.budgets,
+                child: Text('Budgets'),
+              ),
+              PopupMenuItem<_FinanceMenuAction>(
+                key: Key('finance_menu_recurring'),
+                value: _FinanceMenuAction.recurring,
+                child: Text('Recurring'),
+              ),
+              PopupMenuItem<_FinanceMenuAction>(
+                key: Key('finance_menu_export'),
+                value: _FinanceMenuAction.exportCsv,
+                child: Text('Export CSV'),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: widget.controller,
         builder: (context, _) => _buildBody(context),
