@@ -7,6 +7,8 @@ import '../../core/voice/voice_service.dart';
 import '../auth/auth_controller.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
+import '../finance/finance_controller.dart';
+import '../finance/finance_shell.dart';
 import '../home/home_controller.dart';
 import '../home/home_screen.dart';
 import '../profile/profile_controller.dart';
@@ -39,6 +41,11 @@ class _JarvisShellState extends State<JarvisShell> {
   ChatController? _chatController;
   TasksController? _tasksController;
   ProfileController? _profileController;
+  Route<void>? _financeRoute;
+
+  // Position of the Finance entry in the main menu. It opens a route instead of
+  // a tab, so menu positions after it are one higher than the tab index.
+  static const _financeDestination = 3;
 
   static const _tabs = <_TabSpec>[
     _TabSpec(
@@ -119,6 +126,7 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 
   void _disposeTabControllers() {
+    _removeFinanceRoute();
     _homeController?.dispose();
     _chatController?.dispose();
     _tasksController?.dispose();
@@ -165,6 +173,53 @@ class _JarvisShellState extends State<JarvisShell> {
     setState(() {
       _selectedIndex = 3;
       _profileAdvancedExpanded = true;
+    });
+  }
+
+  void _openFinance() {
+    final auth = widget.authController;
+    if (auth == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Sign in to use Finance.')));
+      return;
+    }
+    if (_financeRoute != null) {
+      return;
+    }
+    if (_selectedIndex == 1) {
+      _chatController?.stopVoiceInteraction();
+    }
+    final finance = FinanceController(
+      apiClient: auth.apiClient,
+      onWorkspaceMutated: () => _homeController?.load(),
+    );
+    final route = MaterialPageRoute<void>(
+      builder: (_) => FinanceShell(controller: finance),
+    );
+    _financeRoute = route;
+    Navigator.of(context).push(route);
+    route.completed.whenComplete(() {
+      finance.dispose();
+      if (identical(_financeRoute, route)) {
+        _financeRoute = null;
+      }
+    });
+  }
+
+  /// Closes the Finance section when the session it belongs to goes away.
+  void _removeFinanceRoute() {
+    final route = _financeRoute;
+    if (route == null) {
+      return;
+    }
+    _financeRoute = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final navigator = route.navigator;
+      if (navigator != null && route.isActive) {
+        navigator.popUntil((other) => identical(other, route));
+        navigator.removeRoute(route);
+      }
     });
   }
 
@@ -215,8 +270,17 @@ class _JarvisShellState extends State<JarvisShell> {
         child: NavigationBar(
           height: JarvisSpacing.navBarHeight,
           backgroundColor: tokens.bgNav,
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) {
+          selectedIndex: _selectedIndex < _financeDestination
+              ? _selectedIndex
+              : _selectedIndex + 1,
+          onDestinationSelected: (destination) {
+            if (destination == _financeDestination) {
+              _openFinance();
+              return;
+            }
+            final index = destination < _financeDestination
+                ? destination
+                : destination - 1;
             if (_selectedIndex == 1 && index != 1) {
               _chatController?.stopVoiceInteraction();
             }
@@ -228,7 +292,17 @@ class _JarvisShellState extends State<JarvisShell> {
             });
           },
           destinations: [
-            for (final tab in _tabs)
+            for (final tab in _tabs.take(_financeDestination))
+              NavigationDestination(
+                icon: Icon(tab.icon),
+                selectedIcon: Icon(tab.selectedIcon),
+                label: tab.label,
+              ),
+            const NavigationDestination(
+              icon: Icon(Icons.account_balance_wallet_outlined),
+              label: 'Finance',
+            ),
+            for (final tab in _tabs.skip(_financeDestination))
               NavigationDestination(
                 icon: Icon(tab.icon),
                 selectedIcon: Icon(tab.selectedIcon),

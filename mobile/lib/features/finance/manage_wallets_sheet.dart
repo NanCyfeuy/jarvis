@@ -1,0 +1,231 @@
+import 'package:flutter/material.dart';
+
+import '../../core/models/finance_models.dart';
+import '../../core/theme.dart';
+import '../../core/utils/currency_formatter.dart';
+import 'finance_controller.dart';
+import 'finance_ui.dart';
+import 'wallet_form_sheet.dart';
+
+enum _WalletAction { edit, setDefault, archive, restore, delete }
+
+class ManageWalletsSheet extends StatefulWidget {
+  const ManageWalletsSheet({super.key, required this.controller});
+
+  final FinanceController controller;
+
+  @override
+  State<ManageWalletsSheet> createState() => _ManageWalletsSheetState();
+}
+
+class _ManageWalletsSheetState extends State<ManageWalletsSheet> {
+  bool _busy = false;
+  String? _error;
+
+  FinanceController get _controller => widget.controller;
+
+  Future<String?> _run(Future<String?> Function() write) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await write();
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+    } else if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+    }
+    return error;
+  }
+
+  void _move(int index, int offset) {
+    final ids = _controller.activeWallets.map((w) => w.id).toList();
+    final id = ids.removeAt(index);
+    ids.insert(index + offset, id);
+    _run(() => _controller.reorderWallets(ids));
+  }
+
+  void _onAction(WalletItem wallet, _WalletAction action) {
+    switch (action) {
+      case _WalletAction.edit:
+        showFinanceSheet<void>(
+          context,
+          (_) => WalletFormSheet(controller: _controller, wallet: wallet),
+        );
+      case _WalletAction.setDefault:
+        _run(() => _controller.setDefaultWallet(wallet.id));
+      case _WalletAction.archive:
+        _run(() => _controller.archiveWallet(wallet.id));
+      case _WalletAction.restore:
+        _run(() => _controller.archiveWallet(wallet.id, archived: false));
+      case _WalletAction.delete:
+        _delete(wallet);
+    }
+  }
+
+  Future<bool> _confirm({
+    required String title,
+    required String message,
+    required String action,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: dialogContext.jarvis.bgSurface,
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true && mounted;
+  }
+
+  Future<void> _delete(WalletItem wallet) async {
+    final confirmed = await _confirm(
+      title: 'Delete wallet',
+      message: 'Delete "${wallet.name}"? This cannot be undone.',
+      action: 'Delete',
+    );
+    if (!confirmed) {
+      return;
+    }
+    final error = await _run(() => _controller.deleteWallet(wallet.id));
+    if (!mounted ||
+        error == null ||
+        wallet.isArchived ||
+        _controller.lastErrorCode != 'WALLET_IN_USE') {
+      return;
+    }
+    final archive = await _confirm(
+      title: 'Archive instead?',
+      message: error,
+      action: 'Archive',
+    );
+    if (archive) {
+      await _run(() => _controller.archiveWallet(wallet.id));
+    }
+  }
+
+  PopupMenuItem<_WalletAction> _menuItem(
+    _WalletAction action,
+    String id,
+    String label,
+  ) {
+    return PopupMenuItem<_WalletAction>(
+      key: Key('wallet_manage_$id'),
+      value: action,
+      child: Text(label),
+    );
+  }
+
+  Widget _row(WalletItem wallet, {int? index, int count = 0}) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final id = wallet.id;
+    return Row(
+      children: [
+        Icon(
+          walletIconData(wallet.icon),
+          size: 20,
+          color: apiColor(wallet.color, tokens.brandAccent),
+        ),
+        const SizedBox(width: JarvisSpacing.buttonGap),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                wallet.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleSmall,
+              ),
+              Text(
+                [
+                  formatMoney(wallet.balance, wallet.currency),
+                  if (wallet.isDefault) 'Default',
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        if (index != null) ...[
+          IconButton(
+            key: Key('wallet_manage_up_$id'),
+            tooltip: 'Move up',
+            onPressed: _busy || index == 0 ? null : () => _move(index, -1),
+            icon: const Icon(Icons.arrow_upward, size: 20),
+          ),
+          IconButton(
+            key: Key('wallet_manage_down_$id'),
+            tooltip: 'Move down',
+            onPressed: _busy || index == count - 1
+                ? null
+                : () => _move(index, 1),
+            icon: const Icon(Icons.arrow_downward, size: 20),
+          ),
+        ],
+        PopupMenuButton<_WalletAction>(
+          key: Key('wallet_manage_menu_$id'),
+          tooltip: 'Wallet options',
+          enabled: !_busy,
+          onSelected: (action) => _onAction(wallet, action),
+          itemBuilder: (_) => [
+            _menuItem(_WalletAction.edit, 'edit_$id', 'Edit'),
+            if (!wallet.isDefault && !wallet.isArchived)
+              _menuItem(
+                _WalletAction.setDefault,
+                'default_$id',
+                'Set as default',
+              ),
+            if (wallet.isArchived)
+              _menuItem(_WalletAction.restore, 'restore_$id', 'Restore')
+            else if (!wallet.isDefault)
+              _menuItem(_WalletAction.archive, 'archive_$id', 'Archive'),
+            if (!wallet.isDefault)
+              _menuItem(_WalletAction.delete, 'delete_$id', 'Delete'),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final active = _controller.activeWallets;
+        final archived = _controller.archivedWallets;
+        return SheetBody(
+          title: 'Manage wallets',
+          children: [
+            ErrorText(_error),
+            for (var i = 0; i < active.length; i++)
+              _row(active[i], index: i, count: active.length),
+            if (archived.isNotEmpty) ...[
+              const FieldLabel('Archived'),
+              for (final wallet in archived) _row(wallet),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
