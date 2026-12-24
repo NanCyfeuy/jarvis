@@ -147,6 +147,39 @@ class JarvisApiClient {
     return pair;
   }
 
+  /// The server ends every other session and answers with a new token pair.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final response = await _sendAuthenticated(
+      method: 'POST',
+      path: '/api/v1/auth/password',
+      body: <String, dynamic>{
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      },
+    );
+    final pair = TokenPair.fromJson(_expectJsonMap(response));
+    if (pair.accessToken.isEmpty || pair.refreshToken.isEmpty) {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'INVALID_RESPONSE',
+        message: 'Expected a token pair from server',
+      );
+    }
+    // A refresh already in flight must not overwrite the new pair afterwards.
+    await _refreshInFlight;
+    // No stored refresh token means the user signed out while waiting.
+    final stored = await _storage.readRefreshToken();
+    if (stored != null && stored.isNotEmpty) {
+      await _storage.saveTokens(
+        accessToken: pair.accessToken,
+        refreshToken: pair.refreshToken,
+      );
+    }
+  }
+
   Future<dynamic> getJson(
     String path, {
     Map<String, String>? queryParameters,

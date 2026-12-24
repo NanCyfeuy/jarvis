@@ -5,7 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
+import 'account_card.dart';
+import 'audit_log_sheet.dart';
 import 'profile_controller.dart';
+import 'profile_sheet.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -381,20 +384,10 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Future<void> _showAuditLogSheet() async {
-    if (widget.controller.auditLogs.isEmpty) {
-      widget.controller.loadAuditLogs();
-    }
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: context.jarvis.bgSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(JarvisRadii.card),
-        ),
-      ),
-      builder: (_) => _AuditLogSheet(controller: widget.controller),
+    widget.controller.loadAuditLogs();
+    await showProfileSheet(
+      context,
+      (_) => AuditLogSheet(controller: widget.controller),
     );
   }
 
@@ -478,6 +471,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       _buildAuditLogButton(tokens, controller),
                     ],
                     const SizedBox(height: 18),
+                    AccountCard(authController: auth),
                     _buildFooterControls(tokens, textTheme, auth),
                   ],
                 ],
@@ -525,23 +519,28 @@ class _ProfileScreenState extends State<ProfileScreen>
           ),
         ),
         const SizedBox(width: 10),
-        OutlinedButton(
-          key: const Key('profile_theme_toggle_button'),
-          onPressed: () {
-            widget.authController.toggleThemeMode(Theme.of(context).brightness);
-          },
-          style: OutlinedButton.styleFrom(
-            backgroundColor: tokens.bgSurface,
-            foregroundColor: tokens.brandAccent,
-            side: BorderSide(color: tokens.borderStrong),
-            minimumSize: const Size(0, 38),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            shape: const StadiumBorder(),
-            textStyle: textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.45,
           ),
-          child: const Text('Dark / Light'),
+          child: OutlinedButton(
+            key: const Key('profile_theme_toggle_button'),
+            onPressed: () {
+              widget.authController.toggleThemeMode(Theme.of(context).brightness);
+            },
+            style: OutlinedButton.styleFrom(
+              backgroundColor: tokens.bgSurface,
+              foregroundColor: tokens.brandAccent,
+              side: BorderSide(color: tokens.borderStrong),
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: const StadiumBorder(),
+              textStyle: textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: const Text('Dark / Light'),
+          ),
         ),
       ],
     );
@@ -1030,25 +1029,31 @@ class _ProfileScreenState extends State<ProfileScreen>
       onTap: isBusy ? null : () => controller.toggleAutonomyRule(actionKey),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
+        child: SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              Text(
                 _autonomyLabel(actionKey),
                 style: textTheme.bodyLarge,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              isAuto ? 'Level 4 · Auto + Undo' : 'Level $level · Approve',
-              style: textTheme.labelMedium?.copyWith(
-                color: isAuto ? tokens.semanticSuccess : tokens.semanticDanger,
-                fontFeatures: _tabularFigures,
+              Text(
+                isAuto ? 'Level 4 · Auto + Undo' : 'Level $level · Approve',
+                style: textTheme.labelMedium?.copyWith(
+                  color: isAuto
+                      ? tokens.semanticSuccess
+                      : tokens.semanticDanger,
+                  fontFeatures: _tabularFigures,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2123,159 +2128,6 @@ class _LlmSlotEditorSheetState extends State<_LlmSlotEditorSheet> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _AuditLogSheet extends StatelessWidget {
-  const _AuditLogSheet({required this.controller});
-
-  final ProfileController controller;
-
-  static const List<FontFeature> _tabularFigures = <FontFeature>[
-    FontFeature.tabularFigures(),
-  ];
-
-  String _formatTimestamp(DateTime dt) {
-    final local = dt.toLocal();
-    final month = local.month.toString().padLeft(2, '0');
-    final day = local.day.toString().padLeft(2, '0');
-    final hh = local.hour.toString().padLeft(2, '0');
-    final mm = local.minute.toString().padLeft(2, '0');
-    return '${local.year}-$month-$day $hh:$mm';
-  }
-
-  Color _statusColor(JarvisTokens tokens, String status) {
-    switch (status) {
-      case 'executed':
-      case 'approved':
-        return tokens.semanticSuccess;
-      case 'rejected':
-      case 'failed':
-        return tokens.semanticDanger;
-      default:
-        return tokens.semanticWarning;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final logs = controller.auditLogs;
-
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Audit Log (${controller.auditLogsTotal})',
-                        style: textTheme.titleMedium?.copyWith(
-                          fontFeatures: _tabularFigures,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: controller.loadAuditLogs,
-                      icon: const Icon(Icons.refresh, size: 20),
-                      tooltip: 'Refresh audit log',
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: 'Close',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (logs.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      'No audit entries recorded yet.',
-                      textAlign: TextAlign.center,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textMuted,
-                      ),
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: logs.length,
-                      separatorBuilder: (_, _) =>
-                          Divider(color: tokens.borderSubtle, height: 1),
-                      itemBuilder: (context, index) {
-                        final entry = logs[index];
-                        final statusColor = _statusColor(tokens, entry.status);
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry.actionType,
-                                      style: textTheme.bodyLarge,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${entry.actor} · ${entry.targetType}',
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: tokens.textMuted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    entry.status,
-                                    style: textTheme.labelMedium?.copyWith(
-                                      color: statusColor,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _formatTimestamp(entry.createdAt),
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: tokens.textMuted,
-                                      fontFeatures: _tabularFigures,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

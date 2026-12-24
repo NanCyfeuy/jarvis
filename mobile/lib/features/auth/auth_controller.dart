@@ -411,6 +411,41 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// Throws [ApiException] on failure; the form that calls this shows it.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) {
+    return _apiClient.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+  }
+
+  /// Throws [ApiException] on failure; the form that calls this shows it.
+  Future<void> updateAccount({
+    required Map<String, String> changes,
+    required String currentPassword,
+  }) async {
+    final decoded = await _apiClient.patchJson(
+      '/api/v1/auth/me',
+      body: <String, dynamic>{...changes, 'current_password': currentPassword},
+    );
+    if (decoded is! Map<String, dynamic>) {
+      throw const ApiException(
+        statusCode: 500,
+        code: 'INVALID_RESPONSE',
+        message: 'Unexpected profile response format',
+      );
+    }
+    final updated = UserProfile.fromJson(decoded);
+    // The user may have signed out while the request was waiting.
+    if (_currentUser?.id == updated.id) {
+      _currentUser = updated;
+      _safeNotify();
+    }
+  }
+
   Future<void> logout() async {
     await _notificationScheduler.cancelAllReminders();
     await _backgroundSyncScheduler.cancelAll();

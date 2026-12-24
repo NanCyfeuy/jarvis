@@ -2,10 +2,12 @@ from fastapi import APIRouter, status
 
 from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
 from app.schemas.auth import (
+    AccountUpdateRequest,
     AuthStatusResponse,
     LoginRequest,
     LogoutRequest,
     LogoutResponse,
+    PasswordChangeRequest,
     RefreshTokenRequest,
     RegisterRequest,
     SetupRequest,
@@ -75,3 +77,22 @@ async def logout(
 @router.get("/me", response_model=UserOut)
 async def get_me(current_user: CurrentUserDep) -> UserOut:
     return UserOut.model_validate(current_user)
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_me(
+    req: AccountUpdateRequest,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> UserOut:
+    return await auth_service.update_account(db, current_user, req)
+
+
+@router.post("/password", response_model=TokenResponse)
+async def change_password(
+    req: PasswordChangeRequest,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    settings: SettingsDep,
+) -> TokenResponse:
+    return await auth_service.change_password(db, current_user, req, settings)
