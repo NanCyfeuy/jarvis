@@ -1,7 +1,8 @@
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -15,13 +16,65 @@ from app.core.security import (
 )
 from app.models.user import RefreshToken, User, UserPreference
 from app.schemas.auth import (
+    AccountUpdateRequest,
     AuthStatusResponse,
     LoginRequest,
+    PasswordChangeRequest,
     RegisterRequest,
     SetupRequest,
     TokenResponse,
     UserOut,
 )
+from app.services.audit import record_audit_log
+
+
+def _user_exists_error() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "USER_ALREADY_EXISTS",
+            "message": "A user with this email or username already exists",
+            "details": {},
+        },
+    )
+
+
+async def _ensure_identifiers_free(
+    db: AsyncSession,
+    identifiers: list[str],
+    *,
+    exclude_user_id: str | None = None,
+) -> None:
+    """Reject a value that is already another user's email or username.
+
+    Login accepts either one as the identifier, so both columns share a namespace.
+    """
+    if not identifiers:
+        return
+    lowered = [value.lower() for value in identifiers]
+    query = select(User.id).where(
+        or_(
+            func.lower(User.email).in_(lowered),
+            func.lower(User.username).in_(lowered),
+        )
+    )
+    if exclude_user_id is not None:
+        query = query.where(User.id != exclude_user_id)
+    if (await db.execute(query.limit(1))).first() is not None:
+        raise _user_exists_error()
+
+
+def _require_current_password(user: User, password: str) -> None:
+    # Not a 401: clients treat that as an expired session.
+    if not verify_password(password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "INVALID_CURRENT_PASSWORD",
+                "message": "Current password is incorrect",
+                "details": {},
+            },
+        )
 
 
 async def get_auth_status(db: AsyncSession, settings: Settings) -> AuthStatusResponse:
@@ -114,23 +167,7 @@ async def register_user(
     norm_email = req.email.strip().lower()
     norm_username = req.username.strip()
 
-    existing = await db.execute(
-        select(User).where(
-            or_(
-                func.lower(User.email) == norm_email,
-                func.lower(User.username) == norm_username.lower(),
-            )
-        )
-    )
-    if existing.scalar_one_or_none() is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "USER_ALREADY_EXISTS",
-                "message": "A user with this email or username already exists",
-                "details": {},
-            },
-        )
+    await _ensure_identifiers_free(db, [norm_email, norm_username])
 
     pwd_hash = hash_password(req.password)
     user = User(
@@ -141,7 +178,11 @@ async def register_user(
         is_active=True,
     )
     db.add(user)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError as err:
+        await db.rollback()
+        raise _user_exists_error() from err
 
     user_pref = UserPreference(user_id=user.id)
     db.add(user_pref)
@@ -288,7 +329,23 @@ async def refresh_tokens(
             },
         )
 
-    token_record.revoked_at = now
+    # Same lock order as change_password; the token may have been revoked meanwhile.
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    claimed = await db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.id == token_record.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+        .returning(RefreshToken.id)
+    )
+    if claimed.first() is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "code": "INVALID_TOKEN",
+                "message": "Refresh token is invalid or revoked",
+                "details": {},
+            },
+        )
 
     new_access = create_access_token(
         user_id=user.id,
@@ -344,3 +401,106 @@ async def logout_user(
         for tok in result.scalars().all():
             tok.revoked_at = now
     await db.commit()
+
+
+async def change_password(
+    db: AsyncSession,
+    current_user: User,
+    req: PasswordChangeRequest,
+    settings: Settings,
+) -> TokenResponse:
+    # Locked so that a refresh in progress cannot add a session after the revocation.
+    await db.refresh(current_user, with_for_update=True)
+    _require_current_password(current_user, req.current_password)
+    if req.new_password == req.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "PASSWORD_UNCHANGED",
+                "message": "New password must differ from the current password",
+                "details": {},
+            },
+        )
+
+    current_user.password_hash = hash_password(req.new_password)
+    await db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.user_id == current_user.id,
+            RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=datetime.now(UTC))
+    )
+
+    access_token = create_access_token(
+        user_id=current_user.id,
+        role=current_user.role,
+        secret=settings.jarvis_jwt_secret,
+        expire_minutes=settings.jarvis_jwt_access_expire_minutes,
+    )
+    raw_refresh, token_hash, expires_at = create_refresh_token(
+        user_id=current_user.id,
+        secret=settings.jarvis_jwt_secret,
+        expire_days=settings.jarvis_jwt_refresh_expire_days,
+    )
+    db.add(
+        RefreshToken(
+            user_id=current_user.id,
+            token_hash=token_hash,
+            expires_at=expires_at,
+        )
+    )
+    await record_audit_log(
+        db,
+        current_user.id,
+        actor="user",
+        action_type="change_password",
+        target_type="user",
+        target_id=current_user.id,
+    )
+    await db.commit()
+    await db.refresh(current_user)
+
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=raw_refresh,
+        token_type="bearer",
+        user=UserOut.model_validate(current_user),
+    )
+
+
+async def update_account(
+    db: AsyncSession,
+    current_user: User,
+    req: AccountUpdateRequest,
+) -> UserOut:
+    _require_current_password(current_user, req.current_password)
+
+    changes: dict[str, str] = {}
+    if req.email is not None and req.email.strip().lower() != current_user.email:
+        changes["email"] = req.email.strip().lower()
+    if req.username is not None and req.username.strip() != current_user.username:
+        changes["username"] = req.username.strip()
+    if not changes:
+        return UserOut.model_validate(current_user)
+
+    await _ensure_identifiers_free(db, list(changes.values()), exclude_user_id=current_user.id)
+
+    for field, value in changes.items():
+        setattr(current_user, field, value)
+    await record_audit_log(
+        db,
+        current_user.id,
+        actor="user",
+        action_type="update_account",
+        target_type="user",
+        target_id=current_user.id,
+        details={"changed": sorted(changes)},
+    )
+    try:
+        await db.commit()
+    except IntegrityError as err:
+        await db.rollback()
+        raise _user_exists_error() from err
+    await db.refresh(current_user)
+    return UserOut.model_validate(current_user)

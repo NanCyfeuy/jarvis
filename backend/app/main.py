@@ -95,6 +95,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_exception_handler(
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        # Bodies can carry passwords, tokens, and API keys, so input is not echoed back.
+        errors = [{k: v for k, v in item.items() if k != "input"} for item in exc.errors()]
         return JSONResponse(
             status_code=422,
             content={
@@ -102,7 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "code": "VALIDATION_ERROR",
                     "message": "Invalid request payload",
                     "details": {
-                        "errors": jsonable_encoder(exc.errors(), custom_encoder={Exception: str})
+                        "errors": jsonable_encoder(errors, custom_encoder={Exception: str})
                     },
                 }
             },
