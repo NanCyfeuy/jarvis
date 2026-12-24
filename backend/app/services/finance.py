@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.base import utcnow
 from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction, FinanceWallet
 from app.schemas.finance import (
+    _MAX_AMOUNT,
     BudgetListResponse,
     BudgetOut,
     BudgetStatusOut,
@@ -775,6 +776,7 @@ async def update_savings_goal(
         )
 
     fields_set = req.model_fields_set
+    amounts_before = (_to_decimal(goal.current_amount), _to_decimal(goal.target_amount))
     if "name" in fields_set and req.name is not None:
         goal.name = req.name
     if "target_amount" in fields_set and req.target_amount is not None:
@@ -792,6 +794,15 @@ async def update_savings_goal(
                     "details": {},
                 },
             )
+        if new_current >= _to_decimal(_MAX_AMOUNT):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_AMOUNT",
+                    "message": "Resulting current_amount must be less than 1e12",
+                    "details": {},
+                },
+            )
         goal.current_amount = new_current
     if "target_date" in fields_set:
         goal.target_date = ensure_utc(req.target_date)
@@ -800,7 +811,15 @@ async def update_savings_goal(
     if explicit_status is not None:
         goal.status = explicit_status
 
-    if goal.current_amount >= goal.target_amount and explicit_status != "paused":
+    amounts_after = (_to_decimal(goal.current_amount), _to_decimal(goal.target_amount))
+    amounts_changed = amounts_after != amounts_before
+    reached = amounts_after[0] >= amounts_after[1]
+    if explicit_status is None:
+        if amounts_changed and reached:
+            goal.status = "completed"
+        elif amounts_changed and goal.status == "completed":
+            goal.status = "active"
+    elif reached and explicit_status != "paused":
         goal.status = "completed"
 
     await db.flush()
