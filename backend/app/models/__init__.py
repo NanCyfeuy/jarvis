@@ -5,6 +5,7 @@ from app.models.briefing import DailyBriefing
 from app.models.conversation import Conversation, Message
 from app.models.finance import (
     FinanceBudget,
+    FinanceCategory,
     FinanceGoal,
     FinanceTransaction,
     FinanceTransfer,
@@ -23,6 +24,7 @@ __all__ = [
     "Conversation",
     "DailyBriefing",
     "FinanceBudget",
+    "FinanceCategory",
     "FinanceGoal",
     "FinanceTransaction",
     "FinanceTransfer",

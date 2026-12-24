@@ -1,6 +1,6 @@
 import math
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -8,6 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 TransactionType = Literal["expense", "income"]
 GoalStatus = Literal["active", "completed", "paused"]
 WalletType = Literal["cash", "bank", "ewallet", "savings", "investment", "other"]
+CategoryKind = Literal["expense", "income", "both"]
+CategoryFilterKind = Literal["expense", "income"]
+StatsBucket = Literal["day", "month"]
+StatsBucketParam = Literal["day", "month", "auto"]
 
 _ICON_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -77,6 +81,22 @@ def _validate_wallet_name(value: str) -> str:
     cleaned = _validate_non_blank(value, "Name")
     if len(cleaned) > 60:
         raise ValueError("Name must be at most 60 characters")
+    return cleaned
+
+
+def _normalize_category_key(value: str) -> str:
+    # Lowercasing can lengthen some characters, so the limit applies to the result.
+    key = value.strip().lower()
+    if len(key) > 64:
+        raise ValueError("Category must be at most 64 characters")
+    return key
+
+
+def _validate_category_name(value: str) -> str:
+    cleaned = _validate_non_blank(value, "Name")
+    if len(cleaned) > 64:
+        raise ValueError("Name must be at most 64 characters")
+    _normalize_category_key(cleaned)
     return cleaned
 
 
@@ -322,8 +342,7 @@ class TransactionCreate(BaseModel):
     def validate_category(cls, v: str | None) -> str | None:
         if v is None:
             return None
-        cleaned = v.strip().lower()
-        return cleaned or None
+        return _normalize_category_key(v) or None
 
     @field_validator("description")
     @classmethod
@@ -375,7 +394,7 @@ class TransactionUpdate(BaseModel):
     def validate_category(cls, v: str | None) -> str | None:
         if v is None:
             return None
-        return _validate_non_blank(v, "Category").lower()
+        return _normalize_category_key(_validate_non_blank(v, "Category"))
 
     @field_validator("description")
     @classmethod
@@ -415,7 +434,7 @@ class BudgetUpsert(BaseModel):
     @field_validator("category")
     @classmethod
     def validate_category(cls, v: str) -> str:
-        return _validate_non_blank(v, "Category").lower()
+        return _normalize_category_key(_validate_non_blank(v, "Category"))
 
     @field_validator("monthly_limit", mode="before")
     @classmethod
@@ -577,3 +596,138 @@ class FinanceSummaryResponse(BaseModel):
     by_category: list[CategorySpendingItem]
     budgets: list[BudgetStatusOut]
     goals: list[SavingsGoalOut]
+
+
+class CategoryCreate(BaseModel):
+    name: str
+    kind: CategoryKind = "expense"
+    icon: str = "category"
+    color: str = "#64748B"
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        return _validate_category_name(v)
+
+    @field_validator("icon")
+    @classmethod
+    def validate_icon(cls, v: str) -> str:
+        return _validate_icon(v)
+
+    @field_validator("color")
+    @classmethod
+    def validate_color(cls, v: str) -> str:
+        return _validate_color(v)
+
+
+class CategoryUpdate(BaseModel):
+    name: str | None = None
+    kind: CategoryKind | None = None
+    icon: str | None = None
+    color: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _validate_category_name(v)
+
+    @field_validator("icon")
+    @classmethod
+    def validate_icon(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _validate_icon(v)
+
+    @field_validator("color")
+    @classmethod
+    def validate_color(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _validate_color(v)
+
+
+class CategoryOut(BaseModel):
+    id: str | None
+    key: str
+    name: str
+    kind: CategoryKind
+    icon: str
+    color: str
+    is_builtin: bool
+
+
+class CategoryListResponse(BaseModel):
+    items: list[CategoryOut]
+    total: int
+
+
+class StatsPreviousPeriod(BaseModel):
+    start_date: date
+    end_date: date
+    total_income: float
+    total_expense: float
+    net: float
+
+
+class StatsCategoryItem(BaseModel):
+    category: str
+    name: str
+    icon: str
+    color: str
+    total: float
+    count: int
+    share_percent: float
+
+
+class StatsTrendItem(BaseModel):
+    bucket: str
+    income: float
+    expense: float
+    net: float
+
+
+class StatsWalletItem(BaseModel):
+    wallet_id: str
+    name: str
+    icon: str
+    color: str
+    income: float
+    expense: float
+
+
+class FinanceStatsResponse(BaseModel):
+    start_date: date
+    end_date: date
+    currency: str
+    wallet_id: str | None
+    bucket: StatsBucket
+    total_income: float
+    total_expense: float
+    net: float
+    transaction_count: int
+    average_daily_expense: float
+    previous: StatsPreviousPeriod
+    expense_by_category: list[StatsCategoryItem]
+    income_by_category: list[StatsCategoryItem]
+    trend: list[StatsTrendItem]
+    by_wallet: list[StatsWalletItem]
+
+
+class FinanceCalendarDayItem(BaseModel):
+    date: date
+    income: float
+    expense: float
+    net: float
+    count: int
+
+
+class FinanceCalendarResponse(BaseModel):
+    month: str
+    currency: str
+    wallet_id: str | None
+    total_income: float
+    total_expense: float
+    net: float
+    days: list[FinanceCalendarDayItem]

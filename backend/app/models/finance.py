@@ -119,6 +119,26 @@ class FinanceTransaction(Base, TimestampMixin):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class FinanceCategory(Base, TimestampMixin):
+    __tablename__ = "finance_categories"
+    __table_args__ = (
+        UniqueConstraint("user_id", "key", name="uq_finance_categories_user_key"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="expense")
+    icon: Mapped[str] = mapped_column(String(32), nullable=False, default="category")
+    color: Mapped[str] = mapped_column(String(7), nullable=False, default="#64748B")
+
+
 class FinanceBudget(Base, TimestampMixin):
     __tablename__ = "finance_budgets"
     __table_args__ = (

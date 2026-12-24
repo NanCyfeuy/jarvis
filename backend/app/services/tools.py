@@ -13,6 +13,8 @@ from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.finance import get_finance_summary, list_transactions
+from app.services.finance_categories import resolve_category_key
+from app.services.finance_stats import get_finance_stats
 from app.services.finance_wallets import list_wallets, resolve_wallet_by_ref
 from app.services.gmail import (
     get_gmail_message,
@@ -525,6 +527,45 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 "days": {
                     "type": "integer",
                     "description": "Optional trailing window in days (1-365)",
+                },
+            },
+        },
+    },
+    {
+        "name": "get_finance_stats",
+        "description": (
+            "Get compact personal finance statistics for a period (month or date range), "
+            "optionally filtered by wallet name/ID or currency."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": (
+                        "Optional month in YYYY-MM format (replaces start_date/end_date)"
+                    ),
+                },
+                "start_date": {
+                    "type": "string",
+                    "description": "Optional inclusive local start date in YYYY-MM-DD format",
+                },
+                "end_date": {
+                    "type": "string",
+                    "description": "Optional inclusive local end date in YYYY-MM-DD format",
+                },
+                "wallet": {
+                    "type": "string",
+                    "description": "Optional wallet name (case-insensitive) or wallet ID",
+                },
+                "currency": {
+                    "type": "string",
+                    "description": "Optional currency code (e.g. IDR, USD)",
+                },
+                "bucket": {
+                    "type": "string",
+                    "enum": ["day", "month", "auto"],
+                    "description": "Optional trend bucket granularity (default auto)",
                 },
             },
         },
@@ -1188,6 +1229,121 @@ async def dispatch_tool_call(
                 proposal=None,
             )
 
+        elif tool_name == "get_finance_stats":
+            wallet_id_filter: str | None = None
+            raw_wallet = clean_args.get("wallet")
+            if raw_wallet is not None and str(raw_wallet).strip():
+                wallet_ref = str(raw_wallet).strip()
+                resolved_wallet, available_names = await resolve_wallet_by_ref(
+                    db, user_id, wallet_ref
+                )
+                if resolved_wallet is None:
+                    avail_str = ", ".join(available_names)
+                    msg = f"Wallet '{wallet_ref}' not found. Available wallets: {avail_str}"
+                    return ToolExecutionResult(
+                        tool_name=tool_name,
+                        state="failed",
+                        summary=msg,
+                        output={
+                            "error": "WALLET_NOT_FOUND",
+                            "message": msg,
+                            "available_wallets": available_names,
+                        },
+                        proposal=None,
+                    )
+                wallet_id_filter = resolved_wallet.id
+
+            raw_bucket = str(clean_args.get("bucket") or "auto").strip().lower()
+            if raw_bucket not in ("day", "month", "auto"):
+                msg = f"Invalid bucket '{raw_bucket}': expected 'day', 'month', or 'auto'"
+                return ToolExecutionResult(
+                    tool_name=tool_name,
+                    state="failed",
+                    summary=msg,
+                    output={"error": "INVALID_PERIOD", "message": msg},
+                    proposal=None,
+                )
+
+            stats_res = await get_finance_stats(
+                db,
+                user_id,
+                month=(
+                    str(clean_args["month"])
+                    if clean_args.get("month") is not None
+                    else None
+                ),
+                start_date=(
+                    str(clean_args["start_date"])
+                    if clean_args.get("start_date") is not None
+                    else None
+                ),
+                end_date=(
+                    str(clean_args["end_date"])
+                    if clean_args.get("end_date") is not None
+                    else None
+                ),
+                wallet_id=wallet_id_filter,
+                currency=(
+                    str(clean_args["currency"])
+                    if clean_args.get("currency") is not None
+                    else None
+                ),
+                bucket=raw_bucket,  # type: ignore[arg-type]
+            )
+            compact_output: dict[str, Any] = {
+                "start_date": stats_res.start_date.isoformat(),
+                "end_date": stats_res.end_date.isoformat(),
+                "currency": stats_res.currency,
+                "wallet_id": stats_res.wallet_id,
+                "bucket": stats_res.bucket,
+                "total_income": stats_res.total_income,
+                "total_expense": stats_res.total_expense,
+                "net": stats_res.net,
+                "transaction_count": stats_res.transaction_count,
+                "average_daily_expense": stats_res.average_daily_expense,
+                "previous": stats_res.previous.model_dump(mode="json"),
+                "top_expense_categories": [
+                    {
+                        "category": item.category,
+                        "name": item.name,
+                        "total": item.total,
+                        "count": item.count,
+                        "share_percent": item.share_percent,
+                    }
+                    for item in stats_res.expense_by_category[:8]
+                ],
+                "top_income_categories": [
+                    {
+                        "category": item.category,
+                        "name": item.name,
+                        "total": item.total,
+                        "count": item.count,
+                        "share_percent": item.share_percent,
+                    }
+                    for item in stats_res.income_by_category[:5]
+                ],
+                "by_wallet": [
+                    {
+                        "wallet_id": w.wallet_id,
+                        "name": w.name,
+                        "income": w.income,
+                        "expense": w.expense,
+                    }
+                    for w in stats_res.by_wallet
+                ],
+            }
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=(
+                    f"Finance stats ({stats_res.start_date} to {stats_res.end_date}, "
+                    f"{stats_res.currency}): income={stats_res.total_income}, "
+                    f"expense={stats_res.total_expense}, net={stats_res.net}"
+                ),
+                output=compact_output,
+                proposal=None,
+            )
+
         elif tool_name == "list_routines":
             routines_res = await list_routines(db, user_id)
             return ToolExecutionResult(
@@ -1269,6 +1425,19 @@ async def dispatch_tool_call(
                         )
                     action_payload["wallet_id"] = resolved_wallet.id
                     action_payload["wallet_name"] = resolved_wallet.name
+                raw_cat = action_payload.get("category")
+                if raw_cat is not None:
+                    resolved_cat = await resolve_category_key(db, user_id, str(raw_cat))
+                    if resolved_cat is None:
+                        action_payload.pop("category", None)
+                    else:
+                        action_payload["category"] = resolved_cat
+            elif tool_name == "set_budget":
+                raw_cat = action_payload.get("category")
+                if raw_cat is not None:
+                    resolved_cat = await resolve_category_key(db, user_id, str(raw_cat))
+                    if resolved_cat is not None:
+                        action_payload["category"] = resolved_cat
             elif tool_name == "transfer_between_wallets":
                 raw_from = action_payload.pop("from_wallet", None)
                 raw_to = action_payload.pop("to_wallet", None)

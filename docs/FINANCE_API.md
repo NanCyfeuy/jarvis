@@ -6,7 +6,7 @@ REST contract for the Finance module. All paths are relative to `/api/v1/finance
 
 - **Money:** JSON numbers with at most 2 decimals. Stored as `Numeric(14, 2)` and summed with `Decimal`, never with `float`.
 - **Timestamps:** ISO 8601 with offset; responses are UTC. A field ending in `_date` is a calendar date `YYYY-MM-DD` in the user's preferred time zone.
-- **Months:** `YYYY-MM`, resolved in the user's preferred time zone. An invalid month returns `400 INVALID_MONTH`.
+- **Months:** `YYYY-MM`, resolved in the user's preferred time zone. An invalid month, or one outside the years 1900–2199, returns `400 INVALID_MONTH`.
 - **Currency:** amounts in different currencies are never added together. Endpoints that return totals cover exactly one currency, named in `currency`.
 - **Errors:** business errors use the standard API error envelope with the codes listed below. Request validation errors return `422`.
 - **PATCH:** only fields present in the body change.
@@ -149,7 +149,7 @@ Transactions, budgets, and recurring rules refer to a category by `key` (lowerca
 
 `GET /stats?start_date=2026-12-01&end_date=2026-12-31&wallet_id=&currency=&bucket=auto`
 
-- `month=YYYY-MM` may replace `start_date` and `end_date`. Both dates are inclusive local dates. With no period, the current local month is used. Sending `month` together with a date, only one of the dates, or an end before the start returns `400 INVALID_PERIOD`.
+- `month=YYYY-MM` may replace `start_date` and `end_date`. Both dates are inclusive local dates. With no period, the current local month is used. Sending `month` together with a date, only one of the dates, an end before the start, or a date outside the years 1900–2199 returns `400 INVALID_PERIOD`.
 - `bucket`: `day`, `month`, or `auto` (`day` up to 62 days, otherwise `month`). `day` over more than 366 days, or any range over 3660 days, returns `400 INVALID_PERIOD`.
 - `currency` defaults to the selected wallet's currency, or the default wallet's currency. A currency that differs from the selected wallet's returns `400 WALLET_CURRENCY_MISMATCH`.
 
