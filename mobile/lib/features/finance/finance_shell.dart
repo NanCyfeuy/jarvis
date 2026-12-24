@@ -5,6 +5,7 @@ import 'add_entry_sheet.dart';
 import 'calendar_view.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
+import 'statistics_view.dart';
 import 'transactions_view.dart';
 import 'wallets_view.dart';
 
@@ -94,12 +95,9 @@ class _FinanceShellState extends State<FinanceShell> {
                 key: ValueKey(('calendar', controller)),
                 controller: controller,
               ),
-              const _ComingView(
-                icon: Icons.pie_chart_outline,
-                title: 'Statistics',
-                message:
-                    'Spending by category and trends over time will '
-                    'appear here.',
+              StatisticsView(
+                key: ValueKey(('statistics', controller)),
+                controller: controller,
               ),
               WalletsView(controller: controller),
             ],
@@ -129,45 +127,6 @@ class _LoadError extends StatelessWidget {
           child: const Text('Try again'),
         ),
       ],
-    );
-  }
-}
-
-class _ComingView extends StatelessWidget {
-  const _ComingView({
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(JarvisSpacing.topBarHorizontal),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 32, color: tokens.textMuted),
-            const SizedBox(height: JarvisSpacing.sectionGap),
-            Text(title, style: textTheme.titleMedium),
-            const SizedBox(height: JarvisSpacing.buttonGap),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                color: tokens.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

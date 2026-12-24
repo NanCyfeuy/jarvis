@@ -376,3 +376,243 @@ class CalendarController extends _ActivityController {
     _safeNotify();
   }
 }
+
+enum StatsPeriod { month, year, custom }
+
+/// Statistics of one period, wallet, and currency.
+class StatisticsController extends _ActivityController {
+  StatisticsController(super.finance) {
+    final now = DateTime.now();
+    _month = DateTime(now.year, now.month);
+    _year = now.year;
+    finance.addListener(_dropRemovedChoices);
+    reload();
+  }
+
+  StatsPeriod _period = StatsPeriod.month;
+  late DateTime _month;
+  late int _year;
+  DateTime? _customStart;
+  DateTime? _customEnd;
+  String? _walletId;
+  String? _currency;
+
+  FinanceStats? _data;
+  String? _loadedQuery;
+  bool _isLoading = false;
+  String? _errorMessage;
+  int _generation = 0;
+
+  StatsPeriod get period => _period;
+  DateTime get month => _month;
+  int get year => _year;
+  String? get walletId => _walletId;
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+
+  /// First day of the period.
+  DateTime get start => switch (_period) {
+    StatsPeriod.month => _month,
+    StatsPeriod.year => DateTime(_year),
+    StatsPeriod.custom => _customStart!,
+  };
+
+  /// Last day of the period.
+  DateTime get end => switch (_period) {
+    StatsPeriod.month => DateTime(_month.year, _month.month + 1, 0),
+    StatsPeriod.year => DateTime(_year, 12, 31),
+    StatsPeriod.custom => _customEnd!,
+  };
+
+  /// Figures of the current query, or `null` while they are not loaded.
+  FinanceStats? get data => _loadedQuery == _query.toString() ? _data : null;
+
+  String? get currency => data?.currency ?? _currency;
+
+  Map<String, String> get _query => {
+    if (_period == StatsPeriod.month)
+      'month': monthParam(_month)
+    else ...{
+      'start_date': dateParam(start),
+      'end_date': dateParam(end),
+    },
+    'wallet_id': ?_walletId,
+    'currency': ?_currency,
+  };
+
+  void showMonth() => _setPeriod(StatsPeriod.month);
+
+  void showYear() => _setPeriod(StatsPeriod.year);
+
+  void _setPeriod(StatsPeriod period) {
+    if (period != _period) {
+      _period = period;
+      reload();
+    }
+  }
+
+  void showRange(DateTime start, DateTime end) {
+    _period = StatsPeriod.custom;
+    _customStart = start;
+    _customEnd = end;
+    reload();
+  }
+
+  /// Moves a month or a year; a custom range does not move.
+  void shift(int steps) {
+    switch (_period) {
+      case StatsPeriod.month:
+        _month = DateTime(_month.year, _month.month + steps);
+      case StatsPeriod.year:
+        _year += steps;
+      case StatsPeriod.custom:
+        return;
+    }
+    reload();
+  }
+
+  void setWallet(String? id) {
+    if (id != _walletId) {
+      _walletId = id;
+      // A wallet has its own currency.
+      _currency = null;
+      reload();
+    }
+  }
+
+  void setCurrency(String currency) {
+    if (_walletId == null && currency != this.currency) {
+      _currency = currency;
+      reload();
+    }
+  }
+
+  /// Forgets a wallet or currency that no wallet has any more.
+  void _dropRemovedChoices() {
+    if (!finance.hasLoaded || finance.isLoading) {
+      return;
+    }
+    final wallets = finance.wallets;
+    final walletGone =
+        _walletId != null && !wallets.any((w) => w.id == _walletId);
+    final currencyGone =
+        _currency != null && !wallets.any((w) => w.currency == _currency);
+    if (walletGone || currencyGone) {
+      if (walletGone) {
+        _walletId = null;
+      }
+      if (currencyGone) {
+        _currency = null;
+      }
+      reload();
+    }
+  }
+
+  @override
+  void dispose() {
+    finance.removeListener(_dropRemovedChoices);
+    super.dispose();
+  }
+
+  @override
+  Future<void> reload() async {
+    final generation = ++_generation;
+    final query = _query;
+    _isLoading = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final data = FinanceStats.fromJson(
+        _asObject(await finance.read('/stats', query)),
+      );
+      if (generation != _generation) {
+        return;
+      }
+      _data = data;
+      _loadedQuery = query.toString();
+    } catch (e) {
+      if (generation != _generation) {
+        return;
+      }
+      _errorMessage = _describe(e);
+    }
+    _isLoading = false;
+    _safeNotify();
+  }
+}
+
+/// All transactions of one category in a period.
+class CategoryEntriesController extends _ActivityController {
+  CategoryEntriesController(
+    super.finance, {
+    required this.category,
+    required this.txType,
+    required this.start,
+    required this.end,
+    required this.currency,
+    required this.walletId,
+  }) {
+    reload();
+  }
+
+  final String category;
+  final String txType;
+
+  /// First and last day of the period.
+  final DateTime start;
+  final DateTime end;
+  final String currency;
+  final String? walletId;
+
+  List<ActivityEntry>? _entries;
+  bool _isLoading = false;
+  String? _errorMessage;
+  int _generation = 0;
+
+  /// `null` until the first reply.
+  List<ActivityEntry>? get entries => _entries;
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+
+  @override
+  Future<void> reload() async {
+    final generation = ++_generation;
+    bool isCurrent() => generation == _generation && !_disposed;
+    _isLoading = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final last = DateTime(end.year, end.month, end.day, 23, 59, 59, 999, 999);
+      final (rows, _) = await _fetch(
+        '/transactions',
+        {
+          'category': category,
+          'tx_type': txType,
+          'wallet_id': ?walletId,
+          'start_date': start.toUtc().toIso8601String(),
+          'end_date': last.toUtc().toIso8601String(),
+        },
+        allPages: true,
+        isCurrent: isCurrent,
+      );
+      if (!isCurrent()) {
+        return;
+      }
+      _entries = [
+        for (final row in rows)
+          // The endpoint has no currency filter.
+          if (row['currency'] == currency)
+            ActivityEntry.transaction(FinanceTransactionItem.fromJson(row)),
+      ]..sort((a, b) => b.time.compareTo(a.time));
+    } catch (e) {
+      if (!isCurrent()) {
+        return;
+      }
+      _errorMessage = _describe(e);
+    }
+    _isLoading = false;
+    _safeNotify();
+  }
+}

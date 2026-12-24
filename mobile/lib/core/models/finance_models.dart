@@ -185,3 +185,141 @@ class CalendarMonth {
   /// Days with transactions, by `YYYY-MM-DD`.
   final Map<String, CalendarDayTotals> days;
 }
+
+List<T> _asList<T>(dynamic raw, T Function(Map json) fromJson) => [
+  if (raw is List)
+    for (final item in raw.whereType<Map>()) fromJson(item),
+];
+
+class StatsCategory {
+  const StatsCategory({
+    required this.key,
+    required this.name,
+    required this.icon,
+    required this.color,
+    required this.total,
+    required this.count,
+    required this.sharePercent,
+  });
+
+  factory StatsCategory.fromJson(Map json) {
+    final key = (json['category'] ?? 'other').toString();
+    return StatsCategory(
+      key: key,
+      name: (json['name'] ?? key).toString(),
+      icon: (json['icon'] ?? 'category').toString(),
+      color: (json['color'] ?? '').toString(),
+      total: _asDouble(json['total']),
+      count: _asInt(json['count']),
+      sharePercent: _asDouble(json['share_percent']),
+    );
+  }
+
+  final String key;
+  final String name;
+  final String icon;
+  final String color;
+  final double total;
+  final int count;
+  final double sharePercent;
+}
+
+class StatsBucket {
+  const StatsBucket({
+    required this.bucket,
+    required this.income,
+    required this.expense,
+  });
+
+  factory StatsBucket.fromJson(Map json) => StatsBucket(
+    bucket: (json['bucket'] ?? '').toString(),
+    income: _asDouble(json['income']),
+    expense: _asDouble(json['expense']),
+  );
+
+  /// `YYYY-MM-DD` for a day, `YYYY-MM` for a month.
+  final String bucket;
+  final double income;
+  final double expense;
+}
+
+class StatsWallet {
+  const StatsWallet({
+    required this.walletId,
+    required this.name,
+    required this.icon,
+    required this.color,
+    required this.income,
+    required this.expense,
+  });
+
+  factory StatsWallet.fromJson(Map json) => StatsWallet(
+    walletId: (json['wallet_id'] ?? '').toString(),
+    name: (json['name'] ?? '').toString(),
+    icon: (json['icon'] ?? 'wallet').toString(),
+    color: (json['color'] ?? '').toString(),
+    income: _asDouble(json['income']),
+    expense: _asDouble(json['expense']),
+  );
+
+  final String walletId;
+  final String name;
+  final String icon;
+  final String color;
+  final double income;
+  final double expense;
+}
+
+/// Reply of `GET /stats`.
+class FinanceStats {
+  const FinanceStats({
+    required this.currency,
+    required this.totalIncome,
+    required this.totalExpense,
+    required this.net,
+    required this.transactionCount,
+    required this.averageDailyExpense,
+    required this.previousExpense,
+    required this.expenseByCategory,
+    required this.incomeByCategory,
+    required this.trend,
+    required this.byWallet,
+  });
+
+  factory FinanceStats.fromJson(Map<String, dynamic> json) {
+    final previous = json['previous'];
+    return FinanceStats(
+      currency: (json['currency'] ?? 'IDR').toString(),
+      totalIncome: _asDouble(json['total_income']),
+      totalExpense: _asDouble(json['total_expense']),
+      net: _asDouble(json['net']),
+      transactionCount: _asInt(json['transaction_count']),
+      averageDailyExpense: _asDouble(json['average_daily_expense']),
+      previousExpense: _asDouble(
+        previous is Map ? previous['total_expense'] : null,
+      ),
+      expenseByCategory: _asList(
+        json['expense_by_category'],
+        StatsCategory.fromJson,
+      ),
+      incomeByCategory: _asList(
+        json['income_by_category'],
+        StatsCategory.fromJson,
+      ),
+      trend: _asList(json['trend'], StatsBucket.fromJson),
+      byWallet: _asList(json['by_wallet'], StatsWallet.fromJson),
+    );
+  }
+
+  final String currency;
+  final double totalIncome;
+  final double totalExpense;
+  final double net;
+  final int transactionCount;
+  final double averageDailyExpense;
+  final double previousExpense;
+  final List<StatsCategory> expenseByCategory;
+  final List<StatsCategory> incomeByCategory;
+  final List<StatsBucket> trend;
+  final List<StatsWallet> byWallet;
+}
