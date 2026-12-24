@@ -2,6 +2,33 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [0.5.0] - 2026-12-24
+
+Public open-source hardening & UX polish release: GitHub Actions CI, Chat Markdown & Voice language sync, Finance History with inline transaction editing, Assistant monthly transaction tool filtering, and production security hardening (async ICS SSRF guard, Vision rate limiting, and atomic multi-worker routine scheduler claiming).
+
+### Added
+- **GitHub Actions CI (`.github/workflows/ci.yml`):**
+  - Automated backend (`ruff`, `alembic upgrade/check`, full `pytest`, `smoke_e2e.py`) and mobile (`flutter analyze`, full `flutter test`) verification on every push and pull request to `main`, plus CI status badge in `README.md`.
+- **Production Security & Scale Hardening (`backend/`):**
+  - Anti-SSRF guard on `ics_url` (`backend/app/core/url_safety.py`, `integration.py`, `calendar.py`) blocking loopback, RFC1918 private, link-local/metadata (`169.254.169.254`), IPv4-mapped IPv6, and unsafe redirect chains (max 3 hops) when `allow_private_ics_urls` is `False` (default outside `development`/`test`).
+  - Non-blocking async DNS validation (`validate_ics_url_async`) offloading `socket.getaddrinfo` via `asyncio.to_thread` with a bounded thread-safe 30s TTL cache (`clear_dns_cache` helper; errors and empty results never cached).
+  - Per-user sliding-window rate limiter (`SlidingWindowRateLimiter`) on `POST /api/v1/vision/analyze` returning HTTP `429 RATE_LIMIT_EXCEEDED` with `Retry-After` header before LLM calls (`jarvis_vision_rate_limit_per_minute`, default `10`).
+  - Overlap `asyncio.Lock` in `routine_scheduler_loop` and atomic conditional `UPDATE` claim on `Routine.last_run_at` in `run_due_scheduled_routines` preventing duplicate scheduled executions across concurrent workers.
+- **Chat Markdown, Voice Language Sync, & Finance History UX (`backend/`, `mobile/`):**
+  - Zero-dependency `MarkdownMessageText` renderer in Chat assistant bubbles (`**bold**`, inline `` `code` ``, bullet lists) with graceful fallback for unpaired markers.
+  - Automatic STT/TTS language synchronization in `JarvisShell` wired to `ProfileController.preferences?.language`.
+  - Shared `currency_formatter.dart` utility (`formatMoney`, `formatFinanceNumber`) with non-finite guards reused across `home_screen.dart` and `action_cards.dart`.
+  - Local-timezone `month` (`YYYY-MM`) filter on both `GET /api/v1/finance/transactions` and the `list_transactions` assistant tool (`tools.py`), reusing `_resolve_month_bounds`.
+  - Mobile Finance `History` bottom sheet (`_FinanceHistorySheet`) with month navigation, type filters (`All`/`Expense`/`Income`), transaction deletion with confirmation, and inline transaction editing (`amount`, `category`) backed by `PATCH /api/v1/finance/transactions/{id}`.
+
+### Fixed
+- Guarded `WorkmanagerBackgroundSyncScheduler` with web/Linux-safe `isAndroidHost` check so Flutter tests run cleanly on Ubuntu GitHub Actions runners.
+- Enforced strict rejection of explicitly supplied invalid `amount` / `category` arguments in `HomeController.updateTransaction` instead of silently dropping them.
+
+### Verification
+- Backend: `ruff check backend` clean, Alembic `0001 -> 0005` zero drift, `pytest backend/tests` (280 passed), `backend/scripts/smoke_e2e.py` (`SMOKE_E2E: PASS`).
+- Mobile: `flutter analyze` clean (0 issues), `flutter test` (157 passed), physical Android E2E verified on Infinix NOTE 40 (`X6853`, Android 16, release APK `53.0 MB`).
+
 ## [0.4.1] - 2026-12-23
 
 Patch release adding server-side routine scheduling, Home routine deletion UI, and 1-tap receipt scanning from Finance Snapshot.
