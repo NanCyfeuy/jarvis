@@ -3,7 +3,7 @@ import re
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TransactionType = Literal["expense", "income"]
 GoalStatus = Literal["active", "completed", "paused"]
@@ -12,9 +12,12 @@ CategoryKind = Literal["expense", "income", "both"]
 CategoryFilterKind = Literal["expense", "income"]
 StatsBucket = Literal["day", "month"]
 StatsBucketParam = Literal["day", "month", "auto"]
+RecurringFrequency = Literal["daily", "weekly", "monthly", "yearly"]
 
 _ICON_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_MIN_DATE_YEAR = 1900
+_MAX_DATE_YEAR = 2199
 
 
 def _reject_bool_input(value: object) -> object:
@@ -110,6 +113,20 @@ def _validate_color(value: str) -> str:
     if not _COLOR_RE.fullmatch(value):
         raise ValueError("Color must match #RRGGBB")
     return value.upper()
+
+
+def _validate_calendar_date(value: date, field_label: str) -> date:
+    if not _MIN_DATE_YEAR <= value.year <= _MAX_DATE_YEAR:
+        raise ValueError(
+            f"{field_label} must be between {_MIN_DATE_YEAR} and {_MAX_DATE_YEAR}"
+        )
+    return value
+
+
+def _validate_recurring_interval(value: int) -> int:
+    if isinstance(value, bool) or value < 1 or value > 365:
+        raise ValueError("Interval must be an integer between 1 and 365")
+    return value
 
 
 class WalletCreate(BaseModel):
@@ -410,6 +427,7 @@ class TransactionOut(BaseModel):
     id: str
     user_id: str
     wallet_id: str
+    recurring_id: str | None = None
     tx_type: TransactionType
     amount: float
     currency: str
@@ -731,3 +749,188 @@ class FinanceCalendarResponse(BaseModel):
     total_expense: float
     net: float
     days: list[FinanceCalendarDayItem]
+
+
+class RecurringCreate(BaseModel):
+    tx_type: TransactionType
+    amount: float
+    description: str = Field(..., max_length=500)
+    frequency: RecurringFrequency
+    start_date: date
+    interval: int = 1
+    end_date: date | None = None
+    wallet_id: str | None = None
+    category: str | None = Field(default=None, max_length=64)
+    notes: str | None = None
+
+    @field_validator("wallet_id")
+    @classmethod
+    def validate_wallet_id(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _validate_non_blank(v, "wallet_id")
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def reject_bool_amount(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
+    @field_validator("amount")
+    @classmethod
+    def validate_amount(cls, v: float) -> float:
+        return _validate_positive_amount(v)
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v: str) -> str:
+        return _validate_non_blank(v, "Description")
+
+    @field_validator("interval", mode="before")
+    @classmethod
+    def reject_bool_interval(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
+    @field_validator("interval")
+    @classmethod
+    def validate_interval(cls, v: int) -> int:
+        return _validate_recurring_interval(v)
+
+    @field_validator("start_date")
+    @classmethod
+    def validate_start_date(cls, v: date) -> date:
+        return _validate_calendar_date(v, "start_date")
+
+    @field_validator("end_date")
+    @classmethod
+    def validate_end_date(cls, v: date | None) -> date | None:
+        if v is None:
+            return None
+        return _validate_calendar_date(v, "end_date")
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _normalize_category_key(v) or None
+
+    @model_validator(mode="after")
+    def validate_date_order(self) -> "RecurringCreate":
+        if self.end_date is not None and self.end_date < self.start_date:
+            raise ValueError("end_date must be on or after start_date")
+        return self
+
+
+class RecurringUpdate(BaseModel):
+    tx_type: TransactionType | None = None
+    amount: float | None = None
+    description: str | None = Field(default=None, max_length=500)
+    frequency: RecurringFrequency | None = None
+    start_date: date | None = None
+    interval: int | None = None
+    end_date: date | None = None
+    wallet_id: str | None = None
+    category: str | None = Field(default=None, max_length=64)
+    notes: str | None = None
+    is_active: bool | None = None
+
+    @field_validator("wallet_id")
+    @classmethod
+    def validate_wallet_id(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _validate_non_blank(v, "wallet_id")
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def reject_bool_amount(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
+    @field_validator("amount")
+    @classmethod
+    def validate_amount(cls, v: float | None) -> float | None:
+        if v is None:
+            return None
+        return _validate_positive_amount(v)
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _validate_non_blank(v, "Description")
+
+    @field_validator("interval", mode="before")
+    @classmethod
+    def reject_bool_interval(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
+    @field_validator("interval")
+    @classmethod
+    def validate_interval(cls, v: int | None) -> int | None:
+        if v is None:
+            return None
+        return _validate_recurring_interval(v)
+
+    @field_validator("start_date")
+    @classmethod
+    def validate_start_date(cls, v: date | None) -> date | None:
+        if v is None:
+            return None
+        return _validate_calendar_date(v, "start_date")
+
+    @field_validator("end_date")
+    @classmethod
+    def validate_end_date(cls, v: date | None) -> date | None:
+        if v is None:
+            return None
+        return _validate_calendar_date(v, "end_date")
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _normalize_category_key(_validate_non_blank(v, "Category"))
+
+    @model_validator(mode="after")
+    def validate_date_order(self) -> "RecurringUpdate":
+        if (
+            self.start_date is not None
+            and self.end_date is not None
+            and self.end_date < self.start_date
+        ):
+            raise ValueError("end_date must be on or after start_date")
+        return self
+
+
+class RecurringOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    tx_type: TransactionType
+    amount: float
+    currency: str
+    wallet_id: str
+    category: str
+    description: str
+    notes: str | None
+    frequency: RecurringFrequency
+    interval: int
+    start_date: date
+    end_date: date | None
+    next_due_date: date | None
+    last_run_date: date | None
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class RecurringListResponse(BaseModel):
+    items: list[RecurringOut]
+    total: int
+
+
+class RecurringRunResponse(BaseModel):
+    created: int
+    transactions: list[TransactionOut]

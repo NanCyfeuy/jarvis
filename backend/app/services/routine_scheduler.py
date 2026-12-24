@@ -13,6 +13,7 @@ from app.models.routine import Routine
 from app.schemas.routine import RoutineRunOut
 from app.services.briefing import is_quiet_hours_active
 from app.services.common import ensure_utc, resolve_timezone
+from app.services.finance_recurring import run_due_recurring_transactions
 from app.services.preference import get_or_create_preference
 from app.services.routine import execute_routine
 
@@ -192,6 +193,11 @@ async def routine_scheduler_loop(
                         await run_due_scheduled_routines(db, settings)
                 except Exception:
                     logger.warning("Routine scheduler tick failed", exc_info=True)
+                try:
+                    async with session_factory() as db:
+                        await run_due_recurring_transactions(db)
+                except Exception:
+                    logger.warning("Recurring finance scheduler tick failed", exc_info=True)
 
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=poll_seconds)
