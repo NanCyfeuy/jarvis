@@ -36,6 +36,7 @@ from app.services.finance_recurring import (
 )
 from app.services.routine_scheduler import routine_scheduler_loop
 from app.services.tools import ASSISTANT_TOOLS, dispatch_tool_call
+from tests.conftest import copy_migrated_db
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -64,8 +65,7 @@ def _run_alembic(
 @pytest.fixture(scope="module")
 def migrated_template_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
     db_path = tmp_path_factory.mktemp("finance_recurring_tpl") / "template.db"
-    res = _run_alembic(db_path, "upgrade", "head")
-    assert res.returncode == 0, f"alembic upgrade failed:\n{res.stdout}\n{res.stderr}"
+    copy_migrated_db(db_path)
     return db_path
 
 

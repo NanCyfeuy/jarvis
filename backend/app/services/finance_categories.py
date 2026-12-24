@@ -195,13 +195,13 @@ async def create_category(
         icon=req.icon,
         color=req.color,
     )
+    if db.new or db.dirty or db.deleted:
+        await db.flush()
     try:
         async with db.begin_nested():
             db.add(row)
             await db.flush()
     except IntegrityError as exc:
-        if not db.in_nested_transaction():
-            await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={

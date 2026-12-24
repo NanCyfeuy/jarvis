@@ -26,6 +26,7 @@ from app.services.autonomy import (
     runs_without_approval,
 )
 from app.services.integration import get_valid_credentials
+from tests.conftest import copy_migrated_db
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -53,8 +54,7 @@ async def _make_app_client(
     notion_client_id: str = "",
     notion_client_secret: str = "",
 ) -> AsyncGenerator[tuple[AsyncClient, Any, Settings], None]:
-    up = _run_alembic(db_path, "upgrade", "head")
-    assert up.returncode == 0, f"alembic upgrade failed:\n{up.stdout}\n{up.stderr}"
+    copy_migrated_db(db_path)
     cfg = Settings(
         database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",
         jarvis_jwt_secret="integration-test-jwt-secret-minimum-32-chars",

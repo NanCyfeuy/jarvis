@@ -24,6 +24,7 @@ from app.models.user import User
 from app.services import finance_wallets
 from app.services.autonomy import approve_action_proposal, undo_action_proposal
 from app.services.tools import ASSISTANT_TOOLS, dispatch_tool_call
+from tests.conftest import copy_migrated_db
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -45,8 +46,7 @@ def _run_alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
 async def _make_app_client(
     db_path: Path,
 ) -> AsyncGenerator[tuple[AsyncClient, Any, Settings], None]:
-    res = _run_alembic(db_path, "upgrade", "head")
-    assert res.returncode == 0, f"alembic upgrade failed:\n{res.stdout}\n{res.stderr}"
+    copy_migrated_db(db_path)
     cfg = Settings(
         jarvis_env="test",
         database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",
@@ -1635,3 +1635,219 @@ def test_normalized_wallet_name_column_fits_longest_casefold() -> None:
     longest = "\u0390" * 60  # casefold() expands each character to three
     column = FinanceWallet.__table__.c.normalized_name
     assert len(longest.casefold()) <= column.type.length
+
+
+@pytest.mark.asyncio
+async def test_default_wallet_race_preserves_caller_pending_changes(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "default_wallet_race_caller_tx.db"
+    async for client, app, _cfg in _make_app_client(db_path):
+        _headers, user_id = await _setup_owner(client)
+        session_factory = app.state.db_session_factory
+
+        async with session_factory(autoflush=False) as db1:
+            pending_proposal = ActionProposal(
+                user_id=user_id,
+                action_type="create_transaction",
+                payload_json={
+                    "tx_type": "expense",
+                    "amount": 25000,
+                    "description": "Lunch",
+                },
+                status="pending",
+            )
+            db1.add(pending_proposal)
+
+            real_execute = db1.execute
+            raced = False
+
+            async def racing_execute(
+                statement: Any,
+                *args: Any,
+                _real_execute: Any = real_execute,
+                _session_factory: Any = session_factory,
+                _user_id: str = user_id,
+                **kwargs: Any,
+            ) -> Any:
+                nonlocal raced
+                result = await _real_execute(statement, *args, **kwargs)
+                if not raced:
+                    raced = True
+                    async with _session_factory() as db2:
+                        await finance_wallets.ensure_default_wallet(
+                            db2, _user_id, commit=True
+                        )
+                return result
+
+            db1.execute = racing_execute  # type: ignore[method-assign]
+            wallet = await finance_wallets.ensure_default_wallet(
+                db1, user_id, commit=False
+            )
+            assert wallet.is_default is True
+            assert raced is True
+            await db1.commit()
+
+        async with session_factory() as verify_db:
+            wallets = (
+                await verify_db.execute(
+                    select(FinanceWallet).where(FinanceWallet.user_id == user_id)
+                )
+            ).scalars().all()
+            proposals = (
+                await verify_db.execute(
+                    select(ActionProposal).where(ActionProposal.user_id == user_id)
+                )
+            ).scalars().all()
+            assert len(wallets) == 1
+            assert wallets[0].is_default is True
+            assert len(proposals) == 1
+            assert proposals[0].id == pending_proposal.id
+
+
+@pytest.mark.asyncio
+async def test_currency_wallet_race_preserves_caller_pending_changes(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "currency_wallet_race_caller_tx.db"
+    async for client, app, _cfg in _make_app_client(db_path):
+        headers, user_id = await _setup_owner(client)
+        assert (
+            await client.get("/api/v1/finance/wallets", headers=headers)
+        ).status_code == 200
+        session_factory = app.state.db_session_factory
+
+        async with session_factory(autoflush=False) as db1:
+            pending_proposal = ActionProposal(
+                user_id=user_id,
+                action_type="create_transaction",
+                payload_json={
+                    "tx_type": "expense",
+                    "amount": 15,
+                    "currency": "USD",
+                    "description": "Cloud bill",
+                },
+                status="pending",
+            )
+            db1.add(pending_proposal)
+
+            real_execute = db1.execute
+            raced = False
+            select_count = 0
+
+            async def racing_execute(
+                statement: Any,
+                *args: Any,
+                _real_execute: Any = real_execute,
+                _session_factory: Any = session_factory,
+                _user_id: str = user_id,
+                **kwargs: Any,
+            ) -> Any:
+                nonlocal raced, select_count
+                result = await _real_execute(statement, *args, **kwargs)
+                select_count += 1
+                # SELECTs: 1=ensure_default_wallet, 2=matching currency,
+                # 3=existing_named, 4=_next_sort_order; race right before insert.
+                if not raced and select_count == 4:
+                    raced = True
+                    async with _session_factory() as db2:
+                        await finance_wallets.resolve_wallet_for_transaction(
+                            db2,
+                            _user_id,
+                            wallet_id=None,
+                            currency="USD",
+                            currency_explicit=True,
+                        )
+                        await db2.commit()
+                return result
+
+            db1.execute = racing_execute  # type: ignore[method-assign]
+            wallet, resolved_currency = (
+                await finance_wallets.resolve_wallet_for_transaction(
+                    db1,
+                    user_id,
+                    wallet_id=None,
+                    currency="USD",
+                    currency_explicit=True,
+                )
+            )
+            assert resolved_currency == "USD"
+            assert wallet.name == "Main Wallet (USD)"
+            assert raced is True
+            await db1.commit()
+
+        async with session_factory() as verify_db:
+            usd_wallets = (
+                await verify_db.execute(
+                    select(FinanceWallet).where(
+                        FinanceWallet.user_id == user_id,
+                        FinanceWallet.currency == "USD",
+                    )
+                )
+            ).scalars().all()
+            proposals = (
+                await verify_db.execute(
+                    select(ActionProposal).where(ActionProposal.user_id == user_id)
+                )
+            ).scalars().all()
+            assert len(usd_wallets) == 1
+            assert usd_wallets[0].name == "Main Wallet (USD)"
+            assert len(proposals) == 1
+            assert proposals[0].id == pending_proposal.id
+
+
+@pytest.mark.asyncio
+async def test_approve_create_transaction_proposal_concurrent_with_first_wallet(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "approve_proposal_wallet_race.db"
+    async for client, app, _cfg in _make_app_client(db_path):
+        headers, user_id = await _setup_owner(client)
+        session_factory = app.state.db_session_factory
+
+        async with session_factory() as setup_db:
+            proposal = ActionProposal(
+                user_id=user_id,
+                action_type="record_transaction",
+                payload_json={
+                    "tx_type": "expense",
+                    "amount": 42000,
+                    "description": "Coffee",
+                },
+                status="pending",
+            )
+            setup_db.add(proposal)
+            await setup_db.commit()
+            proposal_id = proposal.id
+
+        approve_res, wallets_res = await asyncio.gather(
+            client.post(f"/api/v1/actions/{proposal_id}/approve", headers=headers),
+            client.get("/api/v1/finance/wallets", headers=headers),
+        )
+        assert approve_res.status_code == 200, approve_res.text
+        assert wallets_res.status_code == 200, wallets_res.text
+        assert approve_res.json()["status"] == "executed"
+
+        async with session_factory() as verify_db:
+            wallets = (
+                await verify_db.execute(
+                    select(FinanceWallet).where(FinanceWallet.user_id == user_id)
+                )
+            ).scalars().all()
+            txs = (
+                await verify_db.execute(
+                    select(FinanceTransaction).where(
+                        FinanceTransaction.user_id == user_id
+                    )
+                )
+            ).scalars().all()
+            saved_proposal = (
+                await verify_db.execute(
+                    select(ActionProposal).where(ActionProposal.id == proposal_id)
+                )
+            ).scalar_one()
+            assert len(wallets) == 1
+            assert wallets[0].is_default is True
+            assert len(txs) == 1
+            assert txs[0].wallet_id == wallets[0].id
+            assert saved_proposal.status == "executed"
