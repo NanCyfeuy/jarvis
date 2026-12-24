@@ -65,6 +65,7 @@ class FinanceController extends ChangeNotifier {
   String? _errorMessage;
   String? _lastErrorCode;
   int _loadGeneration = 0;
+  int _revision = 0;
   bool _disposed = false;
 
   /// All wallets, archived ones included, in server order.
@@ -80,6 +81,9 @@ class FinanceController extends ChangeNotifier {
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
 
+  /// Counts successful writes, so that lists know when to reload.
+  int get revision => _revision;
+
   /// API error code of the last failed write.
   String? get lastErrorCode => _lastErrorCode;
 
@@ -94,6 +98,10 @@ class FinanceController extends ChangeNotifier {
     _disposed = true;
     super.dispose();
   }
+
+  /// GET of a Finance endpoint.
+  Future<dynamic> read(String path, Map<String, String> query) =>
+      _apiClient.getJson('$_basePath$path', queryParameters: query);
 
   Future<void> load() async {
     final generation = ++_loadGeneration;
@@ -164,6 +172,7 @@ class FinanceController extends ChangeNotifier {
     } catch (e) {
       return e.toString();
     }
+    _revision++;
     _onWorkspaceMutated?.call();
     if (!_disposed) {
       await load();
@@ -233,6 +242,23 @@ class FinanceController extends ChangeNotifier {
       },
     ),
   );
+
+  Future<String?> updateTransaction(String id, Map<String, dynamic> changes) =>
+      _write(
+        () =>
+            _apiClient.patchJson('$_basePath/transactions/$id', body: changes),
+      );
+
+  Future<String?> deleteTransaction(String id) =>
+      _write(() => _apiClient.delete('$_basePath/transactions/$id'));
+
+  Future<String?> updateTransfer(String id, Map<String, dynamic> changes) =>
+      _write(
+        () => _apiClient.patchJson('$_basePath/transfers/$id', body: changes),
+      );
+
+  Future<String?> deleteTransfer(String id) =>
+      _write(() => _apiClient.delete('$_basePath/transfers/$id'));
 
   Future<String?> recordTransfer({
     required String fromWalletId,

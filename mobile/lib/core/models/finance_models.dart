@@ -138,3 +138,50 @@ class TransferItem {
   final DateTime occurredAt;
   final String? notes;
 }
+
+class CalendarDayTotals {
+  const CalendarDayTotals({required this.income, required this.expense});
+
+  final double income;
+  final double expense;
+}
+
+class CalendarMonth {
+  const CalendarMonth({
+    required this.month,
+    required this.currency,
+    required this.totalIncome,
+    required this.totalExpense,
+    required this.net,
+    required this.days,
+  });
+
+  factory CalendarMonth.fromJson(Map<String, dynamic> json) {
+    final days = json['days'];
+    return CalendarMonth(
+      month: (json['month'] ?? '').toString(),
+      currency: (json['currency'] ?? 'IDR').toString(),
+      totalIncome: _asDouble(json['total_income']),
+      totalExpense: _asDouble(json['total_expense']),
+      net: _asDouble(json['net']),
+      days: {
+        if (days is List)
+          for (final day in days.whereType<Map>())
+            '${day['date']}': CalendarDayTotals(
+              income: _asDouble(day['income']),
+              expense: _asDouble(day['expense']),
+            ),
+      },
+    );
+  }
+
+  /// `YYYY-MM`.
+  final String month;
+  final String currency;
+  final double totalIncome;
+  final double totalExpense;
+  final double net;
+
+  /// Days with transactions, by `YYYY-MM-DD`.
+  final Map<String, CalendarDayTotals> days;
+}

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import 'add_entry_sheet.dart';
+import 'calendar_view.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
+import 'transactions_view.dart';
 import 'wallets_view.dart';
 
 /// Full-screen Finance section with its own bottom menu.
@@ -84,19 +86,13 @@ class _FinanceShellState extends State<FinanceShell> {
             index: _view,
             sizing: StackFit.expand,
             children: [
-              const _ComingView(
-                icon: Icons.receipt_long_outlined,
-                title: 'Transactions',
-                message:
-                    'Your expenses, income, and transfers will be listed '
-                    'here.',
+              TransactionsView(
+                key: ValueKey(('transactions', controller)),
+                controller: controller,
               ),
-              const _ComingView(
-                icon: Icons.calendar_month_outlined,
-                title: 'Calendar',
-                message:
-                    'Daily income and spending will appear here, month '
-                    'by month.',
+              CalendarView(
+                key: ValueKey(('calendar', controller)),
+                controller: controller,
               ),
               const _ComingView(
                 icon: Icons.pie_chart_outline,
