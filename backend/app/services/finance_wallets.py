@@ -112,6 +112,9 @@ async def ensure_default_wallet(
         if existing is not None:
             return existing
 
+        if db.new or db.dirty or db.deleted:
+            await db.flush()
+
         try:
             async with db.begin_nested():
                 wallet = FinanceWallet(
@@ -134,8 +137,6 @@ async def ensure_default_wallet(
                 await db.refresh(wallet)
             return wallet
         except IntegrityError:
-            if not db.in_nested_transaction():
-                await db.rollback()
             existing = (
                 await db.execute(
                     select(FinanceWallet).where(
@@ -150,7 +151,7 @@ async def ensure_default_wallet(
         except OperationalError as exc:
             if "locked" not in str(exc).lower() or attempt >= 5:
                 raise
-            if not db.in_nested_transaction():
+            if commit:
                 await db.rollback()
             await asyncio.sleep(0.02 * (attempt + 1))
 
@@ -881,6 +882,8 @@ async def resolve_wallet_for_transaction(
             return reused_wallet, reused_wallet.currency
 
         sort_order = await _next_sort_order(db, user_id)
+        if db.new or db.dirty or db.deleted:
+            await db.flush()
         try:
             async with db.begin_nested():
                 new_wallet = FinanceWallet(
@@ -900,14 +903,10 @@ async def resolve_wallet_for_transaction(
                 await db.flush()
             return new_wallet, new_wallet.currency
         except IntegrityError:
-            if not db.in_nested_transaction():
-                await db.rollback()
             await asyncio.sleep(0.02 * (attempt + 1))
         except OperationalError as exc:
             if "locked" not in str(exc).lower() or attempt >= 5:
                 raise
-            if not db.in_nested_transaction():
-                await db.rollback()
             await asyncio.sleep(0.02 * (attempt + 1))
 
     matching = (

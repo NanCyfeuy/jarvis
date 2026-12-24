@@ -18,6 +18,7 @@ from app.main import create_app
 from app.schemas.finance import CategoryUpdate
 from app.services.finance_categories import update_category
 from app.services.tools import ASSISTANT_TOOLS, dispatch_tool_call
+from tests.conftest import copy_migrated_db
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -46,8 +47,7 @@ def _run_alembic(
 async def _make_app_client(
     db_path: Path,
 ) -> AsyncGenerator[tuple[AsyncClient, Any, Settings], None]:
-    res = _run_alembic(db_path, "upgrade", "head")
-    assert res.returncode == 0, f"alembic upgrade failed:\n{res.stdout}\n{res.stderr}"
+    copy_migrated_db(db_path)
     cfg = Settings(
         jarvis_env="test",
         database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",

@@ -1,7 +1,4 @@
 import json
-import os
-import subprocess
-import sys
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -18,23 +15,11 @@ from app.main import create_app
 from app.models.integration import IntegrationConnection
 from app.services.context_builder import build_chat_messages
 from app.services.tools import dispatch_tool_call
-
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
+from tests.conftest import copy_migrated_db
 
 
 def _run_alembic_upgrade(db_path: Path) -> None:
-    env = os.environ.copy()
-    env["DATABASE_URL"] = f"sqlite+aiosqlite:///{db_path.as_posix()}"
-    res = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), "upgrade", "head"],
-        cwd=str(BACKEND_DIR),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, f"alembic upgrade failed:\n{res.stdout}\n{res.stderr}"
+    copy_migrated_db(db_path)
 
 
 async def _make_app_client(

@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from app.core.config import Settings
 from app.main import create_app
 from app.services.tools import dispatch_tool_call
+from tests.conftest import copy_migrated_db
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -35,8 +36,7 @@ async def _make_app_client(
     *,
     allow_signup: bool = True,
 ):
-    up = _run_alembic(db_path, "upgrade", "head")
-    assert up.returncode == 0, f"alembic upgrade failed:\n{up.stdout}\n{up.stderr}"
+    copy_migrated_db(db_path)
     cfg = Settings(
         jarvis_env="test",
         database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",
