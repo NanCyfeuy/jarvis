@@ -5,6 +5,8 @@ import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/action_cards.dart';
+import '../finance/activity_widgets.dart';
+import '../finance/finance_shell.dart';
 import 'home_controller.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -14,12 +16,14 @@ class HomeScreen extends StatefulWidget {
     this.onQuickChatSubmit,
     this.onOpenAiSettings,
     this.onScanReceipt,
+    this.onOpenFinance,
   });
 
   final HomeController controller;
   final ValueChanged<String>? onQuickChatSubmit;
   final VoidCallback? onOpenAiSettings;
   final ValueChanged<VisionImageSource>? onScanReceipt;
+  final ValueChanged<FinanceEntryPoint>? onOpenFinance;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -374,51 +378,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
         ],
-      ),
-    );
-  }
-
-  Future<void> _openQuickRecordSheet(String currency) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.jarvis.bgSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(JarvisRadii.card),
-        ),
-      ),
-      builder: (_) => _QuickRecordSheet(
-        controller: widget.controller,
-        currency: currency,
-      ),
-    );
-  }
-
-  Future<void> _openFinanceHistorySheet(String currency) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.jarvis.bgSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(JarvisRadii.card),
-        ),
-      ),
-      builder: (_) => _FinanceHistorySheet(
-        key: const Key('finance_history_sheet'),
-        controller: widget.controller,
-        currency: currency,
-      ),
-    );
-  }
-
-  Future<void> _openUpsertBudgetDialog(String currency) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _UpsertBudgetDialog(
-        controller: widget.controller,
-        currency: currency,
       ),
     );
   }
@@ -876,55 +835,66 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 16,
-                color: tokens.brandAccent,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Finance Snapshot',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.titleSmall,
-                ),
-              ),
-              const SizedBox(width: 6),
-              OutlinedButton(
-                key: const Key('home_finance_budget_btn'),
-                onPressed: widget.controller.isSubmittingFinance
-                    ? null
-                    : () => _openUpsertBudgetDialog(currency),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 16,
+                    color: tokens.brandAccent,
                   ),
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('Budget'),
-              ),
-              const SizedBox(width: 6),
-              FilledButton(
-                key: const Key('home_finance_add_btn'),
-                onPressed: widget.controller.isSubmittingFinance
-                    ? null
-                    : () => _openQuickRecordSheet(currency),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Finance Snapshot',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall,
+                    ),
                   ),
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('+ Record'),
+                ],
+              ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton(
+                    key: const Key('home_finance_budget_btn'),
+                    onPressed: () =>
+                        widget.onOpenFinance?.call(FinanceEntryPoint.budgets),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 34),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('Budget'),
+                  ),
+                  FilledButton(
+                    key: const Key('home_finance_add_btn'),
+                    onPressed: () =>
+                        widget.onOpenFinance?.call(FinanceEntryPoint.addSheet),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 34),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('+ Record'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -957,9 +927,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     key: const Key('home_finance_scan_btn'),
-                    onPressed: widget.controller.isSubmittingFinance
-                        ? null
-                        : _openScanReceiptSheet,
+                    onPressed: _openScanReceiptSheet,
                     icon: const Icon(
                       Icons.document_scanner_outlined,
                       size: 16,
@@ -985,9 +953,9 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   key: const Key('home_finance_history_btn'),
-                  onPressed: widget.controller.isSubmittingFinance
-                      ? null
-                      : () => _openFinanceHistorySheet(currency),
+                  onPressed: () => widget.onOpenFinance?.call(
+                    FinanceEntryPoint.transactions,
+                  ),
                   icon: const Icon(Icons.history_outlined, size: 16),
                   label: const Text(
                     'History',
@@ -1049,45 +1017,49 @@ class _HomeScreenState extends State<HomeScreen> {
         : tokens.brandAccent;
     final progress = (budget.percentUsed / 100.0).clamp(0.0, 1.0);
     final budgetCurrency = budget.currency.isNotEmpty ? budget.currency : 'IDR';
+    final categoryLabel = budget.category == 'overall'
+        ? 'Overall'
+        : categoryFor(widget.controller.financeCategories, budget.category).name;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    budget.category,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: tokens.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  categoryLabel,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: tokens.textPrimary,
+                    fontWeight: FontWeight.w600,
                   ),
-                  if (budget.isOverBudget)
-                    _buildBriefingBadge(
-                      label: 'Over budget',
-                      fg: tokens.semanticDanger,
-                      bg: tokens.semanticDangerSurface,
-                      border: tokens.semanticDangerBorder,
-                      textTheme: textTheme,
-                    )
-                  else if (isWarning)
-                    _buildBriefingBadge(
-                      label: '${budget.percentUsed.round()}%',
-                      fg: tokens.semanticWarning,
-                      bg: tokens.semanticWarningSurface,
-                      border: tokens.semanticWarningBorder,
-                      textTheme: textTheme,
-                    ),
-                ],
-              ),
+                ),
+                if (budget.isOverBudget)
+                  _buildBriefingBadge(
+                    label: 'Over budget',
+                    fg: tokens.semanticDanger,
+                    bg: tokens.semanticDangerSurface,
+                    border: tokens.semanticDangerBorder,
+                    textTheme: textTheme,
+                  )
+                else if (isWarning)
+                  _buildBriefingBadge(
+                    label: '${budget.percentUsed.round()}%',
+                    fg: tokens.semanticWarning,
+                    bg: tokens.semanticWarningSurface,
+                    border: tokens.semanticWarningBorder,
+                    textTheme: textTheme,
+                  ),
+              ],
             ),
-            const SizedBox(width: 8),
             Text(
               '${formatMoney(budget.spent, budgetCurrency)} / ${formatMoney(budget.monthlyLimit, budgetCurrency)}',
               style: textTheme.labelSmall?.copyWith(
@@ -1624,340 +1596,6 @@ class _TaskRow extends StatelessWidget {
   }
 }
 
-class _QuickRecordSheet extends StatefulWidget {
-  const _QuickRecordSheet({
-    required this.controller,
-    required this.currency,
-  });
-
-  final HomeController controller;
-  final String currency;
-
-  @override
-  State<_QuickRecordSheet> createState() => _QuickRecordSheetState();
-}
-
-class _QuickRecordSheetState extends State<_QuickRecordSheet> {
-  final TextEditingController _amountController = TextEditingController();
-  final TextEditingController _descriptionController = TextEditingController();
-  final TextEditingController _categoryController = TextEditingController();
-
-  String _txType = 'expense';
-  String? _amountError;
-  String? _descriptionError;
-  bool _submitting = false;
-
-  @override
-  void dispose() {
-    _amountController.dispose();
-    _descriptionController.dispose();
-    _categoryController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final rawAmount = _amountController.text.replaceAll(',', '').trim();
-    final parsedAmount = double.tryParse(rawAmount);
-    final description = _descriptionController.text.trim();
-
-    String? amountErr;
-    String? descErr;
-    if (parsedAmount == null || !parsedAmount.isFinite || parsedAmount <= 0) {
-      amountErr = 'Enter an amount greater than 0.';
-    }
-    if (description.isEmpty) {
-      descErr = 'Description is required.';
-    }
-
-    if (amountErr != null || descErr != null) {
-      setState(() {
-        _amountError = amountErr;
-        _descriptionError = descErr;
-      });
-      return;
-    }
-
-    setState(() {
-      _amountError = null;
-      _descriptionError = null;
-      _submitting = true;
-    });
-
-    final ok = await widget.controller.recordQuickTransaction(
-      txType: _txType,
-      amount: parsedAmount!,
-      description: description,
-      category: _categoryController.text.trim(),
-      currency: widget.currency,
-    );
-
-    if (!mounted) {
-      return;
-    }
-    if (ok) {
-      Navigator.of(context).pop();
-    } else {
-      setState(() {
-        _submitting = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        JarvisSpacing.screenHorizontal,
-        16,
-        JarvisSpacing.screenHorizontal,
-        16 + bottomInset,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Record Transaction', style: textTheme.titleMedium),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('Expense'),
-                  selected: _txType == 'expense',
-                  onSelected: _submitting
-                      ? null
-                      : (_) => setState(() => _txType = 'expense'),
-                ),
-                ChoiceChip(
-                  label: const Text('Income'),
-                  selected: _txType == 'income',
-                  onSelected: _submitting
-                      ? null
-                      : (_) => setState(() => _txType = 'income'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('finance_amount_input'),
-              controller: _amountController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Amount (${widget.currency})',
-                hintText: 'e.g. 35000',
-                errorText: _amountError,
-              ),
-              onChanged: (_) {
-                if (_amountError != null) {
-                  setState(() => _amountError = null);
-                }
-              },
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('finance_description_input'),
-              controller: _descriptionController,
-              decoration: InputDecoration(
-                labelText: 'Description',
-                hintText: 'e.g. Kopi pagi',
-                errorText: _descriptionError,
-              ),
-              onChanged: (_) {
-                if (_descriptionError != null) {
-                  setState(() => _descriptionError = null);
-                }
-              },
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('finance_category_input'),
-              controller: _categoryController,
-              decoration: const InputDecoration(
-                labelText: 'Category (optional)',
-                hintText: 'e.g. food, transport',
-              ),
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                key: const Key('finance_submit_btn'),
-                onPressed: _submitting ? null : _submit,
-                style: FilledButton.styleFrom(
-                  backgroundColor: tokens.brandAccent,
-                  foregroundColor: tokens.brandOnAccent,
-                ),
-                child: _submitting
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: tokens.brandOnAccent,
-                        ),
-                      )
-                    : const Text('Save Transaction'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _UpsertBudgetDialog extends StatefulWidget {
-  const _UpsertBudgetDialog({
-    required this.controller,
-    required this.currency,
-  });
-
-  final HomeController controller;
-  final String currency;
-
-  @override
-  State<_UpsertBudgetDialog> createState() => _UpsertBudgetDialogState();
-}
-
-class _UpsertBudgetDialogState extends State<_UpsertBudgetDialog> {
-  final TextEditingController _categoryController = TextEditingController();
-  final TextEditingController _limitController = TextEditingController();
-
-  String? _categoryError;
-  String? _limitError;
-  bool _submitting = false;
-
-  @override
-  void dispose() {
-    _categoryController.dispose();
-    _limitController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final category = _categoryController.text.trim();
-    final rawLimit = _limitController.text.replaceAll(',', '').trim();
-    final parsedLimit = double.tryParse(rawLimit);
-
-    String? catErr;
-    String? limErr;
-    if (category.isEmpty) {
-      catErr = 'Category is required.';
-    }
-    if (parsedLimit == null || !parsedLimit.isFinite || parsedLimit <= 0) {
-      limErr = 'Enter a monthly limit greater than 0.';
-    }
-
-    if (catErr != null || limErr != null) {
-      setState(() {
-        _categoryError = catErr;
-        _limitError = limErr;
-      });
-      return;
-    }
-
-    setState(() {
-      _categoryError = null;
-      _limitError = null;
-      _submitting = true;
-    });
-
-    final ok = await widget.controller.upsertBudget(
-      category: category,
-      monthlyLimit: parsedLimit!,
-      currency: widget.currency,
-    );
-
-    if (!mounted) {
-      return;
-    }
-    if (ok) {
-      Navigator.of(context).pop();
-    } else {
-      setState(() {
-        _submitting = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-
-    return AlertDialog(
-      backgroundColor: tokens.bgSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-        side: BorderSide(color: tokens.borderSubtle),
-      ),
-      title: Text('Monthly Budget', style: textTheme.titleMedium),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                key: const Key('finance_budget_category_input'),
-                controller: _categoryController,
-                decoration: InputDecoration(
-                  labelText: 'Category',
-                  hintText: 'e.g. food, transport',
-                  errorText: _categoryError,
-                ),
-                onChanged: (_) {
-                  if (_categoryError != null) {
-                    setState(() => _categoryError = null);
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const Key('finance_budget_limit_input'),
-                controller: _limitController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Monthly Limit (${widget.currency})',
-                  hintText: 'e.g. 300000',
-                  errorText: _limitError,
-                ),
-                onChanged: (_) {
-                  if (_limitError != null) {
-                    setState(() => _limitError = null);
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          key: const Key('finance_budget_submit_btn'),
-          onPressed: _submitting ? null : _submit,
-          child: const Text('Save Budget'),
-        ),
-      ],
-    );
-  }
-}
-
 class _CreateRoutineSheet extends StatefulWidget {
   const _CreateRoutineSheet({required this.controller});
 
@@ -2207,691 +1845,6 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _FinanceHistorySheet extends StatefulWidget {
-  const _FinanceHistorySheet({
-    super.key,
-    required this.controller,
-    required this.currency,
-  });
-
-  final HomeController controller;
-  final String currency;
-
-  @override
-  State<_FinanceHistorySheet> createState() => _FinanceHistorySheetState();
-}
-
-class _FinanceHistorySheetState extends State<_FinanceHistorySheet> {
-  static const List<String> _monthNames = <String>[
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
-  late int _selectedYear;
-  late int _selectedMonth;
-  String? _selectedType;
-  List<FinanceTransactionItem> _items = const <FinanceTransactionItem>[];
-  bool _isLoading = true;
-  String? _error;
-  String? _actionError;
-  final Set<String> _deletingIds = <String>{};
-  final Set<String> _savingIds = <String>{};
-  String? _editingTransactionId;
-  final TextEditingController _editAmountController = TextEditingController();
-  final TextEditingController _editCategoryController = TextEditingController();
-  String? _editAmountError;
-  String? _editCategoryError;
-  int _loadGeneration = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    final now = DateTime.now();
-    _selectedYear = now.year;
-    _selectedMonth = now.month;
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _editAmountController.dispose();
-    _editCategoryController.dispose();
-    super.dispose();
-  }
-
-  String get _monthParam =>
-      '${_selectedYear.toString().padLeft(4, '0')}-${_selectedMonth.toString().padLeft(2, '0')}';
-
-  String get _monthLabel => '${_monthNames[_selectedMonth - 1]} $_selectedYear';
-
-  String _formatEditableAmount(double amount) {
-    if (!amount.isFinite) {
-      return '';
-    }
-    if ((amount - amount.truncateToDouble()).abs() < 0.005) {
-      return amount.truncate().toString();
-    }
-    return amount.toStringAsFixed(2);
-  }
-
-  void _startEditing(FinanceTransactionItem tx) {
-    if (_deletingIds.contains(tx.id) || _savingIds.contains(tx.id)) {
-      return;
-    }
-    setState(() {
-      _editingTransactionId = tx.id;
-      _editAmountController.text = _formatEditableAmount(tx.amount);
-      _editCategoryController.text = tx.category;
-      _editAmountError = null;
-      _editCategoryError = null;
-      _actionError = null;
-    });
-  }
-
-  void _cancelEditing() {
-    if (_editingTransactionId == null &&
-        _editAmountError == null &&
-        _editCategoryError == null) {
-      return;
-    }
-    setState(() {
-      _editingTransactionId = null;
-      _editAmountError = null;
-      _editCategoryError = null;
-    });
-  }
-
-  Future<void> _saveEdit(FinanceTransactionItem tx) async {
-    if (_savingIds.contains(tx.id) || _deletingIds.contains(tx.id)) {
-      return;
-    }
-    final rawAmount = _editAmountController.text.replaceAll(',', '').trim();
-    final parsedAmount = double.tryParse(rawAmount);
-    String? amountError;
-    if (rawAmount.isEmpty ||
-        parsedAmount == null ||
-        !parsedAmount.isFinite ||
-        parsedAmount <= 0) {
-      amountError = 'Enter a positive amount';
-    }
-    final trimmedCategory = _editCategoryController.text.trim().toLowerCase();
-    String? categoryError;
-    if (trimmedCategory.isEmpty) {
-      categoryError = 'Category is required';
-    }
-    if (amountError != null || categoryError != null) {
-      setState(() {
-        _editAmountError = amountError;
-        _editCategoryError = categoryError;
-      });
-      return;
-    }
-
-    setState(() {
-      _savingIds.add(tx.id);
-      _editAmountError = null;
-      _editCategoryError = null;
-      _actionError = null;
-    });
-
-    final updated = await widget.controller.updateTransaction(
-      tx.id,
-      amount: parsedAmount,
-      category: trimmedCategory,
-    );
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _savingIds.remove(tx.id);
-      if (updated != null) {
-        _items = _items
-            .map((item) => item.id == tx.id ? updated : item)
-            .toList();
-        if (_editingTransactionId == tx.id) {
-          _editingTransactionId = null;
-          _editAmountError = null;
-          _editCategoryError = null;
-        }
-      } else {
-        _actionError =
-            widget.controller.errorMessage ?? 'Failed to update transaction.';
-      }
-    });
-  }
-
-  Future<void> _load() async {
-    final generation = ++_loadGeneration;
-    setState(() {
-      _isLoading = true;
-      _error = null;
-      _actionError = null;
-    });
-    try {
-      final items = await widget.controller.fetchTransactions(
-        month: _monthParam,
-        txType: _selectedType,
-      );
-      if (!mounted || generation != _loadGeneration) {
-        return;
-      }
-      setState(() {
-        _items = items;
-        _isLoading = false;
-      });
-    } catch (e) {
-      if (!mounted || generation != _loadGeneration) {
-        return;
-      }
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
-    }
-  }
-
-  void _shiftMonth(int delta) {
-    var year = _selectedYear;
-    var month = _selectedMonth + delta;
-    if (month < 1) {
-      month = 12;
-      year -= 1;
-    } else if (month > 12) {
-      month = 1;
-      year += 1;
-    }
-    _cancelEditing();
-    setState(() {
-      _selectedYear = year;
-      _selectedMonth = month;
-    });
-    _load();
-  }
-
-  void _selectType(String? txType) {
-    if (_selectedType == txType) {
-      return;
-    }
-    _cancelEditing();
-    setState(() {
-      _selectedType = txType;
-    });
-    _load();
-  }
-
-  String _formatLocalTime(DateTime dt) {
-    final local = dt.toLocal();
-    final day = local.day.toString().padLeft(2, '0');
-    final mon = _monthNames[local.month - 1];
-    final hour = local.hour.toString().padLeft(2, '0');
-    final minute = local.minute.toString().padLeft(2, '0');
-    return '$day $mon · $hour:$minute';
-  }
-
-  Future<void> _confirmAndDelete(FinanceTransactionItem tx) async {
-    if (_deletingIds.contains(tx.id) || _savingIds.contains(tx.id)) {
-      return;
-    }
-    final itemCurrency = tx.currency.trim().isNotEmpty
-        ? tx.currency
-        : widget.currency;
-    final titleText = tx.description.trim().isNotEmpty
-        ? tx.description.trim()
-        : tx.category;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final tokens = dialogContext.jarvis;
-        return AlertDialog(
-          key: const Key('delete_transaction_dialog'),
-          title: const Text('Delete transaction?'),
-          content: Text(
-            'Remove "$titleText" (${formatMoney(tx.amount, itemCurrency)})? This cannot be undone.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: tokens.semanticDanger,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !mounted) {
-      return;
-    }
-
-    setState(() {
-      _deletingIds.add(tx.id);
-      _actionError = null;
-    });
-    final ok = await widget.controller.deleteTransaction(tx.id);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _deletingIds.remove(tx.id);
-      if (ok) {
-        _items = _items.where((item) => item.id != tx.id).toList();
-        if (_editingTransactionId == tx.id) {
-          _editingTransactionId = null;
-          _editAmountError = null;
-          _editCategoryError = null;
-        }
-      } else {
-        _actionError =
-            widget.controller.errorMessage ?? 'Failed to delete transaction.';
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-    final viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: viewInsetsBottom),
-      child: SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              JarvisSpacing.screenHorizontal,
-              16,
-              JarvisSpacing.screenHorizontal,
-              16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Transaction History',
-                        style: textTheme.titleMedium,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: 'Close',
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tokens.bgSurfaceRaised,
-                    borderRadius: BorderRadius.circular(JarvisRadii.button),
-                    border: Border.all(color: tokens.borderSubtle),
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        key: const Key('finance_history_prev_month'),
-                        onPressed: () => _shiftMonth(-1),
-                        icon: const Icon(Icons.chevron_left),
-                        tooltip: 'Previous month',
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            _monthLabel,
-                            key: const Key('finance_history_month_label'),
-                            style: textTheme.titleSmall,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        key: const Key('finance_history_next_month'),
-                        onPressed: () => _shiftMonth(1),
-                        icon: const Icon(Icons.chevron_right),
-                        tooltip: 'Next month',
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('All'),
-                      selected: _selectedType == null,
-                      onSelected: (_) => _selectType(null),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Expense'),
-                      selected: _selectedType == 'expense',
-                      onSelected: (_) => _selectType('expense'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Income'),
-                      selected: _selectedType == 'income',
-                      onSelected: (_) => _selectType('income'),
-                    ),
-                  ],
-                ),
-                if (_actionError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _actionError!,
-                    key: const Key('finance_history_action_error'),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: tokens.semanticDanger,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Flexible(
-                  child: _buildBody(tokens, textTheme),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBody(JarvisTokens tokens, TextTheme textTheme) {
-    if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      );
-    }
-
-    if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              color: tokens.semanticDanger,
-              size: 28,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Could not load transactions.',
-              style: textTheme.titleSmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _error!,
-              style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _load,
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_items.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 28),
-        child: Center(
-          child: Text(
-            'No transactions for $_monthLabel.',
-            style: textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-
-    return ListView.separated(
-      shrinkWrap: true,
-      itemCount: _items.length,
-      separatorBuilder: (_, _) => Divider(
-        height: 12,
-        color: tokens.borderSubtle,
-      ),
-      itemBuilder: (context, index) {
-        final tx = _items[index];
-        final isIncome = tx.txType == 'income';
-        final itemCurrency = tx.currency.trim().isNotEmpty
-            ? tx.currency
-            : widget.currency;
-        final amountText =
-            '${isIncome ? '+' : '-'}${formatMoney(tx.amount, itemCurrency)}';
-        final isDeleting = _deletingIds.contains(tx.id);
-        final isSaving = _savingIds.contains(tx.id);
-        final isEditing = _editingTransactionId == tx.id;
-        final title = tx.description.trim().isNotEmpty
-            ? tx.description.trim()
-            : tx.category;
-
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: tokens.textPrimary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${tx.category} · ${_formatLocalTime(tx.occurredAt)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: tokens.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 136),
-                  child: Text(
-                    amountText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelMedium?.copyWith(
-                      color: isIncome
-                          ? tokens.semanticSuccess
-                          : tokens.textPrimary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 2),
-                IconButton(
-                  key: Key('finance_tx_edit_${tx.id}'),
-                  onPressed: (isDeleting || isSaving)
-                      ? null
-                      : () {
-                          if (isEditing) {
-                            _cancelEditing();
-                          } else {
-                            _startEditing(tx);
-                          }
-                        },
-                  icon: Icon(
-                    Icons.edit_outlined,
-                    size: 18,
-                    color: isEditing ? tokens.brandAccent : tokens.textMuted,
-                  ),
-                  tooltip: 'Edit transaction',
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  padding: EdgeInsets.zero,
-                ),
-                IconButton(
-                  key: Key('finance_tx_delete_${tx.id}'),
-                  onPressed: (isDeleting || isSaving)
-                      ? null
-                      : () => _confirmAndDelete(tx),
-                  icon: isDeleting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          Icons.delete_outline,
-                          size: 18,
-                          color: tokens.textMuted,
-                        ),
-                  tooltip: 'Delete transaction',
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  padding: EdgeInsets.zero,
-                ),
-              ],
-            ),
-            if (isEditing) ...[
-              const SizedBox(height: 8),
-              Container(
-                key: Key('finance_tx_editor_${tx.id}'),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: tokens.bgSurfaceRaised,
-                  borderRadius: BorderRadius.circular(JarvisRadii.button),
-                  border: Border.all(color: tokens.borderSubtle),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      key: Key('finance_tx_edit_amount_${tx.id}'),
-                      controller: _editAmountController,
-                      enabled: !isSaving,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Amount ($itemCurrency)',
-                        isDense: true,
-                        errorText: _editAmountError,
-                      ),
-                      onChanged: (_) {
-                        if (_editAmountError != null) {
-                          setState(() => _editAmountError = null);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      key: Key('finance_tx_edit_category_${tx.id}'),
-                      controller: _editCategoryController,
-                      enabled: !isSaving,
-                      decoration: InputDecoration(
-                        labelText: 'Category',
-                        isDense: true,
-                        errorText: _editCategoryError,
-                      ),
-                      onChanged: (_) {
-                        if (_editCategoryError != null) {
-                          setState(() => _editCategoryError = null);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          key: Key('finance_tx_edit_cancel_${tx.id}'),
-                          onPressed: isSaving ? null : _cancelEditing,
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          key: Key('finance_tx_edit_save_${tx.id}'),
-                          onPressed: isSaving ? null : () => _saveEdit(tx),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: tokens.brandAccent,
-                            foregroundColor: tokens.brandOnAccent,
-                          ),
-                          child: isSaving
-                              ? SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: tokens.brandOnAccent,
-                                  ),
-                                )
-                              : const Text('Save'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        );
-      },
     );
   }
 }

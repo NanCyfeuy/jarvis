@@ -176,7 +176,9 @@ class _JarvisShellState extends State<JarvisShell> {
     });
   }
 
-  void _openFinance() {
+  void _openFinance({
+    FinanceEntryPoint entry = FinanceEntryPoint.transactions,
+  }) {
     final auth = widget.authController;
     if (auth == null) {
       ScaffoldMessenger.of(
@@ -195,7 +197,7 @@ class _JarvisShellState extends State<JarvisShell> {
       onWorkspaceMutated: () => _homeController?.load(),
     );
     final route = MaterialPageRoute<void>(
-      builder: (_) => FinanceShell(controller: finance),
+      builder: (_) => FinanceShell(controller: finance, initialEntry: entry),
     );
     _financeRoute = route;
     Navigator.of(context).push(route);
@@ -204,6 +206,7 @@ class _JarvisShellState extends State<JarvisShell> {
       if (identical(_financeRoute, route)) {
         _financeRoute = null;
       }
+      _homeController?.load();
     });
   }
 
@@ -235,6 +238,7 @@ class _JarvisShellState extends State<JarvisShell> {
           onQuickChatSubmit: _handleQuickChatSubmit,
           onOpenAiSettings: _openAiSettings,
           onScanReceipt: _handleScanReceipt,
+          onOpenFinance: (entry) => _openFinance(entry: entry),
         )
       else
         _PlaceholderTabView(spec: _tabs[0]),

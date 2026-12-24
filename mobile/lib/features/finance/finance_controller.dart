@@ -87,6 +87,19 @@ class FinanceController extends ChangeNotifier {
   /// API error code of the last failed write.
   String? get lastErrorCode => _lastErrorCode;
 
+  /// Currency of the default wallet, falling back to the first wallet or IDR.
+  String get defaultCurrency {
+    for (final wallet in _wallets) {
+      if (wallet.isDefault) {
+        return wallet.currency;
+      }
+    }
+    if (_wallets.isNotEmpty) {
+      return _wallets.first.currency;
+    }
+    return 'IDR';
+  }
+
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();
@@ -277,5 +290,83 @@ class FinanceController extends ChangeNotifier {
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       },
     ),
+  );
+
+  Future<String?> createCategory({
+    required String name,
+    required String kind,
+    required String icon,
+    required String color,
+  }) => _write(
+    () => _apiClient.postJson(
+      '$_basePath/categories',
+      body: {'name': name, 'kind': kind, 'icon': icon, 'color': color},
+    ),
+  );
+
+  Future<String?> updateCategory(String id, Map<String, dynamic> changes) =>
+      _write(
+        () => _apiClient.patchJson('$_basePath/categories/$id', body: changes),
+      );
+
+  Future<String?> deleteCategory(String id, {String? moveTo}) => _write(
+    () => _apiClient.delete(
+      '$_basePath/categories/$id',
+      queryParameters: moveTo != null ? {'move_to': moveTo} : null,
+    ),
+  );
+
+  Future<String?> upsertBudget({
+    required String category,
+    required double monthlyLimit,
+    required String currency,
+  }) => _write(
+    () => _apiClient.putJson(
+      '$_basePath/budgets',
+      body: {
+        'category': category,
+        'monthly_limit': monthlyLimit,
+        'currency': currency,
+      },
+    ),
+  );
+
+  Future<String?> deleteBudget(String id) =>
+      _write(() => _apiClient.delete('$_basePath/budgets/$id'));
+
+  Future<String?> createRecurringRule(Map<String, dynamic> body) =>
+      _write(() => _apiClient.postJson('$_basePath/recurring', body: body));
+
+  Future<String?> updateRecurringRule(
+    String id,
+    Map<String, dynamic> changes,
+  ) => _write(
+    () => _apiClient.patchJson('$_basePath/recurring/$id', body: changes),
+  );
+
+  Future<String?> deleteRecurringRule(String id) =>
+      _write(() => _apiClient.delete('$_basePath/recurring/$id'));
+
+  Future<String?> runDueRecurring() =>
+      _write(() => _apiClient.postJson('$_basePath/recurring/run-due'));
+
+  Future<DownloadedBytes> exportCsv({
+    String? startDate,
+    String? endDate,
+    String? walletId,
+    String? txType,
+    String? category,
+    required bool includeTransfers,
+  }) => _apiClient.getBytes(
+    '$_basePath/export.csv',
+    queryParameters: {
+      if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+      if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+      if (walletId != null && walletId.isNotEmpty) 'wallet_id': walletId,
+      if (txType != null && txType.isNotEmpty) 'tx_type': txType,
+      if (category != null && category.isNotEmpty) 'category': category,
+      'include_transfers': includeTransfers ? 'true' : 'false',
+    },
+    accept: 'text/csv, application/json',
   );
 }
