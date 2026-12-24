@@ -1,5 +1,5 @@
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.conversation import Conversation, Message
@@ -28,7 +28,7 @@ async def list_conversations(
         select(Conversation)
         .where(Conversation.user_id == user_id)
         .order_by(
-            Conversation.last_message_at.desc().nulls_last(),
+            func.coalesce(Conversation.last_message_at, Conversation.created_at).desc(),
             Conversation.created_at.desc(),
             Conversation.id.desc(),
         )
@@ -76,7 +76,7 @@ async def get_conversation_detail(
     conversation_id: str,
     *,
     limit: int = 100,
-    offset: int = 0,
+    before: str | None = None,
 ) -> ConversationDetailOut:
     conv = await get_conversation(db, user_id, conversation_id)
     if conv is None:
@@ -92,15 +92,31 @@ async def get_conversation_detail(
     )
     total_messages = (await db.execute(count_query)).scalar_one()
 
-    query = (
-        select(Message)
-        .where(Message.conversation_id == conversation_id, Message.user_id == user_id)
-        .order_by(Message.created_at.asc(), Message.id.asc())
-        .offset(offset)
-        .limit(limit)
+    query = select(Message).where(
+        Message.conversation_id == conversation_id, Message.user_id == user_id
     )
-    res = await db.execute(query)
-    messages = list(res.scalars().all())
+    if before is not None:
+        cursor_res = await db.execute(query.where(Message.id == before))
+        cursor = cursor_res.scalar_one_or_none()
+        if cursor is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_CURSOR", "message": "Message cursor not found"},
+            )
+        query = query.where(
+            or_(
+                Message.created_at < cursor.created_at,
+                and_(Message.created_at == cursor.created_at, Message.id < cursor.id),
+            )
+        )
+
+    # One extra row shows whether earlier messages exist.
+    res = await db.execute(
+        query.order_by(Message.created_at.desc(), Message.id.desc()).limit(limit + 1)
+    )
+    rows = list(res.scalars().all())
+    has_more = len(rows) > limit
+    messages = rows[:limit][::-1]
 
     conv_out = ConversationOut.model_validate(conv)
     return ConversationDetailOut(
@@ -112,6 +128,7 @@ async def get_conversation_detail(
         updated_at=conv_out.updated_at,
         messages=[MessageOut.model_validate(m) for m in messages],
         total_messages=total_messages,
+        has_more=has_more,
     )
 
 

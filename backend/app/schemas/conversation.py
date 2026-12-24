@@ -60,6 +60,7 @@ class MessageOut(BaseModel):
 class ConversationDetailOut(ConversationOut):
     messages: list[MessageOut] = Field(default_factory=list)
     total_messages: int = 0
+    has_more: bool = False
 
 
 class SendMessageRequest(BaseModel):
