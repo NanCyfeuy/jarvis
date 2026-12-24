@@ -8,14 +8,15 @@ import 'categories_screen.dart';
 import 'export_csv_screen.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
+import 'goals_screen.dart';
 import 'recurring_screen.dart';
 import 'statistics_view.dart';
 import 'transactions_view.dart';
 import 'wallets_view.dart';
 
-enum FinanceEntryPoint { transactions, addSheet, budgets }
+enum FinanceEntryPoint { transactions, addSheet, budgets, goals }
 
-enum _FinanceMenuAction { categories, budgets, recurring, exportCsv }
+enum _FinanceMenuAction { categories, budgets, goals, recurring, exportCsv }
 
 /// Full-screen Finance section with its own bottom menu.
 class FinanceShell extends StatefulWidget {
@@ -53,6 +54,12 @@ class _FinanceShellState extends State<FinanceShell> {
           _openMenuAction(_FinanceMenuAction.budgets);
         }
       });
+    } else if (widget.initialEntry == FinanceEntryPoint.goals) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openMenuAction(_FinanceMenuAction.goals);
+        }
+      });
     }
   }
 
@@ -79,6 +86,7 @@ class _FinanceShellState extends State<FinanceShell> {
       _FinanceMenuAction.budgets => BudgetsScreen(
         controller: widget.controller,
       ),
+      _FinanceMenuAction.goals => GoalsScreen(controller: widget.controller),
       _FinanceMenuAction.recurring => RecurringScreen(
         controller: widget.controller,
       ),
@@ -110,6 +118,11 @@ class _FinanceShellState extends State<FinanceShell> {
                 key: Key('finance_menu_budgets'),
                 value: _FinanceMenuAction.budgets,
                 child: Text('Budgets'),
+              ),
+              PopupMenuItem<_FinanceMenuAction>(
+                key: Key('finance_menu_goals'),
+                value: _FinanceMenuAction.goals,
+                child: Text('Savings goals'),
               ),
               PopupMenuItem<_FinanceMenuAction>(
                 key: Key('finance_menu_recurring'),

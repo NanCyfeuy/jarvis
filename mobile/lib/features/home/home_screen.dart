@@ -989,11 +989,28 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
           if (finance.goals.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(
-              'Savings Goals',
-              style: textTheme.labelMedium?.copyWith(color: tokens.textMuted),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Savings Goals',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: tokens.textMuted,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  key: const Key('home_goals_open'),
+                  onPressed: () =>
+                      widget.onOpenFinance?.call(FinanceEntryPoint.goals),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
+                  child: const Text('Manage'),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
             for (var i = 0; i < finance.goals.length; i++) ...[
               if (i > 0) const SizedBox(height: 8),
               _buildGoalRow(finance.goals[i], tokens, textTheme),
@@ -1088,7 +1105,6 @@ class _HomeScreenState extends State<HomeScreen> {
     JarvisTokens tokens,
     TextTheme textTheme,
   ) {
-    final progress = (goal.progressPercent / 100.0).clamp(0.0, 1.0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1107,7 +1123,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(width: 8),
             Text(
-              '${goal.progressPercent.round()}%',
+              '${goal.percentSaved}%',
               style: textTheme.labelSmall?.copyWith(
                 color: tokens.semanticSuccess,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -1119,7 +1135,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ClipRRect(
           borderRadius: BorderRadius.circular(JarvisRadii.pill),
           child: LinearProgressIndicator(
-            value: progress,
+            value: goal.percentSaved / 100,
             minHeight: 5,
             backgroundColor: tokens.bgSurfaceRaised,
             valueColor: AlwaysStoppedAnimation<Color>(tokens.semanticSuccess),
