@@ -4,7 +4,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
-from app.models.finance import FinanceBudget, FinanceCategory, FinanceTransaction
+from app.models.finance import (
+    FinanceBudget,
+    FinanceCategory,
+    FinanceRecurringTransaction,
+    FinanceTransaction,
+)
 from app.schemas.finance import (
     CategoryCreate,
     CategoryFilterKind,
@@ -306,7 +311,20 @@ async def _category_is_in_use(db: AsyncSession, user_id: str, key: str) -> bool:
             .limit(1)
         )
     ).scalar_one_or_none()
-    return budget_used is not None
+    if budget_used is not None:
+        return True
+
+    recurring_used = (
+        await db.execute(
+            select(FinanceRecurringTransaction.id)
+            .where(
+                FinanceRecurringTransaction.user_id == user_id,
+                FinanceRecurringTransaction.category == key,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return recurring_used is not None
 
 
 async def _validate_move_target(
@@ -381,7 +399,7 @@ async def delete_category(
             detail={
                 "code": "CATEGORY_IN_USE",
                 "message": (
-                    "Category is used by transactions or budgets; "
+                    "Category is used by transactions, budgets, or recurring rules; "
                     "pass move_to to reassign before deleting"
                 ),
                 "details": {"key": row.key},
@@ -394,6 +412,14 @@ async def delete_category(
             .where(
                 FinanceTransaction.user_id == user_id,
                 FinanceTransaction.category == row.key,
+            )
+            .values(category=target_key)
+        )
+        await db.execute(
+            update(FinanceRecurringTransaction)
+            .where(
+                FinanceRecurringTransaction.user_id == user_id,
+                FinanceRecurringTransaction.category == row.key,
             )
             .values(category=target_key)
         )

@@ -204,6 +204,7 @@ def to_transaction_out(row: FinanceTransaction) -> TransactionOut:
         id=row.id,
         user_id=row.user_id,
         wallet_id=row.wallet_id,
+        recurring_id=row.recurring_id,
         tx_type=row.tx_type,  # type: ignore[arg-type]
         amount=float(row.amount),
         currency=row.currency,
