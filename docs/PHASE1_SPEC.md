@@ -55,6 +55,18 @@ All protected endpoints require `Authorization: Bearer <access_token>`. Error re
 | `POST` | `/api/v1/auth/refresh` | Public (refresh token) | Rotates refresh token and issues new access token. |
 | `POST` | `/api/v1/auth/logout` | Bearer | Revokes active refresh token. |
 | `GET` | `/api/v1/auth/me` | Bearer | Returns current user profile. |
+| `PATCH` | `/api/v1/auth/me` | Bearer | Changes `username` and/or `email`. Body: `{ "username"?, "email"?, "current_password" }`; unknown fields and `null` give `422`. Values are normalized as in registration. Sessions stay valid. Returns the user. |
+| `POST` | `/api/v1/auth/password` | Bearer | Body: `{ "current_password", "new_password" }` (new: at least 8 characters). Revokes every refresh token of the user and returns a new token pair. Access tokens already issued stay valid until they expire. |
+
+Account errors:
+
+| Status | Code | When |
+|---|---|---|
+| `400` | `INVALID_CURRENT_PASSWORD` | `current_password` is wrong (not `401`, so the session is kept). |
+| `400` | `PASSWORD_UNCHANGED` | The new password equals the current one. |
+| `409` | `USER_ALREADY_EXISTS` | Registration or account update uses a taken identifier. |
+
+Identifiers share one namespace because login accepts either: an email or username may not equal, ignoring case, the email or username of another user. Validation errors (`422`) never echo the submitted values, on any endpoint.
 
 ### 2.2 Dashboard Summary
 
@@ -184,7 +196,7 @@ After the assistant responds, an asynchronous `fast`-slot pass checks if the use
    - **Personal Memory Manager:** Browse by category (`Profile`, `Persistent`, `Contextual`), search, toggle active/inactive, add, edit, delete.
    - **AI Model Settings:** Configure `smart` and `fast` provider, model ID, optional custom `base_url`, API key, and "Test Connection".
    - **Autonomy Settings:** Toggle each action category between `Approve` (Level 3) and `Auto + Undo` (Level 4).
-   - **Server & Account:** Current server URL, Audit Log viewer, Logout.
+   - **Server & Account:** Account card (username, email, Edit Account, Change Password), current server URL, Audit Log viewer (50 entries per page, "Load more"), Logout.
 
 ### 5.2 Reminder Local Notification Sync
 - Whenever Flutter fetches `/api/v1/reminders` (app launch, Home refresh, Tasks tab) or receives an `action_executed` / approved `create_reminder` event, it reconciles local Android scheduled notifications (`flutter_local_notifications`) by reminder ID.

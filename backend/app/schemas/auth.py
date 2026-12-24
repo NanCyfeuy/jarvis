@@ -85,6 +85,36 @@ class LoginRequest(BaseModel):
         return _strip_non_empty(v, "Identifier")
 
 
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8)
+
+
+class AccountUpdateRequest(BaseModel):
+    """Partial update: an omitted field stays as it is, `null` is rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    username: str | None = Field(default=None, min_length=1, max_length=100)
+    email: str | None = Field(default=None, min_length=3, max_length=255)
+    current_password: str = Field(min_length=1)
+
+    # Validators do not run for defaults, so None here means an explicit null.
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str | None) -> str:
+        if v is None:
+            raise ValueError("Email must not be null")
+        return _validate_email(v)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str | None) -> str:
+        if v is None:
+            raise ValueError("Username must not be null")
+        return _strip_non_empty(v, "Username")
+
+
 class RefreshTokenRequest(BaseModel):
     refresh_token: str = Field(min_length=1)
 

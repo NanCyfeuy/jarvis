@@ -22,6 +22,10 @@ class ProfileController extends ChangeNotifier {
   UserPreferences? _preferences;
   List<AuditLogEntry> _auditLogs = const <AuditLogEntry>[];
   int _auditLogsTotal = 0;
+  int _auditGeneration = 0;
+  bool _auditEndReached = false;
+  bool _isLoadingMoreAuditLogs = false;
+  String? _auditError;
   List<IntegrationCatalogItem> _integrations = const <IntegrationCatalogItem>[];
 
   bool _isLoading = false;
@@ -90,6 +94,10 @@ class ProfileController extends ChangeNotifier {
   UserPreferences? get preferences => _preferences;
   List<AuditLogEntry> get auditLogs => List<AuditLogEntry>.unmodifiable(_auditLogs);
   int get auditLogsTotal => _auditLogsTotal;
+  bool get hasMoreAuditLogs =>
+      !_auditEndReached && _auditLogs.length < _auditLogsTotal;
+  bool get isLoadingMoreAuditLogs => _isLoadingMoreAuditLogs;
+  String? get auditError => _auditError;
   List<IntegrationCatalogItem> get integrations =>
       List<IntegrationCatalogItem>.unmodifiable(_integrations);
   bool get isLoading => _isLoading;
@@ -148,16 +156,25 @@ class ProfileController extends ChangeNotifier {
         .toList();
   }
 
+  List<AuditLogEntry> _parseAuditLogs(List<dynamic> rawItems) {
+    return rawItems
+        .whereType<Map>()
+        .map((item) => AuditLogEntry.fromJson(_asMap(item)))
+        .toList();
+  }
+
+  /// Replaces the list with a first page; later pages still in flight are stale.
   void _applyAuditLogsResponse(dynamic decoded) {
     if (decoded is! Map<String, dynamic>) {
       return;
     }
+    _auditGeneration++;
+    _auditEndReached = false;
+    _isLoadingMoreAuditLogs = false;
+    _auditError = null;
     final rawItems = decoded['items'];
     if (rawItems is List) {
-      _auditLogs = rawItems
-          .whereType<Map>()
-          .map((item) => AuditLogEntry.fromJson(_asMap(item)))
-          .toList();
+      _auditLogs = _parseAuditLogs(rawItems);
     }
     final rawTotal = decoded['total'];
     if (rawTotal is int) {
@@ -663,24 +680,73 @@ class ProfileController extends ChangeNotifier {
     }
   }
 
-  Future<void> loadAuditLogs({int limit = 50, int offset = 0}) async {
-    _errorMessage = null;
+  static const int _auditPageSize = 50;
+
+  Future<dynamic> _fetchAuditPage(int offset) {
+    return _apiClient.getJson(
+      '/api/v1/audit-logs',
+      queryParameters: <String, String>{
+        'limit': '$_auditPageSize',
+        'offset': '$offset',
+      },
+    );
+  }
+
+  Future<void> loadAuditLogs() async {
+    _auditError = null;
     _safeNotify();
 
     try {
-      final decoded = await _apiClient.getJson(
-        '/api/v1/audit-logs',
-        queryParameters: <String, String>{
-          'limit': '$limit',
-          'offset': '$offset',
-        },
-      );
-      _applyAuditLogsResponse(decoded);
+      _applyAuditLogsResponse(await _fetchAuditPage(0));
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _auditError = e.message;
     } catch (e) {
-      _errorMessage = e.toString();
+      _auditError = e.toString();
     } finally {
+      _safeNotify();
+    }
+  }
+
+  Future<void> loadMoreAuditLogs() async {
+    if (_isLoadingMoreAuditLogs || !hasMoreAuditLogs) {
+      return;
+    }
+    final generation = _auditGeneration;
+    _isLoadingMoreAuditLogs = true;
+    _auditError = null;
+    _safeNotify();
+
+    try {
+      final decoded = await _fetchAuditPage(_auditLogs.length);
+      if (generation != _auditGeneration) {
+        return;
+      }
+      if (decoded is! Map<String, dynamic> || decoded['items'] is! List) {
+        _auditError = 'Unexpected audit log response.';
+        return;
+      }
+      final page = _parseAuditLogs(decoded['items'] as List);
+      final known = _auditLogs.map((entry) => entry.id).toSet();
+      final added = page.where((entry) => known.add(entry.id)).toList();
+      _auditLogs = <AuditLogEntry>[..._auditLogs, ...added];
+      final total = decoded['total'];
+      if (total is num) {
+        _auditLogsTotal = total.toInt();
+      }
+      // A page with nothing new would be requested again at the same offset.
+      _auditEndReached = page.length < _auditPageSize || added.isEmpty;
+    } on ApiException catch (e) {
+      if (generation == _auditGeneration) {
+        _auditError = e.message;
+      }
+    } catch (e) {
+      if (generation == _auditGeneration) {
+        _auditError = e.toString();
+      }
+    } finally {
+      if (generation == _auditGeneration) {
+        _isLoadingMoreAuditLogs = false;
+      }
       _safeNotify();
     }
   }
