@@ -83,10 +83,18 @@ class RetryMessage extends StatelessWidget {
 
 /// One transaction or transfer. Tapping it opens the edit sheet.
 class EntryRow extends StatelessWidget {
-  const EntryRow({super.key, required this.entry, required this.finance});
+  const EntryRow({
+    super.key,
+    required this.entry,
+    required this.finance,
+    this.showDate = false,
+  });
 
   final ActivityEntry entry;
   final FinanceController finance;
+
+  /// Adds the date, for lists that span several days without day headers.
+  final bool showDate;
 
   String _walletName(String? id) {
     for (final wallet in finance.wallets) {
@@ -101,10 +109,15 @@ class EntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
-    final time = MaterialLocalizations.of(context).formatTimeOfDay(
+    final localizations = MaterialLocalizations.of(context);
+    final clock = localizations.formatTimeOfDay(
       TimeOfDay.fromDateTime(entry.time),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
+    final date = entry.time.year == DateTime.now().year
+        ? localizations.formatShortMonthDay(entry.time)
+        : localizations.formatShortDate(entry.time);
+    final time = showDate ? '$date · $clock' : clock;
     final transaction = entry.transaction;
     final transfer = entry.transfer;
 
@@ -178,7 +191,7 @@ class EntryRow extends StatelessWidget {
                     ),
                     Text(
                       subtitle,
-                      maxLines: 1,
+                      maxLines: showDate ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall?.copyWith(
                         color: tokens.textSecondary,
