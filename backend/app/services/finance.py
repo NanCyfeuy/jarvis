@@ -31,7 +31,7 @@ from app.services.common import ensure_utc, resolve_timezone
 from app.services.finance_wallets import resolve_wallet_for_transaction
 from app.services.preference import get_or_create_preference
 
-_MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+_MONTH_RE = re.compile(r"^((?:19|20|21)\d{2})-(0[1-9]|1[0-2])$")
 
 
 def _resolve_month_bounds(month: str, zone: tzinfo) -> tuple[datetime, datetime]:
@@ -931,19 +931,39 @@ async def get_finance_summary(
         .all()
     )
 
+    default_currency = (
+        await db.execute(
+            select(FinanceWallet.currency).where(
+                FinanceWallet.user_id == user_id,
+                FinanceWallet.is_default.is_(True),
+            )
+        )
+    ).scalar_one_or_none() or "IDR"
+
     total_income_dec = Decimal("0.00")
     total_expense_dec = Decimal("0.00")
     cat_totals: dict[str, Decimal] = {}
     cat_counts: dict[str, int] = {}
+    expense_by_currency: dict[str, Decimal] = {}
+    cat_expense_by_currency: dict[tuple[str, str], Decimal] = {}
 
     for tx in tx_rows:
         amt = _to_decimal(tx.amount)
         if tx.tx_type == "income":
-            total_income_dec += amt
+            if tx.currency == default_currency:
+                total_income_dec += amt
         else:
-            total_expense_dec += amt
-            cat_totals[tx.category] = cat_totals.get(tx.category, Decimal("0.00")) + amt
-            cat_counts[tx.category] = cat_counts.get(tx.category, 0) + 1
+            expense_by_currency[tx.currency] = (
+                expense_by_currency.get(tx.currency, Decimal("0.00")) + amt
+            )
+            key = (tx.currency, tx.category)
+            cat_expense_by_currency[key] = (
+                cat_expense_by_currency.get(key, Decimal("0.00")) + amt
+            )
+            if tx.currency == default_currency:
+                total_expense_dec += amt
+                cat_totals[tx.category] = cat_totals.get(tx.category, Decimal("0.00")) + amt
+                cat_counts[tx.category] = cat_counts.get(tx.category, 0) + 1
 
     total_income = float(total_income_dec)
     total_expense = float(total_expense_dec)
@@ -966,9 +986,9 @@ async def get_finance_summary(
     for b in budget_rows:
         limit_dec = _to_decimal(b.monthly_limit)
         spent_dec = (
-            total_expense_dec
+            expense_by_currency.get(b.currency, Decimal("0.00"))
             if b.category == "overall"
-            else cat_totals.get(b.category, Decimal("0.00"))
+            else cat_expense_by_currency.get((b.currency, b.category), Decimal("0.00"))
         )
         limit_val = float(limit_dec)
         spent_val = float(spent_dec)
@@ -989,18 +1009,10 @@ async def get_finance_summary(
 
     goals_out = [to_goal_out(g) for g in goal_rows]
 
-    currency = "IDR"
-    if tx_rows:
-        currency = tx_rows[0].currency
-    elif budget_rows:
-        currency = budget_rows[0].currency
-    elif goal_rows:
-        currency = goal_rows[0].currency
-
     return FinanceSummaryResponse(
         period_start=period_start_utc,
         period_end=period_end_utc,
-        currency=currency,
+        currency=default_currency,
         total_income=total_income,
         total_expense=total_expense,
         net_cashflow=net_cashflow,

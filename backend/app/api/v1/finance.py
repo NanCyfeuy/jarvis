@@ -7,12 +7,20 @@ from app.schemas.finance import (
     BudgetListResponse,
     BudgetOut,
     BudgetUpsert,
+    CategoryCreate,
+    CategoryFilterKind,
+    CategoryListResponse,
+    CategoryOut,
+    CategoryUpdate,
+    FinanceCalendarResponse,
+    FinanceStatsResponse,
     FinanceSummaryResponse,
     GoalStatus,
     SavingsGoalCreate,
     SavingsGoalListResponse,
     SavingsGoalOut,
     SavingsGoalUpdate,
+    StatsBucketParam,
     TransactionCreate,
     TransactionListResponse,
     TransactionOut,
@@ -41,6 +49,16 @@ from app.services.finance import (
     update_savings_goal,
     update_transaction,
     upsert_budget,
+)
+from app.services.finance_categories import (
+    create_category,
+    delete_category,
+    list_categories,
+    update_category,
+)
+from app.services.finance_stats import (
+    get_finance_calendar,
+    get_finance_stats,
 )
 from app.services.finance_wallets import (
     create_transfer,
@@ -268,6 +286,84 @@ async def delete_goal_by_id(
     db: DbSessionDep,
 ) -> None:
     await delete_savings_goal(db, current_user.id, goal_id)
+
+
+@router.get("/categories", response_model=CategoryListResponse)
+async def get_categories(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    kind: CategoryFilterKind | None = None,
+) -> CategoryListResponse:
+    return await list_categories(db, current_user.id, kind=kind)
+
+
+@router.post("/categories", response_model=CategoryOut, status_code=status.HTTP_201_CREATED)
+async def post_category(
+    req: CategoryCreate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> CategoryOut:
+    return await create_category(db, current_user.id, req)
+
+
+@router.patch("/categories/{category_id}", response_model=CategoryOut)
+async def patch_category(
+    category_id: str,
+    req: CategoryUpdate,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> CategoryOut:
+    return await update_category(db, current_user.id, category_id, req)
+
+
+@router.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_category_by_id(
+    category_id: str,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    move_to: str | None = None,
+) -> None:
+    await delete_category(db, current_user.id, category_id, move_to=move_to)
+
+
+@router.get("/stats", response_model=FinanceStatsResponse)
+async def get_stats(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    month: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    wallet_id: str | None = None,
+    currency: str | None = None,
+    bucket: StatsBucketParam = "auto",
+) -> FinanceStatsResponse:
+    return await get_finance_stats(
+        db,
+        current_user.id,
+        month=month,
+        start_date=start_date,
+        end_date=end_date,
+        wallet_id=wallet_id,
+        currency=currency,
+        bucket=bucket,
+    )
+
+
+@router.get("/calendar", response_model=FinanceCalendarResponse)
+async def get_calendar(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    month: str | None = None,
+    wallet_id: str | None = None,
+    currency: str | None = None,
+) -> FinanceCalendarResponse:
+    return await get_finance_calendar(
+        db,
+        current_user.id,
+        month=month,
+        wallet_id=wallet_id,
+        currency=currency,
+    )
 
 
 @router.get("/summary", response_model=FinanceSummaryResponse)
