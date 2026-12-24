@@ -14,6 +14,7 @@ from app.services.calendar import detect_calendar_conflicts, list_calendar_event
 from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.finance import get_finance_summary, list_transactions
 from app.services.finance_categories import resolve_category_key
+from app.services.finance_recurring import list_recurring_transactions
 from app.services.finance_stats import get_finance_stats
 from app.services.finance_wallets import list_wallets, resolve_wallet_by_ref
 from app.services.gmail import (
@@ -762,6 +763,66 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "list_recurring_transactions",
+        "description": "List the user's recurring personal finance transaction rules.",
+        "parameters": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "create_recurring_transaction",
+        "description": "Create a new recurring expense or income transaction rule.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "tx_type": {
+                    "type": "string",
+                    "enum": ["expense", "income"],
+                    "description": "Transaction type",
+                },
+                "amount": {
+                    "type": "number",
+                    "description": "Positive transaction amount",
+                },
+                "description": {
+                    "type": "string",
+                    "description": "Short description of the recurring transaction",
+                },
+                "frequency": {
+                    "type": "string",
+                    "enum": ["daily", "weekly", "monthly", "yearly"],
+                    "description": "Recurrence frequency",
+                },
+                "start_date": {
+                    "type": "string",
+                    "description": "Start date in YYYY-MM-DD format (user local date)",
+                },
+                "interval": {
+                    "type": "integer",
+                    "description": "Recurrence interval (1-365, default 1)",
+                },
+                "end_date": {
+                    "type": "string",
+                    "description": "Optional inclusive end date in YYYY-MM-DD format",
+                },
+                "wallet": {
+                    "type": "string",
+                    "description": "Optional wallet name (case-insensitive) or wallet ID",
+                },
+                "category": {
+                    "type": "string",
+                    "description": "Optional category (auto-categorized if omitted)",
+                },
+                "notes": {
+                    "type": "string",
+                    "description": "Optional notes",
+                },
+            },
+            "required": ["tx_type", "amount", "description", "frequency", "start_date"],
+        },
+    },
+    {
         "name": "list_routines",
         "description": "List the user's configured routines.",
         "parameters": {
@@ -814,6 +875,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "update_savings_goal",
         "delete_transaction",
         "transfer_between_wallets",
+        "create_recurring_transaction",
     }
 )
 
@@ -1344,6 +1406,16 @@ async def dispatch_tool_call(
                 proposal=None,
             )
 
+        elif tool_name == "list_recurring_transactions":
+            rec_res = await list_recurring_transactions(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {rec_res.total} recurring transaction(s)",
+                output=rec_res.model_dump(mode="json"),
+                proposal=None,
+            )
+
         elif tool_name == "list_routines":
             routines_res = await list_routines(db, user_id)
             return ToolExecutionResult(
@@ -1403,6 +1475,36 @@ async def dispatch_tool_call(
         elif tool_name in WRITE_TOOLS:
             action_payload = dict(clean_args)
             if tool_name == "record_transaction":
+                raw_wallet = action_payload.pop("wallet", None)
+                if raw_wallet is not None and str(raw_wallet).strip():
+                    wallet_ref = str(raw_wallet).strip()
+                    resolved_wallet, available_names = await resolve_wallet_by_ref(
+                        db, user_id, wallet_ref
+                    )
+                    if resolved_wallet is None:
+                        avail_str = ", ".join(available_names)
+                        msg = f"Wallet '{wallet_ref}' not found. Available wallets: {avail_str}"
+                        return ToolExecutionResult(
+                            tool_name=tool_name,
+                            state="failed",
+                            summary=msg,
+                            output={
+                                "error": "WALLET_NOT_FOUND",
+                                "message": msg,
+                                "available_wallets": available_names,
+                            },
+                            proposal=None,
+                        )
+                    action_payload["wallet_id"] = resolved_wallet.id
+                    action_payload["wallet_name"] = resolved_wallet.name
+                raw_cat = action_payload.get("category")
+                if raw_cat is not None:
+                    resolved_cat = await resolve_category_key(db, user_id, str(raw_cat))
+                    if resolved_cat is None:
+                        action_payload.pop("category", None)
+                    else:
+                        action_payload["category"] = resolved_cat
+            elif tool_name == "create_recurring_transaction":
                 raw_wallet = action_payload.pop("wallet", None)
                 if raw_wallet is not None and str(raw_wallet).strip():
                     wallet_ref = str(raw_wallet).strip()

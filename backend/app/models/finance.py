@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
+    Date,
     ForeignKey,
     Index,
     Integer,
@@ -90,11 +91,20 @@ class FinanceTransfer(Base, TimestampMixin):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-class FinanceTransaction(Base, TimestampMixin):
-    __tablename__ = "finance_transactions"
+class FinanceRecurringTransaction(Base, TimestampMixin):
+    __tablename__ = "finance_recurring_transactions"
     __table_args__ = (
-        Index("ix_finance_transactions_user_occurred", "user_id", "occurred_at"),
-        Index("ix_finance_transactions_user_category", "user_id", "category"),
+        Index(
+            "ix_finance_recurring_transactions_active_due",
+            "is_active",
+            "next_due_date",
+        ),
+        Index(
+            "ix_finance_recurring_transactions_user_active_due",
+            "user_id",
+            "is_active",
+            "next_due_date",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
@@ -110,6 +120,57 @@ class FinanceTransaction(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
+    tx_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="IDR")
+    category: Mapped[str] = mapped_column(String(64), nullable=False)
+    description: Mapped[str] = mapped_column(String(500), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    frequency: Mapped[str] = mapped_column(String(16), nullable=False)
+    interval: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    next_due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_run_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class FinanceTransaction(Base, TimestampMixin):
+    __tablename__ = "finance_transactions"
+    __table_args__ = (
+        Index("ix_finance_transactions_user_occurred", "user_id", "occurred_at"),
+        Index("ix_finance_transactions_user_category", "user_id", "category"),
+        UniqueConstraint(
+            "recurring_id",
+            "recurring_occurrence_date",
+            name="uq_finance_transactions_recurring_occurrence",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    wallet_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("finance_wallets.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    recurring_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey(
+            "finance_recurring_transactions.id",
+            name="fk_finance_transactions_recurring_id",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+        index=True,
+    )
+    recurring_occurrence_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     tx_type: Mapped[str] = mapped_column(String(16), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(8), nullable=False, default="IDR")

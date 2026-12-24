@@ -9,7 +9,12 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import utcnow
-from app.models.finance import FinanceTransaction, FinanceTransfer, FinanceWallet
+from app.models.finance import (
+    FinanceRecurringTransaction,
+    FinanceTransaction,
+    FinanceTransfer,
+    FinanceWallet,
+)
 from app.schemas.finance import (
     TransferCreate,
     TransferListResponse,
@@ -265,7 +270,37 @@ async def _wallet_is_in_use(db: AsyncSession, user_id: str, wallet_id: str) -> b
             .limit(1)
         )
     ).scalar_one_or_none()
-    return transfer_exists is not None
+    if transfer_exists is not None:
+        return True
+
+    recurring_exists = (
+        await db.execute(
+            select(FinanceRecurringTransaction.id)
+            .where(
+                FinanceRecurringTransaction.user_id == user_id,
+                FinanceRecurringTransaction.wallet_id == wallet_id,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return recurring_exists is not None
+
+
+async def _wallet_has_active_recurring(
+    db: AsyncSession, user_id: str, wallet_id: str
+) -> bool:
+    active_rule = (
+        await db.execute(
+            select(FinanceRecurringTransaction.id)
+            .where(
+                FinanceRecurringTransaction.user_id == user_id,
+                FinanceRecurringTransaction.wallet_id == wallet_id,
+                FinanceRecurringTransaction.is_active.is_(True),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return active_rule is not None
 
 
 async def _check_unique_wallet_name(
@@ -481,6 +516,20 @@ async def update_wallet(
             detail={
                 "code": "WALLET_IS_DEFAULT",
                 "message": "Cannot archive the default wallet",
+                "details": {},
+            },
+        )
+
+    if (
+        "is_archived" in fields_set
+        and req.is_archived is True
+        and await _wallet_has_active_recurring(db, user_id, wallet.id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "WALLET_HAS_ACTIVE_RECURRING",
+                "message": "Cannot archive a wallet used by an active recurring rule",
                 "details": {},
             },
         )
