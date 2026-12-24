@@ -66,10 +66,10 @@ async def get_conversation_endpoint(
     db: DbSessionDep,
     current_user: CurrentUserDep,
     limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
+    before: str | None = Query(default=None),
 ) -> ConversationDetailOut:
     return await get_conversation_detail(
-        db, current_user.id, conversation_id, limit=limit, offset=offset
+        db, current_user.id, conversation_id, limit=limit, before=before
     )
 
 
@@ -222,6 +222,7 @@ async def send_message_endpoint(
                         "conversation_id": conversation_id,
                         "user_message_id": user_msg.id,
                         "assistant_message_id": assistant_msg.id,
+                        "title": curr_conv.title,
                     },
                 )
 

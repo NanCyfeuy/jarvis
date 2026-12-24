@@ -483,7 +483,7 @@ void main() {
       expect(scrollable.position.maxScrollExtent, greaterThan(0));
       expect(
         scrollable.position.pixels,
-        greaterThanOrEqualTo(scrollable.position.maxScrollExtent - 24),
+        lessThanOrEqualTo(scrollable.position.minScrollExtent + 24),
       );
       expect(find.text('Final streamed answer at bottom.'), findsOneWidget);
       expect(tester.takeException(), isNull);

@@ -50,6 +50,27 @@ class ChatController extends ChangeNotifier {
   int _speechGeneration = 0;
   int _listenGeneration = 0;
 
+  int _conversationTotal = 0;
+  int _conversationListGeneration = 0;
+  bool _isLoadingMoreConversations = false;
+  String? _moreConversationsError;
+
+  bool _hasMoreMessages = false;
+  bool _isLoadingOlder = false;
+  String? _olderMessagesError;
+  // Replies are applied only while these still match the value they started with.
+  int _messagesGeneration = 0;
+  int _selectionCount = 0;
+  int _olderGeneration = 0;
+  String? _selectingId;
+
+  bool get hasMoreConversations => _conversations.length < _conversationTotal;
+  bool get isLoadingMoreConversations => _isLoadingMoreConversations;
+  String? get moreConversationsError => _moreConversationsError;
+  bool get hasMoreMessages => _hasMoreMessages;
+  bool get isLoadingOlder => _isLoadingOlder;
+  String? get olderMessagesError => _olderMessagesError;
+
   List<ConversationSummary> get conversations =>
       List<ConversationSummary>.unmodifiable(_conversations);
   ConversationSummary? get activeConversation => _activeConversation;
@@ -242,7 +263,51 @@ class ChatController extends ChangeNotifier {
     _safeNotify();
   }
 
+  List<ConversationSummary> _parseConversations(List<dynamic> rawItems) {
+    return rawItems
+        .whereType<Map>()
+        .map(
+          (item) => ConversationSummary.fromJson(
+            item.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
+        .toList();
+  }
+
+  List<ChatMessageItem> _parseMessages(Object? rawMessages) {
+    if (rawMessages is! List) {
+      return const <ChatMessageItem>[];
+    }
+    return rawMessages
+        .whereType<Map>()
+        .map(
+          (item) => ChatMessageItem.fromJson(
+            item.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
+        .toList();
+  }
+
+  /// Forgets the paging state of the messages that are about to be replaced.
+  void _resetOlderMessages({bool hasMore = false}) {
+    _olderGeneration++;
+    _hasMoreMessages = hasMore;
+    _isLoadingOlder = false;
+    _olderMessagesError = null;
+  }
+
+  /// Drops any message reply still in flight and empties the message list.
+  void _clearMessages() {
+    _messagesGeneration++;
+    _selectingId = null;
+    _isLoadingMessages = false;
+    _messages = const <ChatMessageItem>[];
+    _resetOlderMessages();
+  }
+
   Future<void> loadConversations() async {
+    _conversationListGeneration++;
+    _moreConversationsError = null;
     _isLoadingConversations = true;
     _errorMessage = null;
     _errorCode = null;
@@ -253,18 +318,15 @@ class ChatController extends ChangeNotifier {
       if (decoded is Map<String, dynamic>) {
         final rawItems = decoded['items'];
         if (rawItems is List) {
-          _conversations = rawItems
-              .whereType<Map>()
-              .map(
-                (item) => ConversationSummary.fromJson(
-                  item.map((k, v) => MapEntry(k.toString(), v)),
-                ),
-              )
-              .toList();
+          _conversations = _parseConversations(rawItems);
+          final total = decoded['total'];
+          _conversationTotal = total is int ? total : _conversations.length;
         }
       }
 
-      if (_conversations.isNotEmpty && _activeConversation == null) {
+      if (_conversations.isNotEmpty &&
+          _activeConversation == null &&
+          _selectingId == null) {
         _activeConversation = _conversations.first;
         _isLoadingConversations = false;
         _hasLoadedConversations = true;
@@ -285,7 +347,49 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  Future<void> loadMoreConversations() async {
+    if (_isLoadingMoreConversations || !hasMoreConversations) {
+      return;
+    }
+    final generation = _conversationListGeneration;
+    _isLoadingMoreConversations = true;
+    _moreConversationsError = null;
+    _safeNotify();
+
+    try {
+      final decoded = await _apiClient.getJson(
+        '/api/v1/conversations?offset=${_conversations.length}',
+      );
+      if (decoded is! Map<String, dynamic> || decoded['items'] is! List) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Unexpected conversation list format',
+        );
+      }
+      // A reload or deletion since the request moved the page boundaries.
+      if (generation == _conversationListGeneration) {
+        final known = _conversations.map((c) => c.id).toSet();
+        _conversations = <ConversationSummary>[
+          ..._conversations,
+          ..._parseConversations(decoded['items'] as List)
+              .where((c) => known.add(c.id)),
+        ];
+        final total = decoded['total'];
+        _conversationTotal = total is int ? total : _conversations.length;
+      }
+    } on ApiException catch (e) {
+      _moreConversationsError = e.message;
+    } catch (e) {
+      _moreConversationsError = e.toString();
+    } finally {
+      _isLoadingMoreConversations = false;
+      _safeNotify();
+    }
+  }
+
   Future<ConversationSummary?> createNewConversation({String? title}) async {
+    final selection = ++_selectionCount;
     await stopVoiceInteraction();
     _errorMessage = null;
     _errorCode = null;
@@ -306,12 +410,18 @@ class ChatController extends ChangeNotifier {
         );
       }
       final created = ConversationSummary.fromJson(decoded);
+      if (_conversations.every((c) => c.id != created.id)) {
+        _conversationTotal++;
+      }
       _conversations = <ConversationSummary>[
         created,
         ..._conversations.where((c) => c.id != created.id),
       ];
-      _activeConversation = created;
-      _messages = const <ChatMessageItem>[];
+      // A conversation chosen while this one was being created stays open.
+      if (selection == _selectionCount) {
+        _activeConversation = created;
+        _clearMessages();
+      }
       _safeNotify();
       return created;
     } on ApiException catch (e) {
@@ -328,7 +438,13 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> selectConversation(String id) async {
+    final generation = ++_messagesGeneration;
+    _selectionCount++;
+    _selectingId = id;
     await stopVoiceInteraction();
+    if (generation != _messagesGeneration) {
+      return;
+    }
     _isLoadingMessages = true;
     _errorMessage = null;
     _errorCode = null;
@@ -336,32 +452,87 @@ class ChatController extends ChangeNotifier {
 
     try {
       final decoded = await _apiClient.getJson('/api/v1/conversations/$id');
+      if (generation != _messagesGeneration) {
+        return;
+      }
       if (decoded is Map<String, dynamic>) {
-        final summary = ConversationSummary.fromJson(decoded);
-        _activeConversation = summary;
-        final rawMessages = decoded['messages'];
-        if (rawMessages is List) {
-          _messages = rawMessages
-              .whereType<Map>()
-              .map(
-                (item) => ChatMessageItem.fromJson(
-                  item.map((k, v) => MapEntry(k.toString(), v)),
-                ),
-              )
-              .toList();
-        } else {
-          _messages = const <ChatMessageItem>[];
-        }
+        _activeConversation = ConversationSummary.fromJson(decoded);
+        _messages = _parseMessages(decoded['messages']);
+        _resetOlderMessages(hasMore: decoded['has_more'] == true);
       }
     } on ApiException catch (e) {
-      _errorCode = e.code;
-      _errorMessage = e.message;
+      if (generation == _messagesGeneration) {
+        _errorCode = e.code;
+        _errorMessage = e.message;
+      }
     } catch (e) {
-      _errorCode = 'LOAD_MESSAGES_ERROR';
-      _errorMessage = e.toString();
+      if (generation == _messagesGeneration) {
+        _errorCode = 'LOAD_MESSAGES_ERROR';
+        _errorMessage = e.toString();
+      }
     } finally {
-      _isLoadingMessages = false;
-      _safeNotify();
+      if (generation == _messagesGeneration) {
+        _selectingId = null;
+        _isLoadingMessages = false;
+        _safeNotify();
+      }
+    }
+  }
+
+  Future<void> loadOlderMessages() async {
+    final conversationId = _activeConversation?.id;
+    if (conversationId == null ||
+        !_hasMoreMessages ||
+        _isLoadingOlder ||
+        _isLoadingMessages ||
+        _messages.isEmpty) {
+      return;
+    }
+    final generation = _messagesGeneration;
+    final olderGeneration = _olderGeneration;
+    final before = Uri.encodeQueryComponent(_messages.first.id);
+    _isLoadingOlder = true;
+    _olderMessagesError = null;
+    _safeNotify();
+
+    // False once the user has moved on from the messages this page belongs to.
+    bool isCurrent() =>
+        generation == _messagesGeneration &&
+        olderGeneration == _olderGeneration;
+
+    try {
+      final decoded = await _apiClient.getJson(
+        '/api/v1/conversations/$conversationId?before=$before',
+      );
+      if (decoded is! Map<String, dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Unexpected message page format',
+        );
+      }
+      if (isCurrent()) {
+        final known = _messages.map((m) => m.id).toSet();
+        _messages = <ChatMessageItem>[
+          ..._parseMessages(decoded['messages']).where((m) => known.add(m.id)),
+          ..._messages,
+        ];
+        _hasMoreMessages = decoded['has_more'] == true;
+      }
+    } on ApiException catch (e) {
+      if (isCurrent()) {
+        _olderMessagesError = e.message;
+      }
+    } catch (e) {
+      if (isCurrent()) {
+        _olderMessagesError = e.toString();
+      }
+    } finally {
+      // A replaced message list has already reset the flag for its own requests.
+      if (olderGeneration == _olderGeneration) {
+        _isLoadingOlder = false;
+        _safeNotify();
+      }
     }
   }
 
@@ -369,18 +540,43 @@ class ChatController extends ChangeNotifier {
     await stopVoiceInteraction();
     try {
       await _apiClient.delete('/api/v1/conversations/$id');
-      _conversations = _conversations.where((c) => c.id != id).toList();
-      if (_activeConversation?.id == id) {
-        if (_conversations.isNotEmpty) {
-          _activeConversation = _conversations.first;
-          _safeNotify();
-          await selectConversation(_conversations.first.id);
-          return;
+      _conversationListGeneration++;
+      final remaining = _conversations.where((c) => c.id != id).toList();
+      if (remaining.length < _conversations.length && _conversationTotal > 0) {
+        _conversationTotal--;
+      }
+      _conversations = remaining;
+
+      final wasActive = _activeConversation?.id == id;
+      final wasSelecting = _selectingId == id;
+      String? next;
+      if (wasActive || wasSelecting) {
+        final keepsOtherSelection = _selectingId != null && !wasSelecting;
+        if (wasActive) {
+          _activeConversation = null;
+          if (keepsOtherSelection) {
+            _messages = const <ChatMessageItem>[];
+            _resetOlderMessages();
+          } else {
+            _clearMessages();
+          }
+        } else {
+          _messagesGeneration++;
+          _selectingId = null;
+          _isLoadingMessages = false;
         }
-        _activeConversation = null;
-        _messages = const <ChatMessageItem>[];
+        if (wasActive && !keepsOtherSelection && remaining.isNotEmpty) {
+          _activeConversation = remaining.first;
+          next = remaining.first.id;
+        }
       }
       _safeNotify();
+
+      if (remaining.isEmpty && hasMoreConversations) {
+        await loadConversations();
+      } else if (next != null) {
+        await selectConversation(next);
+      }
     } on ApiException catch (e) {
       _errorCode = e.code;
       _errorMessage = e.message;
@@ -389,6 +585,34 @@ class ChatController extends ChangeNotifier {
       _errorCode = 'DELETE_CONVERSATION_ERROR';
       _errorMessage = e.toString();
       _safeNotify();
+    }
+  }
+
+  /// Applies the server's title and moves the conversation to the front.
+  void _markConversationUsed(String id, String title) {
+    final index = _conversations.indexWhere((c) => c.id == id);
+    final current = index >= 0
+        ? _conversations[index]
+        : (_activeConversation?.id == id ? _activeConversation : null);
+    if (current == null) {
+      return;
+    }
+    final now = DateTime.now().toUtc();
+    final updated = ConversationSummary(
+      id: id,
+      title: title,
+      lastMessageAt: now,
+      createdAt: current.createdAt,
+      updatedAt: now,
+    );
+    if (index >= 0) {
+      _conversations = <ConversationSummary>[
+        updated,
+        ..._conversations.where((c) => c.id != id),
+      ];
+    }
+    if (_activeConversation?.id == id) {
+      _activeConversation = updated;
     }
   }
 
@@ -405,7 +629,7 @@ class ChatController extends ChangeNotifier {
 
     if (_activeConversation == null) {
       final created = await createNewConversation();
-      if (created == null) {
+      if (created == null || _activeConversation?.id != created.id) {
         return false;
       }
     }
@@ -488,6 +712,10 @@ class ChatController extends ChangeNotifier {
                         : msg,
                   )
                   .toList();
+            }
+            final title = event.data['title']?.toString().trim();
+            if (title != null && title.isNotEmpty) {
+              _markConversationUsed(convId, title);
             }
             _safeNotify();
 
@@ -692,7 +920,7 @@ class ChatController extends ChangeNotifier {
 
     if (_activeConversation == null) {
       final created = await createNewConversation();
-      if (created == null) {
+      if (created == null || _activeConversation?.id != created.id) {
         return false;
       }
     }
