@@ -108,3 +108,40 @@ jobs:
 
       - name: Run Flutter test suite
         run: flutter test
+
+  android-apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.9"
+          channel: stable
+          cache: true
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the app with the server inside
+        run: python3 mobile/tool/build_apk.py --debug
+
+      - name: Check what was packaged
+        run: |
+          apk=mobile/build/app/outputs/flutter-apk/app-debug.apk
+          unzip -p "$apk" assets/app.zip > app.zip
+          unzip -p "$apk" assets/sitepackages.zip > sitepackages.zip
+          unzip -l app.zip | grep -q ' app/on_device.pyc$'
+          unzip -l app.zip | grep -q ' migrations/env.py$'
+          unzip -l sitepackages.zip | grep -q ' fastapi/__init__.pyc$'
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libpython3'

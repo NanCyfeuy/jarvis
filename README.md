@@ -85,18 +85,18 @@ docker compose up -d --build
 The container automatically runs `alembic upgrade head` before starting `uvicorn`.
 
 ### 3. Mobile & Web Client (Flutter)
-Requires **Flutter 3.x** (Dart SDK `^3.11.5`).
+Requires **Flutter 3.x** (Dart SDK `^3.11.5`). The Android app contains the backend, so that it can work without a server ([On-Device Mode](docs/ON_DEVICE.md)). Build it with `tool/build_apk.py`, which also needs [uv](https://docs.astral.sh/uv/) and a JDK; plain `flutter build apk` and `flutter run` fail for Android. It supports 64-bit ARM phones.
 ```bash
 cd mobile
 flutter pub get
 flutter test
-flutter run                 # Android device / emulator
-flutter run -d chrome       # Flutter Web
+python tool/build_apk.py run        # Android phone
+flutter run -d chrome               # Flutter Web
 ```
 To build an Android release APK with a prefilled server URL:
 ```bash
 cd mobile
-flutter build apk --release --dart-define=JARVIS_DEFAULT_SERVER_URL=https://your-jarvis-host.example.com
+python tool/build_apk.py --release --dart-define=JARVIS_DEFAULT_SERVER_URL=https://your-jarvis-host.example.com
 ```
 Without a release key the APK is signed with the debug key of your machine. That works for your own phone. To give the APK to others, see [Signing the Android APK](docs/ANDROID_SIGNING.md).
 
@@ -127,6 +127,7 @@ flutter test
 - [Technical Architecture](docs/ARCHITECTURE.md)
 - [Phase 1 Specification & API Contract](docs/PHASE1_SPEC.md)
 - [Finance API](docs/FINANCE_API.md)
+- [On-Device Mode](docs/ON_DEVICE.md)
 - [Free Cloud Deployment Guide](docs/DEPLOY_FREE.md)
 - [Signing the Android APK](docs/ANDROID_SIGNING.md)
 - [Changelog](CHANGELOG.md)
