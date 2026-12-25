@@ -1,0 +1,311 @@
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import closing
+from pathlib import Path
+
+import httpx
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+
+from app import on_device
+from app.core.config import Settings
+from app.core.database import get_db_session
+from app.main import create_app
+from tests.conftest import copy_migrated_db
+
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+_MIGRATIONS = _BACKEND_DIR / "alembic"
+_APP_KEY = "k" * 40
+_KEY_HEADER = {"X-Jarvis-App-Key": _APP_KEY}
+_SIGN_IN = "/api/v1/auth/on-device"
+
+
+def _settings(database: Path, **values: object) -> Settings:
+    return Settings(
+        database_url=f"sqlite+aiosqlite:///{database.as_posix()}",
+        jarvis_env="test",
+        jarvis_jwt_secret="on-device-test-secret-0123456789",
+        jarvis_encryption_key="on-device-test-encryption-key",
+        **values,  # type: ignore[arg-type]
+    )
+
+
+async def _client(settings: Settings) -> AsyncGenerator[AsyncClient, None]:
+    application = create_app(settings=settings)
+
+    async def session() -> AsyncGenerator[object, None]:
+        async with application.state.db_session_factory() as db:
+            yield db
+
+    application.dependency_overrides[get_db_session] = session
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+        yield client
+    await application.state.db_engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def phone(tmp_path: Path) -> AsyncGenerator[AsyncClient, None]:
+    copy_migrated_db(tmp_path / "phone.db")
+    settings = _settings(tmp_path / "phone.db", jarvis_on_device=True, jarvis_app_key=_APP_KEY)
+    async for client in _client(settings):
+        yield client
+
+
+@pytest.mark.parametrize("app_key", ["", "short"])
+def test_the_mode_does_not_start_without_a_strong_app_key(tmp_path: Path, app_key: str) -> None:
+    settings = _settings(tmp_path / "a.db", jarvis_on_device=True, jarvis_app_key=app_key)
+    with pytest.raises(RuntimeError, match="JARVIS_APP_KEY"):
+        create_app(settings=settings)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/v1/auth/status"),
+        ("POST", "/api/v1/auth/on-device"),
+        ("POST", "/api/v1/auth/setup"),
+        ("GET", "/api/v1/tasks"),
+        ("GET", "/openapi.json"),
+        ("GET", "/health/"),
+        ("GET", "/no-such-page"),
+        ("OPTIONS", "/api/v1/tasks"),
+    ],
+)
+@pytest.mark.parametrize("headers", [{}, {"X-Jarvis-App-Key": "wrong"}])
+async def test_requests_without_the_app_key_are_refused(
+    phone: AsyncClient, method: str, path: str, headers: dict[str, str]
+) -> None:
+    response = await phone.request(method, path, headers=headers)
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "APP_KEY_REQUIRED"
+
+
+async def test_a_web_page_gets_no_cors_permission(phone: AsyncClient) -> None:
+    response = await phone.get("/health", headers={"Origin": "https://example.com"})
+    assert response.status_code == 200
+    assert "access-control-allow-origin" not in response.headers
+
+
+async def test_the_oauth_callback_stays_reachable_but_checks_its_state(phone: AsyncClient) -> None:
+    response = await phone.get(
+        "/api/v1/integrations/google/callback", params={"state": "forged", "code": "x"}
+    )
+    assert response.status_code in {400, 401}
+    assert response.json()["error"]["code"] != "APP_KEY_REQUIRED"
+
+
+async def test_sign_in_creates_one_owner_and_finds_it_again(phone: AsyncClient) -> None:
+    first = await phone.post(_SIGN_IN, json={"username": " Ayu "}, headers=_KEY_HEADER)
+    assert first.status_code == 200
+    assert first.json()["user"]["username"] == "Ayu"
+    assert first.json()["user"]["role"] == "owner"
+
+    again = await phone.post(_SIGN_IN, json={}, headers=_KEY_HEADER)
+    assert again.json()["user"]["id"] == first.json()["user"]["id"]
+    assert again.json()["user"]["username"] == "Ayu"
+
+    # Both sessions work: the app and its background job sign in separately.
+    for signed_in in (first, again):
+        headers = _KEY_HEADER | {"Authorization": f"Bearer {signed_in.json()['access_token']}"}
+        assert (await phone.get("/api/v1/auth/me", headers=headers)).status_code == 200
+        refreshed = await phone.post(
+            "/api/v1/auth/refresh",
+            json={"refresh_token": signed_in.json()["refresh_token"]},
+            headers=_KEY_HEADER,
+        )
+        assert refreshed.status_code == 200
+
+
+async def test_sign_in_without_a_name_and_a_later_rename(phone: AsyncClient) -> None:
+    first = await phone.post(_SIGN_IN, json={}, headers=_KEY_HEADER)
+    assert first.json()["user"]["username"] == "Owner"
+    renamed = await phone.post(_SIGN_IN, json={"username": "Budi"}, headers=_KEY_HEADER)
+    assert renamed.json()["user"]["id"] == first.json()["user"]["id"]
+    assert renamed.json()["user"]["username"] == "Budi"
+
+
+async def test_a_blank_name_is_refused(phone: AsyncClient) -> None:
+    response = await phone.post(_SIGN_IN, json={"username": "  "}, headers=_KEY_HEADER)
+    assert response.status_code == 422
+
+
+async def test_the_app_key_alone_does_not_open_the_data(phone: AsyncClient) -> None:
+    assert (await phone.get("/api/v1/tasks", headers=_KEY_HEADER)).status_code == 401
+
+
+async def test_a_normal_server_has_no_sign_in_without_password(tmp_path: Path) -> None:
+    copy_migrated_db(tmp_path / "server.db")
+    async for client in _client(_settings(tmp_path / "server.db")):
+        response = await client.post("/api/v1/auth/on-device", json={}, headers=_KEY_HEADER)
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "NOT_ON_DEVICE"
+        assert (await client.get("/api/v1/auth/status")).json()["needs_setup"] is True
+
+
+# The launcher only ever uses SQLite, whichever database the rest of the suite runs on.
+@pytest.fixture
+def launcher_env(tmp_path: Path) -> dict[str, str]:
+    return os.environ | {
+        "JARVIS_DATA_DIR": str(tmp_path / "data"),
+        "JARVIS_MIGRATIONS_DIR": str(_MIGRATIONS),
+        "JARVIS_JWT_SECRET": "on-device-test-secret-0123456789",
+        "JARVIS_ENCRYPTION_KEY": "on-device-test-encryption-key",
+        "JARVIS_ROUTINE_SCHEDULER_ENABLED": "false",
+        "PYTHONPATH": str(_BACKEND_DIR),
+    }
+
+
+class _Launcher:
+    def __init__(self, env: dict[str, str]) -> None:
+        self.data = Path(env["JARVIS_DATA_DIR"])
+        self.process = subprocess.Popen(
+            [sys.executable, "-c", "from app.on_device import run; run()"],
+            cwd=self.data.parent,
+            env=env,
+            stderr=subprocess.PIPE,
+        )
+
+    def wait_until_ready(self) -> httpx.Client:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            assert self.process.poll() is None, self.process.stderr.read().decode()
+            try:
+                address = json.loads((self.data / "server.json").read_text())
+                client = httpx.Client(
+                    base_url=f"http://127.0.0.1:{address['port']}",
+                    headers={"X-Jarvis-App-Key": address["app_key"]},
+                )
+                client.get("/health").raise_for_status()
+                return client
+            except (OSError, httpx.HTTPError):
+                time.sleep(0.05)
+        raise AssertionError("The server did not start")
+
+    def stop(self) -> None:
+        if self.process.returncode is None:
+            self.process.kill()
+            self.process.communicate()
+
+
+@pytest.fixture
+def launchers() -> Iterator[list[_Launcher]]:
+    started: list[_Launcher] = []
+    yield started
+    for launcher in started:
+        launcher.stop()
+
+
+def test_data_survives_a_killed_app(launcher_env: dict[str, str], launchers: list) -> None:
+    keys = set()
+    for expected in (0, 1):
+        launchers.append(_Launcher(launcher_env))
+        with closing(launchers[-1].wait_until_ready()) as client:
+            keys.add(client.headers["X-Jarvis-App-Key"])
+            token = client.post("/api/v1/auth/on-device", json={}).json()["access_token"]
+            client.headers["Authorization"] = f"Bearer {token}"
+            assert client.get("/api/v1/tasks").json()["total"] == expected
+            assert client.post("/api/v1/tasks", json={"title": "Buy milk"}).status_code == 201
+        launchers[-1].stop()
+    assert len(keys) == 2, "Each start needs its own app key"
+    assert not (launchers[-1].data / "jarvis.db.new").exists()
+
+
+def test_data_from_a_newer_app_is_left_alone(launcher_env: dict[str, str]) -> None:
+    data = Path(launcher_env["JARVIS_DATA_DIR"])
+    data.mkdir()
+    with closing(sqlite3.connect(data / "jarvis.db")) as db:
+        db.execute("CREATE TABLE alembic_version (version_num TEXT)")
+        db.execute("INSERT INTO alembic_version VALUES ('9999')")
+        db.commit()
+    before = (data / "jarvis.db").read_bytes()
+
+    launcher = _Launcher(launcher_env)
+    launcher.process.communicate(timeout=60)
+    assert launcher.process.returncode != 0
+    error = json.loads((data / "server-error.json").read_text())
+    assert "newer version" in error["message"]
+    assert not (data / "server.json").exists()
+    assert (data / "jarvis.db").read_bytes() == before
+
+
+def _migrate(database: Path, migrations: Path = _MIGRATIONS) -> bool:
+    # Alembic starts an event loop of its own, so it runs outside the one of the test.
+    code = (
+        "import sys; from pathlib import Path; from app.on_device import prepare_database;"
+        "print(prepare_database(Path(sys.argv[1]), Path(sys.argv[2])))"
+    )
+    env = os.environ | {
+        "DATABASE_URL": f"sqlite+aiosqlite:///{database.as_posix()}",
+        "PYTHONPATH": str(_BACKEND_DIR),
+    }
+    done = subprocess.run(
+        [sys.executable, "-c", code, str(database), str(migrations)],
+        cwd=database.parent, env=env, capture_output=True, text=True, check=False,
+    )
+    if done.returncode:
+        raise RuntimeError(done.stderr)
+    return done.stdout.strip() == "True"
+
+
+def _older_migrations(target: Path, last: str) -> Path:
+    shutil.copytree(_MIGRATIONS, target, ignore=shutil.ignore_patterns("__pycache__"))
+    for script in (target / "versions").glob("*.py"):
+        if script.name[:4] > last:
+            script.unlink()
+    return target
+
+
+def test_an_older_database_is_upgraded_with_its_data(tmp_path: Path) -> None:
+    database = tmp_path / "jarvis.db"
+    assert _migrate(database, _older_migrations(tmp_path / "old", "0007")) is True
+    with closing(sqlite3.connect(database)) as db:
+        db.execute(
+            "INSERT INTO users"
+            " (id, email, username, password_hash, role, is_active, created_at, updated_at)"
+            " VALUES ('u1', 'a@b.co', 'ayu', 'x', 'owner', 1, '2026-01-01', '2026-01-01')"
+        )
+        db.commit()
+    # What an upgrade that Android interrupted leaves behind.
+    (tmp_path / "jarvis.db.new").write_bytes(b"half written")
+
+    assert _migrate(database) is True
+    assert _migrate(database) is False
+    with closing(sqlite3.connect(database)) as db:
+        assert db.execute("SELECT username FROM users").fetchall() == [("ayu",)]
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone() == (
+            on_device._read_revisions(_MIGRATIONS)[1],
+        )
+
+
+def test_a_failed_upgrade_leaves_the_database_as_it_was(tmp_path: Path) -> None:
+    database = tmp_path / "jarvis.db"
+    assert _migrate(database, _older_migrations(tmp_path / "old", "0007")) is True
+    before = database.read_bytes()
+    broken = _older_migrations(tmp_path / "broken", "0008")
+    script = next((broken / "versions").glob("0008*.py"))
+    script.write_text(
+        script.read_text(encoding="utf-8").replace(
+            "def downgrade()", "    raise ValueError('broken')\n\n\ndef downgrade()"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="broken"):
+        _migrate(database, broken)
+    assert database.read_bytes() == before
+
+
+def test_the_error_file_does_not_repeat_the_text_of_unknown_errors() -> None:
+    try:
+        raise ValueError("salary 9000000")
+    except ValueError as error:
+        described = on_device._describe_failure(error)
+    assert described["type"] == "ValueError"
+    assert "9000000" not in json.dumps(described)

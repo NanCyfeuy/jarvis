@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import StatementError
 
 from app.api.v1.router import api_v1_router
+from app.core.app_key import AppKeyMiddleware
 from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
 from app.core.input_guard import DateOutOfRangeError
@@ -61,13 +62,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.db_session_factory = db_session_factory
     application.state.vision_rate_limiter = SlidingWindowRateLimiter()
 
-    application.add_middleware(
-        CORSMiddleware,
-        allow_origins=cfg.cors_origins_list,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    if cfg.jarvis_on_device:
+        application.add_middleware(AppKeyMiddleware, app_key=cfg.jarvis_app_key)
+    else:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=cfg.cors_origins_list,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
 
     @application.exception_handler(HTTPException)
     async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
