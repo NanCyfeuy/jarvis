@@ -7,8 +7,10 @@ import '../../core/background/proactive_sync_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/device/device_time_zone.dart';
 import '../../core/network/api_models.dart';
+import '../../core/models/domain_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/notifications/reminder_notification_service.dart';
+import '../../core/notifications/routine_alerts.dart';
 import '../../core/on_device/on_device_server.dart';
 import '../../core/storage/token_storage.dart';
 
@@ -26,16 +28,16 @@ class AuthController extends ChangeNotifier {
     String defaultServerUrl = kDefaultServerUrl,
     Future<String?> Function() deviceTimeZone = readDeviceTimeZone,
     OnDeviceServer? onDeviceServer,
-  })  : _apiClient = apiClient,
-        _storage = storage,
-        _notificationScheduler =
-            notificationScheduler ?? LocalReminderNotificationService(),
-        _backgroundSyncScheduler =
-            backgroundSyncScheduler ?? WorkmanagerBackgroundSyncScheduler(),
-        _themeMode = initialThemeMode,
-        _defaultServerUrl = defaultServerUrl.trim(),
-        _deviceTimeZone = deviceTimeZone,
-        _onDeviceServer = onDeviceServer ?? createOnDeviceServer(storage);
+  }) : _apiClient = apiClient,
+       _storage = storage,
+       _notificationScheduler =
+           notificationScheduler ?? LocalReminderNotificationService(),
+       _backgroundSyncScheduler =
+           backgroundSyncScheduler ?? WorkmanagerBackgroundSyncScheduler(),
+       _themeMode = initialThemeMode,
+       _defaultServerUrl = defaultServerUrl.trim(),
+       _deviceTimeZone = deviceTimeZone,
+       _onDeviceServer = onDeviceServer ?? createOnDeviceServer(storage);
 
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
@@ -52,6 +54,7 @@ class AuthController extends ChangeNotifier {
       _backgroundSyncScheduler;
 
   AuthPhase _phase = AuthPhase.checking;
+  int _routineAlertTurn = 0;
   AuthFormMode _formMode = AuthFormMode.login;
   ThemeMode _themeMode;
   String? _serverUrl;
@@ -267,6 +270,49 @@ class AuthController extends ChangeNotifier {
     await restartApp();
   }
 
+  /// Leaves the phone ready for the time without the app.
+  Future<void> prepareForBackground() async {
+    // Taken before any wait: the user can be back before this ends.
+    final turn = ++_routineAlertTurn;
+    await forgetNextWakeUp();
+    await _setRoutineAlerts(turn);
+  }
+
+  /// Android may freeze a closed app before its server runs, but alarms always
+  /// ring. An alarm at the time of a routine leads the user back to the app,
+  /// which then runs it.
+  Future<void> _setRoutineAlerts(int turn) async {
+    if (!isOnDevice || _phase != AuthPhase.authenticated) {
+      return;
+    }
+    try {
+      final routines = await _apiClient.getJson('/api/v1/routines');
+      final preferences = await _apiClient.getJson('/api/v1/preferences');
+      await _notificationScheduler.initialize();
+      final alerts = planRoutineAlerts(
+        [
+          for (final item in (routines as Map)['items'] as List)
+            RoutineItem.fromJson((item as Map).cast<String, dynamic>()),
+        ],
+        UserPreferences.fromJson((preferences as Map).cast<String, dynamic>()),
+        DateTime.now(),
+      );
+      if (turn == _routineAlertTurn) {
+        await _notificationScheduler.setRoutineAlerts(alerts);
+      }
+    } catch (_) {
+      // The alarms set earlier stay.
+    }
+  }
+
+  /// The open app runs routines on its own.
+  Future<void> clearRoutineAlerts() async {
+    _routineAlertTurn++;
+    if (isOnDevice) {
+      await _notificationScheduler.setRoutineAlerts(const []);
+    }
+  }
+
   /// The user may have changed a routine, so the background job has to ask the
   /// server again when it has something to do.
   Future<void> forgetNextWakeUp() async {
@@ -278,6 +324,7 @@ class AuthController extends ChangeNotifier {
   Future<void> _openOnDevice({String? username}) async {
     _bootstrapErrorDetails = null;
     await forgetNextWakeUp();
+    unawaited(clearRoutineAlerts());
     try {
       final address = await _onDeviceServer.start();
       _apiClient.appKey = address.appKey;
