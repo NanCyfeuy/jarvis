@@ -131,6 +131,42 @@ void main() {
     expect(summaryRequests, greaterThan(before));
   });
 
+  testWidgets('leaving the chat field does not bring the keyboard back', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    await tap(tester, menuEntry('Chat'));
+    final field = find.byKey(const Key('chat_input_field'));
+
+    await tester.showKeyboard(field);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tap(tester, menuEntry('Finance'));
+    await tap(tester, find.byType(BackButton));
+    expect(selectedDestination(tester), 1);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tester.showKeyboard(field);
+    await tap(tester, menuEntry('Tasks'));
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('the icon buttons of the chat field have a name', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpShell(tester);
+    await tap(tester, menuEntry('Chat'));
+    for (final (key, name) in const [
+      ('chat_camera_button', 'Add a photo'),
+      ('chat_mic_button', 'Speak a message'),
+      ('chat_send_button', 'Send message'),
+    ]) {
+      expect(
+        tester.getSemantics(find.byKey(Key(key))),
+        isSemantics(label: name, isButton: true),
+      );
+    }
+    semantics.dispose();
+  });
+
   testWidgets('Finance without an AuthController does not crash', (
     tester,
   ) async {
