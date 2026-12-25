@@ -17,6 +17,7 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "argon2-cffi>=25.1.0",
     "tzdata>=2026.6",
+    "icalendar>=7.3.3",
 ]
 
 [dependency-groups]
