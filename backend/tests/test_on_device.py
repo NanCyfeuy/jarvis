@@ -7,17 +7,25 @@ import sys
 import time
 from collections.abc import AsyncGenerator, Iterator
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import on_device
 from app.core.config import Settings
-from app.core.database import get_db_session
+from app.core.database import build_engine, build_session_factory, get_db_session
 from app.main import create_app
+from app.models.routine import Routine
+from app.schemas.auth import OnDeviceSignInRequest
+from app.services.auth import sign_in_on_device
+from app.services.preference import get_or_create_preference
+from app.services.routine_scheduler import get_next_wake_up, run_due_scheduled_routines
 from tests.conftest import copy_migrated_db
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -312,3 +320,119 @@ def test_the_error_file_does_not_repeat_the_text_of_unknown_errors() -> None:
         described = on_device._describe_failure(error)
     assert described["type"] == "ValueError"
     assert "9000000" not in json.dumps(described)
+
+
+# Wednesday 2026-12-23 in Asia/Jakarta, seven hours ahead of UTC.
+def _wib(hour: int, minute: int = 0, day: int = 23) -> datetime:
+    return datetime(2026, 12, day, hour, minute, tzinfo=UTC) - timedelta(hours=7)
+
+
+@pytest_asyncio.fixture
+async def planned(tmp_path: Path) -> AsyncGenerator[tuple[AsyncSession, Settings, str], None]:
+    """A phone whose owner has a routine at 08:00, made the day before."""
+    copy_migrated_db(tmp_path / "phone.db")
+    settings = _settings(tmp_path / "phone.db", jarvis_on_device=True, jarvis_app_key=_APP_KEY)
+    engine = build_engine(settings)
+    async with build_session_factory(engine)() as db:
+        signed_in = await sign_in_on_device(db, OnDeviceSignInRequest(), settings)
+        assert signed_in.user is not None
+        (await get_or_create_preference(db, signed_in.user.id)).timezone = "Asia/Jakarta"
+        db.add(
+            Routine(
+                id="r1",
+                user_id=signed_in.user.id,
+                name="Morning",
+                trigger_type="schedule",
+                schedule_time="08:00",
+                steps_json=[{"step_type": "summarize_tasks", "config": {}}],
+                created_at=_wib(20, day=22),
+                updated_at=_wib(20, day=22),
+            )
+        )
+        await db.commit()
+        yield db, settings, signed_in.user.id
+    await engine.dispose()
+
+
+async def test_a_missed_routine_runs_once_later_that_day(planned: tuple) -> None:
+    db, settings, _ = planned
+    assert await run_due_scheduled_routines(db, settings, now_utc=_wib(7, 59)) == []
+    runs = await run_due_scheduled_routines(db, settings, now_utc=_wib(13))
+    assert [run.routine_id for run in runs] == ["r1"]
+    assert await run_due_scheduled_routines(db, settings, now_utc=_wib(14)) == []
+
+
+async def test_a_routine_missed_yesterday_waits_for_its_time(planned: tuple) -> None:
+    db, settings, _ = planned
+    assert await run_due_scheduled_routines(db, settings, now_utc=_wib(1, day=24)) == []
+
+
+async def test_a_routine_changed_after_its_time_did_not_miss_it(planned: tuple) -> None:
+    db, settings, user_id = planned
+    await db.execute(update(Routine).values(updated_at=_wib(12)))
+    await db.commit()
+    assert await run_due_scheduled_routines(db, settings, now_utc=_wib(13)) == []
+    assert await get_next_wake_up(db, user_id, now_utc=_wib(13)) == _wib(0, day=24)
+
+
+async def test_a_server_does_not_catch_up(planned: tuple) -> None:
+    db, settings, _ = planned
+    server = settings.model_copy(update={"jarvis_on_device": False})
+    assert await run_due_scheduled_routines(db, server, now_utc=_wib(13)) == []
+
+
+async def test_quiet_hours_only_delay_a_routine(planned: tuple) -> None:
+    db, settings, user_id = planned
+    preference = await get_or_create_preference(db, user_id)
+    preference.quiet_hours_json = {"enabled": True, "start": "07:00", "end": "09:00"}
+    await db.commit()
+    assert await run_due_scheduled_routines(db, settings, now_utc=_wib(8, 30)) == []
+    assert await get_next_wake_up(db, user_id, now_utc=_wib(8, 30)) == _wib(8, 30)
+    assert len(await run_due_scheduled_routines(db, settings, now_utc=_wib(9))) == 1
+
+
+async def test_the_next_wake_up_is_the_next_routine_or_midnight(planned: tuple) -> None:
+    db, settings, user_id = planned
+    assert await get_next_wake_up(db, user_id, now_utc=_wib(6)) == _wib(8)
+    await run_due_scheduled_routines(db, settings, now_utc=_wib(8))
+    assert await get_next_wake_up(db, user_id, now_utc=_wib(9)) == _wib(0, day=24)
+    # Thursday only: nothing on Wednesday but the change of the day.
+    await db.execute(update(Routine).values(schedule_days=[3], last_run_at=None))
+    await db.commit()
+    assert await get_next_wake_up(db, user_id, now_utc=_wib(6)) == _wib(0, day=24)
+
+
+async def test_device_work_records_missed_recurring_transactions(phone: AsyncClient) -> None:
+    token = (await phone.post(_SIGN_IN, json={}, headers=_KEY_HEADER)).json()["access_token"]
+    headers = _KEY_HEADER | {"Authorization": f"Bearer {token}"}
+    start = (datetime.now(UTC) - timedelta(days=2)).date().isoformat()
+    created = await phone.post(
+        "/api/v1/finance/recurring",
+        json={
+            "tx_type": "expense",
+            "amount": 5000,
+            "description": "Coffee",
+            "frequency": "daily",
+            "start_date": start,
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    first = await phone.post("/api/v1/routines/device-work", headers=headers)
+    assert first.status_code == 200
+    listed = await phone.get("/api/v1/finance/transactions", headers=headers)
+    assert listed.json()["total"] == 3
+    again = (await phone.post("/api/v1/routines/device-work", headers=headers)).json()
+    assert again["transactions_created"] == 0
+    assert datetime.fromisoformat(again["next_wake_up_at"]) > datetime.now(UTC)
+
+
+async def test_device_work_is_not_offered_by_a_server(tmp_path: Path) -> None:
+    copy_migrated_db(tmp_path / "server.db")
+    async for client in _client(_settings(tmp_path / "server.db")):
+        body = {"username": "ayu", "email": "a@b.co", "password": "password-1"}
+        token = (await client.post("/api/v1/auth/setup", json=body)).json()["access_token"]
+        response = await client.post(
+            "/api/v1/routines/device-work", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 404

@@ -33,10 +33,14 @@ class _JarvisAppState extends State<JarvisApp> {
   late AuthController _controller;
   JarvisApiClient? _ownedApiClient;
   bool _ownsController = false;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _controller.forgetNextWakeUp(),
+    );
     _initController();
     if (_controller.phase == AuthPhase.checking) {
       _controller.bootstrap();
@@ -80,6 +84,7 @@ class _JarvisAppState extends State<JarvisApp> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     if (_ownsController) {
       _controller.dispose();
       _ownedApiClient?.close();
