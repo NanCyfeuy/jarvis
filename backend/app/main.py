@@ -8,10 +8,12 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import StatementError
 
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
+from app.core.input_guard import DateOutOfRangeError
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.services.routine_scheduler import routine_scheduler_loop
 
@@ -109,6 +111,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 }
             },
         )
+
+    @application.exception_handler(DateOutOfRangeError)
+    async def date_range_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "DATE_OUT_OF_RANGE",
+                    "message": "The date is out of range",
+                    "details": {},
+                }
+            },
+        )
+
+    @application.exception_handler(StatementError)
+    async def statement_exception_handler(request: Request, exc: StatementError) -> JSONResponse:
+        # SQLAlchemy wraps what a column type raises while it converts a value.
+        if isinstance(exc.orig, DateOutOfRangeError):
+            return await date_range_exception_handler(request, exc.orig)
+        return await unhandled_exception_handler(request, exc)
 
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
