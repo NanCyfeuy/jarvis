@@ -3,7 +3,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- Reminders have to ring on time. Android 14 and later deny SCHEDULE_EXACT_ALARM
+         by default; USE_EXACT_ALARM, from Android 13, is granted at install. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="JARVIS"

@@ -820,7 +820,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                   color: tokens.brandAccent,
                                 ),
                               )
-                            : const Icon(Icons.photo_camera_outlined, size: 20),
+                            : const Icon(
+                                Icons.photo_camera_outlined,
+                                size: 20,
+                                semanticLabel: 'Add a photo',
+                              ),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -852,6 +856,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         child: Icon(
                           isListening ? Icons.mic : Icons.mic_none,
                           size: 20,
+                          semanticLabel: isListening
+                              ? 'Stop listening'
+                              : 'Speak a message',
                         ),
                       ),
                     ),
@@ -894,7 +901,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                   color: tokens.brandOnAccent,
                                 ),
                               )
-                            : const Icon(Icons.arrow_forward, size: 20),
+                            : const Icon(
+                                Icons.arrow_forward,
+                                size: 20,
+                                semanticLabel: 'Send message',
+                              ),
                       ),
                     ),
                   ],
