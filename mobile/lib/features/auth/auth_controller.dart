@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/background/proactive_sync_service.dart';
@@ -65,6 +66,7 @@ class AuthController extends ChangeNotifier {
   String? _bootstrapError;
   String? _bootstrapErrorDetails;
   ServerMode? _serverMode;
+  DateTime? _backupDue;
   bool _disposed = false;
 
   AuthPhase get phase => _phase;
@@ -91,6 +93,13 @@ class AuthController extends ChangeNotifier {
 
   /// Whether the data is on this phone, in the server inside the app.
   bool get isOnDevice => _serverMode == ServerMode.onDevice;
+
+  /// When the data on this phone should be backed up again.
+  DateTime? get backupDue => _backupDue;
+
+  /// Whether to remind the user of the backup.
+  bool get isBackupOverdue =>
+      isOnDevice && (_backupDue?.isBefore(DateTime.now()) ?? false);
 
   /// Whether this phone can run the server inside the app.
   bool get canRunOnDevice => _onDeviceServer.isSupported;
@@ -226,6 +235,38 @@ class AuthController extends ChangeNotifier {
 
   Future<void> restartApp() => _onDeviceServer.restartApp();
 
+  static const Duration _backupInterval = Duration(days: 30);
+
+  /// Called after a backup left the app, or with [after] to be asked later.
+  Future<void> planNextBackup({Duration after = _backupInterval}) async {
+    final due = DateTime.now().add(after);
+    _backupDue = due;
+    _safeNotify();
+    await _storage.writeBackupDue(due);
+  }
+
+  /// Replaces the data on this phone with a backup and starts the app again.
+  /// Throws [ApiException] or [OnDeviceStartException]; nothing changed then.
+  Future<void> restoreBackup(Uint8List backup, String password) async {
+    final address = await _onDeviceServer.start();
+    _apiClient.appKey = address.appKey;
+    await _apiClient.restoreBackup(
+      serverUrl: address.url,
+      backup: backup,
+      password: password,
+    );
+    // The backup waits for the next start now, so a failure from here on must
+    // not look like a backup that was refused.
+    try {
+      await _storage.writeServerMode(ServerMode.onDevice);
+      await _storage.writeNextWakeUp(null);
+      await planNextBackup();
+      // They belong to the data that goes away.
+      await _notificationScheduler.cancelAllReminders();
+    } catch (_) {}
+    await restartApp();
+  }
+
   /// The user may have changed a routine, so the background job has to ask the
   /// server again when it has something to do.
   Future<void> forgetNextWakeUp() async {
@@ -251,6 +292,10 @@ class AuthController extends ChangeNotifier {
         await _useDeviceTimeZone();
       }
       await _storage.writeServerMode(ServerMode.onDevice);
+      _backupDue = await _storage.readBackupDue();
+      if (_backupDue == null) {
+        await planNextBackup();
+      }
       _bootstrapError = null;
       _phase = AuthPhase.authenticated;
       unawaited(

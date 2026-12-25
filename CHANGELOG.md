@@ -6,6 +6,8 @@ All notable changes to JARVIS are documented in this file.
 
 ### Added
 - **On-device mode:** the Android app can keep all data on the phone and work without a server and without an internet connection. See `docs/ON_DEVICE.md`.
+- **On-device mode, app closed:** routines, recurring transactions, the daily briefing, and new alarms of repeating reminders go on. A missed routine runs once later on the same day.
+- **Backup:** one password-protected file with all data of the phone, restored from the first screen or from Profile. `backend/scripts/make_backup.py` makes the same file from a SQLite server with one account.
 
 ### Changed
 - The Android app contains the backend and supports 64-bit ARM phones only. Build it with `mobile/tool/build_apk.py`.

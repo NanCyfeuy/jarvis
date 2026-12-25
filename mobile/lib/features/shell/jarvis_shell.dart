@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
 import '../auth/auth_controller.dart';
+import '../backup/backup_card.dart';
 import '../calendar/calendar_week_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
@@ -385,7 +386,15 @@ class _JarvisShellState extends State<JarvisShell> {
 
     return Scaffold(
       backgroundColor: tokens.bgCanvas,
-      body: IndexedStack(index: _selectedIndex, children: tabViews),
+      body: Column(
+        children: [
+          Expanded(
+            child: IndexedStack(index: _selectedIndex, children: tabViews),
+          ),
+          if (authController != null)
+            BackupNotice(authController: authController),
+        ],
+      ),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           color: tokens.bgNav,
