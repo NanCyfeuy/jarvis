@@ -20,6 +20,7 @@ class ApprovalActionCard extends StatelessWidget {
     required this.onApprove,
     required this.onEditApprove,
     required this.onReject,
+    this.onEditResult,
   });
 
   final String proposalId;
@@ -34,6 +35,9 @@ class ApprovalActionCard extends StatelessWidget {
   final Future<void> Function(Map<String, dynamic> overridePayload)
       onEditApprove;
   final Future<void> Function() onReject;
+
+  /// Edits what the approved action created; offered only once executed.
+  final Future<void> Function()? onEditResult;
 
   static const List<String> _structuredEditKeys = <String>[
     'to',
@@ -414,6 +418,21 @@ class ApprovalActionCard extends StatelessWidget {
                 ),
               ],
             )
+          else if (status == 'executed' && onEditResult != null)
+            Wrap(
+              spacing: JarvisSpacing.buttonGap,
+              runSpacing: JarvisSpacing.buttonGap,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _ProposalStatusBadge(status: status),
+                _EditResultButton(
+                  key: ValueKey(proposalId),
+                  proposalId: proposalId,
+                  isBusy: isBusy,
+                  onPressed: onEditResult!,
+                ),
+              ],
+            )
           else
             _ProposalStatusBadge(status: status),
         ],
@@ -775,6 +794,7 @@ class ExecutedActionStrip extends StatelessWidget {
     required this.status,
     this.isBusy = false,
     required this.onUndo,
+    this.onEdit,
   });
 
   final String proposalId;
@@ -785,8 +805,15 @@ class ExecutedActionStrip extends StatelessWidget {
   final bool isBusy;
   final Future<void> Function() onUndo;
 
+  /// Edits what the action created; offered only while it is executed.
+  final Future<void> Function()? onEdit;
+
   String _formatActionTypeLabel() {
     return switch (actionType) {
+      'create_task' => 'Task Created',
+      'update_task' => 'Task Updated',
+      'delete_task' => 'Task Deleted',
+      'create_reminder' => 'Reminder Created',
       'create_calendar_event' => 'Calendar Event Created',
       'update_calendar_event' => 'Calendar Event Updated',
       'delete_calendar_event' => 'Calendar Event Deleted',
@@ -806,6 +833,36 @@ class ExecutedActionStrip extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isUndone = status == 'undone';
     final showUndoButton = canUndo && status == 'executed';
+    final showEditButton = onEdit != null && status == 'executed';
+
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Action Executed · ${_formatActionTypeLabel()}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.labelSmall?.copyWith(
+            color: isUndone ? tokens.textMuted : tokens.semanticSuccess,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          summary,
+          style: textTheme.bodyMedium?.copyWith(
+            color: isUndone ? tokens.textMuted : tokens.textPrimary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+
+    final undoButton = OutlinedButton(
+      key: Key('action_undo_$proposalId'),
+      onPressed: isBusy ? null : () => onUndo(),
+      style: _stripButtonStyle(tokens),
+      child: const Text('Undo'),
+    );
 
     return Container(
       width: double.infinity,
@@ -817,70 +874,112 @@ class ExecutedActionStrip extends StatelessWidget {
           color: isUndone ? tokens.borderSubtle : tokens.semanticSuccessBorder,
         ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
+      // With an Edit button the text keeps the full width, above the buttons.
+      child: showEditButton
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Action Executed · ${_formatActionTypeLabel()}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.labelSmall?.copyWith(
-                    color: isUndone
-                        ? tokens.textMuted
-                        : tokens.semanticSuccess,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  summary,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: isUndone ? tokens.textMuted : tokens.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                text,
+                const SizedBox(height: JarvisSpacing.buttonGap),
+                Wrap(
+                  spacing: JarvisSpacing.buttonGap,
+                  runSpacing: JarvisSpacing.buttonGap,
+                  children: [
+                    _EditResultButton(
+                      key: ValueKey(proposalId),
+                      proposalId: proposalId,
+                      isBusy: isBusy,
+                      onPressed: onEdit!,
+                    ),
+                    if (showUndoButton) undoButton,
+                  ],
                 ),
               ],
+            )
+          : Row(
+              children: [
+                Expanded(child: text),
+                if (showUndoButton) ...[
+                  const SizedBox(width: 10),
+                  undoButton,
+                ] else if (isUndone) ...[
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.bgSurface,
+                      borderRadius: BorderRadius.circular(JarvisRadii.badge),
+                      border: Border.all(color: tokens.borderSubtle),
+                    ),
+                    child: Text(
+                      'Undone',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: tokens.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ),
-          if (showUndoButton) ...[
-            const SizedBox(width: 10),
-            OutlinedButton(
-              key: Key('action_undo_$proposalId'),
-              onPressed: isBusy ? null : () => onUndo(),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: tokens.semanticSuccess,
-                backgroundColor: tokens.bgSurface,
-                minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                side: BorderSide(color: tokens.semanticSuccessBorder),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(JarvisRadii.button),
-                ),
-              ),
-              child: const Text('Undo'),
-            ),
-          ] else if (isUndone) ...[
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: tokens.bgSurface,
-                borderRadius: BorderRadius.circular(JarvisRadii.badge),
-                border: Border.all(color: tokens.borderSubtle),
-              ),
-              child: Text(
-                'Undone',
-                style: textTheme.labelSmall?.copyWith(color: tokens.textMuted),
-              ),
-            ),
-          ],
-        ],
-      ),
+    );
+  }
+}
+
+ButtonStyle _stripButtonStyle(JarvisTokens tokens) => OutlinedButton.styleFrom(
+  foregroundColor: tokens.semanticSuccess,
+  backgroundColor: tokens.bgSurface,
+  minimumSize: const Size(
+    JarvisSpacing.minTouchTarget,
+    JarvisSpacing.minTouchTarget,
+  ),
+  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+  side: BorderSide(color: tokens.semanticSuccessBorder),
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(JarvisRadii.button),
+  ),
+);
+
+/// Disabled while [onPressed] runs, so a second tap does nothing.
+class _EditResultButton extends StatefulWidget {
+  const _EditResultButton({
+    super.key,
+    required this.proposalId,
+    required this.isBusy,
+    required this.onPressed,
+  });
+
+  final String proposalId;
+  final bool isBusy;
+  final Future<void> Function() onPressed;
+
+  @override
+  State<_EditResultButton> createState() => _EditResultButtonState();
+}
+
+class _EditResultButtonState extends State<_EditResultButton> {
+  bool _running = false;
+
+  Future<void> _press() async {
+    setState(() => _running = true);
+    try {
+      await widget.onPressed();
+    } finally {
+      if (mounted) {
+        setState(() => _running = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      key: Key('action_edit_result_${widget.proposalId}'),
+      onPressed: widget.isBusy || _running ? null : _press,
+      style: _stripButtonStyle(context.jarvis),
+      child: const Text('Edit'),
     );
   }
 }

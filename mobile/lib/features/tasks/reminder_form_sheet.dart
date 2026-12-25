@@ -10,10 +10,18 @@ enum _TimePreset { in15m, in1h, tomorrowMorning, custom }
 
 /// Creates a reminder, or edits [reminder] when one is given.
 class ReminderFormSheet extends StatefulWidget {
-  const ReminderFormSheet({super.key, required this.controller, this.reminder});
+  const ReminderFormSheet({
+    super.key,
+    required this.controller,
+    this.reminder,
+    this.onSaved,
+  });
 
   final TasksController controller;
   final ReminderItem? reminder;
+
+  /// Called with every saved version, also when the form was closed meanwhile.
+  final ValueChanged<ReminderItem>? onSaved;
 
   @override
   State<ReminderFormSheet> createState() => _ReminderFormSheetState();
@@ -139,6 +147,7 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
 
     _submitting = true;
     setState(() => _error = null);
+    final onSaved = widget.onSaved;
     final saved = reminder == null
         ? await widget.controller.createReminder(
             title: title,
@@ -146,6 +155,9 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
             recurrenceRule: _repeat,
           )
         : await widget.controller.updateReminder(reminder.id, changes!);
+    if (saved != null) {
+      onSaved?.call(saved);
+    }
     if (!mounted) {
       return;
     }

@@ -176,6 +176,24 @@ async def _upcoming_first(
     return rows + list(others.scalars().all())
 
 
+async def get_reminder(db: AsyncSession, user_id: str, reminder_id: str) -> ReminderOut:
+    result = await db.execute(
+        select(Reminder).where(Reminder.id == reminder_id, Reminder.user_id == user_id)
+    )
+    reminder = result.scalar_one_or_none()
+    if reminder is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "REMINDER_NOT_FOUND",
+                "message": "Reminder not found",
+                "details": {},
+            },
+        )
+    zone = await get_user_zone(db, user_id)
+    return to_reminder_out(reminder, zone, datetime.now(UTC))
+
+
 async def create_reminder(
     db: AsyncSession,
     user_id: str,

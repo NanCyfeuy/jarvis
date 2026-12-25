@@ -91,7 +91,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `message_start` | `{ "conversation_id", "user_message_id", "assistant_message_id", "title" }` | Creates assistant placeholder bubble; updates the conversation title and moves the conversation to the top of the list. |
 | `tool_status` | `{ "tool", "state": "running\|completed\|failed", "summary" }` | Shows non-blocking inline progress pill (e.g. `"Checking tasks..."`). |
 | `token` | `{ "delta": "text chunk" }` | Appends streaming text to assistant bubble. |
-| `action_executed` | `{ "proposal_id", "action_type", "summary", "can_undo": true }` | Renders inline confirmation card with **Edit** and **Undo** buttons. |
+| `action_executed` | `{ "proposal_id", "action_type", "summary", "can_undo": true, "result" }` | Renders inline confirmation card with **Undo**, plus **Edit** for a created task or reminder. `result` is the stored action result (`{ "task_id", "task" }` for `create_task`, `{ "reminder_id", "reminder" }` for `create_reminder`). |
 | `action_proposal` | `{ "proposal_id", "action_type", "risk_level", "summary", "payload" }` | Renders inline **Approval Card** with **Approve**, **Edit**, and **Reject** buttons. |
 | `done` | `{ "message_id", "usage": { "model", "prompt_tokens", "completion_tokens" } }` | Finalizes message state. |
 | `error` | `{ "code", "message" }` | Displays clear error banner without losing user input. |
@@ -117,6 +117,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `DELETE` | `/api/v1/tasks/{id}` | Deletes task (and unlinks/deletes child reminders). |
 | `GET` | `/api/v1/reminders` | Lists reminders filterable by `status`, time range, and `upcoming_hours`. |
 | `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id`, optional `recurrence_rule`). |
+| `GET` | `/api/v1/reminders/{id}` | Gets a single reminder, shaped like a list item including `next_occurrences`. `404 REMINDER_NOT_FOUND` when it is missing or belongs to another user. |
 | `PATCH` | `/api/v1/reminders/{id}` | Updates time, title, repeat rule, or status (`dismissed`/`completed`). |
 | `DELETE` | `/api/v1/reminders/{id}` | Deletes reminder. |
 
