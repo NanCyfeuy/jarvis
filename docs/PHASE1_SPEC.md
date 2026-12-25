@@ -100,7 +100,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/v1/actions` | Lists proposals filterable by `status` (`pending`, `executed`, etc.). |
+| `GET` | `/api/v1/actions` | Lists proposals filterable by `status` (`pending`, `executed`, etc.). For an executed `create_task` or `create_reminder`, the title inside `result` is the present title of the object; if the object was deleted, it is the title stored at execution. |
 | `POST` | `/api/v1/actions/{id}/approve` | Executes a `pending` proposal; accepts optional `payload_override` when user edits fields before approving. |
 | `POST` | `/api/v1/actions/{id}/reject` | Marks a `pending` proposal as `rejected` and records audit entry. |
 | `POST` | `/api/v1/actions/{id}/undo` | Reverts an `executed` Level 4 proposal using stored `undo_payload_json` (idempotent). |

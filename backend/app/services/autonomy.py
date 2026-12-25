@@ -1066,6 +1066,43 @@ async def propose_or_execute_action(
     return to_action_proposal_out(proposal)
 
 
+# What an executed create action stores: the object under a key, its id under `<key>_id`.
+_CREATED_OBJECTS: dict[str, tuple[str, type[Task] | type[Reminder]]] = {
+    "create_task": ("task", Task),
+    "create_reminder": ("reminder", Reminder),
+}
+
+
+async def _use_current_titles(
+    db: AsyncSession, user_id: str, items: list[ActionProposalOut]
+) -> None:
+    """Replace the title stored at execution with the title the object has now.
+
+    An object that no longer exists keeps the stored title.
+    """
+    for action_type, (key, model) in _CREATED_OBJECTS.items():
+        by_id: dict[str, list[ActionProposalOut]] = {}
+        for item in items:
+            result = item.result or {}
+            object_id = result.get(f"{key}_id")
+            if (
+                item.action_type == action_type
+                and item.status == "executed"
+                and isinstance(object_id, str)
+                and isinstance(result.get(key), dict)
+            ):
+                by_id.setdefault(object_id, []).append(item)
+        if not by_id:
+            continue
+        rows = await db.execute(
+            select(model.id, model.title).where(model.user_id == user_id, model.id.in_(by_id))
+        )
+        for object_id, title in rows:
+            for item in by_id[object_id]:
+                result = item.result or {}
+                item.result = {**result, key: {**result[key], "title": title}}
+
+
 async def list_action_proposals(
     db: AsyncSession,
     user_id: str,
@@ -1091,6 +1128,7 @@ async def list_action_proposals(
     query = query.order_by(ActionProposal.created_at.desc(), ActionProposal.id.desc()).limit(limit)
     rows = (await db.execute(query)).scalars().all()
     items = [to_action_proposal_out(r) for r in rows]
+    await _use_current_titles(db, user_id, items)
     return ActionProposalListResponse(items=items, total=total)
 
 
