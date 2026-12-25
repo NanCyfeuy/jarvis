@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
 from app.schemas.routine import (
+    DeviceWorkResponse,
     RoutineCreate,
     RoutineExecuteRequest,
     RoutineListResponse,
@@ -11,6 +12,7 @@ from app.schemas.routine import (
     RoutineRunOut,
     RoutineUpdate,
 )
+from app.services.finance_recurring import run_due_recurring_transactions
 from app.services.routine import (
     create_routine,
     delete_routine,
@@ -22,7 +24,7 @@ from app.services.routine import (
     list_routines,
     update_routine,
 )
-from app.services.routine_scheduler import run_due_scheduled_routines
+from app.services.routine_scheduler import get_next_wake_up, run_due_scheduled_routines
 
 router = APIRouter(prefix="/routines", tags=["routines"])
 
@@ -68,6 +70,35 @@ async def post_run_due_routines(
 ) -> RoutineRunListResponse:
     runs = await run_due_scheduled_routines(db, settings, user_id=current_user.id)
     return RoutineRunListResponse(items=runs, total=len(runs))
+
+
+@router.post("/device-work", response_model=DeviceWorkResponse)
+async def post_device_work(
+    request: Request,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    settings: SettingsDep,
+) -> DeviceWorkResponse:
+    """Finish everything that is due, while Android lets the closed app work."""
+    if not settings.jarvis_on_device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "NOT_ON_DEVICE",
+                "message": "A server runs due work on its own",
+                "details": {},
+            },
+        )
+    # The server's own loop starts with a tick. Android may freeze the app after this answer, so
+    # it waits until that tick has finished too.
+    async with request.app.state.routine_tick_lock:
+        runs = await run_due_scheduled_routines(db, settings, user_id=current_user.id)
+        recurring = await run_due_recurring_transactions(db, user_id=current_user.id)
+    return DeviceWorkResponse(
+        routine_runs=len(runs),
+        transactions_created=recurring.created,
+        next_wake_up_at=await get_next_wake_up(db, current_user.id),
+    )
 
 
 @router.get("/{routine_id}", response_model=RoutineOut)

@@ -133,6 +133,7 @@ void main() {
     expect(auth.phase, AuthPhase.authenticated);
     expect(auth.currentUser!.username, 'Ayu');
     expect(calls('/api/v1/preferences'), 1);
+    expect(background.isOnDevice, isTrue);
 
     final later = build();
     await later.bootstrap();

@@ -22,6 +22,11 @@ abstract class TokenStorage {
   /// session. A key is 32 random bytes in URL-safe Base64.
   Future<ServerKeys> readOrCreateServerKeys(String Function() newKey);
 
+  /// When the closed app has to work again, or null when that is unknown.
+  Future<DateTime?> readNextWakeUp();
+
+  Future<void> writeNextWakeUp(DateTime? time);
+
   Future<String?> readServerUrl();
 
   Future<void> writeServerUrl(String url);
@@ -55,6 +60,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _serverModeKey = 'jarvis_server_mode';
   static const String _jwtSecretKey = 'jarvis_on_device_jwt_secret';
   static const String _encryptionKeyKey = 'jarvis_on_device_encryption_key';
+  static const String _nextWakeUpKey = 'jarvis_on_device_next_wake_up';
   static const String _serverUrlKey = 'jarvis_server_url';
   static const String _accessTokenKey = 'jarvis_access_token';
   static const String _refreshTokenKey = 'jarvis_refresh_token';
@@ -89,6 +95,16 @@ class SecureTokenStorage implements TokenStorage {
       encryptionKey: await readOrCreate(_encryptionKeyKey),
     );
   }
+
+  @override
+  Future<DateTime?> readNextWakeUp() async =>
+      DateTime.tryParse(await _storage.read(key: _nextWakeUpKey) ?? '');
+
+  @override
+  Future<void> writeNextWakeUp(DateTime? time) => _storage.write(
+    key: _nextWakeUpKey,
+    value: time?.toUtc().toIso8601String(),
+  );
 
   @override
   Future<String?> readServerUrl() => _storage.read(key: _serverUrlKey);
@@ -162,6 +178,7 @@ class MemoryTokenStorage implements TokenStorage {
 
   ServerMode? _serverMode;
   ServerKeys? _serverKeys;
+  DateTime? _nextWakeUp;
   String? _serverUrl;
   String? _accessToken;
   String? _refreshToken;
@@ -179,6 +196,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<ServerKeys> readOrCreateServerKeys(String Function() newKey) async =>
       _serverKeys ??= ServerKeys(jwtSecret: newKey(), encryptionKey: newKey());
+
+  @override
+  Future<DateTime?> readNextWakeUp() async => _nextWakeUp;
+
+  @override
+  Future<void> writeNextWakeUp(DateTime? time) async {
+    _nextWakeUp = time;
+  }
 
   @override
   Future<String?> readServerUrl() async => _serverUrl;
