@@ -243,6 +243,7 @@ class _JarvisShellState extends State<JarvisShell> {
       if (!mounted || isStale()) {
         return;
       }
+      _dropFocus();
       await showTasksSheet(context, form);
     } on ApiException catch (e) {
       report(
@@ -281,6 +282,7 @@ class _JarvisShellState extends State<JarvisShell> {
       builder: (_) => FinanceShell(controller: finance, initialEntry: entry),
     );
     _financeRoute = route;
+    _dropFocus();
     Navigator.of(context).push(route);
     route.completed.whenComplete(() {
       finance.dispose();
@@ -291,6 +293,10 @@ class _JarvisShellState extends State<JarvisShell> {
     });
   }
 
+  /// Forgets the focused field, which would open the keyboard again when the
+  /// user comes back to this screen.
+  void _dropFocus() => FocusManager.instance.primaryFocus?.unfocus();
+
   void _openCalendar() {
     final auth = widget.authController;
     if (auth == null || _calendarRoute != null) {
@@ -300,6 +306,7 @@ class _JarvisShellState extends State<JarvisShell> {
       builder: (_) => CalendarWeekScreen(apiClient: auth.apiClient),
     );
     _calendarRoute = route;
+    _dropFocus();
     Navigator.of(context).push(route);
     route.completed.whenComplete(() {
       if (identical(_calendarRoute, route)) {
@@ -401,6 +408,7 @@ class _JarvisShellState extends State<JarvisShell> {
             if (_selectedIndex == 1 && index != 1) {
               _chatController?.stopVoiceInteraction();
             }
+            _dropFocus();
             setState(() {
               _selectedIndex = index;
               if (index != 3) {
