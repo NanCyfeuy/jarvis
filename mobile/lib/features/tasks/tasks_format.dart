@@ -46,7 +46,8 @@ Future<DateTime?> pickLocalDateTime(
   final now = DateTime.now();
   final firstDate = now.subtract(pastRange);
   final lastDate = now.add(const Duration(days: 365 * 5));
-  final wanted = current?.toLocal() ?? now;
+  // An hour from now can be tomorrow, so date and time come from one value.
+  final wanted = current?.toLocal() ?? now.add(const Duration(hours: 1));
   final initialDate = wanted.isBefore(firstDate)
       ? firstDate
       : (wanted.isAfter(lastDate) ? lastDate : wanted);
@@ -62,9 +63,7 @@ Future<DateTime?> pickLocalDateTime(
   }
   final time = await showTimePicker(
     context: context,
-    initialTime: TimeOfDay.fromDateTime(
-      current?.toLocal() ?? now.add(const Duration(hours: 1)),
-    ),
+    initialTime: TimeOfDay.fromDateTime(wanted),
   );
   if (time == null) {
     return null;
