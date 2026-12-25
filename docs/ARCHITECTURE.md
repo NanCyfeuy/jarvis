@@ -124,7 +124,7 @@ All domain entities include `id` (UUID string), `user_id` (UUID FK to `users.id`
 | `messages` | `id`, `conversation_id`, `user_id`, `role` (`user\|assistant\|tool`), `content`, `metadata_json` | Message history including tool call traces and linked action cards. |
 | `memories` | `id`, `user_id`, `category` (`profile\|persistent\|contextual`), `content`, `tags_json`, `is_active`, `source_message_id`, `embedding_json` (nullable; `vector` column in Postgres Phase 2) | Controlled personal memory with explicit lifecycle management. |
 | `tasks` | `id`, `user_id`, `title`, `description`, `status` (`todo\|in_progress\|done\|archived`), `priority` (`low\|medium\|high\|urgent`), `due_at`, `project_tag`, `parent_task_id` | Productivity and task tracking, supporting milestone breakdowns. |
-| `reminders` | `id`, `user_id`, `task_id` (nullable), `title`, `remind_at`, `status` (`scheduled\|sent\|dismissed\|completed`), `recurrence_rule` | Scheduled reminders synced to Android local alarms. |
+| `reminders` | `id`, `user_id`, `task_id` (nullable), `title`, `remind_at`, `status` (`scheduled\|sent\|dismissed\|completed`), `recurrence_rule` | Scheduled reminders synced to Android local alarms; `recurrence_rule` repeats them daily, weekly, or monthly. |
 | `action_proposals` | `id`, `user_id`, `conversation_id`, `action_type`, `risk_level`, `payload_json`, `status` (`pending\|approved\|rejected\|executed\|undone\|failed`), `result_json`, `undo_payload_json` | State machine for Level 2–4 actions, approvals, and undo rollbacks. |
 | `audit_logs` | `id`, `user_id`, `actor` (`user\|assistant`), `action_type`, `target_type`, `target_id`, `status`, `details_json` | Immutable transparency log of all assistant actions and user decisions. |
 
