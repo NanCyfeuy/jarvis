@@ -5,6 +5,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/domain_models.dart';
+import 'routine_alerts.dart';
 
 enum ReminderNotificationPermissionStatus {
   unknown,
@@ -56,6 +57,9 @@ abstract class ReminderNotificationScheduler {
     String? payload,
   });
 
+  /// Replaces the alarms of all routines. It never asks for permission.
+  Future<void> setRoutineAlerts(List<RoutineAlert> alerts);
+
   Future<ReminderNotificationPermissionStatus> refreshPermissionStatus();
 
   Future<bool> requestPermissionOrOpenSettings();
@@ -92,6 +96,10 @@ class LocalReminderNotificationService
   static const String _briefingChannelName = 'JARVIS Daily Briefings';
   static const String _briefingChannelDescription =
       'Proactive daily briefing notifications from JARVIS';
+  static const String _routineChannelId = 'jarvis_routines';
+  static const String _routineChannelName = 'JARVIS Routines';
+  static const String _routineChannelDescription =
+      'Tells when a routine is due while JARVIS is closed';
 
   static bool _tzInitialized = false;
   static int _cancelEpoch = 0;
@@ -101,6 +109,7 @@ class LocalReminderNotificationService
 
   /// Counts cancellations per reminder, so that work started earlier stops.
   final Map<String, int> _generations = <String, int>{};
+  Future<void> _routineWork = Future<void>.value();
   bool _initialized = false;
   bool _hasPromptedPermission = false;
   ReminderNotificationPermissionStatus _permissionStatus =
@@ -108,9 +117,10 @@ class LocalReminderNotificationService
 
   AndroidFlutterLocalNotificationsPlugin? get _androidPlugin {
     try {
-      return _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin
-      >();
+      return _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
     } catch (_) {
       return null;
     }
@@ -354,19 +364,25 @@ class LocalReminderNotificationService
     }
   }
 
-  Future<void> _cancelAllScheduled() async {
+  Future<void> _cancelAllScheduled({bool keepRoutines = false}) async {
     final idsToCancel = <int>{
       for (final id in _scheduledIds)
         for (var i = 0; i < kMaxAlarmsPerReminder; i++) reminderAlarmId(id, i),
     };
     final pending = await _pendingRequests();
+    var keepsRoutine = false;
     for (final request in pending) {
-      idsToCancel.add(request.id);
+      if (keepRoutines && _isRoutineAlert(request)) {
+        keepsRoutine = true;
+      } else {
+        idsToCancel.add(request.id);
+      }
     }
     for (final id in idsToCancel) {
       await _cancelNotificationId(id);
     }
-    if (_androidPlugin != null &&
+    if (!keepsRoutine &&
+        _androidPlugin != null &&
         _permissionStatus != ReminderNotificationPermissionStatus.unsupported) {
       try {
         await _plugin.cancelAll();
@@ -375,6 +391,56 @@ class LocalReminderNotificationService
       }
     }
     _scheduledIds.clear();
+  }
+
+  bool _isRoutineAlert(PendingNotificationRequest request) =>
+      request.payload?.startsWith(kRoutineAlertPayloadPrefix) ?? false;
+
+  @override
+  Future<void> setRoutineAlerts(List<RoutineAlert> alerts) =>
+      // One at a time, so that an earlier call cannot add alarms after a later
+      // one removed them.
+      _routineWork = _routineWork
+          .then((_) => _replaceRoutineAlerts(alerts))
+          .catchError((_) {});
+
+  Future<void> _replaceRoutineAlerts(List<RoutineAlert> alerts) async {
+    final startEpoch = _cancelEpoch;
+    await initialize();
+    for (final request in await _pendingRequests()) {
+      if (_isRoutineAlert(request)) {
+        await _cancelNotificationId(request.id);
+      }
+    }
+    if (alerts.isEmpty ||
+        await refreshPermissionStatus() !=
+            ReminderNotificationPermissionStatus.granted) {
+      return;
+    }
+    final scheduleMode = await _resolveScheduleMode();
+    for (final alert in alerts) {
+      if (_cancelEpoch != startEpoch) {
+        return;
+      }
+      await _plugin.zonedSchedule(
+        id: reminderNotificationId('${alert.payload}:${alert.weekday}'),
+        scheduledDate: alert.firstTime,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _routineChannelId,
+            _routineChannelName,
+            channelDescription: _routineChannelDescription,
+          ),
+        ),
+        androidScheduleMode: scheduleMode,
+        matchDateTimeComponents: alert.weekday == null
+            ? DateTimeComponents.time
+            : DateTimeComponents.dayOfWeekAndTime,
+        title: alert.name,
+        body: 'This routine is due. Tap to open JARVIS and run it.',
+        payload: alert.payload,
+      );
+    }
   }
 
   @override
@@ -521,7 +587,7 @@ class LocalReminderNotificationService
       if (_cancelEpoch != startEpoch) {
         return;
       }
-      await _cancelAllScheduled();
+      await _cancelAllScheduled(keepRoutines: true);
       return;
     }
 
@@ -530,7 +596,7 @@ class LocalReminderNotificationService
       return;
     }
     if (!granted) {
-      await _cancelAllScheduled();
+      await _cancelAllScheduled(keepRoutines: true);
       return;
     }
 
@@ -574,6 +640,7 @@ class LocalReminderNotificationService
     for (final request in pending) {
       final reminderId = request.payload;
       if (plannedNotificationIds.contains(request.id) ||
+          _isRoutineAlert(request) ||
           (reminderId != null && isCancelled(reminderId))) {
         continue;
       }
@@ -597,6 +664,7 @@ class InMemoryReminderNotificationScheduler
   final List<String> _cancelledIds = <String>[];
   final List<({String title, String body, String? payload})> _shownBriefings =
       <({String title, String body, String? payload})>[];
+  List<RoutineAlert> routineAlerts = const <RoutineAlert>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -625,8 +693,12 @@ class InMemoryReminderNotificationScheduler
   Future<void> initialize() async {}
 
   @override
-  Future<ReminderNotificationPermissionStatus> refreshPermissionStatus() async =>
-      _permissionStatus;
+  Future<void> setRoutineAlerts(List<RoutineAlert> alerts) async =>
+      routineAlerts = alerts;
+
+  @override
+  Future<ReminderNotificationPermissionStatus>
+  refreshPermissionStatus() async => _permissionStatus;
 
   @override
   Future<bool> requestPermissionOrOpenSettings() async {

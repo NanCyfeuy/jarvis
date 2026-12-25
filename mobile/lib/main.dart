@@ -39,7 +39,8 @@ class _JarvisAppState extends State<JarvisApp> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onHide: () => _controller.forgetNextWakeUp(),
+      onHide: () => _controller.prepareForBackground(),
+      onShow: () => _controller.clearRoutineAlerts(),
     );
     _initController();
     if (_controller.phase == AuthPhase.checking) {
