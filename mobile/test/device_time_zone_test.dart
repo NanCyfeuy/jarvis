@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -129,6 +130,22 @@ void main() {
     final unknown = await connect(needsSetup: true, zone: () async => null);
     expect(await setup(unknown), isTrue);
     expect(preferences, hasLength(1));
+  });
+
+  testWidgets('a phone that never answers does not hold up the account', (
+    tester,
+  ) async {
+    final auth = await connect(
+      needsSetup: true,
+      zone: () => Completer<String?>().future,
+    );
+    bool? done;
+    unawaited(setup(auth).then((ok) => done = ok));
+    await tester.pump(const Duration(seconds: 4));
+    expect(done, isNull);
+    await tester.pump(const Duration(seconds: 2));
+    expect(done, isTrue);
+    expect(preferences, isEmpty);
   });
 
   test('the platform is asked for the time zone', () async {
