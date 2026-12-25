@@ -1,6 +1,27 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+/// Where the data is: in a server inside this app, or on a server elsewhere.
+enum ServerMode { onDevice, remote }
+
+/// The secrets of the server inside the app. Losing [encryptionKey] makes the
+/// stored API keys and connected accounts unreadable.
+class ServerKeys {
+  const ServerKeys({required this.jwtSecret, required this.encryptionKey});
+
+  final String jwtSecret;
+  final String encryptionKey;
+}
+
 abstract class TokenStorage {
+  /// Null until the user chose one.
+  Future<ServerMode?> readServerMode();
+
+  Future<void> writeServerMode(ServerMode mode);
+
+  /// Kept by [clearTokens] and [clearAll]: the data on the phone outlives a
+  /// session. A key is 32 random bytes in URL-safe Base64.
+  Future<ServerKeys> readOrCreateServerKeys(String Function() newKey);
+
   Future<String?> readServerUrl();
 
   Future<void> writeServerUrl(String url);
@@ -31,6 +52,9 @@ class SecureTokenStorage implements TokenStorage {
   SecureTokenStorage([FlutterSecureStorage? storage])
       : _storage = storage ?? const FlutterSecureStorage();
 
+  static const String _serverModeKey = 'jarvis_server_mode';
+  static const String _jwtSecretKey = 'jarvis_on_device_jwt_secret';
+  static const String _encryptionKeyKey = 'jarvis_on_device_encryption_key';
   static const String _serverUrlKey = 'jarvis_server_url';
   static const String _accessTokenKey = 'jarvis_access_token';
   static const String _refreshTokenKey = 'jarvis_refresh_token';
@@ -39,6 +63,32 @@ class SecureTokenStorage implements TokenStorage {
       'jarvis_last_briefing_notified_date';
 
   final FlutterSecureStorage _storage;
+
+  @override
+  Future<ServerMode?> readServerMode() async =>
+      ServerMode.values.asNameMap()[await _storage.read(key: _serverModeKey)];
+
+  @override
+  Future<void> writeServerMode(ServerMode mode) =>
+      _storage.write(key: _serverModeKey, value: mode.name);
+
+  @override
+  Future<ServerKeys> readOrCreateServerKeys(String Function() newKey) async {
+    Future<String> readOrCreate(String name) async {
+      final stored = await _storage.read(key: name);
+      if (stored != null && stored.isNotEmpty) {
+        return stored;
+      }
+      final created = newKey();
+      await _storage.write(key: name, value: created);
+      return created;
+    }
+
+    return ServerKeys(
+      jwtSecret: await readOrCreate(_jwtSecretKey),
+      encryptionKey: await readOrCreate(_encryptionKeyKey),
+    );
+  }
 
   @override
   Future<String?> readServerUrl() => _storage.read(key: _serverUrlKey);
@@ -71,6 +121,7 @@ class SecureTokenStorage implements TokenStorage {
 
   @override
   Future<void> clearAll() async {
+    await _storage.delete(key: _serverModeKey);
     await _storage.delete(key: _serverUrlKey);
     await _storage.delete(key: _accessTokenKey);
     await _storage.delete(key: _refreshTokenKey);
@@ -96,22 +147,38 @@ class SecureTokenStorage implements TokenStorage {
 
 class MemoryTokenStorage implements TokenStorage {
   MemoryTokenStorage({
+    ServerMode? initialServerMode,
     String? initialServerUrl,
     String? initialAccessToken,
     String? initialRefreshToken,
     String? initialThemeMode,
     String? initialLastBriefingNotifiedDate,
-  })  : _serverUrl = initialServerUrl,
+  })  : _serverMode = initialServerMode,
+        _serverUrl = initialServerUrl,
         _accessToken = initialAccessToken,
         _refreshToken = initialRefreshToken,
         _themeMode = initialThemeMode,
         _lastBriefingNotifiedDate = initialLastBriefingNotifiedDate;
 
+  ServerMode? _serverMode;
+  ServerKeys? _serverKeys;
   String? _serverUrl;
   String? _accessToken;
   String? _refreshToken;
   String? _themeMode;
   String? _lastBriefingNotifiedDate;
+
+  @override
+  Future<ServerMode?> readServerMode() async => _serverMode;
+
+  @override
+  Future<void> writeServerMode(ServerMode mode) async {
+    _serverMode = mode;
+  }
+
+  @override
+  Future<ServerKeys> readOrCreateServerKeys(String Function() newKey) async =>
+      _serverKeys ??= ServerKeys(jwtSecret: newKey(), encryptionKey: newKey());
 
   @override
   Future<String?> readServerUrl() async => _serverUrl;
@@ -145,6 +212,7 @@ class MemoryTokenStorage implements TokenStorage {
 
   @override
   Future<void> clearAll() async {
+    _serverMode = null;
     _serverUrl = null;
     _accessToken = null;
     _refreshToken = null;

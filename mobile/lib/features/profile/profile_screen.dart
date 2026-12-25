@@ -490,7 +490,9 @@ class _ProfileScreenState extends State<ProfileScreen>
     AuthController auth,
   ) {
     final user = auth.currentUser;
-    final subtitle = user != null
+    final subtitle = auth.isOnDevice
+        ? 'Stored on this phone'
+        : user != null
         ? '${user.email} · ${_formatRole(user.role)}'
         : (auth.serverUrl != null && auth.serverUrl!.isNotEmpty
               ? 'Server: ${auth.serverUrl}'
@@ -1751,12 +1753,54 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
+  Future<void> _confirmUseServer(AuthController auth) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Connect to a server?'),
+        content: const Text(
+          'The data on this phone stays here but is not copied to the server. '
+          'Its reminders stop until you use this phone again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('confirm_use_server_button'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await auth.useRemoteServer();
+    }
+  }
+
   Widget _buildFooterControls(
     JarvisTokens tokens,
     TextTheme textTheme,
     AuthController auth,
   ) {
     final serverUrl = auth.serverUrl;
+    if (auth.isOnDevice) {
+      return OutlinedButton(
+        key: const Key('profile_use_server_button'),
+        onPressed: () => _confirmUseServer(auth),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: tokens.textPrimary,
+          side: BorderSide(color: tokens.borderStrong),
+          minimumSize: const Size(
+            double.infinity,
+            JarvisSpacing.minTouchTarget,
+          ),
+        ),
+        child: const Text('Connect to a server instead'),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

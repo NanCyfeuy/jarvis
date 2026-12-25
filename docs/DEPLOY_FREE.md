@@ -82,8 +82,7 @@ Expected response (HTTP `200`):
 Build a release APK pointing at your deployed backend URL:
 
 ```bash
-cd mobile
-flutter build apk --release --dart-define=JARVIS_DEFAULT_SERVER_URL=https://<your-service-domain>
+python mobile/tool/build_apk.py --release --dart-define=JARVIS_DEFAULT_SERVER_URL=https://<your-service-domain>
 ```
 
 Install the generated APK (`mobile/build/app/outputs/flutter-apk/app-release.apk`) on your Android device:

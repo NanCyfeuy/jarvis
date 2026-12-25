@@ -1,6 +1,6 @@
 # On-Device Mode — Design
 
-Status: accepted. The server side of package 1 is implemented; the app does not use it yet.
+Status: accepted. Package 1 is implemented.
 
 ## 1. Goal
 
@@ -58,7 +58,7 @@ The database file itself is protected by the Android app sandbox and device encr
 
 ## 6. Sign-in
 
-There is no username or password in this mode. `POST /api/v1/auth/on-device`, available only in on-device mode and only with the app key, creates the owner on the first run and returns the tokens. The first run asks for a display name; the time zone comes from the phone. Sign out and change password are hidden.
+There is no username or password in this mode. `POST /api/v1/auth/on-device`, available only in on-device mode and only with the app key, creates the owner on the first run and returns the tokens. The first run asks for an optional display name, which Profile can change; the time zone comes from the phone. Sign out and change password are hidden.
 
 ## 7. Alarms, routines, and recurring transactions
 

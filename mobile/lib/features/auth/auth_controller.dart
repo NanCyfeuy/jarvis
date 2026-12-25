@@ -8,6 +8,7 @@ import '../../core/device/device_time_zone.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/notifications/reminder_notification_service.dart';
+import '../../core/on_device/on_device_server.dart';
 import '../../core/storage/token_storage.dart';
 
 enum AuthPhase { checking, unauthenticated, authenticated }
@@ -23,6 +24,7 @@ class AuthController extends ChangeNotifier {
     ThemeMode initialThemeMode = ThemeMode.system,
     String defaultServerUrl = kDefaultServerUrl,
     Future<String?> Function() deviceTimeZone = readDeviceTimeZone,
+    OnDeviceServer? onDeviceServer,
   })  : _apiClient = apiClient,
         _storage = storage,
         _notificationScheduler =
@@ -31,7 +33,8 @@ class AuthController extends ChangeNotifier {
             backgroundSyncScheduler ?? WorkmanagerBackgroundSyncScheduler(),
         _themeMode = initialThemeMode,
         _defaultServerUrl = defaultServerUrl.trim(),
-        _deviceTimeZone = deviceTimeZone;
+        _deviceTimeZone = deviceTimeZone,
+        _onDeviceServer = onDeviceServer ?? createOnDeviceServer(storage);
 
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
@@ -39,6 +42,7 @@ class AuthController extends ChangeNotifier {
   final BackgroundSyncScheduler _backgroundSyncScheduler;
   final String _defaultServerUrl;
   final Future<String?> Function() _deviceTimeZone;
+  final OnDeviceServer _onDeviceServer;
 
   JarvisApiClient get apiClient => _apiClient;
   ReminderNotificationScheduler get notificationScheduler =>
@@ -59,6 +63,8 @@ class AuthController extends ChangeNotifier {
   String? _connectionError;
   String? _authError;
   String? _bootstrapError;
+  String? _bootstrapErrorDetails;
+  ServerMode? _serverMode;
   bool _disposed = false;
 
   AuthPhase get phase => _phase;
@@ -79,6 +85,19 @@ class AuthController extends ChangeNotifier {
   String? get connectionError => _connectionError;
   String? get authError => _authError;
   String? get bootstrapError => _bootstrapError;
+
+  /// More about [bootstrapError] for a bug report, without user data.
+  String? get bootstrapErrorDetails => _bootstrapErrorDetails;
+
+  /// Whether the data is on this phone, in the server inside the app.
+  bool get isOnDevice => _serverMode == ServerMode.onDevice;
+
+  /// Whether this phone can run the server inside the app.
+  bool get canRunOnDevice => _onDeviceServer.isSupported;
+
+  /// Whether the user still has to choose where the data is.
+  bool get needsServerChoice =>
+      canRunOnDevice && _serverMode == null && !hasPresetServerUrl;
 
   bool get canRegister =>
       _authStatus != null &&
@@ -112,7 +131,17 @@ class AuthController extends ChangeNotifier {
       _themeMode = ThemeMode.system;
     }
 
+    _serverMode = await _storage.readServerMode();
+    if (isOnDevice && canRunOnDevice) {
+      await _openOnDevice();
+      return;
+    }
+
     final storedUrl = await _storage.readServerUrl();
+    if (_serverMode == null && (storedUrl ?? '').trim().isNotEmpty) {
+      // From a version that only knew remote servers.
+      _serverMode = ServerMode.remote;
+    }
     final accessToken = await _storage.readAccessToken();
     final refreshToken = await _storage.readRefreshToken();
     final hasUrl = storedUrl != null && storedUrl.trim().isNotEmpty;
@@ -158,6 +187,86 @@ class AuthController extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Keeps the data on this phone from now on.
+  Future<void> useOnDevice({String? username}) async {
+    _serverMode = ServerMode.onDevice;
+    _phase = AuthPhase.checking;
+    _authError = null;
+    _bootstrapError = null;
+    _safeNotify();
+    await _openOnDevice(username: username);
+  }
+
+  /// Shows the sign-in for a server elsewhere. The data on this phone stays and
+  /// is back after [useOnDevice].
+  Future<void> useRemoteServer() async {
+    if (isOnDevice) {
+      await _notificationScheduler.cancelAllReminders();
+      await _backgroundSyncScheduler.cancelAll();
+      await _storage.clearTokens();
+      await _storage.writeServerUrl('');
+      _serverUrl = '';
+      _healthStatus = null;
+      _authStatus = null;
+    }
+    _apiClient.appKey = null;
+    _serverMode = ServerMode.remote;
+    await _storage.writeServerMode(ServerMode.remote);
+    _currentUser = null;
+    _bootstrapError = null;
+    _phase = AuthPhase.unauthenticated;
+    _safeNotify();
+  }
+
+  /// Shows the choice between this phone and a server again.
+  void chooseServerAgain() {
+    _serverMode = null;
+    _safeNotify();
+  }
+
+  Future<void> restartApp() => _onDeviceServer.restartApp();
+
+  Future<void> _openOnDevice({String? username}) async {
+    _bootstrapErrorDetails = null;
+    try {
+      final address = await _onDeviceServer.start();
+      _apiClient.appKey = address.appKey;
+      final status = await _apiClient.getAuthStatus(address.url);
+      final pair = await _apiClient.signInOnDevice(
+        serverUrl: address.url,
+        username: username,
+      );
+      _serverUrl = address.url;
+      _currentUser = pair.user ?? await _apiClient.getMe();
+      if (status.needsSetup) {
+        await _useDeviceTimeZone();
+      }
+      await _storage.writeServerMode(ServerMode.onDevice);
+      _bootstrapError = null;
+      _phase = AuthPhase.authenticated;
+    } on OnDeviceStartException catch (e) {
+      _bootstrapError = e.message;
+      _bootstrapErrorDetails = e.details;
+    } on ApiException catch (e) {
+      _bootstrapError = e.message;
+      _bootstrapErrorDetails = '${e.statusCode} ${e.code}';
+    } catch (e) {
+      _bootstrapError = 'JARVIS could not start on this phone.';
+      _bootstrapErrorDetails = '${e.runtimeType}';
+    }
+    _safeNotify();
+  }
+
+  /// Throws [ApiException] on failure; the form that calls this shows it.
+  Future<void> renameOwner(String username) async {
+    final pair = await _apiClient.signInOnDevice(
+      serverUrl: _serverUrl!,
+      username: username,
+    );
+    _currentUser = pair.user ?? _currentUser;
+    _safeNotify();
+  }
+
   Future<bool> checkServer(String rawUrl) async {
     _isCheckingServer = true;
     _connectionError = null;
@@ -176,7 +285,9 @@ class AuthController extends ChangeNotifier {
       }
       final status = await _apiClient.getAuthStatus(normalized);
       await _storage.writeServerUrl(normalized);
+      await _storage.writeServerMode(ServerMode.remote);
 
+      _serverMode = ServerMode.remote;
       _serverUrl = normalized;
       _healthStatus = health;
       _authStatus = status;
@@ -255,6 +366,15 @@ class AuthController extends ChangeNotifier {
   }
 
   void handleSessionExpired() {
+    if (isOnDevice) {
+      // There is no password to ask for: sign in again.
+      _currentUser = null;
+      _phase = AuthPhase.checking;
+      _bootstrapError = null;
+      _safeNotify();
+      unawaited(_openOnDevice());
+      return;
+    }
     unawaited(_backgroundSyncScheduler.cancelAll().catchError((_) {}));
     _currentUser = null;
     _bootstrapError = null;
