@@ -2,6 +2,39 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [0.6.0] - Unreleased
+
+A full Finance section, repeating reminders, a calendar week, and account management. The backend is now tested on PostgreSQL as well as SQLite.
+
+### Upgrading from 0.5.0
+- **Android:** the application ID changed from `dev.jarvis.jarvis_mobile` to `io.github.nancyfeuy.jarvis`, and releases are signed with a release key. Android sees a new app: install it, sign in, and uninstall the old one. Your data is on the server and stays there.
+- **Server:** run `alembic upgrade head` (the Docker image does this on start). Migrations `0006` to `0008` put existing transactions into one wallet per currency. Back up the database first.
+- **API:** `GET /api/v1/conversations/{id}` returns the newest messages and pages with `before` instead of `offset`.
+
+### Added
+- **Finance:** wallets and transfers, custom categories, statistics, a calendar, recurring transactions, CSV export, budgets, and savings goals, in a section of its own. The API is described in `docs/FINANCE_API.md`.
+- **Reminders and tasks:** daily, weekly, and monthly repeats with one alarm per coming time; editing of every field, subtasks, and filters by status, priority, and project.
+- **Calendar:** a week view with overlaps; repeating events, exceptions, and Outlook time zones in ICS feeds.
+- **Chat:** conversations open at the newest message and load earlier ones; created tasks and reminders can be edited in place; a reopened conversation shows its actions again with Edit, Undo, Approve, and Reject.
+- **Routines:** editing, days of the week, and run history.
+- **Account:** change of password, username, and email; the whole audit log, page by page.
+- **Tests:** the backend suite runs on PostgreSQL in CI, including an upgrade of a `0.5.0` database with data in it.
+
+### Changed
+- Each part of Home loads, fails, and retries on its own, and earlier data stays on screen when a reload fails.
+- Finance loads wallets and categories at the same time, and Sign Out shows that it is waiting for the server.
+- Network failures are told in a plain sentence instead of the exception text.
+
+### Fixed
+- Reminders ring on time on Android 14 and later, where they could be up to an hour late.
+- Requests no longer fail when they are sent on a connection that the server is closing.
+- Dates outside the years 1 to 9999, unstorable text, and huge offsets are answered with `422` instead of `500`.
+- `422` responses no longer repeat submitted values, which could contain passwords or API keys.
+- The keyboard no longer opens by itself when returning to the chat, and the chat buttons have names for screen readers.
+
+### Known limits
+- An ICS rule that can never match, such as 30 February, takes about 12 seconds to read.
+
 ## [0.5.0] - 2026-12-24
 
 Public open-source hardening & UX polish release: GitHub Actions CI, Chat Markdown & Voice language sync, Finance History with inline transaction editing, Assistant monthly transaction tool filtering, and production security hardening (async ICS SSRF guard, Vision rate limiting, and atomic multi-worker routine scheduler claiming).
