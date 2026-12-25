@@ -6,6 +6,24 @@ DateTime _parseDateTime(dynamic value) {
   return parsed ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 }
 
+DateTime _dayOf(DateTime value) =>
+    DateTime(value.year, value.month, value.day);
+
+/// The calendar date at the start of an ISO 8601 text, whatever its offset.
+DateTime? _parseWrittenDate(dynamic value) {
+  final match = RegExp(
+    r'^(\d{4})-(\d{2})-(\d{2})',
+  ).firstMatch(value?.toString() ?? '');
+  if (match == null) {
+    return null;
+  }
+  return DateTime(
+    int.parse(match[1]!),
+    int.parse(match[2]!),
+    int.parse(match[3]!),
+  );
+}
+
 DateTime? _parseNullableDateTime(dynamic value) {
   if (value == null) {
     return null;
@@ -1115,9 +1133,12 @@ class CalendarEventItem {
     required this.allDay,
     required this.htmlLink,
     required this.source,
+    this.startDate,
+    this.endDate,
   });
 
   factory CalendarEventItem.fromJson(Map<String, dynamic> json) {
+    final allDay = json['all_day'] == true;
     return CalendarEventItem(
       id: (json['id'] ?? '').toString(),
       summary: (json['summary'] ?? '').toString(),
@@ -1125,9 +1146,11 @@ class CalendarEventItem {
       location: json['location']?.toString(),
       start: _parseDateTime(json['start']),
       end: _parseDateTime(json['end']),
-      allDay: json['all_day'] == true,
+      allDay: allDay,
       htmlLink: json['html_link']?.toString(),
       source: (json['source'] ?? 'google_calendar').toString(),
+      startDate: allDay ? _parseWrittenDate(json['start']) : null,
+      endDate: allDay ? _parseWrittenDate(json['end']) : null,
     );
   }
 
@@ -1140,6 +1163,67 @@ class CalendarEventItem {
   final bool allDay;
   final String? htmlLink;
   final String source;
+
+  /// The dates written in the text of an all-day event. The server writes them
+  /// as midnight in its own zone, so they are not converted to the device zone.
+  final DateTime? startDate;
+  final DateTime? endDate;
+
+  /// The first local day of the event.
+  DateTime get firstDay =>
+      _dayOf(allDay ? startDate ?? start : start.toLocal());
+
+  /// The last local day of the event. An all-day end date and a timed end at
+  /// midnight are not included.
+  DateTime get lastDay {
+    final first = firstDay;
+    if (allDay) {
+      final end_ = _dayOf(endDate ?? end);
+      return end_.isAfter(first)
+          ? DateTime(end_.year, end_.month, end_.day - 1)
+          : first;
+    }
+    if (!end.isAfter(start)) {
+      return first;
+    }
+    return _dayOf(end.toLocal().subtract(const Duration(microseconds: 1)));
+  }
+
+  /// Whether the event is on the local calendar day of [day].
+  bool isOn(DateTime day) {
+    final date = _dayOf(day);
+    return !date.isBefore(firstDay) && !date.isAfter(lastDay);
+  }
+}
+
+/// An overlap between two events, as found by the server.
+class CalendarConflictItem {
+  const CalendarConflictItem({
+    required this.eventA,
+    required this.eventB,
+    required this.overlapStart,
+    required this.overlapEnd,
+    required this.overlapMinutes,
+  });
+
+  factory CalendarConflictItem.fromJson(Map<String, dynamic> json) {
+    final eventB = json['event_b'];
+    return CalendarConflictItem(
+      eventA: CalendarEventItem.fromJson(_asStringMap(json['event_a'])),
+      eventB: eventB is Map
+          ? CalendarEventItem.fromJson(_asStringMap(eventB))
+          : null,
+      overlapStart: _parseDateTime(json['overlap_start']),
+      overlapEnd: _parseDateTime(json['overlap_end']),
+      overlapMinutes: _asInt(json['overlap_minutes']),
+    );
+  }
+
+  final CalendarEventItem eventA;
+  final CalendarEventItem? eventB;
+  final DateTime overlapStart;
+  final DateTime overlapEnd;
+  final int overlapMinutes;
 }
 
 class CalendarEventsSnapshot {
