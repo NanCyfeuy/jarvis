@@ -283,14 +283,58 @@ class JarvisApiClient {
     Map<String, String>? queryParameters,
     String accept = '*/*',
     Duration? timeout,
-  }) async {
-    final response = await _sendAuthenticated(
+  }) async => _toDownload(
+    await _sendAuthenticated(
       method: 'GET',
       path: path,
       queryParameters: queryParameters,
       accept: accept,
       timeout: timeout,
-    );
+    ),
+  );
+
+  /// Asks the server inside the app for an encrypted copy of all data.
+  Future<DownloadedBytes> createBackup(String password) async => _toDownload(
+    await _sendAuthenticated(
+      method: 'POST',
+      path: '/api/v1/backup',
+      body: <String, dynamic>{'password': password},
+      accept: '*/*',
+      timeout: _backupTimeout,
+    ),
+  );
+
+  /// Hands a backup to the server inside the app, which uses it from its next
+  /// start on.
+  Future<void> restoreBackup({
+    required String serverUrl,
+    required Uint8List backup,
+    required String password,
+  }) async {
+    final http.Response response;
+    try {
+      response = await _httpClient
+          .post(
+            _buildUri(serverUrl, '/api/v1/backup/restore'),
+            headers: <String, String>{
+              ..._appKeyHeader,
+              'Content-Type': 'application/octet-stream',
+              'X-Backup-Password': base64Encode(utf8.encode(password)),
+            },
+            body: backup,
+          )
+          .timeout(_backupTimeout);
+    } catch (e) {
+      throw _networkError(e);
+    }
+    if (response.statusCode >= 400) {
+      throw _parseError(response.statusCode, response.body);
+    }
+  }
+
+  static const Duration _backupTimeout = Duration(minutes: 5);
+
+  DownloadedBytes _toDownload(http.Response response) {
     return DownloadedBytes(
       bytes: response.bodyBytes,
       contentType: response.headers['content-type'] ?? 'application/octet-stream',

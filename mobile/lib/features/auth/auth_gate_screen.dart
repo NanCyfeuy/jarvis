@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
+import '../backup/backup_sheets.dart';
 import 'auth_controller.dart';
 
 class AuthGateScreen extends StatefulWidget {
@@ -254,6 +255,12 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                       key: const Key('on_device_start_button'),
                       onPressed: start,
                       child: const Text('Start'),
+                    ),
+                    const SizedBox(height: 4),
+                    TextButton(
+                      key: const Key('on_device_restore_button'),
+                      onPressed: () => startRestore(context, controller),
+                      child: const Text('Restore a backup'),
                     ),
                   ],
                 ),

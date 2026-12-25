@@ -19,6 +19,11 @@ import traceback
 from contextlib import closing
 from pathlib import Path
 
+# A restored backup waits next to the database under this name until the next start.
+RESTORE_SUFFIX = ".restore"
+# The data that a backup replaced, kept until the server has started with the backup.
+_REPLACED_SUFFIX = ".replaced"
+
 _REVISION = re.compile(r"^(down_)?revision\b[^=\n]*=\s*(.+)$", re.MULTILINE)
 
 
@@ -92,14 +97,47 @@ def prepare_database(database: Path, migrations_dir: Path) -> bool:
 
     config = Config()
     config.set_main_option("script_location", str(migrations_dir).replace("%", "%%"))
-    real_url = os.environ["DATABASE_URL"]
+    real_url = os.environ.get("DATABASE_URL")
     os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{working_copy.as_posix()}"
     try:
         command.upgrade(config, "head")
     finally:
-        os.environ["DATABASE_URL"] = real_url
+        if real_url is None:
+            del os.environ["DATABASE_URL"]
+        else:
+            os.environ["DATABASE_URL"] = real_url
     working_copy.replace(database)
     return True
+
+
+def _move_database(source: Path, target: Path) -> None:
+    # An unfinished change waits in the journal. It belongs to its own database only.
+    journal = source.with_name(source.name + "-journal")
+    target_journal = target.with_name(target.name + "-journal")
+    target_journal.unlink(missing_ok=True)
+    if journal.exists():
+        journal.replace(target_journal)
+    source.replace(target)
+
+
+def _apply_restore(database: Path) -> None:
+    restored = database.with_name(database.name + RESTORE_SUFFIX)
+    if restored.exists():
+        if database.exists():
+            _move_database(database, database.with_name(database.name + _REPLACED_SUFFIX))
+        _move_database(restored, database)
+
+
+def _undo_restore(database: Path) -> None:
+    replaced = database.with_name(database.name + _REPLACED_SUFFIX)
+    if replaced.exists():
+        _move_database(replaced, database)
+
+
+def _finish_restore(database: Path) -> None:
+    replaced = database.with_name(database.name + _REPLACED_SUFFIX)
+    replaced.with_name(replaced.name + "-journal").unlink(missing_ok=True)
+    replaced.unlink(missing_ok=True)
 
 
 def _describe_failure(error: BaseException) -> dict[str, object]:
@@ -121,10 +159,11 @@ def run() -> None:
     error_file = data_dir / "server-error.json"
     address_file.unlink(missing_ok=True)
     error_file.unlink(missing_ok=True)
+    database = data_dir / "jarvis.db"
+    started = False
     try:
         if shutil.disk_usage(data_dir).free < 20 * 1024 * 1024:
             raise StartError("The phone is almost full. Free at least 20 MB, then try again.")
-        database = data_dir / "jarvis.db"
         app_key = secrets.token_urlsafe(32)
         os.environ.update(
             DATABASE_URL=f"sqlite+aiosqlite:///{database.as_posix()}",
@@ -132,23 +171,34 @@ def run() -> None:
             JARVIS_ON_DEVICE="true",
             JARVIS_APP_KEY=app_key,
         )
+        _apply_restore(database)
         prepare_database(database, Path(os.environ["JARVIS_MIGRATIONS_DIR"]))
 
         import uvicorn
 
         from app.main import app
 
+        class Server(uvicorn.Server):
+            async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+                nonlocal started
+                await super().startup(sockets)
+                if self.started:
+                    started = True
+                    _finish_restore(database)
+
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
             listener.bind(("127.0.0.1", 0))  # A fixed port could be taken by another app first.
-            server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
+            server = Server(uvicorn.Config(app, log_level="warning", access_log=False))
             _write_json(
                 address_file,
                 {"start_id": start_id, "port": listener.getsockname()[1], "app_key": app_key},
             )
             server.run(sockets=[listener])
-            if not server.started:
+            if not started:
                 raise RuntimeError("The server stopped while it was starting")
     except BaseException as error:
+        if not started:
+            _undo_restore(database)
         _write_json(error_file, {"start_id": start_id, **_describe_failure(error)})
         raise
     finally:
