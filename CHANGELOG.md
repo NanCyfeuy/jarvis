@@ -11,6 +11,9 @@ All notable changes to JARVIS are documented in this file.
 - The Android app contains the backend and supports 64-bit ARM phones only. Build it with `mobile/tool/build_apk.py`.
 - Android no longer copies the app's data to its cloud backup.
 
+### Fixed
+- A custom reminder time suggested after 23:00 was in the past, because the date was still today.
+
 ## [0.6.0] - 2026-12-25
 
 A full Finance section, repeating reminders, a calendar week, and account management. The backend is now tested on PostgreSQL as well as SQLite.
