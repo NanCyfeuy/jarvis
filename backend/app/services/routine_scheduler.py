@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import or_, select, update
@@ -29,6 +29,7 @@ def _compute_scheduled_start_utc(
     user_timezone: str,
     quiet_hours: dict[str, Any] | None = None,
     window_minutes: int = 15,
+    catch_up: bool = False,
 ) -> datetime | None:
     if not routine.is_enabled or routine.trigger_type != "schedule":
         return None
@@ -59,11 +60,16 @@ def _compute_scheduled_start_utc(
         microsecond=0,
     )
 
-    delta_sec = (now_local - scheduled_local).total_seconds()
-    if not (0 <= delta_sec < window_minutes * 60):
-        return None
-
     scheduled_start_utc = scheduled_local.astimezone(UTC)
+    delta_sec = (now_local - scheduled_local).total_seconds()
+    if delta_sec < 0:
+        return None
+    if delta_sec >= window_minutes * 60:
+        # A routine that was made or changed after its time did not miss it.
+        changed_at = ensure_utc(routine.updated_at)
+        if not catch_up or changed_at is None or changed_at > scheduled_start_utc:
+            return None
+
     if routine.last_run_at is not None:
         last_run_utc = ensure_utc(routine.last_run_at)
         if last_run_utc is not None and last_run_utc >= scheduled_start_utc:
@@ -100,6 +106,11 @@ async def run_due_scheduled_routines(
     user_id: str | None = None,
     window_minutes: int = 15,
 ) -> list[RoutineRunOut]:
+    """Run the routines whose time has come.
+
+    A phone that was off or asleep runs a missed one later on the same day. A server is always
+    on, so there a missed one stays missed.
+    """
     effective_now = ensure_utc(now_utc) or utcnow()
 
     stmt = select(Routine).where(
@@ -127,6 +138,7 @@ async def run_due_scheduled_routines(
             user_timezone=user_tz,
             quiet_hours=quiet_hours,
             window_minutes=window_minutes,
+            catch_up=settings.jarvis_on_device,
         )
         if scheduled_start_utc is not None:
             due_targets.append((routine.id, routine.user_id, scheduled_start_utc))
@@ -172,6 +184,47 @@ async def run_due_scheduled_routines(
             )
 
     return executed
+
+
+async def get_next_wake_up(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    now_utc: datetime | None = None,
+) -> datetime:
+    """Return when the phone has to start the server again if the app stays closed.
+
+    That is the next routine, or the start of the next day: recurring transactions, the briefing,
+    and the alarms of repeating reminders change with the date.
+    """
+    effective_now = ensure_utc(now_utc) or utcnow()
+    pref = await get_or_create_preference(db, user_id)
+    zone, _ = resolve_timezone(pref.timezone)
+    now_local = effective_now.astimezone(zone)
+    today = now_local.date()
+
+    wake_ups = [datetime.combine(today + timedelta(days=1), time(), tzinfo=zone)]
+    routines = await db.execute(
+        select(Routine).where(
+            Routine.user_id == user_id,
+            Routine.is_enabled.is_(True),
+            Routine.trigger_type == "schedule",
+        )
+    )
+    for routine in routines.scalars():
+        waiting = _compute_scheduled_start_utc(
+            routine, now_utc=effective_now, user_timezone=pref.timezone, catch_up=True
+        )
+        if waiting is not None:  # Held back by quiet hours.
+            return effective_now
+        if not _HHMM_RE.fullmatch(routine.schedule_time or ""):
+            continue
+        start = datetime.combine(today, time.fromisoformat(routine.schedule_time), tzinfo=zone)
+        if start > now_local and (
+            not routine.schedule_days or today.weekday() in routine.schedule_days
+        ):
+            wake_ups.append(start)
+    return min(wake_ups).astimezone(UTC)
 
 
 async def routine_scheduler_loop(

@@ -35,7 +35,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         scheduler_task: asyncio.Task[None] | None = None
         if cfg.jarvis_routine_scheduler_enabled and cfg.jarvis_env != "test":
             scheduler_task = asyncio.create_task(
-                routine_scheduler_loop(db_session_factory, cfg, stop_event)
+                routine_scheduler_loop(
+                    db_session_factory,
+                    cfg,
+                    stop_event,
+                    tick_lock=application.state.routine_tick_lock,
+                )
             )
         application.state.routine_scheduler_task = scheduler_task
         try:
@@ -60,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.settings = cfg
     application.state.db_engine = db_engine
     application.state.db_session_factory = db_session_factory
+    application.state.routine_tick_lock = asyncio.Lock()
     application.state.vision_rate_limiter = SlidingWindowRateLimiter()
 
     if cfg.jarvis_on_device:
