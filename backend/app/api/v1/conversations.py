@@ -45,7 +45,7 @@ async def list_conversations_endpoint(
     db: DbSessionDep,
     current_user: CurrentUserDep,
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=1_000_000_000),
 ) -> ConversationListResponse:
     return await list_conversations(db, current_user.id, limit=limit, offset=offset)
 

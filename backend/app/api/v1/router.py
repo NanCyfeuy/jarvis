@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api.v1.actions import router as actions_router
 from app.api.v1.audit_logs import router as audit_logs_router
@@ -19,8 +19,11 @@ from app.api.v1.reminders import router as reminders_router
 from app.api.v1.routines import router as routines_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.vision import router as vision_router
+from app.core.input_guard import reject_unstorable_text
 
-api_v1_router = APIRouter(prefix="/api/v1", tags=["v1"])
+api_v1_router = APIRouter(
+    prefix="/api/v1", tags=["v1"], dependencies=[Depends(reject_unstorable_text)]
+)
 
 
 @api_v1_router.get("/info")
