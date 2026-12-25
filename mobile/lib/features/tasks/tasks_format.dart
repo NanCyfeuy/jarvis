@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
+import '../finance/recurring_screen.dart' show formatRecurrence;
 
 String formatLocalDateTime(DateTime dt) {
   final local = dt.toLocal();
@@ -25,6 +27,14 @@ String formatRelativeDateTime(DateTime dt) {
     -1 => 'Yesterday $time',
     _ => formatLocalDateTime(local),
   };
+}
+
+/// Label of a reminder rule, e.g. `Weekly` or `Every 3 days`.
+String formatRepeat(String rule) {
+  final repeat = ReminderItem.parseRepeat(rule);
+  return repeat == null
+      ? rule
+      : formatRecurrence(repeat.frequency, repeat.interval);
 }
 
 /// Date picker followed by time picker; null when either one is cancelled.
