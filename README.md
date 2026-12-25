@@ -8,11 +8,11 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 
 ---
 
-## Key Capabilities (`v0.5.0`)
+## Key Capabilities (`v0.6.0`)
 
 ### Core Intelligence & Autonomy
 - **Self-Hostable & Privacy-First:** Single-user default (`ALLOW_SIGNUP=false`) with `user_id`-scoped multi-tenant schema, Argon2 password hashing, JWT access/refresh rotation, and Fernet encryption at rest for API keys and OAuth tokens.
-- **Dual-Mode Database:** Zero-Docker SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose and reversible Alembic migrations (`0001`–`0005`).
+- **Dual-Mode Database:** Zero-Docker SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose and reversible Alembic migrations (`0001`–`0008`).
 - **Multi-Provider BYOK LLM Adapter:** Supports **Google Gemini**, **OpenAI**, **Anthropic**, **OpenRouter**, and local keyless **Ollama** across `smart` and `fast` slots (text, tool calling, reasoning signatures, and multimodal image analysis).
 - **Supervised Autonomy (Levels 0–4):** Low-risk explicit actions execute with one-tap **Undo**; destructive, batch, implicit memory, vision-extracted, and external write actions always require explicit confirmation via inline **Approval Cards** (`Approve` / `Edit` / `Reject`) with immutable **Audit Logs**.
 
@@ -22,12 +22,12 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 - **On-Device Voice & Background Sync:** Zero-cost Android/Web Speech-to-Text (`speech_to_text`), Text-to-Speech (`flutter_tts`) with auto-read toggle, Android scheduled local reminder alarms, and `WorkManager` periodic background sync.
 
 ### Connected Workspace
-- **Google Calendar:** Dual-mode connector supporting OAuth2 Google Calendar REST v3 (read + approval-gated write) and read-only RFC 5545 `.ics` feeds, conflict detection, and Home agenda merge.
+- **Google Calendar:** Dual-mode connector supporting OAuth2 Google Calendar REST v3 (read + approval-gated write) and read-only RFC 5545 `.ics` feeds, repeating events, a week view with overlaps, and the Home agenda.
 - **Gmail Intelligence:** Search, read, and summarize inbox threads, extract deadlines/tasks strictly as `pending` proposals, and create drafts or send emails through CRLF-hardened Approval Cards.
 - **Google Drive & Notion (Read-Only):** Search and read Docs/Slides/Sheets/text files in Google Drive and pages/blocks in Notion directly from Chat assistant tools.
 
 ### Personal Digital Control Center
-- **Personal Finance:** Decimal-accurate (`Numeric(14, 2)`) expense/income tracking, deterministic auto-categorization, monthly budgets with Daily Briefing over-budget/warning alerts, savings goals, 6 assistant tools, and Home `Finance Snapshot` card.
+- **Personal Finance:** Decimal-accurate (`Numeric(14, 2)`) expense/income tracking, deterministic auto-categorization, multiple wallets with transfers, custom categories, recurring transactions, statistics and a calendar, CSV export, monthly budgets with Daily Briefing alerts, savings goals, assistant tools, and a Home `Finance Snapshot` card.
 - **Camera & Visual Input:** Snap or pick photos of receipts, notes, or documents (`JPEG`/`PNG`/`WEBP`, magic-byte verified, 5 MiB limit) from Chat or 1-tap `Scan Receipt` on Home to extract `pending` transactions, tasks, reminders, or memories.
 - **User-Defined Routines & Scheduler:** Built-in idempotent presets (*Morning Kickoff*, *Evening Wrap-Up*, *Weekly Review*), custom multi-step pipelines across Tasks/Calendar/Gmail/Finance/Briefing, `dry_run` preview, `auto_execute` trusted automation vs approval gates, and an automatic `asyncio` server-side routine scheduler (`POST /api/v1/routines/run-due`).
 
@@ -44,16 +44,16 @@ Jarvis/
 │   │   ├── models/           # SQLAlchemy ORM models
 │   │   ├── schemas/          # Pydantic v2 contracts & validators
 │   │   └── services/         # Domain logic, LLM adapter, Autonomy Engine, Routine Scheduler
-│   ├── alembic/              # Reversible schema migrations (0001–0005)
+│   ├── alembic/              # Reversible schema migrations (0001–0008)
 │   ├── scripts/smoke_e2e.py  # Cross-process real HTTP/SSE end-to-end smoke check
-│   └── tests/                # Pytest async test suite (260 tests)
+│   └── tests/                # Pytest async test suite, on SQLite and PostgreSQL
 ├── mobile/                   # Flutter Android-first & Web client
-│   ├── lib/                  # 4-tab Command Center (Home, Chat, Tasks, Profile)
-│   └── test/                 # Flutter unit & widget test suite (141 tests)
+│   ├── lib/                  # Command Center (Home, Chat, Tasks, Finance, Profile)
+│   └── test/                 # Flutter unit & widget test suite
 ├── docs/                     # Architecture, API spec, deploy guide, design assets, PRD
 ├── docker-compose.yml        # FastAPI + PostgreSQL (pgvector) production stack
 ├── render.yaml               # One-click Docker deployment blueprint
-├── CHANGELOG.md              # Release history (v0.1.0 – v0.5.0)
+├── CHANGELOG.md              # Release history (v0.1.0 – v0.6.0)
 └── .env.example              # Environment configuration template
 ```
 
@@ -105,14 +105,17 @@ Without a release key the APK is signed with the debug key of your machine. That
 ## Verification & Testing
 
 ```bash
-# Backend lint & test suite (260 tests)
+# Backend lint & test suite
 uv run --project backend ruff check backend
 uv run --project backend pytest backend
+
+# The same suite on a PostgreSQL server; the user must be allowed to create databases
+TEST_POSTGRES_URL=postgresql+asyncpg://user:password@localhost:5432/postgres uv run --project backend pytest backend
 
 # Cross-process real HTTP/SSE end-to-end smoke test (uvicorn + temp SQLite + stub LLM)
 uv run --project backend python backend/scripts/smoke_e2e.py
 
-# Mobile static analysis & test suite (141 tests)
+# Mobile static analysis & test suite
 cd mobile
 flutter analyze
 flutter test
@@ -123,7 +126,9 @@ flutter test
 ## Documentation
 - [Technical Architecture](docs/ARCHITECTURE.md)
 - [Phase 1 Specification & API Contract](docs/PHASE1_SPEC.md)
+- [Finance API](docs/FINANCE_API.md)
 - [Free Cloud Deployment Guide](docs/DEPLOY_FREE.md)
+- [Signing the Android APK](docs/ANDROID_SIGNING.md)
 - [Changelog](CHANGELOG.md)
 - [Product Requirements Document](docs/ref/PRD%20Jarvis.md)
 

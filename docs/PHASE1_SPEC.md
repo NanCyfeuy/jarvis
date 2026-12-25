@@ -80,7 +80,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 |---|---|---|
 | `GET` | `/api/v1/conversations` | Lists user conversations, most recent first: `last_message_at` (or `created_at` when there are no messages) `DESC`, then `created_at DESC`, `id DESC`. Paged with `limit` (1-200, default 50) and `offset`; returns `items` and `total`. |
 | `POST` | `/api/v1/conversations` | Creates a new conversation (optional `title`). |
-| `GET` | `/api/v1/conversations/{id}` | Returns conversation metadata and one page of messages in ascending `(created_at, id)` order: the newest `limit` (1-500, default 100), or those directly before the message given by `before`. `has_more` is true while earlier messages exist; `total_messages` counts all of them. A `before` that is not a message of this conversation returns `400 INVALID_CURSOR`. |
+| `GET` | `/api/v1/conversations/{id}` | Returns conversation metadata and one page of messages in ascending `(created_at, id)` order: the newest `limit` (1-500, default 100), or those directly before the message given by `before`. `has_more` is true while earlier messages exist; `total_messages` counts all of them. A `before` that is not a message of this conversation returns `400 INVALID_CURSOR`. Every message has `actions`: what the assistant did or proposed there, with the present state and title. |
 | `DELETE` | `/api/v1/conversations/{id}` | Deletes a conversation and its messages. |
 | `POST` | `/api/v1/conversations/{id}/messages` | Sends a user message and responds with `text/event-stream` (SSE). |
 
