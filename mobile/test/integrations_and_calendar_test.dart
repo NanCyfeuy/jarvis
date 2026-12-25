@@ -515,7 +515,10 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final home = HomeController(apiClient: api);
+      final home = HomeController(
+        apiClient: api,
+        clock: () => DateTime.utc(2026, 12, 22, 2).toLocal(),
+      );
 
       await tester.pumpWidget(
         MaterialApp(
