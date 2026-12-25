@@ -3,6 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.autonomy import ActionProposalOut
+
 
 class ConversationCreate(BaseModel):
     title: str | None = Field(default=None, max_length=255)
@@ -33,6 +35,8 @@ class MessageOut(BaseModel):
     role: str
     content: str
     metadata: dict[str, Any] | None = None
+    # What the assistant did or proposed in this message.
+    actions: list[ActionProposalOut] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

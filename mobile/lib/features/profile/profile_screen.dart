@@ -1763,7 +1763,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       children: [
         OutlinedButton(
           key: const Key('profile_sign_out_button'),
-          onPressed: auth.logout,
+          onPressed: auth.isSigningOut ? null : auth.logout,
           style: OutlinedButton.styleFrom(
             backgroundColor: tokens.semanticDangerSurface,
             foregroundColor: tokens.semanticDanger,
@@ -1774,8 +1774,8 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             padding: const EdgeInsets.symmetric(horizontal: 12),
           ),
-          child: const Text(
-            'Sign Out',
+          child: Text(
+            auth.isSigningOut ? 'Signing out...' : 'Sign Out',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
