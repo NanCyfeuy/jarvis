@@ -122,57 +122,65 @@ class FinanceController extends ChangeNotifier {
     _errorMessage = null;
     _safeNotify();
 
-    String? failure;
+    final (walletFailure, categoryFailure) = await (
+      _loadWallets(generation),
+      _loadCategories(generation),
+    ).wait;
+    if (generation != _loadGeneration) {
+      return;
+    }
+    _errorMessage = walletFailure ?? categoryFailure;
+    _isLoading = false;
+    _safeNotify();
+  }
+
+  /// Returns what went wrong, or null.
+  Future<String?> _loadWallets(int generation) async {
     try {
       final decoded = await _apiClient.getJson(
         '$_basePath/wallets',
         queryParameters: const {'include_archived': 'true'},
       );
       if (generation != _loadGeneration) {
-        return;
+        return null;
       }
       if (decoded is! Map<String, dynamic>) {
-        failure = 'Unexpected response from the server';
-      } else {
-        _wallets = _parseList(decoded['items'], WalletItem.fromJson);
-        _totals = _parseList(decoded['totals'], WalletTotal.fromJson);
-        _hasLoaded = true;
+        return 'Unexpected response from the server';
       }
+      _wallets = _parseList(decoded['items'], WalletItem.fromJson);
+      _totals = _parseList(decoded['totals'], WalletTotal.fromJson);
+      _hasLoaded = true;
+      return null;
     } on ApiException catch (e) {
-      failure = e.message;
+      return e.message;
     } catch (e) {
-      failure = e.toString();
+      return e.toString();
     }
+  }
 
+  /// Returns what went wrong, or null.
+  Future<String?> _loadCategories(int generation) async {
     try {
       final decoded = await _apiClient.getJson('$_basePath/categories');
       if (generation != _loadGeneration) {
-        return;
+        return null;
       }
       if (decoded is! Map<String, dynamic>) {
-        failure ??= 'Unexpected response from the server';
-      } else {
-        _categories = _parseList(
-          decoded['items'],
-          FinanceCategoryItem.fromJson,
-        );
+        return 'Unexpected response from the server';
       }
+      _categories = _parseList(decoded['items'], FinanceCategoryItem.fromJson);
+      return null;
     } on ApiException catch (e) {
       if (e.statusCode == 404) {
-        _categories = _builtinCategories;
-      } else {
-        failure ??= e.message;
+        if (generation == _loadGeneration) {
+          _categories = _builtinCategories;
+        }
+        return null;
       }
+      return e.message;
     } catch (e) {
-      failure ??= e.toString();
+      return e.toString();
     }
-
-    if (generation != _loadGeneration) {
-      return;
-    }
-    _errorMessage = failure;
-    _isLoading = false;
-    _safeNotify();
   }
 
   Future<String?> _write(Future<void> Function() action) async {
