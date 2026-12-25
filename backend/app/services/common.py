@@ -1,13 +1,13 @@
 from datetime import UTC, datetime, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.core.input_guard import to_utc
+
 
 def ensure_utc(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt.astimezone(UTC)
+    return to_utc(dt)
 
 
 def resolve_timezone(tz_name: str | None) -> tuple[tzinfo, str]:

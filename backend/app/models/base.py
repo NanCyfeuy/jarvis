@@ -6,6 +6,8 @@ from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
+from app.core.input_guard import to_utc
+
 
 def generate_uuid() -> str:
     return str(uuid.uuid4())
@@ -31,7 +33,7 @@ class UtcDateTime(TypeDecorator[datetime]):
 def _as_utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    return to_utc(value)
 
 
 class TimestampMixin:
