@@ -141,7 +141,7 @@ async def get_transfers(
     wallet_id: str | None = None,
     month: str | None = None,
     limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=1_000_000_000),
 ) -> TransferListResponse:
     return await list_transfers(
         db,
@@ -202,7 +202,7 @@ async def get_transactions(
     end_date: datetime | None = None,
     q: str | None = None,
     limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=1_000_000_000),
 ) -> TransactionListResponse:
     return await list_transactions(
         db,
