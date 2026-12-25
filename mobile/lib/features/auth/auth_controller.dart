@@ -226,8 +226,17 @@ class AuthController extends ChangeNotifier {
 
   Future<void> restartApp() => _onDeviceServer.restartApp();
 
+  /// The user may have changed a routine, so the background job has to ask the
+  /// server again when it has something to do.
+  Future<void> forgetNextWakeUp() async {
+    if (isOnDevice) {
+      await _storage.writeNextWakeUp(null).catchError((_) {});
+    }
+  }
+
   Future<void> _openOnDevice({String? username}) async {
     _bootstrapErrorDetails = null;
+    await forgetNextWakeUp();
     try {
       final address = await _onDeviceServer.start();
       _apiClient.appKey = address.appKey;
@@ -244,6 +253,11 @@ class AuthController extends ChangeNotifier {
       await _storage.writeServerMode(ServerMode.onDevice);
       _bootstrapError = null;
       _phase = AuthPhase.authenticated;
+      unawaited(
+        _backgroundSyncScheduler
+            .schedulePeriodicSync(onDevice: true)
+            .catchError((_) {}),
+      );
     } on OnDeviceStartException catch (e) {
       _bootstrapError = e.message;
       _bootstrapErrorDetails = e.details;

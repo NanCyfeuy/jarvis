@@ -70,7 +70,9 @@ There is no username or password in this mode. `POST /api/v1/auth/on-device`, av
 
 The background job (WorkManager, already used) changes from 30 to 15 minutes, the shortest interval Android allows, and no longer requires a network in this mode. Android may delay it to save battery, so a routine can run late.
 
-Today a routine more than 15 minutes late is skipped. In on-device mode a missed routine runs once if it is still the same day.
+On a server, a routine more than 15 minutes late is skipped. In on-device mode a missed routine runs once if it is still the same day and the routine was not changed after its time.
+
+Starting the server costs a few seconds of work, so most runs of the job do not. `POST /api/v1/routines/device-work` finishes what is due and answers with `next_wake_up_at`: the next routine, or the start of the next day. Until then the job ends at once. The app forgets that time whenever the user leaves it, because a routine may have changed.
 
 **To verify first:** starting Python from the background job when the app is fully closed, and sharing the running server when it is not. If that does not work, routines run at the next app start, and a notification at the routine's time opens the app.
 

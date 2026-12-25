@@ -178,6 +178,14 @@ class RoutineRunOut(BaseModel):
     created_at: datetime
 
 
+class DeviceWorkResponse(BaseModel):
+    """What the background job of the app did, and when the next one has something to do."""
+
+    routine_runs: int
+    transactions_created: int
+    next_wake_up_at: datetime
+
+
 class RoutineRunListResponse(BaseModel):
     items: list[RoutineRunOut]
     total: int
