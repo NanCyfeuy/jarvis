@@ -7,6 +7,7 @@ from app.schemas.auth import (
     LoginRequest,
     LogoutRequest,
     LogoutResponse,
+    OnDeviceSignInRequest,
     PasswordChangeRequest,
     RefreshTokenRequest,
     RegisterRequest,
@@ -52,6 +53,15 @@ async def login(
     settings: SettingsDep,
 ) -> TokenResponse:
     return await auth_service.login_user(db, req, settings)
+
+
+@router.post("/on-device", response_model=TokenResponse)
+async def on_device_sign_in(
+    req: OnDeviceSignInRequest,
+    db: DbSessionDep,
+    settings: SettingsDep,
+) -> TokenResponse:
+    return await auth_service.sign_in_on_device(db, req, settings)
 
 
 @router.post("/refresh", response_model=TokenResponse)
