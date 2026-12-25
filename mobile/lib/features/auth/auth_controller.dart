@@ -426,17 +426,18 @@ class AuthController extends ChangeNotifier {
   /// away from the user's clock. The account is usable without this, so a
   /// failure leaves UTC, which Profile can change.
   Future<void> _useDeviceTimeZone() async {
-    try {
+    Future<void> send() async {
       final name = await _deviceTimeZone();
-      if (name == null) {
-        return;
+      if (name != null) {
+        await _apiClient.patchJson(
+          '/api/v1/preferences',
+          body: <String, dynamic>{'timezone': name},
+        );
       }
-      await _apiClient
-          .patchJson(
-            '/api/v1/preferences',
-            body: <String, dynamic>{'timezone': name},
-          )
-          .timeout(const Duration(seconds: 5));
+    }
+
+    try {
+      await send().timeout(const Duration(seconds: 5));
     } catch (_) {}
   }
 
