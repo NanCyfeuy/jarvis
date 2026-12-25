@@ -4,6 +4,14 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
+JARVIS can now run on the phone alone: no server, no account, and no internet connection needed. A server still works as before.
+
+### Upgrading from 0.6.0
+- **Android:** install the new APK over the old one. An app that uses a server keeps using it. 32-bit phones are no longer supported.
+- **Server:** no new migrations.
+
 ### Added
 - **On-device mode:** the Android app can keep all data on the phone and work without a server and without an internet connection. See `docs/ON_DEVICE.md`.
 - **On-device mode, app closed:** reminders ring on time. A notification at the time of a routine opens the app, which runs it; a missed routine still runs once later on the same day. If the phone lets closed apps work, routines, recurring transactions, and the daily briefing also go on without opening it.
@@ -16,6 +24,12 @@ All notable changes to JARVIS are documented in this file.
 
 ### Fixed
 - A custom reminder time suggested after 23:00 was in the past, because the date was still today.
+
+### Known limits
+- Data on the phone stays on that phone; there is no sync. Make a backup and keep it somewhere else.
+- When the app was fully closed, it takes about 4 seconds to open.
+- Some phones stop closed apps to save battery. There a routine runs when its notification is tapped, and recurring transactions are recorded, with the right date, when the app is opened.
+- Google sign-in on the phone is experimental: it has automated tests but was not yet tried against Google from a phone. Connections to language models from the phone have not been tried on a real phone either.
 
 ## [0.6.0] - 2026-12-25
 
