@@ -158,6 +158,7 @@ def launcher_env(tmp_path: Path) -> dict[str, str]:
         "JARVIS_MIGRATIONS_DIR": str(_MIGRATIONS),
         "JARVIS_JWT_SECRET": "on-device-test-secret-0123456789",
         "JARVIS_ENCRYPTION_KEY": "on-device-test-encryption-key",
+        "JARVIS_START_ID": "start-1",
         "JARVIS_ROUTINE_SCHEDULER_ENABLED": "false",
         "PYTHONPATH": str(_BACKEND_DIR),
     }
@@ -179,6 +180,7 @@ class _Launcher:
             assert self.process.poll() is None, self.process.stderr.read().decode()
             try:
                 address = json.loads((self.data / "server.json").read_text())
+                assert address["start_id"] == "start-1"
                 client = httpx.Client(
                     base_url=f"http://127.0.0.1:{address['port']}",
                     headers={"X-Jarvis-App-Key": address["app_key"]},
@@ -232,6 +234,7 @@ def test_data_from_a_newer_app_is_left_alone(launcher_env: dict[str, str]) -> No
     assert launcher.process.returncode != 0
     error = json.loads((data / "server-error.json").read_text())
     assert "newer version" in error["message"]
+    assert error["start_id"] == "start-1"
     assert not (data / "server.json").exists()
     assert (data / "jarvis.db").read_bytes() == before
 
