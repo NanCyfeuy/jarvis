@@ -182,10 +182,14 @@ void main() {
       final reminder = ReminderItem.fromJson({
         'id': 'r1',
         'title': 'Call',
-        'remind_at': now.add(const Duration(hours: 1)).toIso8601String(),
+        // The plugin compares it with the real clock.
+        'remind_at': DateTime.now()
+            .add(const Duration(hours: 1))
+            .toUtc()
+            .toIso8601String(),
         'status': 'scheduled',
       });
-      await service.syncReminders([reminder], now: now);
+      await service.syncReminders([reminder]);
       expect(pending, hasLength(4));
 
       await service.setRoutineAlerts(plan([_routine('b')]));
