@@ -129,6 +129,30 @@ void main() {
     },
   );
 
+  test('the calendar card lists all-day events first', () async {
+    now = DateTime(2026, 12, 1, 9);
+    Map<String, dynamic> event(String id, String start, String end, bool day) =>
+        {'id': id, 'summary': id, 'start': start, 'end': end, 'all_day': day};
+    server.bodies['/calendar/events'] = {
+      'connected': true,
+      'items': [
+        event(
+          'timed',
+          DateTime(2026, 12, 1, 10).toUtc().toIso8601String(),
+          DateTime(2026, 12, 1, 11).toUtc().toIso8601String(),
+          false,
+        ),
+        event('day', '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', true),
+        event('past', '2026-11-30T00:00:00Z', '2026-12-01T00:00:00Z', true),
+      ],
+      'total': 3,
+    };
+    final home = newController();
+    await home.load();
+
+    expect(home.todayEvents.map((event) => event.id), ['day', 'timed']);
+  });
+
   test('a category request that fails alone marks only finance', () async {
     server.failing.add('/finance/categories');
     final home = newController();

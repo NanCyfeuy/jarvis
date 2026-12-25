@@ -83,6 +83,19 @@ class HomeController extends ChangeNotifier {
   DashboardSummary? get summary => _summary;
   DailyBriefingItem? get briefing => _briefing;
   CalendarEventsSnapshot? get calendarEvents => _calendarEvents;
+
+  /// The events of the calendar card: those on the day they were asked for,
+  /// all-day events first.
+  List<CalendarEventItem> get todayEvents {
+    final day = _calendarDay ?? _today();
+    final events = (_calendarEvents?.items ?? const <CalendarEventItem>[])
+        .where((event) => event.isOn(day));
+    return [
+      ...events.where((event) => event.allDay),
+      ...events.where((event) => !event.allDay),
+    ];
+  }
+
   FinanceSummaryItem? get financeSummary => _financeSummary;
   List<FinanceCategoryItem> get financeCategories =>
       List<FinanceCategoryItem>.unmodifiable(_financeCategories);
