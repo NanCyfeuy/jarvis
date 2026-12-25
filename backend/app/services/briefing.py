@@ -26,6 +26,7 @@ from app.services.finance import get_finance_summary
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
 from app.services.preference import get_or_create_preference
+from app.services.reminder import find_upcoming_reminders
 
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -159,17 +160,15 @@ async def _collect_briefing_context(
     )
     unscheduled_tasks = list((await db.execute(unscheduled_query)).scalars().all())
 
-    reminders_query = (
-        select(Reminder)
-        .where(
-            Reminder.user_id == user_id,
-            Reminder.status == "scheduled",
-            Reminder.remind_at >= current_utc,
-            Reminder.remind_at <= current_utc + timedelta(hours=24),
-        )
-        .order_by(Reminder.remind_at.asc())
+    due_reminders = await find_upcoming_reminders(
+        db,
+        user_id,
+        Reminder.status == "scheduled",
+        zone=zone,
+        now=current_utc,
+        window=timedelta(hours=24),
     )
-    upcoming_reminders = list((await db.execute(reminders_query)).scalars().all())
+    upcoming_reminders = [reminder for _, reminder in due_reminders]
 
     approvals_query = (
         select(func.count())
@@ -269,7 +268,7 @@ async def _collect_briefing_context(
     if upcoming_reminders:
         rem_count = len(upcoming_reminders)
         soon_cutoff = current_utc + timedelta(hours=4)
-        has_soon = any(_as_utc(rem.remind_at) <= soon_cutoff for rem in upcoming_reminders)
+        has_soon = any(due <= soon_cutoff for due, _ in due_reminders)
         rem_severity: InsightSeverity = "medium" if has_soon else "low"
         candidates.append(
             ProactiveInsightOut(

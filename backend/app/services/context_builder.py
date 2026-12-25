@@ -43,7 +43,7 @@ async def build_chat_messages(
         try:
             user_tz = ZoneInfo(cleaned_tz)
             tz_label = user_tz.key
-        except (ZoneInfoNotFoundError, KeyError, ValueError):
+        except (ZoneInfoNotFoundError, KeyError, ValueError, OSError):
             user_tz = UTC
             tz_label = "UTC"
 
@@ -140,7 +140,8 @@ async def build_chat_messages(
     if upcoming_reminders:
         workload_lines.append("Upcoming reminders (next 24h):")
         for r in upcoming_reminders:
-            workload_lines.append(f"- {r.title} at {r.remind_at.isoformat()}")
+            due = r.next_occurrences[0] if r.next_occurrences else r.remind_at
+            workload_lines.append(f"- {r.title} at {due.isoformat()}")
 
     workload_section = "\n\nWorkload Snapshot:\n" + "\n".join(workload_lines)
 

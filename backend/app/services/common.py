@@ -16,5 +16,6 @@ def resolve_timezone(tz_name: str | None) -> tuple[tzinfo, str]:
         return UTC, "UTC"
     try:
         return ZoneInfo(cleaned), cleaned
-    except (ZoneInfoNotFoundError, KeyError, ValueError):
+    except (ZoneInfoNotFoundError, KeyError, ValueError, OSError):
+        # OSError: a name such as "America" is a directory in the zone database.
         return UTC, "UTC"

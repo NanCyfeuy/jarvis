@@ -1,10 +1,12 @@
-from datetime import UTC, datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, tzinfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.productivity import Reminder, Task
+from app.models.user import UserPreference
 from app.schemas.reminder import (
     ReminderCreate,
     ReminderListResponse,
@@ -12,7 +14,78 @@ from app.schemas.reminder import (
     ReminderUpdate,
 )
 from app.services.audit import record_audit_log
-from app.services.common import ensure_utc
+from app.services.common import ensure_utc, resolve_timezone
+from app.services.reminder_recurrence import (
+    month_day_on,
+    next_occurrences,
+    parse_stored_rule,
+)
+
+_LISTED_OCCURRENCES = 7
+_FINISHING_STATUSES = ("completed", "dismissed")
+
+
+async def get_user_zone(db: AsyncSession, user_id: str) -> tzinfo:
+    """The user's time zone, read without creating or committing a preference row."""
+    result = await db.execute(
+        select(UserPreference.timezone).where(UserPreference.user_id == user_id)
+    )
+    return resolve_timezone(result.scalar_one_or_none())[0]
+
+
+def to_reminder_out(reminder: Reminder, zone: tzinfo, now: datetime) -> ReminderOut:
+    out = ReminderOut.model_validate(reminder)
+    if out.status == "scheduled":
+        out.next_occurrences = next_occurrences(
+            out.remind_at,
+            out.recurrence_rule,
+            zone,
+            after=now,
+            count=_LISTED_OCCURRENCES,
+        )
+    return out
+
+
+async def find_upcoming_reminders(
+    db: AsyncSession,
+    user_id: str,
+    *conditions: ColumnElement[bool],
+    zone: tzinfo,
+    now: datetime,
+    window: timedelta,
+) -> list[tuple[datetime, Reminder]]:
+    """Reminders due between ``now`` and ``now + window``, soonest first.
+
+    Each is paired with the time it is due. A repeating reminder that was missed
+    is due at its next repeat.
+    """
+    end = now + window
+    in_window = (Reminder.remind_at >= now) & (Reminder.remind_at <= end)
+    missed_repeat = (
+        (Reminder.status == "scheduled")
+        & Reminder.recurrence_rule.is_not(None)
+        & (Reminder.remind_at < now)
+    )
+    result = await db.execute(
+        select(Reminder)
+        .where(Reminder.user_id == user_id, in_window | missed_repeat, *conditions)
+        .order_by(Reminder.remind_at.asc())
+    )
+
+    upcoming: list[tuple[datetime, Reminder]] = []
+    for reminder in result.scalars().all():
+        due = ensure_utc(reminder.remind_at)
+        assert due is not None
+        if due < now:
+            following = next_occurrences(
+                due, reminder.recurrence_rule, zone, after=now, count=1
+            )
+            if not following or following[0] > end:
+                continue
+            due = following[0]
+        upcoming.append((due, reminder))
+    upcoming.sort(key=lambda pair: pair[0])
+    return upcoming
 
 
 async def list_reminders(
@@ -25,47 +98,82 @@ async def list_reminders(
     upcoming_hours: int | None = None,
     limit: int = 100,
 ) -> ReminderListResponse:
-    query = select(Reminder).where(Reminder.user_id == user_id)
-    count_query = select(func.count()).select_from(Reminder).where(Reminder.user_id == user_id)
-
+    filters: list[ColumnElement[bool]] = []
     if status_filter is not None:
-        query = query.where(Reminder.status == status_filter)
-        count_query = count_query.where(Reminder.status == status_filter)
-
+        filters.append(Reminder.status == status_filter)
     if from_time is not None:
-        f_time = ensure_utc(from_time)
-        query = query.where(Reminder.remind_at >= f_time)
-        count_query = count_query.where(Reminder.remind_at >= f_time)
-
+        filters.append(Reminder.remind_at >= ensure_utc(from_time))
     if to_time is not None:
-        t_time = ensure_utc(to_time)
-        query = query.where(Reminder.remind_at <= t_time)
-        count_query = count_query.where(Reminder.remind_at <= t_time)
+        filters.append(Reminder.remind_at <= ensure_utc(to_time))
+
+    zone = await get_user_zone(db, user_id)
+    now_utc = datetime.now(UTC)
 
     if upcoming_hours is not None:
-        now_utc = datetime.now(UTC)
-        end_utc = now_utc + timedelta(hours=upcoming_hours)
-        upcoming_filter = (Reminder.remind_at >= now_utc) & (Reminder.remind_at <= end_utc)
-        query = query.where(upcoming_filter)
-        count_query = count_query.where(upcoming_filter)
-
-    total_result = await db.execute(count_query)
-    total = total_result.scalar() or 0
-
-    if from_time is None and to_time is None and upcoming_hours is None:
-        now_utc = datetime.now(UTC)
-        is_upcoming = (Reminder.status == "scheduled") & (Reminder.remind_at >= now_utc)
-        query = query.order_by(
-            case((is_upcoming, 0), else_=1).asc(),
-            case((is_upcoming, Reminder.remind_at)).asc(),
-            Reminder.remind_at.desc(),
+        upcoming = await find_upcoming_reminders(
+            db,
+            user_id,
+            *filters,
+            zone=zone,
+            now=now_utc,
+            window=timedelta(hours=upcoming_hours),
         )
+        rows = [reminder for _, reminder in upcoming]
+        total = len(rows)
+        if limit >= 0:
+            rows = rows[:limit]
     else:
-        query = query.order_by(Reminder.remind_at.asc())
-    query = query.limit(limit)
-    result = await db.execute(query)
-    items = [ReminderOut.model_validate(row) for row in result.scalars().all()]
+        query = select(Reminder).where(Reminder.user_id == user_id, *filters)
+        count_query = (
+            select(func.count())
+            .select_from(Reminder)
+            .where(Reminder.user_id == user_id, *filters)
+        )
+        total = (await db.execute(count_query)).scalar() or 0
+        if from_time is None and to_time is None:
+            rows = await _upcoming_first(db, query, zone=zone, now=now_utc, limit=limit)
+        else:
+            result = await db.execute(query.order_by(Reminder.remind_at.asc()).limit(limit))
+            rows = list(result.scalars().all())
+
+    items = [to_reminder_out(row, zone, now_utc) for row in rows]
     return ReminderListResponse(items=items, total=total)
+
+
+async def _upcoming_first(
+    db: AsyncSession,
+    query: Select[tuple[Reminder]],
+    *,
+    zone: tzinfo,
+    now: datetime,
+    limit: int,
+) -> list[Reminder]:
+    """Scheduled reminders that are still due by next time, then the rest, newest first."""
+    may_be_due = (Reminder.status == "scheduled") & (
+        (Reminder.remind_at >= now) | Reminder.recurrence_rule.is_not(None)
+    )
+    candidates = (await db.execute(query.where(may_be_due))).scalars().all()
+
+    upcoming: list[tuple[datetime, Reminder]] = []
+    for reminder in candidates:
+        following = next_occurrences(
+            reminder.remind_at, reminder.recurrence_rule, zone, after=now, count=1
+        )
+        if following:
+            upcoming.append((following[0], reminder))
+    upcoming.sort(key=lambda pair: pair[0])
+    rows = [reminder for _, reminder in upcoming]
+    if limit >= 0:
+        rows = rows[:limit]
+        if len(rows) == limit:
+            return rows
+
+    others = await db.execute(
+        query.where(Reminder.id.not_in([reminder.id for _, reminder in upcoming]))
+        .order_by(Reminder.remind_at.desc())
+        .limit(limit - len(rows) if limit >= 0 else limit)
+    )
+    return rows + list(others.scalars().all())
 
 
 async def create_reminder(
@@ -90,6 +198,7 @@ async def create_reminder(
                 },
             )
 
+    zone = await get_user_zone(db, user_id)
     reminder = Reminder(
         user_id=user_id,
         task_id=req.task_id,
@@ -97,6 +206,7 @@ async def create_reminder(
         remind_at=ensure_utc(req.remind_at),
         recurrence_rule=req.recurrence_rule,
     )
+    _anchor_monthly_rule(reminder, zone)
     db.add(reminder)
     await db.flush()
     if record_audit:
@@ -116,7 +226,54 @@ async def create_reminder(
         await db.refresh(reminder)
     else:
         await db.flush()
-    return ReminderOut.model_validate(reminder)
+    return to_reminder_out(reminder, zone, datetime.now(UTC))
+
+
+def _anchor_monthly_rule(
+    reminder: Reminder,
+    zone: tzinfo,
+    *,
+    previous_rule: str | None = None,
+    time_changed: bool = False,
+) -> None:
+    """Give a monthly rule the day of the month it repeats on.
+
+    The previous day is kept when the reminder's local date is that day, or the
+    last day of a month too short for it.
+    """
+    rule = parse_stored_rule(reminder.recurrence_rule)
+    if rule is None or rule.frequency != "monthly":
+        return
+    previous = parse_stored_rule(previous_rule)
+    previous_day = previous.by_month_day if previous is not None else None
+    # A day sent back unchanged along with a new time does not override that time.
+    if rule.by_month_day is not None and not (
+        time_changed and rule.by_month_day == previous_day
+    ):
+        return
+
+    remind_at = ensure_utc(reminder.remind_at)
+    assert remind_at is not None
+    try:
+        local = remind_at.astimezone(zone).date()
+    except OverflowError:
+        # At the edge of the calendar the local date does not exist; use the UTC date.
+        local = remind_at.date()
+    day = local.day
+    if previous_day is not None and month_day_on(previous_day, local) == local.day:
+        day = previous_day
+    reminder.recurrence_rule = replace(rule, by_month_day=day).format()
+
+
+def _move_to_next_repeat(reminder: Reminder, zone: tzinfo, now: datetime) -> None:
+    remind_at = ensure_utc(reminder.remind_at)
+    assert remind_at is not None
+    following = next_occurrences(
+        remind_at, reminder.recurrence_rule, zone, after=max(now, remind_at), count=1
+    )
+    if following:
+        reminder.remind_at = following[0]
+        reminder.status = "scheduled"
 
 
 async def update_reminder(
@@ -157,6 +314,11 @@ async def update_reminder(
                 },
             )
 
+    zone = await get_user_zone(db, user_id)
+    previous_status = reminder.status
+    previous_rule = reminder.recurrence_rule
+    previous_remind_at = ensure_utc(reminder.remind_at)
+
     non_nullable = {"title", "remind_at", "status"}
     for field_name in fields_to_set:
         val = getattr(req, field_name)
@@ -165,6 +327,14 @@ async def update_reminder(
         if field_name == "remind_at" and val is not None:
             val = ensure_utc(val)
         setattr(reminder, field_name, val)
+
+    time_changed = ensure_utc(reminder.remind_at) != previous_remind_at
+    if time_changed or "recurrence_rule" in fields_to_set or req.status is not None:
+        _anchor_monthly_rule(
+            reminder, zone, previous_rule=previous_rule, time_changed=time_changed
+        )
+    if previous_status == "scheduled" and req.status in _FINISHING_STATUSES:
+        _move_to_next_repeat(reminder, zone, datetime.now(UTC))
 
     if record_audit:
         await record_audit_log(
@@ -184,7 +354,7 @@ async def update_reminder(
         await db.refresh(reminder)
     else:
         await db.flush()
-    return ReminderOut.model_validate(reminder)
+    return to_reminder_out(reminder, zone, datetime.now(UTC))
 
 
 async def delete_reminder(
