@@ -113,7 +113,7 @@ class TasksController extends ChangeNotifier {
         .where(
           (reminder) =>
               reminder.status == 'scheduled' &&
-              reminder.remindAt.toUtc().isAfter(nowUtc),
+              (reminder.isRepeating || reminder.remindAt.toUtc().isAfter(nowUtc)),
         )
         .length;
   }
@@ -199,7 +199,8 @@ class TasksController extends ChangeNotifier {
   void _sortReminders() {
     final now = DateTime.now().toUtc();
     bool upcoming(ReminderItem r) =>
-        r.status == 'scheduled' && !r.remindAt.toUtc().isBefore(now);
+        r.status == 'scheduled' &&
+        (r.isRepeating || !r.remindAt.toUtc().isBefore(now));
     _reminders = List<ReminderItem>.of(_reminders)
       ..sort((a, b) {
         final aUpcoming = upcoming(a);
@@ -207,7 +208,7 @@ class TasksController extends ChangeNotifier {
           return aUpcoming ? -1 : 1;
         }
         return aUpcoming
-            ? a.remindAt.compareTo(b.remindAt)
+            ? a.nextTime.compareTo(b.nextTime)
             : b.remindAt.compareTo(a.remindAt);
       });
   }
@@ -489,6 +490,7 @@ class TasksController extends ChangeNotifier {
     required String title,
     required DateTime remindAt,
     String? taskId,
+    String? recurrenceRule,
   }) async {
     final trimmedTitle = title.trim();
     if (trimmedTitle.isEmpty) {
@@ -506,6 +508,7 @@ class TasksController extends ChangeNotifier {
         'remind_at': remindAt.toUtc().toIso8601String(),
         if (taskId != null && taskId.trim().isNotEmpty)
           'task_id': taskId.trim(),
+        'recurrence_rule': ?recurrenceRule,
       };
       final decoded = await _apiClient.postJson(
         '/api/v1/reminders',
@@ -590,14 +593,16 @@ class TasksController extends ChangeNotifier {
     }
   }
 
-  Future<void> dismissReminder(ReminderItem reminder) async {
-    await updateReminder(reminder.id, const <String, dynamic>{
+  /// Skips one occurrence of a repeating reminder. Returns the reminder from
+  /// the reply, or null when the change failed.
+  Future<ReminderItem?> dismissReminder(ReminderItem reminder) {
+    return updateReminder(reminder.id, const <String, dynamic>{
       'status': 'dismissed',
     });
   }
 
-  Future<void> completeReminder(ReminderItem reminder) async {
-    await updateReminder(reminder.id, const <String, dynamic>{
+  Future<ReminderItem?> completeReminder(ReminderItem reminder) {
+    return updateReminder(reminder.id, const <String, dynamic>{
       'status': 'completed',
     });
   }

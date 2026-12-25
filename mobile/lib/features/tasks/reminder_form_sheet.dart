@@ -27,9 +27,34 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
   /// Null keeps the time the reminder already has.
   late _TimePreset? _preset = widget.reminder == null ? _TimePreset.in1h : null;
   DateTime? _customTime;
+  late final String? _initialRepeat = _repeatChoice(
+    widget.reminder?.recurrenceRule,
+  );
+
+  /// The rule of the selected repeat chip; null does not repeat.
+  late String? _repeat = _initialRepeat;
   String? _titleError;
   String? _error;
   bool _submitting = false;
+
+  static const List<(String?, String, String)> _repeatOptions = [
+    (null, 'none', 'Does not repeat'),
+    ('FREQ=DAILY', 'daily', 'Daily'),
+    ('FREQ=WEEKLY', 'weekly', 'Weekly'),
+    ('FREQ=MONTHLY', 'monthly', 'Monthly'),
+  ];
+
+  /// A plain daily, weekly, or monthly rule selects its chip, whatever day of
+  /// the month the server added; any other rule is kept as it is.
+  static String? _repeatChoice(String? rule) {
+    if (rule == null || rule.isEmpty) {
+      return null;
+    }
+    final repeat = ReminderItem.parseRepeat(rule);
+    return repeat != null && repeat.interval == 1
+        ? 'FREQ=${repeat.frequency.toUpperCase()}'
+        : rule;
+  }
 
   bool get _editing => widget.reminder != null;
   String get _keyPrefix => _editing ? 'edit_reminder' : 'create_reminder';
@@ -43,7 +68,7 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
   Future<void> _pickCustomTime() async {
     final picked = await pickLocalDateTime(
       context,
-      current: _customTime ?? widget.reminder?.remindAt,
+      current: _customTime ?? widget.reminder?.nextTime,
       pastRange: const Duration(days: 1),
     );
     if (picked != null && mounted) {
@@ -104,6 +129,7 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
         if (remindAt != null) 'remind_at': remindAt.toIso8601String(),
         if (remindAt != null && reminder.status != 'scheduled')
           'status': 'scheduled',
+        if (_repeat != _initialRepeat) 'recurrence_rule': _repeat,
       };
       if (changes.isEmpty) {
         closeSheet(context);
@@ -117,6 +143,7 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
         ? await widget.controller.createReminder(
             title: title,
             remindAt: remindAt!,
+            recurrenceRule: _repeat,
           )
         : await widget.controller.updateReminder(reminder.id, changes!);
     if (!mounted) {
@@ -151,11 +178,23 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     );
   }
 
+  Widget _repeatChip(String? rule, String key, String label) {
+    return ChoiceChip(
+      key: Key('${_keyPrefix}_repeat_$key'),
+      label: Text(label),
+      selected: _repeat == rule,
+      onSelected: _submitting
+          ? null
+          : (_) => setState(() => _repeat = rule),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final reminder = widget.reminder;
+    final initialRepeat = _initialRepeat;
 
     return TasksSheetBody(
       children: [
@@ -183,11 +222,18 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
         const SheetSectionLabel('Remind At'),
         if (reminder != null) ...[
           Text(
-            'Current: ${formatLocalDateTime(reminder.remindAt)}',
+            'Current: ${formatLocalDateTime(reminder.nextTime)}',
             style: textTheme.bodyMedium?.copyWith(
               fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
             ),
           ),
+          if (reminder.isMissed)
+            Text(
+              'Due since ${formatRelativeDateTime(reminder.remindAt)}',
+              style: textTheme.bodyMedium?.copyWith(
+                color: tokens.semanticWarning,
+              ),
+            ),
           const SizedBox(height: 8),
         ],
         Wrap(
@@ -210,6 +256,21 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
               selected: _preset == _TimePreset.custom,
               onSelected: _submitting ? null : (_) => _pickCustomTime(),
             ),
+          ],
+        ),
+        const SheetSectionLabel('Repeat'),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (rule, key, label) in _repeatOptions)
+              _repeatChip(rule, key, label),
+            if (initialRepeat != null &&
+                _repeatOptions.every((option) => option.$1 != initialRepeat))
+              _repeatChip(
+                initialRepeat,
+                'custom',
+                formatRepeat(initialRepeat),
+              ),
           ],
         ),
         if (_error != null) ...[

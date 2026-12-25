@@ -1512,7 +1512,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
-                                      _formatClock(reminders[i].remindAt),
+                                      _formatClock(reminders[i].nextTime),
                                       style: textTheme.labelMedium?.copyWith(
                                         color: tokens.semanticSuccess,
                                         fontFeatures: const [

@@ -25,6 +25,16 @@ int reminderNotificationId(String reminderId) {
   return id == 0 ? 1 : id;
 }
 
+/// Most alarms one reminder can hold, one per coming time.
+const int kMaxAlarmsPerReminder = 7;
+
+/// Most alarms a sync sets, to stay under the Android limit.
+const int kMaxReminderAlarms = 300;
+
+/// Stable id of the alarm for the [index]th coming time of a reminder.
+int reminderAlarmId(String reminderId, int index) =>
+    reminderNotificationId(index == 0 ? reminderId : '$reminderId#$index');
+
 abstract class ReminderNotificationScheduler {
   Future<void> initialize();
 
@@ -57,10 +67,17 @@ abstract class ReminderNotificationScheduler {
   ReminderNotificationPermissionStatus get permissionStatus;
 }
 
-bool _isActiveFutureReminder(ReminderItem reminder, DateTime referenceNow) {
-  return reminder.status == 'scheduled' &&
-      reminder.remindAt.toUtc().isAfter(referenceNow.toUtc());
+List<DateTime> _alarmTimes(ReminderItem reminder, DateTime referenceNow) {
+  if (reminder.status != 'scheduled') {
+    return const <DateTime>[];
+  }
+  return reminder
+      .upcomingTimes(referenceNow)
+      .take(kMaxAlarmsPerReminder)
+      .toList(growable: false);
 }
+
+typedef _Alarm = ({ReminderItem reminder, int index, DateTime time});
 
 class LocalReminderNotificationService
     implements ReminderNotificationScheduler {
@@ -81,6 +98,9 @@ class LocalReminderNotificationService
 
   final FlutterLocalNotificationsPlugin _plugin;
   final Set<String> _scheduledIds = <String>{};
+
+  /// Counts cancellations per reminder, so that work started earlier stops.
+  final Map<String, int> _generations = <String, int>{};
   bool _initialized = false;
   bool _hasPromptedPermission = false;
   ReminderNotificationPermissionStatus _permissionStatus =
@@ -244,23 +264,15 @@ class LocalReminderNotificationService
     }
   }
 
-  Future<void> _scheduleSingle(
-    ReminderItem reminder,
-    AndroidScheduleMode scheduleMode, {
-    required int expectedEpoch,
-  }) async {
-    if (_cancelEpoch != expectedEpoch) {
-      return;
-    }
-    final scheduledDate = tz.TZDateTime.from(
-      reminder.remindAt.toUtc(),
-      tz.UTC,
-    );
-    final notificationId = reminderNotificationId(reminder.id);
+  /// Returns false when the platform refused the alarm.
+  Future<bool> _scheduleAlarm(
+    _Alarm alarm,
+    AndroidScheduleMode scheduleMode,
+  ) async {
     try {
       await _plugin.zonedSchedule(
-        id: notificationId,
-        scheduledDate: scheduledDate,
+        id: reminderAlarmId(alarm.reminder.id, alarm.index),
+        scheduledDate: tz.TZDateTime.from(alarm.time, tz.UTC),
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             _channelId,
@@ -272,17 +284,50 @@ class LocalReminderNotificationService
         ),
         androidScheduleMode: scheduleMode,
         title: 'JARVIS Reminder',
-        body: reminder.title,
-        payload: reminder.id,
+        body: alarm.reminder.title,
+        payload: alarm.reminder.id,
       );
+      return true;
+    } catch (error) {
+      // The reminder drops out of the synced count, which the app reports.
+      debugPrint('Unable to schedule a reminder alarm: $error');
+      return false;
+    }
+  }
+
+  /// Sets [alarms] in order. A reminder counts as synced when all of its alarms
+  /// were set.
+  Future<void> _scheduleAlarms(
+    List<_Alarm> alarms,
+    AndroidScheduleMode scheduleMode, {
+    required int expectedEpoch,
+    required bool Function(String reminderId) isCancelled,
+  }) async {
+    final failed = <String>{};
+    for (final alarm in alarms) {
       if (_cancelEpoch != expectedEpoch) {
-        await _cancelNotificationId(notificationId);
-        _scheduledIds.remove(reminder.id);
         return;
       }
-      _scheduledIds.add(reminder.id);
-    } catch (_) {
-      _scheduledIds.remove(reminder.id);
+      final reminderId = alarm.reminder.id;
+      if (isCancelled(reminderId)) {
+        continue;
+      }
+      final scheduled = await _scheduleAlarm(alarm, scheduleMode);
+      if (_cancelEpoch != expectedEpoch) {
+        await _cancelNotificationId(reminderAlarmId(reminderId, alarm.index));
+        _scheduledIds.remove(reminderId);
+        return;
+      }
+      // A cancellation made meanwhile reaches the platform after this alarm.
+      if (isCancelled(reminderId)) {
+        continue;
+      }
+      if (!scheduled) {
+        failed.add(reminderId);
+        _scheduledIds.remove(reminderId);
+      } else if (!failed.contains(reminderId)) {
+        _scheduledIds.add(reminderId);
+      }
     }
   }
 
@@ -311,7 +356,8 @@ class LocalReminderNotificationService
 
   Future<void> _cancelAllScheduled() async {
     final idsToCancel = <int>{
-      for (final id in _scheduledIds) reminderNotificationId(id),
+      for (final id in _scheduledIds)
+        for (var i = 0; i < kMaxAlarmsPerReminder; i++) reminderAlarmId(id, i),
     };
     final pending = await _pendingRequests();
     for (final request in pending) {
@@ -339,17 +385,21 @@ class LocalReminderNotificationService
       return;
     }
     final referenceNow = (now ?? DateTime.now()).toUtc();
-    if (!_isActiveFutureReminder(reminder, referenceNow)) {
-      await cancelReminder(reminder.id);
+    // Clears every alarm first, so none is left over from an earlier rule.
+    final cleared = cancelReminder(reminder.id);
+    final generation = _generations[reminder.id];
+    bool isCancelled(String id) => _generations[id] != generation;
+    await cleared;
+    if (_cancelEpoch != startEpoch) {
+      return;
+    }
+    final times = _alarmTimes(reminder, referenceNow);
+    if (times.isEmpty) {
       return;
     }
 
     final granted = await _ensurePermission(allowPrompt: true);
-    if (_cancelEpoch != startEpoch) {
-      return;
-    }
-    if (!granted) {
-      await cancelReminder(reminder.id);
+    if (_cancelEpoch != startEpoch || !granted) {
       return;
     }
 
@@ -357,13 +407,24 @@ class LocalReminderNotificationService
     if (_cancelEpoch != startEpoch) {
       return;
     }
-    await _scheduleSingle(reminder, scheduleMode, expectedEpoch: startEpoch);
+    await _scheduleAlarms(
+      <_Alarm>[
+        for (var i = 0; i < times.length; i++)
+          (reminder: reminder, index: i, time: times[i]),
+      ],
+      scheduleMode,
+      expectedEpoch: startEpoch,
+      isCancelled: isCancelled,
+    );
   }
 
   @override
   Future<void> cancelReminder(String reminderId) async {
-    await _cancelNotificationId(reminderNotificationId(reminderId));
+    _generations[reminderId] = (_generations[reminderId] ?? 0) + 1;
     _scheduledIds.remove(reminderId);
+    for (var i = 0; i < kMaxAlarmsPerReminder; i++) {
+      await _cancelNotificationId(reminderAlarmId(reminderId, i));
+    }
   }
 
   @override
@@ -426,29 +487,36 @@ class LocalReminderNotificationService
     bool allowPermissionPrompt = true,
   }) async {
     final startEpoch = _cancelEpoch;
+    final startGenerations = Map<String, int>.of(_generations);
+    bool isCancelled(String id) => _generations[id] != startGenerations[id];
     await initialize();
     if (_cancelEpoch != startEpoch) {
       return;
     }
     final referenceNow = (now ?? DateTime.now()).toUtc();
-    final activeReminders = <ReminderItem>[];
-    final activeIds = <String>{};
-    final activeNotificationIds = <int>{};
+    final alarms = <_Alarm>[];
 
     for (final reminder in reminders) {
-      if (_isActiveFutureReminder(reminder, referenceNow)) {
-        activeReminders.add(reminder);
-        activeIds.add(reminder.id);
-        activeNotificationIds.add(reminderNotificationId(reminder.id));
-      } else {
-        await cancelReminder(reminder.id);
-        if (_cancelEpoch != startEpoch) {
-          return;
+      final times = _alarmTimes(reminder, referenceNow);
+      if (times.isNotEmpty) {
+        for (var i = 0; i < times.length; i++) {
+          alarms.add((reminder: reminder, index: i, time: times[i]));
         }
+        continue;
+      }
+      if (reminder.isRepeating) {
+        await cancelReminder(reminder.id);
+      } else {
+        // Extra alarms of an earlier rule are found in the pending list below.
+        await _cancelNotificationId(reminderNotificationId(reminder.id));
+        _scheduledIds.remove(reminder.id);
+      }
+      if (_cancelEpoch != startEpoch) {
+        return;
       }
     }
 
-    if (activeReminders.isEmpty) {
+    if (alarms.isEmpty) {
       await refreshPermissionStatus();
       if (_cancelEpoch != startEpoch) {
         return;
@@ -475,30 +543,43 @@ class LocalReminderNotificationService
       return;
     }
 
-    for (final reminder in activeReminders) {
-      if (_cancelEpoch != startEpoch) {
-        return;
-      }
-      await _scheduleSingle(reminder, scheduleMode, expectedEpoch: startEpoch);
-      if (_cancelEpoch != startEpoch) {
-        return;
-      }
+    alarms.sort((a, b) => a.time.compareTo(b.time));
+    final planned = alarms.take(kMaxReminderAlarms).toList(growable: false);
+    final plannedIds = <String>{for (final alarm in planned) alarm.reminder.id};
+    final plannedNotificationIds = <int>{
+      for (final alarm in planned)
+        reminderAlarmId(alarm.reminder.id, alarm.index),
+    };
+
+    await _scheduleAlarms(
+      planned,
+      scheduleMode,
+      expectedEpoch: startEpoch,
+      isCancelled: isCancelled,
+    );
+    if (_cancelEpoch != startEpoch) {
+      return;
     }
 
     final staleNotificationIds = <int>{};
     final staleIds = _scheduledIds
-        .where((id) => !activeIds.contains(id))
+        .where((id) => !plannedIds.contains(id) && !isCancelled(id))
         .toList(growable: false);
     for (final staleId in staleIds) {
-      staleNotificationIds.add(reminderNotificationId(staleId));
+      for (var i = 0; i < kMaxAlarmsPerReminder; i++) {
+        staleNotificationIds.add(reminderAlarmId(staleId, i));
+      }
       _scheduledIds.remove(staleId);
     }
     for (final request in pending) {
-      if (!activeNotificationIds.contains(request.id)) {
-        staleNotificationIds.add(request.id);
-        if (request.payload != null) {
-          _scheduledIds.remove(request.payload);
-        }
+      final reminderId = request.payload;
+      if (plannedNotificationIds.contains(request.id) ||
+          (reminderId != null && isCancelled(reminderId))) {
+        continue;
+      }
+      staleNotificationIds.add(request.id);
+      if (!plannedIds.contains(reminderId)) {
+        _scheduledIds.remove(reminderId);
       }
     }
     for (final staleNotificationId in staleNotificationIds) {
@@ -556,8 +637,9 @@ class InMemoryReminderNotificationScheduler
   @override
   Future<void> scheduleReminder(ReminderItem reminder, {DateTime? now}) async {
     final referenceNow = (now ?? DateTime.now()).toUtc();
-    if (_isActiveFutureReminder(reminder, referenceNow)) {
-      _scheduled[reminder.id] = reminder.remindAt.toUtc();
+    final times = _alarmTimes(reminder, referenceNow);
+    if (times.isNotEmpty) {
+      _scheduled[reminder.id] = times.first;
     } else if (_scheduled.containsKey(reminder.id)) {
       await cancelReminder(reminder.id);
     }
@@ -601,9 +683,10 @@ class InMemoryReminderNotificationScheduler
     final activeIds = <String>{};
 
     for (final reminder in reminders) {
-      if (_isActiveFutureReminder(reminder, referenceNow)) {
+      final times = _alarmTimes(reminder, referenceNow);
+      if (times.isNotEmpty) {
         activeIds.add(reminder.id);
-        _scheduled[reminder.id] = reminder.remindAt.toUtc();
+        _scheduled[reminder.id] = times.first;
       } else if (_scheduled.containsKey(reminder.id)) {
         await cancelReminder(reminder.id);
       }
