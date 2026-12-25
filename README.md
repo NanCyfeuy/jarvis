@@ -98,6 +98,7 @@ To build an Android release APK with a prefilled server URL:
 cd mobile
 flutter build apk --release --dart-define=JARVIS_DEFAULT_SERVER_URL=https://your-jarvis-host.example.com
 ```
+Without a release key the APK is signed with the debug key of your machine. That works for your own phone. To give the APK to others, see [Signing the Android APK](docs/ANDROID_SIGNING.md).
 
 ---
 
