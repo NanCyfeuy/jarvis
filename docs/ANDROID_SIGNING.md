@@ -27,8 +27,7 @@ The build reads `mobile/android/key.properties`, or the file that `JARVIS_KEY_PR
 
 ```bash
 export JARVIS_KEY_PROPERTIES=/absolute/path/to/key.properties
-cd mobile
-flutter build apk --release
+python mobile/tool/build_apk.py --release
 ```
 
 Without either file, the build uses the debug key of the machine.
@@ -36,7 +35,7 @@ Without either file, the build uses the debug key of the machine.
 Check the result with `apksigner` from the Android build tools:
 
 ```bash
-apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+apksigner verify --print-certs mobile/build/app/outputs/flutter-apk/app-release.apk
 ```
 
 ## Moving from v0.5.0 or older

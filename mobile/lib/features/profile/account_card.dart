@@ -18,6 +18,7 @@ class AccountCard extends StatelessWidget {
     if (user == null) {
       return const SizedBox.shrink();
     }
+    final onDevice = authController.isOnDevice;
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final labelStyle = textTheme.bodySmall?.copyWith(color: tokens.textMuted);
@@ -41,11 +42,13 @@ class AccountCard extends StatelessWidget {
         children: [
           Text('Account', style: textTheme.titleMedium),
           const SizedBox(height: JarvisSpacing.buttonGap),
-          Text('Username', style: labelStyle),
+          Text(onDevice ? 'Name' : 'Username', style: labelStyle),
           Text(user.username, style: textTheme.bodyLarge),
-          const SizedBox(height: JarvisSpacing.buttonGap),
-          Text('Email', style: labelStyle),
-          Text(user.email, style: textTheme.bodyLarge),
+          if (!onDevice) ...[
+            const SizedBox(height: JarvisSpacing.buttonGap),
+            Text('Email', style: labelStyle),
+            Text(user.email, style: textTheme.bodyLarge),
+          ],
           const SizedBox(height: JarvisSpacing.sectionGap),
           OutlinedButton(
             key: const Key('profile_account_edit'),
@@ -54,18 +57,20 @@ class AccountCard extends StatelessWidget {
               (_) => AccountEditSheet(authController: authController),
             ),
             style: buttonStyle,
-            child: const Text('Edit Account'),
+            child: Text(onDevice ? 'Edit Name' : 'Edit Account'),
           ),
-          const SizedBox(height: JarvisSpacing.buttonGap),
-          OutlinedButton(
-            key: const Key('profile_password_change'),
-            onPressed: () => showProfileSheet(
-              context,
-              (_) => PasswordChangeSheet(authController: authController),
+          if (!onDevice) ...[
+            const SizedBox(height: JarvisSpacing.buttonGap),
+            OutlinedButton(
+              key: const Key('profile_password_change'),
+              onPressed: () => showProfileSheet(
+                context,
+                (_) => PasswordChangeSheet(authController: authController),
+              ),
+              style: buttonStyle,
+              child: const Text('Change Password'),
             ),
-            style: buttonStyle,
-            child: const Text('Change Password'),
-          ),
+          ],
         ],
       ),
     );

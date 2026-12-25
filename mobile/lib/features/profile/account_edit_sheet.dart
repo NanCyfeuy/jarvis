@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/network/api_models.dart';
 import '../auth/auth_controller.dart';
@@ -25,6 +26,9 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
     text: _initialEmail,
   );
   final TextEditingController _password = TextEditingController();
+
+  /// On this phone the owner has a name, but no email or password.
+  late final bool _nameOnly = widget.authController.isOnDevice;
   bool _showSecrets = false;
   bool _saving = false;
   String? _error;
@@ -52,7 +56,9 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
       return;
     }
     final problem = username.isEmpty
-        ? 'Username is required.'
+        ? (_nameOnly ? 'Enter a name.' : 'Username is required.')
+        : _nameOnly
+        ? null
         : !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
         ? 'Enter a valid email address.'
         : _password.text.isEmpty
@@ -70,10 +76,14 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
     final messenger = ScaffoldMessenger.of(context);
     String? failure;
     try {
-      await widget.authController.updateAccount(
-        changes: changes,
-        currentPassword: _password.text,
-      );
+      if (_nameOnly) {
+        await widget.authController.renameOwner(username);
+      } else {
+        await widget.authController.updateAccount(
+          changes: changes,
+          currentPassword: _password.text,
+        );
+      }
     } on ApiException catch (e) {
       failure = e.message;
     } catch (e) {
@@ -100,37 +110,49 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
   @override
   Widget build(BuildContext context) {
     return ProfileFormSheet(
-      title: 'Edit Account',
+      title: _nameOnly ? 'Edit Name' : 'Edit Account',
       fields: [
         TextField(
           key: const Key('account_username_field'),
           controller: _username,
           autocorrect: false,
           enableSuggestions: false,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(labelText: 'Username'),
+          textInputAction: _nameOnly
+              ? TextInputAction.done
+              : TextInputAction.next,
+          onSubmitted: _nameOnly ? (_) => _save() : null,
+          inputFormatters: [
+            if (_nameOnly) LengthLimitingTextInputFormatter(100),
+          ],
+          decoration: InputDecoration(
+            labelText: _nameOnly ? 'Name' : 'Username',
+          ),
         ),
-        TextField(
-          key: const Key('account_email_field'),
-          controller: _email,
-          autocorrect: false,
-          enableSuggestions: false,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(labelText: 'Email'),
-        ),
-        TextField(
-          key: const Key('account_password_field'),
-          controller: _password,
-          obscureText: !_showSecrets,
-          autocorrect: false,
-          enableSuggestions: false,
-          onSubmitted: (_) => _save(),
-          decoration: const InputDecoration(labelText: 'Current password'),
-        ),
+        if (!_nameOnly)
+          TextField(
+            key: const Key('account_email_field'),
+            controller: _email,
+            autocorrect: false,
+            enableSuggestions: false,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'Email'),
+          ),
+        if (!_nameOnly)
+          TextField(
+            key: const Key('account_password_field'),
+            controller: _password,
+            obscureText: !_showSecrets,
+            autocorrect: false,
+            enableSuggestions: false,
+            onSubmitted: (_) => _save(),
+            decoration: const InputDecoration(labelText: 'Current password'),
+          ),
       ],
       showSecrets: _showSecrets,
-      onToggleSecrets: () => setState(() => _showSecrets = !_showSecrets),
+      onToggleSecrets: _nameOnly
+          ? null
+          : () => setState(() => _showSecrets = !_showSecrets),
       error: _error,
       errorKey: const Key('account_error'),
       saveKey: const Key('account_save'),
