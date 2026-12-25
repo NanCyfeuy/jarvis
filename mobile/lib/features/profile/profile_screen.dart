@@ -8,6 +8,7 @@ import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
 import 'account_card.dart';
 import 'audit_log_sheet.dart';
+import 'google_client_sheet.dart';
 import 'profile_controller.dart';
 import 'profile_sheet.dart';
 
@@ -1328,6 +1329,35 @@ class _ProfileScreenState extends State<ProfileScreen>
                     textStyle: textTheme.labelMedium,
                   ),
                   child: Text(oauthLabel),
+                ),
+              if (!isConnected && item.oauthClientEditable)
+                OutlinedButton(
+                  key: Key('integration_google_client_btn_${item.provider}'),
+                  onPressed: isBusy
+                      ? null
+                      : () => showProfileSheet(
+                          context,
+                          (_) => GoogleClientSheet(controller: controller),
+                        ),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: tokens.bgSurfaceRaised,
+                    foregroundColor: tokens.textPrimary,
+                    side: BorderSide(color: tokens.borderStrong),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(JarvisRadii.button),
+                    ),
+                    textStyle: textTheme.labelMedium,
+                  ),
+                  child: Text(
+                    item.oauthConfigured
+                        ? 'Change Google Client'
+                        : 'Set Up Google',
+                  ),
                 ),
               if (!isConnected &&
                   item.provider == 'google_calendar' &&

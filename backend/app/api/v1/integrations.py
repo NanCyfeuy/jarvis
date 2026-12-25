@@ -1,6 +1,6 @@
 import html
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, status
 from fastapi.responses import HTMLResponse
 
 from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
@@ -10,6 +10,7 @@ from app.schemas.integration import (
     IntegrationDisconnectResponse,
     IntegrationListResponse,
     OAuthAuthorizeResponse,
+    OAuthClientRequest,
 )
 from app.services.integration import (
     build_oauth_authorize_url,
@@ -17,6 +18,7 @@ from app.services.integration import (
     disconnect_integration,
     handle_oauth_callback,
     list_integrations,
+    save_google_client,
 )
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
@@ -31,13 +33,27 @@ async def get_integrations(
     return await list_integrations(db, current_user.id, settings)
 
 
+@router.put("/google/client", status_code=status.HTTP_204_NO_CONTENT)
+async def put_google_client(
+    req: OAuthClientRequest,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    settings: SettingsDep,
+) -> None:
+    await save_google_client(db, current_user.id, req, settings)
+
+
 @router.get("/{provider}/authorize", response_model=OAuthAuthorizeResponse)
 async def authorize_integration(
     provider: str,
+    request: Request,
     current_user: CurrentUserDep,
+    db: DbSessionDep,
     settings: SettingsDep,
 ) -> OAuthAuthorizeResponse:
-    return build_oauth_authorize_url(current_user.id, provider, settings)
+    return await build_oauth_authorize_url(
+        db, current_user.id, provider, settings, str(request.base_url)
+    )
 
 
 @router.get("/{oauth_family}/callback", response_model=None)

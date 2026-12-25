@@ -1067,6 +1067,7 @@ class IntegrationCatalogItem {
     required this.oauthFamily,
     required this.supportedAuthTypes,
     required this.oauthConfigured,
+    this.oauthClientEditable = false,
     required this.connection,
   });
 
@@ -1086,6 +1087,7 @@ class IntegrationCatalogItem {
       oauthFamily: (json['oauth_family'] ?? '').toString(),
       supportedAuthTypes: supportedAuthTypes,
       oauthConfigured: json['oauth_configured'] == true,
+      oauthClientEditable: json['oauth_client_editable'] == true,
       connection: rawConn is Map
           ? IntegrationConnectionItem.fromJson(_asStringMap(rawConn))
           : null,
@@ -1098,6 +1100,9 @@ class IntegrationCatalogItem {
   final String oauthFamily;
   final List<String> supportedAuthTypes;
   final bool oauthConfigured;
+
+  /// Whether the user enters the OAuth client in the app.
+  final bool oauthClientEditable;
   final IntegrationConnectionItem? connection;
 
   bool supportsAuthType(String authType) =>
@@ -1120,6 +1125,7 @@ class IntegrationCatalogItem {
       oauthFamily: oauthFamily ?? this.oauthFamily,
       supportedAuthTypes: supportedAuthTypes ?? this.supportedAuthTypes,
       oauthConfigured: oauthConfigured ?? this.oauthConfigured,
+      oauthClientEditable: oauthClientEditable,
       connection: clearConnection ? null : (connection ?? this.connection),
     );
   }
