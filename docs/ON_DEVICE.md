@@ -83,7 +83,9 @@ Losing or resetting the phone loses the data unless there is a backup file.
 - **Export:** Profile → Backup writes one `.jarvisbackup` file through the Android share sheet. It holds a consistent copy of the database and the encryption key, encrypted with a password the user chooses (Argon2 key derivation, authenticated encryption). A forgotten password cannot be recovered.
 - **Restore:** offered on the first screen and in Profile. The file is checked completely before anything is replaced, and the current data is kept until the restored server has started. Backups from older versions are migrated; backups from newer versions are refused with a message.
 - **Reminder:** the app shows a notice when the last backup is older than 30 days.
-- **Moving from a server:** a script creates the same file from a SQLite server database that has exactly one account.
+- **Moving from a server:** `uv run python scripts/make_backup.py <database> <new file>`, run in `backend/`, creates the same file from a SQLite server database that has exactly one account.
+
+The file is encrypted with AES-256-GCM and an Argon2id key; `backend/app/services/backup.py` describes the layout. Sessions are left out. A restored backup is stored next to the database as `jarvis.db.restore`, and the next start swaps it in. The replaced data stays as `jarvis.db.replaced` until that start has succeeded and comes back if it fails. API keys and account credentials are encrypted again with the key of the new phone.
 
 ## 9. Online services
 

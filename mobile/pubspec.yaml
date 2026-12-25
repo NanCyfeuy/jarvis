@@ -48,6 +48,7 @@ dependencies:
   path_provider: ^2.1.5
   # Pinned: it decides the Python version and with it the Android wheels in tool/build_apk.py.
   serious_python: 6.2.0
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:

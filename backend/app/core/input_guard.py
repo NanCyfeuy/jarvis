@@ -35,7 +35,9 @@ async def reject_unstorable_text(request: Request) -> None:
         "\x00" not in value
         for value in (*request.query_params.values(), *map(str, request.path_params.values()))
     )
-    body = await request.body()
+    # A file is not text, and its route limits how much of it goes into memory.
+    is_file = request.headers.get("content-type") == "application/octet-stream"
+    body = b"" if is_file else await request.body()
     # JSON can only carry these characters as escapes, so most bodies are not parsed twice.
     lowered = body.lower()
     if storable and (b"\\ud" in lowered or b"\\u0000" in lowered):
