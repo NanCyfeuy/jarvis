@@ -91,7 +91,7 @@ The file is encrypted with AES-256-GCM and an Argon2id key; `backend/app/service
 
 - **Language models:** unchanged, with the user's own API key.
 - **Calendar links (ICS) and Notion token:** unchanged.
-- **Google sign-in:** the user's own OAuth client, entered in the app instead of in server settings. It has to be of the type *Desktop app*: Google supports the loopback redirect for that type and has [blocked it for Android clients](https://developers.google.com/identity/protocols/oauth2/resources/loopback-migration). The redirect uses the current port, and PKCE is added. **To verify:** the full flow from the phone's browser back to the app.
+- **Google sign-in:** the user's own OAuth client, entered in the app instead of in server settings. It has to be of the type *Desktop app*: Google supports the loopback redirect for that type and has [blocked it for Android clients](https://developers.google.com/identity/protocols/oauth2/resources/loopback-migration). The redirect uses the current port, and PKCE is added. The client is stored encrypted in the database, so a backup holds it. While the consent screen of the Google project has the status *Testing*, Google ends each sign-in after seven days. **To verify:** the full flow from the phone's browser back to the app.
 - **Notion OAuth:** not offered in this mode; the token covers it.
 
 ## 10. Work packages
