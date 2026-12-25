@@ -1625,6 +1625,14 @@ class RoutineRunStepResultItem {
   final Map<String, dynamic> data;
 }
 
+/// One page of a routine's run history; [total] counts all of its runs.
+class RoutineRunPage {
+  const RoutineRunPage({required this.items, required this.total});
+
+  final List<RoutineRunItem> items;
+  final int total;
+}
+
 class RoutineRunItem {
   const RoutineRunItem({
     required this.id,

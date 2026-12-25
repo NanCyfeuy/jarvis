@@ -23,6 +23,9 @@ class HomeController extends ChangeNotifier {
   List<RoutineItem> _routines = const <RoutineItem>[];
   List<RoutinePresetItem> _routinePresets = const <RoutinePresetItem>[];
   RoutineRunItem? _lastRoutineRun;
+  // Counts local changes to the routines, so that a reload which started before
+  // one of them does not put the old list back.
+  int _routinesRevision = 0;
   bool _isRefreshingBriefing = false;
   bool _isSubmittingRoutine = false;
   bool? _smartSlotConfigured;
@@ -216,26 +219,40 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  Future<List<RoutineItem>> _requestRoutines() async {
+    final decoded = await _apiClient.getJson('/api/v1/routines');
+    if (decoded is! Map<String, dynamic>) {
+      return const <RoutineItem>[];
+    }
+    final rawItems = decoded['items'];
+    if (rawItems is! List) {
+      return const <RoutineItem>[];
+    }
+    return rawItems
+        .whereType<Map>()
+        .map(
+          (item) => RoutineItem.fromJson(
+            item.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
+        .toList();
+  }
+
   Future<List<RoutineItem>> _fetchRoutines() async {
     try {
-      final decoded = await _apiClient.getJson('/api/v1/routines');
-      if (decoded is! Map<String, dynamic>) {
-        return const <RoutineItem>[];
-      }
-      final rawItems = decoded['items'];
-      if (rawItems is! List) {
-        return const <RoutineItem>[];
-      }
-      return rawItems
-          .whereType<Map>()
-          .map(
-            (item) => RoutineItem.fromJson(
-              item.map((k, v) => MapEntry(k.toString(), v)),
-            ),
-          )
-          .toList();
+      return await _requestRoutines();
     } catch (_) {
       return const <RoutineItem>[];
+    }
+  }
+
+  /// Reloads after a change; a failed request keeps the list already shown.
+  Future<void> _refreshRoutines() async {
+    try {
+      _routines = await _requestRoutines();
+      _routinesRevision++;
+    } catch (e) {
+      debugPrint('Could not reload routines: $e');
     }
   }
 
@@ -266,6 +283,7 @@ class HomeController extends ChangeNotifier {
     _isLoading = true;
     _errorMessage = null;
     _safeNotify();
+    final routinesRevision = _routinesRevision;
 
     try {
       final results = await Future.wait<dynamic>([
@@ -304,7 +322,9 @@ class HomeController extends ChangeNotifier {
       _calendarEvents = results[5] as CalendarEventsSnapshot?;
       _financeSummary = results[6] as FinanceSummaryItem?;
       _financeCategories = results[7] as List<FinanceCategoryItem>;
-      _routines = results[8] as List<RoutineItem>;
+      if (routinesRevision == _routinesRevision) {
+        _routines = results[8] as List<RoutineItem>;
+      }
       _routinePresets = results[9] as List<RoutinePresetItem>;
       _errorMessage = null;
     } on ApiException catch (e) {
@@ -484,6 +504,7 @@ class HomeController extends ChangeNotifier {
     try {
       await _apiClient.postJson('/api/v1/routines/presets/$slug/install');
       _routines = await _fetchRoutines();
+      _routinesRevision++;
       return true;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -497,9 +518,11 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  /// False when another routine is still being saved. A refused request throws,
+  /// so that the form can show the reason.
   Future<bool> createCustomRoutine({
     required String name,
-    required List<String> stepTypes,
+    required List<RoutineStepItem> steps,
     String triggerType = 'manual',
     String? scheduleTime,
     List<int>? scheduleDays,
@@ -508,7 +531,6 @@ class HomeController extends ChangeNotifier {
       return false;
     }
     _isSubmittingRoutine = true;
-    _errorMessage = null;
     _safeNotify();
 
     try {
@@ -520,28 +542,81 @@ class HomeController extends ChangeNotifier {
           'schedule_time': trimmedScheduleTime,
         if (scheduleDays != null && scheduleDays.isNotEmpty)
           'schedule_days': scheduleDays,
-        'steps': stepTypes
-            .map(
-              (t) => <String, dynamic>{
-                'step_type': t,
-                'config': <String, dynamic>{},
-              },
-            )
-            .toList(),
+        'steps': steps.map((step) => step.toJson()).toList(),
       };
-      await _apiClient.postJson('/api/v1/routines', body: body);
-      _routines = await _fetchRoutines();
+      final decoded = await _apiClient.postJson(
+        '/api/v1/routines',
+        body: body,
+      );
+      if (decoded is Map<String, dynamic>) {
+        _routines = <RoutineItem>[..._routines, RoutineItem.fromJson(decoded)];
+        _routinesRevision++;
+      }
+      await _refreshRoutines();
       return true;
-    } on ApiException catch (e) {
-      _errorMessage = e.message;
-      return false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      return false;
     } finally {
       _isSubmittingRoutine = false;
       _safeNotify();
     }
+  }
+
+  /// Sends only [changes]. A refused request throws; a routine that no longer
+  /// exists is also dropped from the list.
+  Future<void> updateRoutine(
+    String routineId,
+    Map<String, dynamic> changes,
+  ) async {
+    try {
+      final decoded = await _apiClient.patchJson(
+        '/api/v1/routines/$routineId',
+        body: changes,
+      );
+      if (decoded is Map<String, dynamic>) {
+        final updated = RoutineItem.fromJson(decoded);
+        _routines = _routines
+            .map((item) => item.id == routineId ? updated : item)
+            .toList();
+        _routinesRevision++;
+      } else {
+        await _refreshRoutines();
+      }
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        _routines = _routines.where((item) => item.id != routineId).toList();
+        if (_lastRoutineRun?.routineId == routineId) {
+          _lastRoutineRun = null;
+        }
+        _routinesRevision++;
+        await _refreshRoutines();
+      }
+      rethrow;
+    } finally {
+      _safeNotify();
+    }
+  }
+
+  Future<RoutineRunPage> fetchRoutineRuns(String routineId) async {
+    final decoded = await _apiClient.getJson(
+      '/api/v1/routines/$routineId/runs',
+      queryParameters: const <String, String>{'limit': '20'},
+    );
+    final rawItems = decoded is Map<String, dynamic> ? decoded['items'] : null;
+    if (decoded is! Map<String, dynamic> || rawItems is! List) {
+      throw const FormatException('Unexpected run history response.');
+    }
+    final items = rawItems
+        .whereType<Map>()
+        .map(
+          (item) => RoutineRunItem.fromJson(
+            item.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
+        .toList();
+    final total = decoded['total'];
+    return RoutineRunPage(
+      items: items,
+      total: total is int ? total : items.length,
+    );
   }
 
   Future<bool> toggleRoutineEnabled(RoutineItem routine) async {
@@ -564,6 +639,7 @@ class HomeController extends ChangeNotifier {
       _routines = _routines
           .map((item) => item.id == routine.id ? updated : item)
           .toList();
+      _routinesRevision++;
       return true;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -588,6 +664,7 @@ class HomeController extends ChangeNotifier {
     try {
       await _apiClient.delete('/api/v1/routines/$routineId');
       _routines = _routines.where((item) => item.id != routineId).toList();
+      _routinesRevision++;
       if (_lastRoutineRun?.routineId == routineId) {
         _lastRoutineRun = null;
       }
