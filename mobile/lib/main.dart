@@ -218,8 +218,14 @@ class _BootstrapLoadingView extends StatelessWidget {
                           const SizedBox(height: 8),
                           OutlinedButton(
                             key: const Key('bootstrap_sign_out_button'),
-                            onPressed: () => controller.logout(),
-                            child: const Text('Sign Out'),
+                            onPressed: controller.isSigningOut
+                                ? null
+                                : controller.logout,
+                            child: Text(
+                              controller.isSigningOut
+                                  ? 'Signing out...'
+                                  : 'Sign Out',
+                            ),
                           ),
                         ],
                       ),
