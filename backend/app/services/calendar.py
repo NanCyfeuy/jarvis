@@ -1,4 +1,4 @@
-import re
+import asyncio
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from urllib.parse import quote, urljoin
@@ -20,6 +20,7 @@ from app.schemas.calendar import (
     CalendarEventUpdatePayload,
 )
 from app.services.common import ensure_utc, resolve_timezone
+from app.services.ics_feed import NotACalendarError, parse_ics_events
 from app.services.integration import _sanitize_error_text, get_valid_credentials
 from app.services.preference import get_user_preferences
 
@@ -27,7 +28,6 @@ GOOGLE_CALENDAR_EVENTS_URL = (
     "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 )
 
-_ICS_UNESCAPE_RE = re.compile(r"\\([\\,;nN])")
 _REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
 
 
@@ -56,188 +56,6 @@ async def _fetch_ics_with_safe_redirects(
             "details": {"provider": "google_calendar"},
         },
     )
-
-
-def _unescape_ics_text(value: str) -> str:
-    def _replace(match: re.Match[str]) -> str:
-        ch = match.group(1)
-        if ch in ("n", "N"):
-            return "\n"
-        return ch
-
-    return _ICS_UNESCAPE_RE.sub(_replace, value)
-
-
-def _unfold_ics_lines(ics_text: str) -> list[str]:
-    normalized = ics_text.replace("\r\n", "\n").replace("\r", "\n")
-    unfolded = re.sub(r"\n[ \t]", "", normalized)
-    return unfolded.split("\n")
-
-
-def _parse_ics_datetime(
-    raw_value: str,
-    params: dict[str, str],
-    default_tz: tzinfo,
-) -> tuple[datetime, bool] | None:
-    value = raw_value.strip()
-    if not value:
-        return None
-
-    is_date_only = params.get("VALUE", "").upper() == "DATE" or (
-        len(value) == 8 and value.isdigit()
-    )
-    if is_date_only:
-        try:
-            dt = datetime.strptime(value[:8], "%Y%m%d").replace(tzinfo=default_tz)
-            return dt, True
-        except ValueError:
-            return None
-
-    if value.endswith("Z"):
-        try:
-            dt = datetime.strptime(value, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
-            return dt, False
-        except ValueError:
-            return None
-
-    tz_param = params.get("TZID")
-    target_tz = resolve_timezone(tz_param)[0] if tz_param else default_tz
-    try:
-        dt = datetime.strptime(value, "%Y%m%dT%H%M%S").replace(tzinfo=target_tz)
-        return dt, False
-    except ValueError:
-        return None
-
-
-def parse_ics_events(
-    ics_text: str,
-    *,
-    time_min: datetime | None = None,
-    time_max: datetime | None = None,
-    default_tz: tzinfo = UTC,
-) -> list[CalendarEventOut]:
-    lines = _unfold_ics_lines(ics_text)
-    min_utc = ensure_utc(time_min)
-    max_utc = ensure_utc(time_max)
-
-    events: list[CalendarEventOut] = []
-    in_vevent = False
-    props: dict[str, tuple[str, dict[str, str]]] = {}
-    event_idx = 0
-
-    for line in lines:
-        stripped = line.strip()
-        upper = stripped.upper()
-        if upper == "BEGIN:VEVENT":
-            in_vevent = True
-            props = {}
-            continue
-        if upper == "END:VEVENT":
-            if in_vevent:
-                event_idx += 1
-                status_entry = props.get("STATUS")
-                if status_entry and status_entry[0].strip().upper() == "CANCELLED":
-                    in_vevent = False
-                    props = {}
-                    continue
-
-                dtstart_entry = props.get("DTSTART")
-                if dtstart_entry is not None:
-                    parsed_start = _parse_ics_datetime(
-                        dtstart_entry[0], dtstart_entry[1], default_tz
-                    )
-                    if parsed_start is not None:
-                        start_dt, all_day = parsed_start
-                        dtend_entry = props.get("DTEND")
-                        end_dt: datetime | None = None
-                        if dtend_entry is not None:
-                            parsed_end = _parse_ics_datetime(
-                                dtend_entry[0], dtend_entry[1], default_tz
-                            )
-                            if parsed_end is not None:
-                                end_dt = parsed_end[0]
-                        if end_dt is None:
-                            end_dt = start_dt + (
-                                timedelta(days=1) if all_day else timedelta(hours=1)
-                            )
-                        if end_dt < start_dt:
-                            end_dt = start_dt
-
-                        start_utc = ensure_utc(start_dt)
-                        end_utc = ensure_utc(end_dt)
-                        assert start_utc is not None and end_utc is not None
-
-                        overlaps = True
-                        if min_utc is not None and end_utc <= min_utc:
-                            overlaps = False
-                        if max_utc is not None and start_utc >= max_utc:
-                            overlaps = False
-
-                        if overlaps:
-                            uid_entry = props.get("UID")
-                            summary_entry = props.get("SUMMARY")
-                            desc_entry = props.get("DESCRIPTION")
-                            loc_entry = props.get("LOCATION")
-                            url_entry = props.get("URL")
-
-                            event_id = (
-                                uid_entry[0].strip()
-                                if uid_entry and uid_entry[0].strip()
-                                else f"ics-event-{event_idx}"
-                            )
-                            summary = (
-                                _unescape_ics_text(summary_entry[0]).strip()
-                                if summary_entry and summary_entry[0].strip()
-                                else "(No title)"
-                            )
-                            description = (
-                                _unescape_ics_text(desc_entry[0])
-                                if desc_entry and desc_entry[0]
-                                else None
-                            )
-                            location = (
-                                _unescape_ics_text(loc_entry[0]).strip()
-                                if loc_entry and loc_entry[0].strip()
-                                else None
-                            )
-                            html_link = (
-                                url_entry[0].strip()
-                                if url_entry and url_entry[0].strip()
-                                else None
-                            )
-
-                            events.append(
-                                CalendarEventOut(
-                                    id=event_id,
-                                    summary=summary,
-                                    description=description,
-                                    location=location,
-                                    start=start_dt,
-                                    end=end_dt,
-                                    all_day=all_day,
-                                    html_link=html_link,
-                                    source="google_calendar",
-                                )
-                            )
-            in_vevent = False
-            props = {}
-            continue
-
-        if not in_vevent or ":" not in line:
-            continue
-
-        left, raw_val = line.split(":", 1)
-        parts = left.split(";")
-        prop_name = parts[0].strip().upper()
-        params: dict[str, str] = {}
-        for part in parts[1:]:
-            if "=" in part:
-                k, v = part.split("=", 1)
-                params[k.strip().upper()] = v.strip().strip('"')
-        props[prop_name] = (raw_val, params)
-
-    events.sort(key=lambda e: (ensure_utc(e.start) or datetime.min.replace(tzinfo=UTC), e.summary))
-    return events
 
 
 def _parse_google_datetime(
@@ -394,12 +212,24 @@ async def list_calendar_events(
                 },
             )
 
-        events = parse_ics_events(
-            resp.text,
-            time_min=effective_min,
-            time_max=effective_max,
-            default_tz=user_tz,
-        )[:max_results]
+        try:
+            parsed_events = await asyncio.to_thread(
+                parse_ics_events,
+                resp.text,
+                time_min=effective_min,
+                time_max=effective_max,
+                default_tz=user_tz,
+            )
+        except NotACalendarError as err:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "code": "CALENDAR_UPSTREAM_UNAVAILABLE",
+                    "message": "The calendar link did not return a calendar",
+                    "details": {"provider": "google_calendar"},
+                },
+            ) from err
+        events = parsed_events[:max_results]
         return CalendarEventListResponse(
             connected=True,
             auth_type="ics_url",
