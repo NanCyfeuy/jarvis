@@ -2,7 +2,8 @@
 
 The app sets JARVIS_DATA_DIR, JARVIS_MIGRATIONS_DIR, JARVIS_JWT_SECRET, and JARVIS_ENCRYPTION_KEY,
 then reads the address and the app key from server.json in the data directory. When the start
-fails, server-error.json says why.
+fails, server-error.json says why. Both repeat JARVIS_START_ID, so that the app can tell them
+from files that an earlier process left behind.
 
 Every import here delays the app's start, so heavy modules are loaded where they are needed.
 """
@@ -114,6 +115,7 @@ def _describe_failure(error: BaseException) -> dict[str, object]:
 
 def run() -> None:
     data_dir = Path(os.environ["JARVIS_DATA_DIR"])
+    start_id = os.environ.get("JARVIS_START_ID", "")
     data_dir.mkdir(parents=True, exist_ok=True)
     address_file = data_dir / "server.json"
     error_file = data_dir / "server-error.json"
@@ -141,13 +143,13 @@ def run() -> None:
             server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
             _write_json(
                 address_file,
-                {"port": listener.getsockname()[1], "pid": os.getpid(), "app_key": app_key},
+                {"start_id": start_id, "port": listener.getsockname()[1], "app_key": app_key},
             )
             server.run(sockets=[listener])
             if not server.started:
                 raise RuntimeError("The server stopped while it was starting")
     except BaseException as error:
-        _write_json(error_file, _describe_failure(error))
+        _write_json(error_file, {"start_id": start_id, **_describe_failure(error)})
         raise
     finally:
         address_file.unlink(missing_ok=True)
