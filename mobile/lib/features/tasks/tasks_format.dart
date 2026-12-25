@@ -95,12 +95,23 @@ void closeSheet(BuildContext context) {
 }
 
 class TasksSheetBody extends StatelessWidget {
-  const TasksSheetBody({super.key, required this.children});
+  const TasksSheetBody({super.key, required this.children, this.footer});
 
   final List<Widget> children;
 
+  /// Stays below the scrolling [children], so it is always in reach.
+  final Widget? footer;
+
   @override
   Widget build(BuildContext context) {
+    final footer = this.footer;
+    final body = SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         JarvisSpacing.topBarHorizontal,
@@ -108,13 +119,13 @@ class TasksSheetBody extends StatelessWidget {
         JarvisSpacing.topBarHorizontal,
         MediaQuery.of(context).viewInsets.bottom + 20,
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      ),
+      child: footer == null
+          ? body
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [Flexible(child: body), footer],
+            ),
     );
   }
 }
