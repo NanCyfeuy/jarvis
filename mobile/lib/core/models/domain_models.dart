@@ -557,6 +557,24 @@ class InlineActionItem {
     this.result,
   });
 
+  /// An action as the server lists it. One that has run shows as a result, with
+  /// Undo, and any other as an approval card.
+  factory InlineActionItem.fromProposal(ActionProposalItem proposal) {
+    final hasRun =
+        proposal.status == 'executed' || proposal.status == 'undone';
+    return InlineActionItem(
+      proposalId: proposal.id,
+      actionType: proposal.actionType,
+      summary: proposal.displayTitle,
+      isApprovalCard: !hasRun,
+      riskLevel: proposal.riskLevel,
+      payload: proposal.payload,
+      canUndo: proposal.canUndo,
+      status: proposal.status,
+      result: proposal.result,
+    );
+  }
+
   final String proposalId;
   final String actionType;
   final String summary;
@@ -609,6 +627,7 @@ class ChatMessageItem {
 
   factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
     final rawMeta = json['metadata'];
+    final rawActions = json['actions'];
     return ChatMessageItem(
       id: (json['id'] ?? '').toString(),
       conversationId: (json['conversation_id'] ?? '').toString(),
@@ -616,6 +635,13 @@ class ChatMessageItem {
       content: (json['content'] ?? '').toString(),
       metadata: rawMeta is Map ? _asStringMap(rawMeta) : null,
       createdAt: _parseDateTime(json['created_at']),
+      inlineActions: rawActions is List
+          ? rawActions
+                .whereType<Map<String, dynamic>>()
+                .map(ActionProposalItem.fromJson)
+                .map(InlineActionItem.fromProposal)
+                .toList()
+          : const <InlineActionItem>[],
     );
   }
 

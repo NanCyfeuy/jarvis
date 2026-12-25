@@ -51,6 +51,7 @@ class AuthController extends ChangeNotifier {
   UserProfile? _currentUser;
   bool _isCheckingServer = false;
   bool _isSubmitting = false;
+  bool _isSigningOut = false;
   String? _connectionError;
   String? _authError;
   String? _bootstrapError;
@@ -67,6 +68,10 @@ class AuthController extends ChangeNotifier {
   UserProfile? get currentUser => _currentUser;
   bool get isCheckingServer => _isCheckingServer;
   bool get isSubmitting => _isSubmitting;
+
+  /// True while the server is asked to end the session, which takes until the
+  /// request timeout when it cannot be reached.
+  bool get isSigningOut => _isSigningOut;
   String? get connectionError => _connectionError;
   String? get authError => _authError;
   String? get bootstrapError => _bootstrapError;
@@ -447,6 +452,20 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (_isSigningOut) {
+      return;
+    }
+    _isSigningOut = true;
+    _safeNotify();
+    try {
+      await _signOut();
+    } finally {
+      _isSigningOut = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> _signOut() async {
     await _notificationScheduler.cancelAllReminders();
     await _backgroundSyncScheduler.cancelAll();
     try {
@@ -460,6 +479,5 @@ class AuthController extends ChangeNotifier {
     _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
     _authError = null;
-    _safeNotify();
   }
 }
