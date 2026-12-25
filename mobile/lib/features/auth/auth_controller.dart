@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/background/proactive_sync_service.dart';
 import '../../core/config/app_config.dart';
+import '../../core/device/device_time_zone.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/notifications/reminder_notification_service.dart';
@@ -21,6 +22,7 @@ class AuthController extends ChangeNotifier {
     BackgroundSyncScheduler? backgroundSyncScheduler,
     ThemeMode initialThemeMode = ThemeMode.system,
     String defaultServerUrl = kDefaultServerUrl,
+    Future<String?> Function() deviceTimeZone = readDeviceTimeZone,
   })  : _apiClient = apiClient,
         _storage = storage,
         _notificationScheduler =
@@ -28,13 +30,15 @@ class AuthController extends ChangeNotifier {
         _backgroundSyncScheduler =
             backgroundSyncScheduler ?? WorkmanagerBackgroundSyncScheduler(),
         _themeMode = initialThemeMode,
-        _defaultServerUrl = defaultServerUrl.trim();
+        _defaultServerUrl = defaultServerUrl.trim(),
+        _deviceTimeZone = deviceTimeZone;
 
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
   final ReminderNotificationScheduler _notificationScheduler;
   final BackgroundSyncScheduler _backgroundSyncScheduler;
   final String _defaultServerUrl;
+  final Future<String?> Function() _deviceTimeZone;
 
   JarvisApiClient get apiClient => _apiClient;
   ReminderNotificationScheduler get notificationScheduler =>
@@ -296,6 +300,7 @@ class AuthController extends ChangeNotifier {
         password: password,
       );
       _currentUser = pair.user ?? await _apiClient.getMe();
+      await _useDeviceTimeZone();
       _phase = AuthPhase.authenticated;
       _authError = null;
       unawaited(
@@ -398,6 +403,7 @@ class AuthController extends ChangeNotifier {
         password: password,
       );
       _currentUser = pair.user ?? await _apiClient.getMe();
+      await _useDeviceTimeZone();
       _phase = AuthPhase.authenticated;
       _authError = null;
       unawaited(
@@ -414,6 +420,25 @@ class AuthController extends ChangeNotifier {
       _isSubmitting = false;
       _safeNotify();
     }
+  }
+
+  /// A new account starts in UTC, which moves its days, briefings and routines
+  /// away from the user's clock. The account is usable without this, so a
+  /// failure leaves UTC, which Profile can change.
+  Future<void> _useDeviceTimeZone() async {
+    Future<void> send() async {
+      final name = await _deviceTimeZone();
+      if (name != null) {
+        await _apiClient.patchJson(
+          '/api/v1/preferences',
+          body: <String, dynamic>{'timezone': name},
+        );
+      }
+    }
+
+    try {
+      await send().timeout(const Duration(seconds: 5));
+    } catch (_) {}
   }
 
   /// Throws [ApiException] on failure; the form that calls this shows it.
