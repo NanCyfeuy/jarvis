@@ -60,7 +60,10 @@ class RoutinesCard extends StatelessWidget {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final routines = controller.routines;
-    final presets = controller.routinePresets;
+    // Before the routines arrived, a preset could already be installed.
+    final presets = controller.hasRoutines
+        ? controller.routinePresets
+        : const <RoutinePresetItem>[];
     final lastRun = controller.lastRoutineRun;
     final isSubmitting = controller.isSubmittingRoutine;
     final installedSlugs = routines
@@ -108,8 +111,8 @@ class RoutinesCard extends StatelessWidget {
                     horizontal: 10,
                     vertical: 6,
                   ),
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.standard,
+                  tapTargetSize: MaterialTapTargetSize.padded,
                 ),
                 child: const Text('+ New'),
               ),
@@ -149,15 +152,17 @@ class RoutinesCard extends StatelessWidget {
                         horizontal: 10,
                         vertical: 6,
                       ),
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                     child: Text('+ ${preset.name}'),
                   ),
               ],
             ),
           ],
-          if (routines.isEmpty && availablePresets.isEmpty) ...[
+          if (controller.hasRoutines &&
+              routines.isEmpty &&
+              availablePresets.isEmpty) ...[
             const SizedBox(height: 8),
             Text(
               'No routines configured yet.',
@@ -222,7 +227,7 @@ class RoutinesCard extends StatelessWidget {
         onChanged: isBusy
             ? null
             : (_) => controller.toggleRoutineEnabled(routine),
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
       ),
       const SizedBox(width: 4),
       OutlinedButton(
@@ -233,8 +238,8 @@ class RoutinesCard extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 34),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          visualDensity: VisualDensity.compact,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
         child: isBusy
             ? SizedBox(
@@ -253,8 +258,10 @@ class RoutinesCard extends StatelessWidget {
         onPressed: isBusy ? null : () => _confirmDelete(context, routine),
         tooltip: 'Delete routine',
         icon: Icon(Icons.delete_outline, size: 18, color: tokens.textMuted),
-        visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+        constraints: const BoxConstraints(
+          minWidth: JarvisSpacing.minTouchTarget,
+          minHeight: JarvisSpacing.minTouchTarget,
+        ),
         padding: EdgeInsets.zero,
       ),
     ];
@@ -264,7 +271,7 @@ class RoutinesCard extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(1);
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth / scale < 240) {
+        if (constraints.maxWidth / scale < 300) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
