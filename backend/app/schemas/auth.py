@@ -75,6 +75,17 @@ class RegisterRequest(BaseModel):
         return _strip_non_empty(v, "Username")
 
 
+class OnDeviceSignInRequest(BaseModel):
+    """The name is used when the owner is created, and renames an existing owner."""
+
+    username: str | None = Field(default=None, min_length=1, max_length=100)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str | None) -> str | None:
+        return None if v is None else _strip_non_empty(v, "Username")
+
+
 class LoginRequest(BaseModel):
     identifier: str = Field(min_length=1)
     password: str = Field(min_length=1)

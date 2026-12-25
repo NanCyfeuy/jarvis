@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     jarvis_port: int = 8000
     jarvis_cors_origins: str = "*"
 
+    # Set by app/on_device.py, where the server runs inside the Android app for one user.
+    jarvis_on_device: bool = False
+    jarvis_app_key: str = ""
+
     jarvis_routine_scheduler_enabled: bool = True
     jarvis_routine_scheduler_poll_seconds: int = 60
 
@@ -88,6 +92,10 @@ class Settings(BaseSettings):
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
     def validate_runtime_security(self) -> None:
+        # Sign-in needs no password in this mode, so the key is never optional.
+        if self.jarvis_on_device and len(self.jarvis_app_key) < 32:
+            raise RuntimeError("On-device mode needs a JARVIS_APP_KEY of at least 32 characters")
+
         weak_vars: list[str] = []
 
         jwt_val = self.jarvis_jwt_secret.strip()

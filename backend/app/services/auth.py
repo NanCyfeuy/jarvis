@@ -1,7 +1,8 @@
+import secrets
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +20,7 @@ from app.schemas.auth import (
     AccountUpdateRequest,
     AuthStatusResponse,
     LoginRequest,
+    OnDeviceSignInRequest,
     PasswordChangeRequest,
     RegisterRequest,
     SetupRequest,
@@ -262,6 +264,67 @@ async def login_user(
 
     return TokenResponse(
         access_token=access_token,
+        refresh_token=raw_refresh,
+        token_type="bearer",
+        user=UserOut.model_validate(user),
+    )
+
+
+async def sign_in_on_device(
+    db: AsyncSession,
+    req: OnDeviceSignInRequest,
+    settings: Settings,
+) -> TokenResponse:
+    """Sign the phone's owner in without a password; the app key already proved who asks."""
+    if not settings.jarvis_on_device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "NOT_ON_DEVICE",
+                "message": "This server needs a username and password",
+                "details": {},
+            },
+        )
+
+    owners = select(User).where(User.role == "owner").order_by(User.created_at, User.id)
+    user = (await db.execute(owners.limit(1))).scalar_one_or_none()
+    if user is None:
+        return await setup_first_owner(
+            db,
+            SetupRequest(
+                username=req.username or "Owner",
+                email="owner@jarvis.local",
+                # Nobody types it: this mode has no password form.
+                password=secrets.token_urlsafe(32),
+            ),
+            settings,
+        )
+
+    if req.username is not None:
+        user.username = req.username
+    # Every sign-in adds a session, so the ones that ended are dropped here.
+    await db.execute(
+        delete(RefreshToken).where(
+            RefreshToken.user_id == user.id,
+            RefreshToken.expires_at <= datetime.now(UTC),
+        )
+    )
+    raw_refresh, token_hash, expires_at = create_refresh_token(
+        user_id=user.id,
+        secret=settings.jarvis_jwt_secret,
+        expire_days=settings.jarvis_jwt_refresh_expire_days,
+    )
+    db.add(RefreshToken(user_id=user.id, token_hash=token_hash, expires_at=expires_at))
+    await db.commit()
+    await db.refresh(user)
+
+    return TokenResponse(
+        access_token=create_access_token(
+            user_id=user.id,
+            role=user.role,
+            secret=settings.jarvis_jwt_secret,
+            expire_minutes=settings.jarvis_jwt_access_expire_minutes,
+        ),
         refresh_token=raw_refresh,
         token_type="bearer",
         user=UserOut.model_validate(user),
