@@ -1,6 +1,6 @@
-# On-Device Mode — Design Proposal
+# On-Device Mode — Design
 
-Status: proposed, not implemented.
+Status: accepted. The server side of package 1 is implemented; the app does not use it yet.
 
 ## 1. Goal
 
@@ -38,18 +38,18 @@ Releases contain `arm64-v8a` only. 32-bit phones are no longer supported.
 
 1. Dart reads the keys from secure storage and creates them on the first run.
 2. Dart starts Python with the settings in environment variables.
-3. The launcher copies the database and migrates it if the migrations changed, binds a free port, and writes the port to a file in the app's private storage.
+3. The launcher (`backend/app/on_device.py`) migrates the database if its schema is older than the app, creates the app key, binds a free port, and writes both to `server.json` in the app's private storage.
 4. Dart waits for `/health`, showing a loading screen. The "free-tier server" hint is not shown in this mode.
-5. If the server is not ready after 60 s, or Python fails, the screen shows the error with **Restart** and **Export log**. The log contains no request bodies, keys, or tokens.
+5. If the server is not ready after 60 s, or Python fails, the screen shows the error with **Restart** and **Copy details**. The details hold no user data, keys, or tokens.
 
-The interpreter runs once per process, so a guard prevents a second start. A failed migration restores the copy made in step 3.
+The interpreter runs once per process, so a guard prevents a second start. Migrations run on a copy that replaces the database at the end, so a failed or interrupted one leaves the data as it was.
 
 ## 5. Protecting the local port
 
 Every app on the phone, and every web page open in its browser, can reach `127.0.0.1`.
 
 - The server listens on `127.0.0.1` only, on a port the system picks at each start. Another app cannot occupy a known port and collect requests.
-- Dart creates a random app key at each start. Every request must carry it in a header; others get 401 before any route runs. `/health` and the OAuth callback are exempt; the callback is protected by its signed, single-use `state`.
+- The launcher creates a random app key at each start. Every request must carry it in the `X-Jarvis-App-Key` header; others get 403 before any route runs. `/health` and the OAuth callback are exempt; the callback is protected by its signed, single-use `state`.
 - Cross-origin requests are refused in this mode.
 - The JWT secret and the encryption key are kept in Android secure storage, not in a file.
 - Android cloud backup is switched off for the app data, so the database does not leave the phone without the user's action.
@@ -58,7 +58,7 @@ The database file itself is protected by the Android app sandbox and device encr
 
 ## 6. Sign-in
 
-There is no username or password in this mode. A new endpoint, available only in on-device mode and only with the app key, creates the owner on the first run and returns the tokens. The first run asks for a display name; the time zone comes from the phone. Sign out and change password are hidden.
+There is no username or password in this mode. `POST /api/v1/auth/on-device`, available only in on-device mode and only with the app key, creates the owner on the first run and returns the tokens. The first run asks for a display name; the time zone comes from the phone. Sign out and change password are hidden.
 
 ## 7. Alarms, routines, and recurring transactions
 
