@@ -2,7 +2,7 @@
 
 All notable changes to JARVIS are documented in this file.
 
-## [0.6.0] - Unreleased
+## [0.6.0] - 2026-12-25
 
 A full Finance section, repeating reminders, a calendar week, and account management. The backend is now tested on PostgreSQL as well as SQLite.
 
