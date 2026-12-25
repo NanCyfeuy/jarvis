@@ -32,11 +32,27 @@ class IntegrationCatalogItem(BaseModel):
     oauth_family: str
     supported_auth_types: list[IntegrationAuthType]
     oauth_configured: bool
+    oauth_client_editable: bool = False
     connection: IntegrationConnectionOut | None = None
 
 
 class IntegrationListResponse(BaseModel):
     items: list[IntegrationCatalogItem]
+
+
+class OAuthClientRequest(BaseModel):
+    """The owner's own Google OAuth client of the type Desktop app."""
+
+    client_id: str = Field(max_length=255, pattern=r"^\s*[\w.-]+\.apps\.googleusercontent\.com\s*$")
+    client_secret: str = Field(min_length=1, max_length=255)
+
+    @field_validator("client_id", "client_secret")
+    @classmethod
+    def strip_value(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("value must not be empty")
+        return cleaned
 
 
 class OAuthAuthorizeResponse(BaseModel):

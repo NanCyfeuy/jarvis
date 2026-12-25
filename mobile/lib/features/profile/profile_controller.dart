@@ -780,6 +780,27 @@ class ProfileController extends ChangeNotifier {
     }
   }
 
+  /// Saves the user's own Google client. Returns the problem, or null.
+  Future<String?> saveGoogleClient({
+    required String clientId,
+    required String clientSecret,
+  }) async {
+    try {
+      await _apiClient.putJson(
+        '/api/v1/integrations/google/client',
+        body: <String, dynamic>{
+          'client_id': clientId.trim(),
+          'client_secret': clientSecret.trim(),
+        },
+      );
+    } on ApiException catch (e) {
+      return e.message;
+    }
+    _integrations = await _fetchIntegrationsBestEffort() ?? _integrations;
+    _safeNotify();
+    return null;
+  }
+
   Future<bool> connectDirectIntegration({
     required String provider,
     required String authType,

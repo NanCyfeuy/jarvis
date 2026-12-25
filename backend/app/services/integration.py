@@ -1,3 +1,6 @@
+import base64
+import hashlib
+import hmac
 import json
 import uuid
 from dataclasses import dataclass
@@ -24,6 +27,7 @@ from app.schemas.integration import (
     IntegrationListResponse,
     IntegrationProvider,
     OAuthAuthorizeResponse,
+    OAuthClientRequest,
 )
 from app.services.audit import record_audit_log
 from app.services.common import ensure_utc
@@ -102,6 +106,10 @@ PROVIDER_CATALOG: dict[str, ProviderSpec] = {
     ),
 }
 
+# The owner's own Google client of on-device mode. It is stored like the credentials of an account,
+# so that a backup holds it too, but it is not in the catalog.
+_GOOGLE_CLIENT = "google_oauth_client"
+
 _USED_OAUTH_STATE_JTIS: dict[str, float] = {}
 
 
@@ -135,9 +143,70 @@ def _get_oauth_client_config(oauth_family: str, settings: Settings) -> tuple[str
     return "", "", ""
 
 
-def _is_oauth_configured(oauth_family: str, settings: Settings) -> bool:
+async def _find_google_client(db: AsyncSession, user_id: str) -> IntegrationConnection | None:
+    found = await db.execute(
+        select(IntegrationConnection).where(
+            IntegrationConnection.user_id == user_id,
+            IntegrationConnection.provider == _GOOGLE_CLIENT,
+        )
+    )
+    return found.scalar_one_or_none()
+
+
+async def _load_oauth_client(
+    db: AsyncSession, user_id: str, oauth_family: str, settings: Settings
+) -> tuple[str, str]:
+    if settings.jarvis_on_device:
+        row = await _find_google_client(db, user_id) if oauth_family == "google" else None
+        if row is None:
+            return "", ""
+        try:
+            stored = _decrypt_credentials(row, settings)
+        except Exception:
+            return "", ""
+        return str(stored.get("client_id") or ""), str(stored.get("client_secret") or "")
     client_id, client_secret, _ = _get_oauth_client_config(oauth_family, settings)
-    return bool(client_id and client_secret)
+    return client_id, client_secret
+
+
+async def save_google_client(
+    db: AsyncSession, user_id: str, req: OAuthClientRequest, settings: Settings
+) -> None:
+    if not settings.jarvis_on_device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "NOT_ON_DEVICE",
+                "message": "The Google client of this server is part of its settings",
+                "details": {},
+            },
+        )
+    encrypted = encrypt_secret(json.dumps(req.model_dump()), settings.jarvis_encryption_key)
+    row = await _find_google_client(db, user_id)
+    if row is None:
+        row = IntegrationConnection(
+            user_id=user_id,
+            provider=_GOOGLE_CLIENT,
+            auth_type="oauth_client",
+            status="disconnected",  # Not an account, so nothing may count it as connected.
+            scopes_json=[],
+            encrypted_credentials=encrypted,
+        )
+        db.add(row)
+    else:
+        row.encrypted_credentials = encrypted
+    await db.commit()
+
+
+def _pkce_verifier(state: str, settings: Settings) -> str:
+    # Derived from the state, so nothing has to be kept until the browser comes back.
+    digest = hmac.new(settings.jarvis_jwt_secret.encode(), b"pkce:" + state.encode(), "sha256")
+    return base64.urlsafe_b64encode(digest.digest()).rstrip(b"=").decode()
+
+
+def _pkce_challenge(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
 def _prune_used_state_jtis(now_ts: float) -> None:
@@ -150,6 +219,7 @@ def _create_oauth_state(
     user_id: str,
     spec: ProviderSpec,
     settings: Settings,
+    redirect_uri: str,
 ) -> tuple[str, int]:
     now = datetime.now(UTC)
     expires = now + timedelta(seconds=OAUTH_STATE_TTL_SECONDS)
@@ -158,6 +228,7 @@ def _create_oauth_state(
         "provider": spec.provider,
         "oauth_family": spec.oauth_family,
         "type": "oauth_state",
+        "redirect_uri": redirect_uri,
         "iat": int(now.timestamp()),
         "exp": int(expires.timestamp()),
         "jti": str(uuid.uuid4()),
@@ -299,6 +370,10 @@ async def list_integrations(
         .all()
     )
     by_provider = {row.provider: row for row in rows}
+    families = {spec.oauth_family for spec in PROVIDER_CATALOG.values()}
+    configured = {
+        family: all(await _load_oauth_client(db, user_id, family, settings)) for family in families
+    }
     items: list[IntegrationCatalogItem] = []
     for spec in PROVIDER_CATALOG.values():
         conn = by_provider.get(spec.provider)
@@ -314,20 +389,28 @@ async def list_integrations(
                 description=spec.description,
                 oauth_family=spec.oauth_family,
                 supported_auth_types=list(spec.supported_auth_types),
-                oauth_configured=_is_oauth_configured(spec.oauth_family, settings),
+                oauth_configured=configured[spec.oauth_family],
+                oauth_client_editable=settings.jarvis_on_device and spec.oauth_family == "google",
                 connection=conn_out,
             )
         )
     return IntegrationListResponse(items=items)
 
 
-def build_oauth_authorize_url(
+async def build_oauth_authorize_url(
+    db: AsyncSession,
     user_id: str,
     provider: str,
     settings: Settings,
+    server_url: str,
 ) -> OAuthAuthorizeResponse:
     spec = _get_provider_spec(provider)
-    client_id, client_secret, redirect_uri = _get_oauth_client_config(spec.oauth_family, settings)
+    client_id, client_secret = await _load_oauth_client(db, user_id, spec.oauth_family, settings)
+    if settings.jarvis_on_device:
+        # Every start of the app has another port.
+        redirect_uri = f"{server_url.rstrip('/')}/api/v1/integrations/google/callback"
+    else:
+        _, _, redirect_uri = _get_oauth_client_config(spec.oauth_family, settings)
     if not client_id or not client_secret:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -338,7 +421,7 @@ def build_oauth_authorize_url(
             },
         )
 
-    state, expires_in = _create_oauth_state(user_id, spec, settings)
+    state, expires_in = _create_oauth_state(user_id, spec, settings, redirect_uri)
     params: dict[str, str] = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
@@ -351,6 +434,9 @@ def build_oauth_authorize_url(
         params["scope"] = " ".join(spec.scopes)
     if spec.oauth_family == "notion":
         params["owner"] = "user"
+    else:
+        params["code_challenge"] = _pkce_challenge(_pkce_verifier(state, settings))
+        params["code_challenge_method"] = "S256"
 
     authorization_url = f"{spec.authorize_url}?{urlencode(params)}"
     return OAuthAuthorizeResponse(
@@ -369,6 +455,7 @@ async def _exchange_oauth_code(
     client_id: str,
     client_secret: str,
     redirect_uri: str,
+    code_verifier: str,
 ) -> dict[str, Any]:
     if spec.oauth_family == "notion":
         resp = await client.post(
@@ -389,13 +476,14 @@ async def _exchange_oauth_code(
                 "client_id": client_id,
                 "client_secret": client_secret,
                 "redirect_uri": redirect_uri,
+                "code_verifier": code_verifier,
             },
         )
 
     if resp.status_code >= 400:
         sanitized = _sanitize_error_text(
             f"HTTP {resp.status_code}: {resp.text}",
-            (code, client_secret),
+            (code, client_secret, code_verifier),
         )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -498,7 +586,9 @@ async def handle_oauth_callback(
     user_id = str(state_payload["sub"])
     spec = _get_provider_spec(str(state_payload["provider"]))
 
-    client_id, client_secret, redirect_uri = _get_oauth_client_config(spec.oauth_family, settings)
+    client_id, client_secret = await _load_oauth_client(db, user_id, spec.oauth_family, settings)
+    redirect_uri = str(state_payload.get("redirect_uri") or "")
+    code_verifier = _pkce_verifier(state, settings)
     if not client_id or not client_secret:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -517,6 +607,7 @@ async def handle_oauth_callback(
             client_id=client_id,
             client_secret=client_secret,
             redirect_uri=redirect_uri,
+            code_verifier=code_verifier,
         )
         account_label = await _fetch_account_label(http_client, spec, token_data)
     else:
@@ -528,6 +619,7 @@ async def handle_oauth_callback(
                 client_id=client_id,
                 client_secret=client_secret,
                 redirect_uri=redirect_uri,
+                code_verifier=code_verifier,
             )
             account_label = await _fetch_account_label(client, spec, token_data)
 
@@ -805,7 +897,9 @@ async def get_valid_credentials(
 
     refresh_token = str(creds.get("refresh_token") or "")
     access_token = str(creds.get("access_token") or "")
-    client_id, client_secret, _ = _get_oauth_client_config(spec.oauth_family, settings)
+    client_id, client_secret = await _load_oauth_client(
+        db, conn.user_id, spec.oauth_family, settings
+    )
 
     if not refresh_token or not client_id or not client_secret:
         await _mark_needs_reauth(
