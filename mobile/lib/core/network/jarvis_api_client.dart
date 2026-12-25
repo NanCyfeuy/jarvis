@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 
 import '../storage/token_storage.dart';
 import 'api_models.dart';
+import 'http_client_stub.dart'
+    if (dart.library.io) 'http_client_io.dart';
 import 'sse_parser.dart';
 
 class DownloadedBytes {
@@ -35,6 +37,15 @@ String normalizeServerUrl(String rawUrl) {
   return trimmed;
 }
 
+ApiException _networkError(Object error) {
+  debugPrint('Request failed: $error');
+  return const ApiException(
+    statusCode: 0,
+    code: 'NETWORK_ERROR',
+    message: 'No connection to the server. Check your network and try again.',
+  );
+}
+
 class JarvisApiClient {
   JarvisApiClient({
     required TokenStorage storage,
@@ -43,7 +54,7 @@ class JarvisApiClient {
     Duration requestTimeout = const Duration(seconds: 15),
     Duration? startupTimeout,
   })  : _storage = storage,
-        _httpClient = httpClient ?? http.Client(),
+        _httpClient = httpClient ?? createHttpClient(),
         _ownsHttpClient = httpClient == null,
         _onSessionExpired = onSessionExpired,
         _requestTimeout = requestTimeout,
@@ -352,11 +363,7 @@ class JarvisApiClient {
           message: 'Request timed out',
         );
       } catch (e) {
-        throw ApiException(
-          statusCode: 0,
-          code: 'NETWORK_ERROR',
-          message: e.toString(),
-        );
+        throw _networkError(e);
       }
     }
 
@@ -528,11 +535,7 @@ class JarvisApiClient {
         message: 'Request timed out',
       );
     } catch (e) {
-      throw ApiException(
-        statusCode: 0,
-        code: 'NETWORK_ERROR',
-        message: e.toString(),
-      );
+      throw _networkError(e);
     }
   }
 
