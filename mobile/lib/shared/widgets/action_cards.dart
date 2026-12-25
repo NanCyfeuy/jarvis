@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../features/tasks/tasks_format.dart' show formatRepeat;
 
 class ApprovalActionCard extends StatelessWidget {
   const ApprovalActionCard({
@@ -50,6 +51,7 @@ class ApprovalActionCard extends StatelessWidget {
     'event_id',
     'due_at',
     'remind_at',
+    'recurrence_rule',
     'priority',
     'category',
     'tx_type',
@@ -94,6 +96,7 @@ class ApprovalActionCard extends StatelessWidget {
       'event_id' => 'Event ID',
       'due_at' => 'Due At (ISO-8601)',
       'remind_at' => 'Remind At (ISO-8601)',
+      'recurrence_rule' => 'Repeat Rule',
       'priority' => 'Priority',
       'category' => 'Category',
       'tx_type' => 'Type',
@@ -115,6 +118,7 @@ class ApprovalActionCard extends StatelessWidget {
       'body' => 'Email message body',
       'due_at' || 'remind_at' || 'start' || 'end' => 'YYYY-MM-DDTHH:MM:SSZ',
       'priority' => 'low, medium, high, urgent',
+      'recurrence_rule' => 'FREQ=DAILY, FREQ=WEEKLY, or FREQ=MONTHLY',
       'tx_type' => 'expense or income',
       'amount' ||
       'monthly_limit' ||
@@ -216,6 +220,9 @@ class ApprovalActionCard extends StatelessWidget {
     final taskTitles = _extractTaskTitles();
     final reason = _extractReason();
     final memoryContent = _extractMemoryContent();
+    final repeatRule = actionType == 'create_reminder'
+        ? payload['recurrence_rule']?.toString().trim() ?? ''
+        : '';
 
     final borderColor = _isHighRisk
         ? tokens.semanticDanger
@@ -318,6 +325,13 @@ class ApprovalActionCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               memoryContent,
+              style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+            ),
+          ],
+          if (repeatRule.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Repeats: ${formatRepeat(repeatRule)}',
               style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
             ),
           ],
@@ -962,6 +976,7 @@ class _EditProposalPayloadDialogState
               key == 'bcc' ||
               key == 'due_at' ||
               key == 'remind_at' ||
+              key == 'recurrence_rule' ||
               key == 'start' ||
               key == 'end' ||
               key == 'location' ||

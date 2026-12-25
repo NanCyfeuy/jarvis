@@ -105,6 +105,28 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Completes or skips a reminder and, when it repeats, says when it is next.
+  Future<void> _closeOccurrence(
+    Future<ReminderItem?> Function() send,
+    String done,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final updated = await send();
+    if (!mounted ||
+        updated == null ||
+        updated.status != 'scheduled' ||
+        !updated.isRepeating) {
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          '$done. Next: ${formatRelativeDateTime(updated.nextTime)}',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
@@ -685,8 +707,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
             textTheme: textTheme,
             reminder: reminders[i],
             isBusy: controller.busyReminderIds.contains(reminders[i].id),
-            onDismiss: () => controller.dismissReminder(reminders[i]),
-            onComplete: () => controller.completeReminder(reminders[i]),
+            onDismiss: () => _closeOccurrence(
+              () => controller.dismissReminder(reminders[i]),
+              'Skipped',
+            ),
+            onComplete: () => _closeOccurrence(
+              () => controller.completeReminder(reminders[i]),
+              'Completed',
+            ),
             onDelete: () => _deleteReminder(reminders[i]),
             onOpen: () => showTasksSheet(
               context,
@@ -710,6 +738,17 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     required VoidCallback onOpen,
   }) {
     final isScheduled = reminder.status == 'scheduled';
+    final isRepeating = isScheduled && reminder.isRepeating;
+    final isMissed = reminder.isMissed;
+    final actions = <(String, String, VoidCallback)>[
+      if (!isRepeating) ...[
+        ('reminder_complete', 'Complete', onComplete),
+        ('reminder_dismiss', 'Dismiss', onDismiss),
+      ] else if (isMissed)
+        ('reminder_complete', 'Complete', onComplete)
+      else
+        ('reminder_skip', 'Skip next', onDismiss),
+    ];
 
     return Container(
       padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
@@ -774,14 +813,23 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${formatRelativeDateTime(reminder.remindAt)} · ${reminder.status}',
-                                  maxLines: 1,
+                                  '${formatRelativeDateTime(reminder.nextTime)} · '
+                                  '${isRepeating ? formatRepeat(reminder.recurrenceRule!) : reminder.status}',
+                                  maxLines: isRepeating ? 2 : 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: textTheme.bodySmall?.copyWith(
                                     color: tokens.textSecondary,
                                     fontFeatures: _tabularFigures,
                                   ),
                                 ),
+                                if (isMissed)
+                                  Text(
+                                    'Due since ${formatRelativeDateTime(reminder.remindAt)}',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: tokens.semanticWarning,
+                                      fontFeatures: _tabularFigures,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -813,15 +861,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               alignment: WrapAlignment.end,
               spacing: JarvisSpacing.buttonGap,
               children: [
-                for (final (key, label, onPressed) in [
-                  ('reminder_complete', 'Complete', onComplete),
-                  ('reminder_dismiss', 'Dismiss', onDismiss),
-                ])
+                for (final (key, label, onPressed) in actions)
                   OutlinedButton(
                     key: Key('${key}_${reminder.id}'),
                     onPressed: isBusy ? null : onPressed,
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 40),
+                      minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 8,

@@ -132,9 +132,11 @@ class ReminderItem {
     required this.recurrenceRule,
     required this.createdAt,
     required this.updatedAt,
+    this.nextOccurrences = const <DateTime>[],
   });
 
   factory ReminderItem.fromJson(Map<String, dynamic> json) {
+    final rawNext = json['next_occurrences'];
     return ReminderItem(
       id: (json['id'] ?? '').toString(),
       taskId: json['task_id']?.toString(),
@@ -144,6 +146,9 @@ class ReminderItem {
       recurrenceRule: json['recurrence_rule']?.toString(),
       createdAt: _parseDateTime(json['created_at']),
       updatedAt: _parseDateTime(json['updated_at']),
+      nextOccurrences: rawNext is List
+          ? rawNext.map(_parseDateTime).toList(growable: false)
+          : const <DateTime>[],
     );
   }
 
@@ -155,6 +160,61 @@ class ReminderItem {
   final String? recurrenceRule;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// Coming times as the server computed them; empty when it sends none.
+  final List<DateTime> nextOccurrences;
+
+  /// Frequency (`daily`, `weekly`, `monthly`) and interval of a recurrence rule
+  /// the server supports; null for no rule or one the server does not repeat.
+  static ({String frequency, int interval})? parseRepeat(String? rule) {
+    final text = (rule ?? '').trim().toUpperCase().replaceFirst(
+      RegExp('^RRULE:'),
+      '',
+    );
+    final parts = <String, String>{};
+    for (final part in text.split(';')) {
+      final pair = part.split('=');
+      if (pair.length != 2 ||
+          !const <String>['FREQ', 'INTERVAL', 'BYMONTHDAY'].contains(pair[0])) {
+        return null;
+      }
+      parts[pair[0]] = pair[1];
+    }
+    final frequency = parts['FREQ']?.toLowerCase();
+    if (!const <String>['daily', 'weekly', 'monthly'].contains(frequency)) {
+      return null;
+    }
+    final interval = int.tryParse(parts['INTERVAL'] ?? '1');
+    if (interval == null || interval < 1 || interval > 366) {
+      return null;
+    }
+    return (frequency: frequency!, interval: interval);
+  }
+
+  bool get isRepeating => parseRepeat(recurrenceRule) != null;
+
+  /// The times that are still after [now], soonest first.
+  List<DateTime> upcomingTimes(DateTime now) {
+    final times = nextOccurrences.isEmpty
+        ? <DateTime>[remindAt]
+        : nextOccurrences;
+    return <DateTime>[
+      for (final time in times)
+        if (time.toUtc().isAfter(now.toUtc())) time.toUtc(),
+    ];
+  }
+
+  /// The time to show: the next one to come, or [remindAt] when none is left.
+  DateTime get nextTime {
+    final upcoming = upcomingTimes(DateTime.now());
+    return upcoming.isEmpty ? remindAt : upcoming.first;
+  }
+
+  /// An occurrence of a repeating reminder has passed and is still open.
+  bool get isMissed =>
+      status == 'scheduled' &&
+      isRepeating &&
+      !remindAt.toUtc().isAfter(DateTime.now().toUtc());
 }
 
 class DashboardSummary {
