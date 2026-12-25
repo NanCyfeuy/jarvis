@@ -17,6 +17,7 @@ class HomeScreen extends StatefulWidget {
     this.onOpenAiSettings,
     this.onScanReceipt,
     this.onOpenFinance,
+    this.onEditCreated,
   });
 
   final HomeController controller;
@@ -24,6 +25,10 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenAiSettings;
   final ValueChanged<VisionImageSource>? onScanReceipt;
   final ValueChanged<FinanceEntryPoint>? onOpenFinance;
+
+  /// Opens what an executed action created; without it there is no Edit button.
+  final Future<void> Function(String proposalId, CreatedItem item)?
+  onEditCreated;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -54,6 +59,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _quickChatController.dispose();
     super.dispose();
+  }
+
+  Future<void> Function()? _editCallback(ActionProposalItem executed) {
+    final edit = widget.onEditCreated;
+    final created = executed.createdItem;
+    if (edit == null || created == null) {
+      return null;
+    }
+    return () => edit(executed.id, created);
   }
 
   void _submitQuickChat() {
@@ -1366,13 +1380,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   ExecutedActionStrip(
                     proposalId: executed.id,
                     actionType: executed.actionType,
-                    summary: executed.displayTitle,
+                    summary:
+                        executed.createdItem?.displayTitle ??
+                        executed.displayTitle,
                     canUndo: executed.canUndo,
                     status: executed.status,
                     isBusy: widget.controller.busyProposalIds.contains(
                       executed.id,
                     ),
                     onUndo: () => widget.controller.undoProposal(executed.id),
+                    onEdit: _editCallback(executed),
                   ),
                 ],
                 const SizedBox(height: 16),

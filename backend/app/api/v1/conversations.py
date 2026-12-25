@@ -321,6 +321,7 @@ async def send_message_endpoint(
                                             "action_type": res.proposal.action_type,
                                             "summary": res.summary,
                                             "can_undo": res.proposal.can_undo,
+                                            "result": res.proposal.result,
                                         },
                                     )
                                 elif res.proposal.status == "pending":

@@ -12,10 +12,15 @@ class ChatScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.onOpenAiSettings,
+    this.onEditCreated,
   });
 
   final ChatController controller;
   final VoidCallback? onOpenAiSettings;
+
+  /// Opens what an executed action created; without it there is no Edit button.
+  final Future<void> Function(String proposalId, CreatedItem item)?
+  onEditCreated;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -393,7 +398,21 @@ class _ChatScreenState extends State<ChatScreen> {
           color: tokens.bgCanvas,
           child: SafeArea(
             bottom: false,
-            child: Column(
+            child: LayoutBuilder(
+            builder: (context, constraints) {
+            // The banners share a limited height and scroll inside it, so that
+            // the message field stays on screen.
+            final bannerCount = [
+              errorMessage != null,
+              isListening,
+              voiceErrorMessage != null,
+            ].where((shown) => shown).length;
+            final bannerHeight = bannerCount == 0
+                ? 0.0
+                : constraints.maxHeight * 0.25 / bannerCount;
+            // A short screen leaves the message field fewer lines.
+            final inputLines = constraints.maxHeight < 500 ? 2 : 4;
+            return Column(
             children: [
               Container(
                 padding: const EdgeInsets.fromLTRB(8, 8, 16, 10),
@@ -493,7 +512,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       )
                     : messages.isEmpty
                     ? Center(
-                        child: Padding(
+                        child: SingleChildScrollView(
                           padding: const EdgeInsets.all(24),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -578,6 +597,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   widget.controller.rejectInlineAction(id),
                               onUndo: (id) =>
                                   widget.controller.undoInlineAction(id),
+                              onEditCreated: widget.onEditCreated,
                             );
                           },
                         ),
@@ -594,13 +614,15 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Container(
                     key: const Key('chat_error_banner'),
                     width: double.infinity,
-                    padding: const EdgeInsets.all(12),
+                    constraints: BoxConstraints(maxHeight: bannerHeight),
                     decoration: BoxDecoration(
                       color: tokens.semanticDangerSurface,
                       borderRadius: BorderRadius.circular(JarvisRadii.banner),
                       border: Border.all(color: tokens.semanticDangerBorder),
                     ),
-                    child: Column(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
@@ -640,6 +662,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ],
                       ],
                     ),
+                    ),
                   ),
                 ),
               if (isListening)
@@ -653,16 +676,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Container(
                     key: const Key('chat_voice_listening_banner'),
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
+                    constraints: BoxConstraints(maxHeight: bannerHeight),
                     decoration: BoxDecoration(
                       color: tokens.brandAccentContainer,
                       borderRadius: BorderRadius.circular(JarvisRadii.banner),
                       border: Border.all(color: tokens.brandAccent),
                     ),
-                    child: Row(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
                       children: [
                         Icon(
                           Icons.mic,
@@ -697,6 +722,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                       ],
                     ),
+                    ),
                   ),
                 ),
               if (voiceErrorMessage != null)
@@ -710,16 +736,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Container(
                     key: const Key('chat_voice_error_banner'),
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
+                    constraints: BoxConstraints(maxHeight: bannerHeight),
                     decoration: BoxDecoration(
                       color: tokens.semanticWarningSurface,
                       borderRadius: BorderRadius.circular(JarvisRadii.banner),
                       border: Border.all(color: tokens.semanticWarningBorder),
                     ),
-                    child: Row(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
                       children: [
                         Icon(
                           Icons.mic_off_outlined,
@@ -750,6 +778,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         ),
                       ],
+                    ),
                     ),
                   ),
                 ),
@@ -832,11 +861,12 @@ class _ChatScreenState extends State<ChatScreen> {
                         key: const Key('chat_input_field'),
                         controller: _inputController,
                         minLines: 1,
-                        maxLines: 4,
+                        maxLines: inputLines,
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => _sendMessage(),
                         decoration: const InputDecoration(
                           hintText: 'Message JARVIS...',
+                          hintMaxLines: 1,
                         ),
                       ),
                     ),
@@ -871,6 +901,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
             ],
+          );
+            },
           ),
         ),
       );
@@ -1128,6 +1160,7 @@ class _AssistantMessageBlock extends StatelessWidget {
     required this.onEditApprove,
     required this.onReject,
     required this.onUndo,
+    required this.onEditCreated,
   });
 
   final ChatMessageItem message;
@@ -1141,6 +1174,17 @@ class _AssistantMessageBlock extends StatelessWidget {
   ) onEditApprove;
   final Future<void> Function(String proposalId) onReject;
   final Future<void> Function(String proposalId) onUndo;
+  final Future<void> Function(String proposalId, CreatedItem item)?
+  onEditCreated;
+
+  Future<void> Function()? _editCallback(InlineActionItem action) {
+    final edit = onEditCreated;
+    final created = action.createdItem;
+    if (edit == null || created == null) {
+      return null;
+    }
+    return () => edit(action.proposalId, created);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1198,9 +1242,11 @@ class _AssistantMessageBlock extends StatelessWidget {
             ApprovalActionCard(
               proposalId: action.proposalId,
               actionType: action.actionType,
-              title: action.summary.isNotEmpty
-                  ? action.summary
-                  : action.actionType,
+              title:
+                  action.createdItem?.displayTitle ??
+                  (action.summary.isNotEmpty
+                      ? action.summary
+                      : action.actionType),
               riskLevel: action.riskLevel,
               payload: action.payload,
               status: action.status,
@@ -1209,16 +1255,18 @@ class _AssistantMessageBlock extends StatelessWidget {
               onEditApprove: (overridePayload) =>
                   onEditApprove(action.proposalId, overridePayload),
               onReject: () => onReject(action.proposalId),
+              onEditResult: _editCallback(action),
             )
           else
             ExecutedActionStrip(
               proposalId: action.proposalId,
               actionType: action.actionType,
-              summary: action.summary,
+              summary: action.createdItem?.displayTitle ?? action.summary,
               canUndo: action.canUndo,
               status: action.status,
               isBusy: busyProposalIds.contains(action.proposalId),
               onUndo: () => onUndo(action.proposalId),
+              onEdit: _editCallback(action),
             ),
         ],
       ],
