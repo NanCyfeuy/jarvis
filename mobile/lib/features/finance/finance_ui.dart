@@ -57,6 +57,13 @@ const categoryPickerIcons = <String, IconData>{
 const _categoryIcons = <String, IconData>{
   ...categoryPickerIcons,
   'food': Icons.restaurant_outlined,
+  // Names the server gives its built-in categories.
+  'directions_car': Icons.directions_bus_outlined,
+  'receipt_long': Icons.receipt_long_outlined,
+  'shopping_bag': Icons.shopping_bag_outlined,
+  'medical_services': Icons.favorite_outline,
+  'movie': Icons.movie_outlined,
+  'payments': Icons.payments_outlined,
 };
 
 IconData walletIconData(String name) =>
