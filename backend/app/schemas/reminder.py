@@ -3,7 +3,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.services.reminder_recurrence import parse_rule
+
 ReminderStatus = Literal["scheduled", "sent", "dismissed", "completed"]
+
+
+def _canonical_rule(v: str | None) -> str | None:
+    parsed = parse_rule(v)
+    return None if parsed is None else parsed.format()
 
 
 class ReminderCreate(BaseModel):
@@ -19,6 +26,11 @@ class ReminderCreate(BaseModel):
         if not cleaned:
             raise ValueError("Title must not be blank")
         return cleaned
+
+    @field_validator("recurrence_rule")
+    @classmethod
+    def validate_recurrence_rule(cls, v: str | None) -> str | None:
+        return _canonical_rule(v)
 
 
 class ReminderUpdate(BaseModel):
@@ -38,6 +50,11 @@ class ReminderUpdate(BaseModel):
             raise ValueError("Title must not be blank")
         return cleaned
 
+    @field_validator("recurrence_rule")
+    @classmethod
+    def validate_recurrence_rule(cls, v: str | None) -> str | None:
+        return _canonical_rule(v)
+
 
 class ReminderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -51,6 +68,7 @@ class ReminderOut(BaseModel):
     recurrence_rule: str | None
     created_at: datetime
     updated_at: datetime
+    next_occurrences: list[datetime] = Field(default_factory=list)
 
 
 class ReminderListResponse(BaseModel):

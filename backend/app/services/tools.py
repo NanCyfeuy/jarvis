@@ -202,6 +202,15 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     ),
                 },
                 "task_id": {"type": "string", "description": "Optional associated task ID"},
+                "recurrence_rule": {
+                    "type": "string",
+                    "description": (
+                        "Set only for a repeating reminder. FREQ=DAILY, FREQ=WEEKLY or "
+                        "FREQ=MONTHLY with optional INTERVAL "
+                        "(e.g. FREQ=WEEKLY;INTERVAL=2 for every two weeks); "
+                        "remind_at is the first time"
+                    ),
+                },
             },
             "required": ["title", "remind_at"],
         },

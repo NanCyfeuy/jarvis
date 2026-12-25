@@ -5,10 +5,10 @@ from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.productivity import Reminder, Task
-from app.schemas.reminder import ReminderOut
 from app.schemas.task import TaskCreate, TaskDetailOut, TaskListResponse, TaskOut, TaskUpdate
 from app.services.audit import record_audit_log
 from app.services.common import ensure_utc
+from app.services.reminder import get_user_zone, to_reminder_out
 
 
 async def list_tasks(
@@ -147,7 +147,9 @@ async def get_task_detail(db: AsyncSession, user_id: str, task_id: str) -> TaskD
         .where(Reminder.task_id == task_id, Reminder.user_id == user_id)
         .order_by(Reminder.remind_at.asc())
     )
-    reminders = [ReminderOut.model_validate(row) for row in rem_result.scalars().all()]
+    zone = await get_user_zone(db, user_id)
+    now_utc = datetime.now(UTC)
+    reminders = [to_reminder_out(row, zone, now_utc) for row in rem_result.scalars().all()]
 
     detail = TaskDetailOut.model_validate(task)
     detail.subtasks = subtasks

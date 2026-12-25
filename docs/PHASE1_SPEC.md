@@ -115,10 +115,19 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `GET` | `/api/v1/tasks/{id}` | Gets single task with subtasks and linked reminders. |
 | `PATCH` | `/api/v1/tasks/{id}` | Updates fields or transitions status. |
 | `DELETE` | `/api/v1/tasks/{id}` | Deletes task (and unlinks/deletes child reminders). |
-| `GET` | `/api/v1/reminders` | Lists reminders filterable by `status` and time range. |
-| `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id`). |
-| `PATCH` | `/api/v1/reminders/{id}` | Updates time, title, or status (`dismissed`/`completed`). |
+| `GET` | `/api/v1/reminders` | Lists reminders filterable by `status`, time range, and `upcoming_hours`. |
+| `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id`, optional `recurrence_rule`). |
+| `PATCH` | `/api/v1/reminders/{id}` | Updates time, title, repeat rule, or status (`dismissed`/`completed`). |
 | `DELETE` | `/api/v1/reminders/{id}` | Deletes reminder. |
+
+#### Repeating reminders
+
+- **Rules:** `FREQ=DAILY|WEEKLY|MONTHLY`, optional `INTERVAL` (1-366), and `BYMONTHDAY` (1-31, monthly only). Any case, any part order, and an `RRULE:` prefix are accepted; the stored form is `FREQ`, `INTERVAL` (omitted when 1), `BYMONTHDAY`. A blank value means `null`; anything else returns `422`. An unsupported rule already stored stays readable and does not repeat.
+- **Monthly day:** the server fills `BYMONTHDAY` from the local day of `remind_at`. A shorter month uses its last day (unlike RFC 5545, which skips it). When `remind_at` changes, the day is kept if the new local date is that day or the last day of a month too short for it; otherwise it is replaced.
+- **Time zone:** repeats keep the local clock time in the user's preferred time zone (UTC when unset or unknown).
+- **Next times:** every reminder has `next_occurrences`, at most 7 UTC times after now. It is `[remind_at]` for a future one-time reminder and `[]` when the status is not `scheduled`. Reading never changes a reminder, so a missed `remind_at` stays.
+- **Finishing:** setting `completed` or `dismissed` on a scheduled repeating reminder moves `remind_at` to the first repeat after both now and `remind_at`, and keeps it `scheduled`. Other changes in the same request apply first; sending `recurrence_rule: null` with it finishes the reminder.
+- **Upcoming:** Home, the briefing, the chat context, and `upcoming_hours` include a missed repeating reminder whose next repeat is in the window, ordered by next time.
 
 ### 2.6 Personal Memory
 
@@ -152,7 +161,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `delete_task` | Level 3 (Approve) | `task_id`, `reason` | Creates `pending` proposal; executes only after user approves. |
 | `propose_task_breakdown` | Level 3 (Approve) | `project_title`, `tasks[]` | Creates single batch `pending` proposal for multiple tasks. |
 | `list_reminders` | Level 0 | `status?`, `upcoming_hours?` | Returns scheduled reminders. |
-| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
+| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
 | `delete_reminder` | Level 3 (Approve) | `reminder_id`, `reason` | Creates `pending` proposal. |
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
@@ -199,7 +208,7 @@ After the assistant responds, an asynchronous `fast`-slot pass checks if the use
    - **Server & Account:** Account card (username, email, Edit Account, Change Password), current server URL, Audit Log viewer (50 entries per page, "Load more"), Logout.
 
 ### 5.2 Reminder Local Notification Sync
-- Whenever Flutter fetches `/api/v1/reminders` (app launch, Home refresh, Tasks tab) or receives an `action_executed` / approved `create_reminder` event, it reconciles local Android scheduled notifications (`flutter_local_notifications`) by reminder ID.
+- Whenever Flutter fetches `/api/v1/reminders` (app launch, Home refresh, Tasks tab) or receives an `action_executed` / approved `create_reminder` event, it reconciles local Android scheduled notifications (`flutter_local_notifications`) by reminder ID, scheduling one notification for each time in `next_occurrences`.
 - Dismissing or deleting a reminder cancels its corresponding local notification ID.
 
 ---

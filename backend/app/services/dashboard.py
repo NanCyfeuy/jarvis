@@ -1,5 +1,4 @@
-from datetime import UTC, datetime, timedelta, tzinfo
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,22 +7,18 @@ from app.models.autonomy import ActionProposal
 from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
 from app.schemas.dashboard import DashboardSummaryOut
-from app.schemas.reminder import ReminderOut
 from app.schemas.task import TaskOut
 from app.services.preference import get_or_create_preference
+from app.services.reminder import (
+    find_upcoming_reminders,
+    get_user_zone,
+    to_reminder_out,
+)
 
 
 async def get_dashboard_summary(db: AsyncSession, user_id: str) -> DashboardSummaryOut:
-    pref = await get_or_create_preference(db, user_id)
-
-    zone: tzinfo
-    try:
-        if not pref.timezone or pref.timezone.upper() == "UTC":
-            zone = UTC
-        else:
-            zone = ZoneInfo(pref.timezone)
-    except (ZoneInfoNotFoundError, KeyError, ValueError):
-        zone = UTC
+    await get_or_create_preference(db, user_id)
+    zone = await get_user_zone(db, user_id)
 
     now_utc = datetime.now(UTC)
     now_local = now_utc.astimezone(zone)
@@ -58,21 +53,15 @@ async def get_dashboard_summary(db: AsyncSession, user_id: str) -> DashboardSumm
     )
     overdue_count = (await db.execute(overdue_count_query)).scalar() or 0
 
-    upcoming_reminders_query = (
-        select(Reminder)
-        .where(
-            Reminder.user_id == user_id,
-            Reminder.status == "scheduled",
-            Reminder.remind_at >= now_utc,
-            Reminder.remind_at <= now_utc + timedelta(hours=48),
-        )
-        .order_by(Reminder.remind_at.asc())
+    upcoming = await find_upcoming_reminders(
+        db,
+        user_id,
+        Reminder.status == "scheduled",
+        zone=zone,
+        now=now_utc,
+        window=timedelta(hours=48),
     )
-    upcoming_reminders_result = await db.execute(upcoming_reminders_query)
-    upcoming_reminders = [
-        ReminderOut.model_validate(row)
-        for row in upcoming_reminders_result.scalars().all()
-    ]
+    upcoming_reminders = [to_reminder_out(row, zone, now_utc) for _, row in upcoming]
 
     approvals_query = (
         select(func.count())
