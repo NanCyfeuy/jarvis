@@ -43,7 +43,8 @@ class ProfileFormSheet extends StatelessWidget {
   final String title;
   final List<Widget> fields;
   final bool showSecrets;
-  final VoidCallback onToggleSecrets;
+  /// Null for a form without a password.
+  final VoidCallback? onToggleSecrets;
   final String? error;
   final Key errorKey;
   final Key saveKey;
@@ -73,20 +74,22 @@ class ProfileFormSheet extends StatelessWidget {
               const SizedBox(height: JarvisSpacing.sectionGap),
               field,
             ],
-            const SizedBox(height: JarvisSpacing.buttonGap),
-            TextButton.icon(
-              key: const Key('password_visibility'),
-              onPressed: onToggleSecrets,
-              style: TextButton.styleFrom(
-                foregroundColor: tokens.textSecondary,
-                minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
+            if (onToggleSecrets != null) ...[
+              const SizedBox(height: JarvisSpacing.buttonGap),
+              TextButton.icon(
+                key: const Key('password_visibility'),
+                onPressed: onToggleSecrets,
+                style: TextButton.styleFrom(
+                  foregroundColor: tokens.textSecondary,
+                  minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
+                ),
+                icon: Icon(
+                  showSecrets ? Icons.visibility_off : Icons.visibility,
+                  size: 20,
+                ),
+                label: Text(showSecrets ? 'Hide password' : 'Show password'),
               ),
-              icon: Icon(
-                showSecrets ? Icons.visibility_off : Icons.visibility,
-                size: 20,
-              ),
-              label: Text(showSecrets ? 'Hide password' : 'Show password'),
-            ),
+            ],
             if (error != null) ...[
               const SizedBox(height: JarvisSpacing.buttonGap),
               Semantics(

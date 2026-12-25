@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/background/proactive_sync_service.dart';
 import 'core/network/jarvis_api_client.dart';
@@ -123,6 +124,8 @@ class _BootstrapLoadingView extends StatelessWidget {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final bootstrapError = controller.bootstrapError;
+    final onDevice = controller.isOnDevice;
+    final details = controller.bootstrapErrorDetails ?? '';
 
     return Scaffold(
       backgroundColor: tokens.bgCanvas,
@@ -161,19 +164,23 @@ class _BootstrapLoadingView extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Connecting to JARVIS...',
+                      onDevice
+                          ? 'Starting JARVIS...'
+                          : 'Connecting to JARVIS...',
                       style: textTheme.titleSmall,
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Free-tier servers may take 30–60s to wake up.',
-                      key: const Key('bootstrap_waking_hint'),
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textSecondary,
+                    if (!onDevice) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Free-tier servers may take 30–60s to wake up.',
+                        key: const Key('bootstrap_waking_hint'),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: tokens.textSecondary,
+                        ),
+                        textAlign: TextAlign.center,
                       ),
-                      textAlign: TextAlign.center,
-                    ),
+                    ],
                   ] else ...[
                     Container(
                       padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
@@ -189,14 +196,18 @@ class _BootstrapLoadingView extends StatelessWidget {
                           Row(
                             children: [
                               Icon(
-                                Icons.cloud_off_outlined,
+                                onDevice
+                                    ? Icons.error_outline
+                                    : Icons.cloud_off_outlined,
                                 size: 20,
                                 color: tokens.semanticDanger,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Unable to reach server',
+                                  onDevice
+                                      ? 'JARVIS did not start'
+                                      : 'Unable to reach server',
                                   style: textTheme.titleSmall,
                                 ),
                               ),
@@ -212,21 +223,42 @@ class _BootstrapLoadingView extends StatelessWidget {
                           const SizedBox(height: 16),
                           FilledButton(
                             key: const Key('bootstrap_retry_button'),
-                            onPressed: () => controller.bootstrap(),
-                            child: const Text('Retry'),
+                            onPressed: onDevice
+                                ? controller.restartApp
+                                : controller.bootstrap,
+                            child: Text(onDevice ? 'Restart' : 'Retry'),
                           ),
                           const SizedBox(height: 8),
-                          OutlinedButton(
-                            key: const Key('bootstrap_sign_out_button'),
-                            onPressed: controller.isSigningOut
-                                ? null
-                                : controller.logout,
-                            child: Text(
-                              controller.isSigningOut
-                                  ? 'Signing out...'
-                                  : 'Sign Out',
+                          if (onDevice)
+                            OutlinedButton(
+                              key: const Key('bootstrap_copy_details_button'),
+                              onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                await Clipboard.setData(
+                                  ClipboardData(
+                                    text: '$bootstrapError\n$details',
+                                  ),
+                                );
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Details copied'),
+                                  ),
+                                );
+                              },
+                              child: const Text('Copy details'),
+                            )
+                          else
+                            OutlinedButton(
+                              key: const Key('bootstrap_sign_out_button'),
+                              onPressed: controller.isSigningOut
+                                  ? null
+                                  : controller.logout,
+                              child: Text(
+                                controller.isSigningOut
+                                    ? 'Signing out...'
+                                    : 'Sign Out',
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),

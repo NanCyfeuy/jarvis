@@ -2,6 +2,15 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **On-device mode:** the Android app can keep all data on the phone and work without a server and without an internet connection. See `docs/ON_DEVICE.md`.
+
+### Changed
+- The Android app contains the backend and supports 64-bit ARM phones only. Build it with `mobile/tool/build_apk.py`.
+- Android no longer copies the app's data to its cloud backup.
+
 ## [0.6.0] - 2026-12-25
 
 A full Finance section, repeating reminders, a calendar week, and account management. The backend is now tested on PostgreSQL as well as SQLite.

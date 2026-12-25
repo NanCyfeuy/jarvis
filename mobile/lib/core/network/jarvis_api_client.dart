@@ -75,6 +75,14 @@ class JarvisApiClient {
 
   Future<bool>? _refreshInFlight;
 
+  /// The server inside the app answers only requests with this key. It is null
+  /// for any other server, which must not learn it.
+  String? appKey;
+
+  Map<String, String> get _appKeyHeader => <String, String>{
+    'X-Jarvis-App-Key': ?appKey,
+  };
+
   Future<HealthStatus> checkHealth(String serverUrl) async {
     final baseUrl = normalizeServerUrl(serverUrl);
     final response = await _sendRaw(
@@ -115,6 +123,22 @@ class JarvisApiClient {
     );
     final pair = TokenPair.fromJson(_expectJsonMap(response));
     await _persistAuthSession(baseUrl, pair);
+    return pair;
+  }
+
+  /// Signs the owner of the server inside the app in. A [username] names a new
+  /// owner and renames an existing one.
+  Future<TokenPair> signInOnDevice({
+    required String serverUrl,
+    String? username,
+  }) async {
+    final response = await _sendRaw(
+      method: 'POST',
+      uri: _buildUri(serverUrl, '/api/v1/auth/on-device'),
+      body: <String, dynamic>{'username': ?username},
+    );
+    final pair = TokenPair.fromJson(_expectJsonMap(response));
+    await _persistAuthSession(serverUrl, pair);
     return pair;
   }
 
@@ -314,6 +338,7 @@ class JarvisApiClient {
       if (rawServerUrl != null && rawServerUrl.trim().isNotEmpty) {
         final baseUrl = normalizeServerUrl(rawServerUrl);
         final headers = <String, String>{
+          ..._appKeyHeader,
           'Content-Type': 'application/json',
           'Accept': 'application/json',
           if (accessToken != null && accessToken.isNotEmpty)
@@ -348,6 +373,7 @@ class JarvisApiClient {
     Future<http.StreamedResponse> openStream() async {
       final token = await _storage.readAccessToken();
       final request = http.Request('POST', uri)
+        ..headers.addAll(_appKeyHeader)
         ..headers['Accept'] = 'text/event-stream'
         ..headers['Content-Type'] = 'application/json'
         ..body = jsonEncode(<String, dynamic>{'content': content});
@@ -482,6 +508,7 @@ class JarvisApiClient {
     Duration? timeout,
   }) async {
     final headers = <String, String>{
+      ..._appKeyHeader,
       'Accept': accept,
       if (body != null) 'Content-Type': 'application/json',
       if (accessToken != null && accessToken.isNotEmpty)

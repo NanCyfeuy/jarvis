@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
@@ -19,6 +20,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _identifierController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _nameController = TextEditingController();
   bool _obscurePassword = true;
   bool _showServerEditor = false;
 
@@ -74,6 +76,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
     _emailController.dispose();
     _identifierController.dispose();
     _passwordController.dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
@@ -126,6 +129,9 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       listenable: widget.controller,
       builder: (context, _) {
         final controller = widget.controller;
+        if (controller.needsServerChoice) {
+          return _buildServerChoice(tokens, textTheme, controller);
+        }
         final health = controller.healthStatus;
         final authStatus = controller.authStatus;
         final subtitle = controller.hasPresetServerUrl
@@ -160,12 +166,116 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                   _buildAuthCard(tokens, textTheme, controller, authStatus),
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   _buildSecurityFooter(tokens, textTheme),
+                  if (controller.canRunOnDevice) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      key: const Key('auth_use_phone_instead_button'),
+                      onPressed: controller.isSubmitting
+                          ? null
+                          : controller.chooseServerAgain,
+                      child: const Text('Keep my data on this phone instead'),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildServerChoice(
+    JarvisTokens tokens,
+    TextTheme textTheme,
+    AuthController controller,
+  ) {
+    Future<void> start() => controller.useOnDevice(
+      username: _nameController.text.trim().isEmpty
+          ? null
+          : _nameController.text.trim(),
+    );
+
+    return Scaffold(
+      backgroundColor: tokens.bgCanvas,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: JarvisSpacing.topBarHorizontal,
+            vertical: 16,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(
+                tokens,
+                textTheme,
+                'Your personal assistant for tasks, reminders and money.',
+              ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+                decoration: BoxDecoration(
+                  color: tokens.bgSurface,
+                  borderRadius: BorderRadius.circular(JarvisRadii.card),
+                  border: Border.all(color: tokens.borderSubtle),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Use this phone', style: textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Your data stays on this phone and works offline. Chat '
+                      'and connected accounts need the internet.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _FieldLabel(
+                      label: 'Your name (optional)',
+                      tokens: tokens,
+                      textTheme: textTheme,
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      key: const Key('on_device_name_field'),
+                      controller: _nameController,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.done,
+                      autocorrect: false,
+                      inputFormatters: [LengthLimitingTextInputFormatter(100)],
+                      onSubmitted: (_) => start(),
+                      decoration: const InputDecoration(hintText: 'Alex'),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      key: const Key('on_device_start_button'),
+                      onPressed: start,
+                      child: const Text('Start'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: JarvisSpacing.sectionGap),
+              OutlinedButton(
+                key: const Key('choose_remote_server_button'),
+                onPressed: controller.useRemoteServer,
+                child: const Text('Connect to a server'),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'For a JARVIS server that you run yourself.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: tokens.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -291,9 +401,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text('Server URL', style: textTheme.titleSmall),
-              ),
+              Expanded(child: Text('Server URL', style: textTheme.titleSmall)),
               if (health != null && health.isOk)
                 _StatusPill(
                   label: 'Healthy · ${_formatDbLabel(health.db)}',
@@ -612,9 +720,9 @@ class _StatusPill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: foreground,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: foreground),
       ),
     );
   }
@@ -638,18 +746,14 @@ class _InlineErrorBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.error_outline,
-            size: 18,
-            color: tokens.semanticDanger,
-          ),
+          Icon(Icons.error_outline, size: 18, color: tokens.semanticDanger),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: tokens.semanticDanger,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: tokens.semanticDanger),
             ),
           ),
         ],
