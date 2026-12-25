@@ -13,7 +13,7 @@ import pytest
 from app.core.security import decrypt_secret, encrypt_secret
 from app.services import backup as backup_service
 from app.services.backup import BackupError, create_backup, stage_restore
-from tests.conftest import copy_migrated_db
+from tests.conftest import TEST_POSTGRES_URL, copy_migrated_db
 from tests.test_on_device import (  # noqa: F401
     _KEY_HEADER,
     _MIGRATIONS,
@@ -24,6 +24,9 @@ from tests.test_on_device import (  # noqa: F401
     launchers,
     phone,
 )
+
+# Backups exist for the SQLite database of a phone only.
+pytestmark = pytest.mark.skipif(bool(TEST_POSTGRES_URL), reason="needs SQLite files")
 
 _PASSWORD = "sandi rahasia ✓"
 _ENCODED = base64.b64encode(_PASSWORD.encode()).decode()
