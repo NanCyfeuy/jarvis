@@ -115,7 +115,7 @@ void main() {
     await controller.load();
     await tester.pumpAndSettle();
 
-    expect(find.text('17:42'), findsOneWidget);
+    expect(find.text('2099-03-01 17:42'), findsOneWidget);
     expect(find.text('06:11'), findsNothing);
   });
 

@@ -5,15 +5,59 @@ import '../../core/models/finance_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 
+/// The cards of Home that load, fail and retry on their own.
+enum HomePart {
+  briefing,
+  calendar,
+  finance,
+  routines;
+
+  List<_Source> get _sources => switch (this) {
+    briefing => const [_Source.briefing],
+    calendar => const [_Source.calendar],
+    finance => const [_Source.financeSummary, _Source.financeCategories],
+    routines => const [_Source.routines, _Source.presets],
+  };
+}
+
+/// One request whose answer is applied on its own.
+enum _Source {
+  summary,
+  pendingActions,
+  executedActions,
+  smartSlot,
+  briefing,
+  calendar,
+  financeSummary,
+  financeCategories,
+  routines,
+  presets,
+}
+
 class HomeController extends ChangeNotifier {
   HomeController({
     required JarvisApiClient apiClient,
     VoidCallback? onWorkspaceMutated,
+    DateTime Function()? clock,
   }) : _apiClient = apiClient,
-       _onWorkspaceMutated = onWorkspaceMutated;
+       _onWorkspaceMutated = onWorkspaceMutated,
+       _clock = clock ?? DateTime.now;
 
   final JarvisApiClient _apiClient;
   final VoidCallback? _onWorkspaceMutated;
+  final DateTime Function() _clock;
+
+  // Requests and local changes are numbered in the order they happen. An answer
+  // older than the newest answer or change of its source is dropped.
+  int _sequence = 0;
+  final Map<_Source, int> _settled = <_Source, int>{};
+  final Map<_Source, String> _failures = <_Source, String>{};
+  final Set<HomePart> _retryingParts = <HomePart>{};
+  int _latestLoad = 0;
+  // The local days on which the shown briefing and calendar were asked for.
+  DateTime? _briefingDay;
+  DateTime? _calendarDay;
+  bool _hasRoutines = false;
 
   DashboardSummary? _summary;
   DailyBriefingItem? _briefing;
@@ -23,9 +67,6 @@ class HomeController extends ChangeNotifier {
   List<RoutineItem> _routines = const <RoutineItem>[];
   List<RoutinePresetItem> _routinePresets = const <RoutinePresetItem>[];
   RoutineRunItem? _lastRoutineRun;
-  // Counts local changes to the routines, so that a reload which started before
-  // one of them does not put the old list back.
-  int _routinesRevision = 0;
   bool _isRefreshingBriefing = false;
   bool _isSubmittingRoutine = false;
   bool? _smartSlotConfigured;
@@ -33,7 +74,7 @@ class HomeController extends ChangeNotifier {
   List<ActionProposalItem> _recentExecuted = const <ActionProposalItem>[];
   bool _isLoading = false;
   bool _hasLoaded = false;
-  String? _errorMessage;
+  String? _actionError;
   final Set<String> _busyProposalIds = <String>{};
   final Set<String> _busyTaskIds = <String>{};
   final Set<String> _busyRoutineIds = <String>{};
@@ -55,30 +96,57 @@ class HomeController extends ChangeNotifier {
   List<ActionProposalItem> get pendingProposals =>
       List<ActionProposalItem>.unmodifiable(_pendingProposals);
   List<ActionProposalItem> get recentExecuted =>
-      List<ActionProposalItem>.unmodifiable(_recentExecuted.map(_withNewTitle));
-
-  // A stored action keeps the title it was executed with, so a later rename is
-  // remembered here and applied over every reload.
-  final Map<String, String> _newTitles = <String, String>{};
+      List<ActionProposalItem>.unmodifiable(_recentExecuted);
 
   /// Shows the title the created task or reminder was saved with.
   void renameCreatedItem(String proposalId, String title) {
-    _newTitles[proposalId] = title;
+    if (!_recentExecuted.any((item) => item.id == proposalId)) {
+      return;
+    }
+    _recentExecuted = _recentExecuted
+        .map(
+          (item) => item.id == proposalId
+              ? item.copyWith(
+                  result: CreatedItem.renameResult(
+                    item.actionType,
+                    item.result,
+                    title,
+                  ),
+                )
+              : item,
+        )
+        .toList();
+    _markChanged(_Source.executedActions);
     _safeNotify();
   }
 
-  ActionProposalItem _withNewTitle(ActionProposalItem item) {
-    final title = _newTitles[item.id];
-    if (title == null) {
-      return item;
-    }
-    return item.copyWith(
-      result: CreatedItem.renameResult(item.actionType, item.result, title),
-    );
-  }
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
-  String? get errorMessage => _errorMessage;
+
+  /// A failed action, summary or action list; a failed part has its own
+  /// [failureOf].
+  String? get errorMessage =>
+      _actionError ??
+      _failures[_Source.summary] ??
+      _failures[_Source.pendingActions] ??
+      _failures[_Source.executedActions];
+
+  /// Why the last request for [part] failed, or null when it did not.
+  String? failureOf(HomePart part) =>
+      part._sources.map((source) => _failures[source]).nonNulls.firstOrNull;
+
+  /// Whether [part] still shows an earlier answer.
+  bool hasData(HomePart part) => switch (part) {
+    HomePart.briefing => _briefing != null,
+    HomePart.calendar => _calendarEvents?.connected ?? false,
+    HomePart.finance => _financeSummary != null,
+    HomePart.routines => _hasRoutines,
+  };
+
+  bool isRetrying(HomePart part) => _retryingParts.contains(part);
+
+  /// False until the server sent the routines once.
+  bool get hasRoutines => _hasRoutines;
   Set<String> get busyProposalIds => Set<String>.unmodifiable(_busyProposalIds);
   Set<String> get busyTaskIds => Set<String>.unmodifiable(_busyTaskIds);
   Set<String> get busyRoutineIds => Set<String>.unmodifiable(_busyRoutineIds);
@@ -93,6 +161,51 @@ class HomeController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     super.dispose();
+  }
+
+  bool _accept(_Source source, int ticket) {
+    if (ticket <= (_settled[source] ?? 0)) {
+      return false;
+    }
+    _settled[source] = ticket;
+    return true;
+  }
+
+  /// Keeps answers that were asked for before a local change from undoing it.
+  void _markChanged(_Source source) {
+    _settled[source] = ++_sequence;
+  }
+
+  /// Forgets a failed action. A failed request stays until it is answered.
+  void _clearError() {
+    _actionError = null;
+  }
+
+  /// Applies what [request] returns, or keeps its failure, unless a newer
+  /// answer or a local change came first.
+  Future<void> _receive<T>(
+    _Source source,
+    Future<T> Function() request,
+    void Function(T value) apply, {
+    VoidCallback? onFailure,
+  }) async {
+    final ticket = ++_sequence;
+    try {
+      final value = await request();
+      if (!_accept(source, ticket)) {
+        return;
+      }
+      apply(value);
+      _failures.remove(source);
+    } catch (e) {
+      debugPrint('Home could not load ${source.name}: $e');
+      if (!_accept(source, ticket)) {
+        return;
+      }
+      _failures[source] = e is ApiException ? e.message : e.toString();
+      onFailure?.call();
+    }
+    _safeNotify();
   }
 
   List<ActionProposalItem> _parseProposalList(dynamic decoded) {
@@ -113,110 +226,96 @@ class HomeController extends ChangeNotifier {
         .toList();
   }
 
+  Future<List<ActionProposalItem>> _fetchProposals(
+    String status,
+    String limit,
+  ) async {
+    final decoded = await _apiClient.getJson(
+      '/api/v1/actions',
+      queryParameters: <String, String>{'status': status, 'limit': limit},
+    );
+    return _parseProposalList(decoded);
+  }
+
   Future<bool?> _fetchSmartSlotConfigured() async {
-    try {
-      final decoded = await _apiClient.getJson('/api/v1/llm-configs');
-      if (decoded is! Map<String, dynamic>) {
-        return null;
-      }
-      final rawItems = decoded['items'];
-      if (rawItems is! List) {
-        return null;
-      }
-      for (final item in rawItems.whereType<Map>()) {
-        final config = LlmSlotConfig.fromJson(
-          item.map((k, v) => MapEntry(k.toString(), v)),
-        );
-        if (config.slot == 'smart') {
-          return config.isActive && config.source != 'unconfigured';
-        }
-      }
-      return false;
-    } catch (_) {
+    final decoded = await _apiClient.getJson('/api/v1/llm-configs');
+    if (decoded is! Map<String, dynamic>) {
       return null;
     }
+    final rawItems = decoded['items'];
+    if (rawItems is! List) {
+      return null;
+    }
+    for (final item in rawItems.whereType<Map>()) {
+      final config = LlmSlotConfig.fromJson(
+        item.map((k, v) => MapEntry(k.toString(), v)),
+      );
+      if (config.slot == 'smart') {
+        return config.isActive && config.source != 'unconfigured';
+      }
+    }
+    return false;
   }
 
   Future<DailyBriefingItem?> _fetchTodayBriefing() async {
-    try {
-      final decoded = await _apiClient.getJson('/api/v1/briefings/today');
-      if (decoded is Map<String, dynamic> &&
-          decoded['summary_text'] is String &&
-          (decoded['summary_text'] as String).trim().isNotEmpty) {
-        return DailyBriefingItem.fromJson(decoded);
-      }
-      return null;
-    } catch (_) {
-      return null;
+    final decoded = await _apiClient.getJson('/api/v1/briefings/today');
+    if (decoded is Map<String, dynamic> &&
+        decoded['summary_text'] is String &&
+        (decoded['summary_text'] as String).trim().isNotEmpty) {
+      return DailyBriefingItem.fromJson(decoded);
     }
+    return null;
   }
 
-  Future<CalendarEventsSnapshot?> _fetchTodayCalendarEvents() async {
-    try {
-      final nowLocal = DateTime.now();
-      final startOfTodayUtc = DateTime(
-        nowLocal.year,
-        nowLocal.month,
-        nowLocal.day,
-      ).toUtc();
-      final endOfTodayUtc = DateTime(
-        nowLocal.year,
-        nowLocal.month,
-        nowLocal.day,
-        23,
-        59,
-        59,
-      ).toUtc();
-      final decoded = await _apiClient.getJson(
-        '/api/v1/calendar/events',
-        queryParameters: <String, String>{
-          'time_min': startOfTodayUtc.toIso8601String(),
-          'time_max': endOfTodayUtc.toIso8601String(),
-        },
-      );
-      if (decoded is Map<String, dynamic> && decoded.containsKey('connected')) {
-        return CalendarEventsSnapshot.fromJson(decoded);
-      }
-      return null;
-    } catch (_) {
-      return null;
+  Future<CalendarEventsSnapshot?> _fetchCalendarEvents(DateTime today) async {
+    final startOfTodayUtc = today.toUtc();
+    final endOfTodayUtc = DateTime(
+      today.year,
+      today.month,
+      today.day,
+      23,
+      59,
+      59,
+    ).toUtc();
+    final decoded = await _apiClient.getJson(
+      '/api/v1/calendar/events',
+      queryParameters: <String, String>{
+        'time_min': startOfTodayUtc.toIso8601String(),
+        'time_max': endOfTodayUtc.toIso8601String(),
+      },
+    );
+    if (decoded is Map<String, dynamic> && decoded.containsKey('connected')) {
+      return CalendarEventsSnapshot.fromJson(decoded);
     }
+    return null;
   }
 
   Future<FinanceSummaryItem?> _fetchFinanceSummary() async {
-    try {
-      final decoded = await _apiClient.getJson('/api/v1/finance/summary');
-      if (decoded is Map<String, dynamic> &&
-          decoded.containsKey('total_expense')) {
-        return FinanceSummaryItem.fromJson(decoded);
-      }
-      return null;
-    } catch (_) {
-      return null;
+    final decoded = await _apiClient.getJson('/api/v1/finance/summary');
+    if (decoded is Map<String, dynamic> &&
+        decoded.containsKey('total_expense')) {
+      return FinanceSummaryItem.fromJson(decoded);
     }
+    return null;
   }
 
   Future<List<FinanceCategoryItem>> _fetchFinanceCategories() async {
-    try {
-      final decoded = await _apiClient.getJson('/api/v1/finance/categories');
-      if (decoded is! Map<String, dynamic>) {
-        return const <FinanceCategoryItem>[];
-      }
-      final rawItems = decoded['items'];
-      if (rawItems is! List) {
-        return const <FinanceCategoryItem>[];
-      }
-      return rawItems
-          .whereType<Map>()
-          .map(
-            (item) => FinanceCategoryItem.fromJson(
-              item.map((k, v) => MapEntry(k.toString(), v)),
-            ),
-          )
-          .toList();
-    } catch (_) {
+    final decoded = await _apiClient.getJson('/api/v1/finance/categories');
+    if (decoded is! Map<String, dynamic>) {
       return const <FinanceCategoryItem>[];
     }
+    final rawItems = decoded['items'];
+    if (rawItems is! List) {
+      return const <FinanceCategoryItem>[];
+    }
+    return rawItems
+        .whereType<Map>()
+        .map(
+          (item) => FinanceCategoryItem.fromJson(
+            item.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
+        .toList();
   }
 
   Future<List<RoutineItem>> _requestRoutines() async {
@@ -238,102 +337,153 @@ class HomeController extends ChangeNotifier {
         .toList();
   }
 
-  Future<List<RoutineItem>> _fetchRoutines() async {
-    try {
-      return await _requestRoutines();
-    } catch (_) {
-      return const <RoutineItem>[];
-    }
-  }
+  Future<void> _refreshRoutines() => _receive<List<RoutineItem>>(
+    _Source.routines,
+    _requestRoutines,
+    _applyRoutines,
+  );
 
-  /// Reloads after a change; a failed request keeps the list already shown.
-  Future<void> _refreshRoutines() async {
-    try {
-      _routines = await _requestRoutines();
-      _routinesRevision++;
-    } catch (e) {
-      debugPrint('Could not reload routines: $e');
-    }
+  void _applyRoutines(List<RoutineItem> routines) {
+    _routines = routines;
+    _hasRoutines = true;
   }
 
   Future<List<RoutinePresetItem>> _fetchRoutinePresets() async {
-    try {
-      final decoded = await _apiClient.getJson('/api/v1/routines/presets');
-      if (decoded is! Map<String, dynamic>) {
-        return const <RoutinePresetItem>[];
-      }
-      final rawItems = decoded['items'];
-      if (rawItems is! List) {
-        return const <RoutinePresetItem>[];
-      }
-      return rawItems
-          .whereType<Map>()
-          .map(
-            (item) => RoutinePresetItem.fromJson(
-              item.map((k, v) => MapEntry(k.toString(), v)),
-            ),
-          )
-          .toList();
-    } catch (_) {
+    final decoded = await _apiClient.getJson('/api/v1/routines/presets');
+    if (decoded is! Map<String, dynamic>) {
       return const <RoutinePresetItem>[];
     }
+    final rawItems = decoded['items'];
+    if (rawItems is! List) {
+      return const <RoutinePresetItem>[];
+    }
+    return rawItems
+        .whereType<Map>()
+        .map(
+          (item) => RoutinePresetItem.fromJson(
+            item.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
+        .toList();
   }
 
+  DateTime _today() {
+    final now = _clock().toLocal();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  Future<void> _request(_Source source) {
+    final today = _today();
+    return switch (source) {
+      _Source.summary => _receive<DashboardSummary?>(
+        source,
+        () async {
+          final decoded = await _apiClient.getJson('/api/v1/dashboard/summary');
+          return decoded is Map<String, dynamic>
+              ? DashboardSummary.fromJson(decoded)
+              : null;
+        },
+        (summary) => _summary = summary ?? _summary,
+      ),
+      _Source.pendingActions => _receive<List<ActionProposalItem>>(
+        source,
+        () => _fetchProposals('pending', '20'),
+        (items) => _pendingProposals = items,
+      ),
+      _Source.executedActions => _receive<List<ActionProposalItem>>(
+        source,
+        () => _fetchProposals('executed', '5'),
+        (items) => _recentExecuted = items,
+      ),
+      _Source.smartSlot => _receive<bool?>(
+        source,
+        _fetchSmartSlotConfigured,
+        (configured) => _smartSlotConfigured = configured,
+        onFailure: () => _smartSlotConfigured = null,
+      ),
+      _Source.briefing => _receive<DailyBriefingItem?>(
+        source,
+        _fetchTodayBriefing,
+        (briefing) {
+          _briefing = briefing;
+          _briefingDay = today;
+        },
+        onFailure: () {
+          // An earlier day's briefing would be shown as today's.
+          if (_briefingDay != _today()) {
+            _briefing = null;
+          }
+        },
+      ),
+      _Source.calendar => _receive<CalendarEventsSnapshot?>(
+        source,
+        () => _fetchCalendarEvents(today),
+        (events) {
+          _calendarEvents = events;
+          _calendarDay = today;
+        },
+        onFailure: () {
+          if (_calendarDay != _today()) {
+            _calendarEvents = null;
+          }
+        },
+      ),
+      _Source.financeSummary => _receive<FinanceSummaryItem?>(
+        source,
+        _fetchFinanceSummary,
+        (summary) => _financeSummary = summary,
+      ),
+      _Source.financeCategories => _receive<List<FinanceCategoryItem>>(
+        source,
+        _fetchFinanceCategories,
+        (categories) => _financeCategories = categories,
+      ),
+      _Source.routines => _refreshRoutines(),
+      _Source.presets => _receive<List<RoutinePresetItem>>(
+        source,
+        _fetchRoutinePresets,
+        (presets) => _routinePresets = presets,
+      ),
+    };
+  }
+
+  /// Asks for everything on Home. Each answer is shown as it arrives; this
+  /// completes when all of them did.
   Future<void> load() async {
+    final loadNumber = ++_latestLoad;
     _isLoading = true;
-    _errorMessage = null;
+    // The banner already tells these; without this, their cards would show up
+    // as soon as the banner goes.
+    final told = errorMessage;
+    for (final part in HomePart.values) {
+      for (final source in part._sources) {
+        if (_failures[source] == told) {
+          _failures.remove(source);
+        }
+      }
+    }
+    _clearError();
     _safeNotify();
-    final routinesRevision = _routinesRevision;
 
-    try {
-      final results = await Future.wait<dynamic>([
-        _apiClient.getJson('/api/v1/dashboard/summary'),
-        _apiClient.getJson(
-          '/api/v1/actions',
-          queryParameters: const <String, String>{
-            'status': 'pending',
-            'limit': '20',
-          },
-        ),
-        _apiClient.getJson(
-          '/api/v1/actions',
-          queryParameters: const <String, String>{
-            'status': 'executed',
-            'limit': '5',
-          },
-        ),
-        _fetchSmartSlotConfigured(),
-        _fetchTodayBriefing(),
-        _fetchTodayCalendarEvents(),
-        _fetchFinanceSummary(),
-        _fetchFinanceCategories(),
-        _fetchRoutines(),
-        _fetchRoutinePresets(),
-      ]);
+    await Future.wait<void>(_Source.values.map(_request));
 
-      final summaryJson = results[0];
-      if (summaryJson is Map<String, dynamic>) {
-        _summary = DashboardSummary.fromJson(summaryJson);
-      }
-      _pendingProposals = _parseProposalList(results[1]);
-      _recentExecuted = _parseProposalList(results[2]);
-      _smartSlotConfigured = results[3] as bool?;
-      _briefing = results[4] as DailyBriefingItem?;
-      _calendarEvents = results[5] as CalendarEventsSnapshot?;
-      _financeSummary = results[6] as FinanceSummaryItem?;
-      _financeCategories = results[7] as List<FinanceCategoryItem>;
-      if (routinesRevision == _routinesRevision) {
-        _routines = results[8] as List<RoutineItem>;
-      }
-      _routinePresets = results[9] as List<RoutinePresetItem>;
-      _errorMessage = null;
-    } on ApiException catch (e) {
-      _errorMessage = e.message;
-    } catch (e) {
-      _errorMessage = e.toString();
-    } finally {
+    if (loadNumber == _latestLoad) {
       _isLoading = false;
-      _hasLoaded = true;
+    }
+    _hasLoaded = true;
+    _safeNotify();
+  }
+
+  /// Asks again for one part; ignored while it is already being retried.
+  Future<void> retry(HomePart part) async {
+    if (!_retryingParts.add(part)) {
+      return;
+    }
+    _safeNotify();
+    try {
+      await Future.wait<void>(part._sources.map(_request));
+    } finally {
+      _retryingParts.remove(part);
       _safeNotify();
     }
   }
@@ -343,7 +493,7 @@ class HomeController extends ChangeNotifier {
       return;
     }
     _isRefreshingBriefing = true;
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
@@ -352,11 +502,14 @@ class HomeController extends ChangeNotifier {
       );
       if (decoded is Map<String, dynamic>) {
         _briefing = DailyBriefingItem.fromJson(decoded);
+        _briefingDay = _today();
+        _markChanged(_Source.briefing);
+        _failures.remove(_Source.briefing);
       }
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
     } finally {
       _isRefreshingBriefing = false;
       _safeNotify();
@@ -371,7 +524,7 @@ class HomeController extends ChangeNotifier {
       return;
     }
     _busyProposalIds.add(id);
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
@@ -384,13 +537,14 @@ class HomeController extends ChangeNotifier {
       _pendingProposals = _pendingProposals
           .where((item) => item.id != id)
           .toList();
+      _markChanged(_Source.pendingActions);
       _safeNotify();
       await load();
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
     } finally {
       _busyProposalIds.remove(id);
       _safeNotify();
@@ -402,7 +556,7 @@ class HomeController extends ChangeNotifier {
       return;
     }
     _busyProposalIds.add(id);
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
@@ -415,13 +569,14 @@ class HomeController extends ChangeNotifier {
       _pendingProposals = _pendingProposals
           .where((item) => item.id != id)
           .toList();
+      _markChanged(_Source.pendingActions);
       _safeNotify();
       await load();
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
     } finally {
       _busyProposalIds.remove(id);
       _safeNotify();
@@ -433,7 +588,7 @@ class HomeController extends ChangeNotifier {
       return;
     }
     _busyProposalIds.add(id);
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
@@ -445,13 +600,14 @@ class HomeController extends ChangeNotifier {
                 : item,
           )
           .toList();
+      _markChanged(_Source.executedActions);
       _safeNotify();
       await load();
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
     } finally {
       _busyProposalIds.remove(id);
       _safeNotify();
@@ -463,7 +619,7 @@ class HomeController extends ChangeNotifier {
       return;
     }
     _busyTaskIds.add(task.id);
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
@@ -481,12 +637,13 @@ class HomeController extends ChangeNotifier {
             .map((item) => item.id == task.id ? updated : item)
             .toList();
         _summary = currentSummary.copyWith(todayTasks: updatedTasks);
+        _markChanged(_Source.summary);
       }
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
     } finally {
       _busyTaskIds.remove(task.id);
       _safeNotify();
@@ -498,19 +655,19 @@ class HomeController extends ChangeNotifier {
       return false;
     }
     _isSubmittingRoutine = true;
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
       await _apiClient.postJson('/api/v1/routines/presets/$slug/install');
-      _routines = await _fetchRoutines();
-      _routinesRevision++;
+      _markChanged(_Source.routines);
+      await _refreshRoutines();
       return true;
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
       return false;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
       return false;
     } finally {
       _isSubmittingRoutine = false;
@@ -550,7 +707,7 @@ class HomeController extends ChangeNotifier {
       );
       if (decoded is Map<String, dynamic>) {
         _routines = <RoutineItem>[..._routines, RoutineItem.fromJson(decoded)];
-        _routinesRevision++;
+        _markChanged(_Source.routines);
       }
       await _refreshRoutines();
       return true;
@@ -576,7 +733,7 @@ class HomeController extends ChangeNotifier {
         _routines = _routines
             .map((item) => item.id == routineId ? updated : item)
             .toList();
-        _routinesRevision++;
+        _markChanged(_Source.routines);
       } else {
         await _refreshRoutines();
       }
@@ -586,7 +743,7 @@ class HomeController extends ChangeNotifier {
         if (_lastRoutineRun?.routineId == routineId) {
           _lastRoutineRun = null;
         }
-        _routinesRevision++;
+        _markChanged(_Source.routines);
         await _refreshRoutines();
       }
       rethrow;
@@ -624,7 +781,7 @@ class HomeController extends ChangeNotifier {
       return false;
     }
     _busyRoutineIds.add(routine.id);
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
@@ -639,13 +796,13 @@ class HomeController extends ChangeNotifier {
       _routines = _routines
           .map((item) => item.id == routine.id ? updated : item)
           .toList();
-      _routinesRevision++;
+      _markChanged(_Source.routines);
       return true;
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
       return false;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
       return false;
     } finally {
       _busyRoutineIds.remove(routine.id);
@@ -658,22 +815,22 @@ class HomeController extends ChangeNotifier {
       return false;
     }
     _busyRoutineIds.add(routineId);
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
       await _apiClient.delete('/api/v1/routines/$routineId');
       _routines = _routines.where((item) => item.id != routineId).toList();
-      _routinesRevision++;
+      _markChanged(_Source.routines);
       if (_lastRoutineRun?.routineId == routineId) {
         _lastRoutineRun = null;
       }
       return true;
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
       return false;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
       return false;
     } finally {
       _busyRoutineIds.remove(routineId);
@@ -689,7 +846,7 @@ class HomeController extends ChangeNotifier {
       return null;
     }
     _busyRoutineIds.add(routineId);
-    _errorMessage = null;
+    _clearError();
     _safeNotify();
 
     try {
@@ -710,10 +867,10 @@ class HomeController extends ChangeNotifier {
       }
       return run;
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _actionError = e.message;
       return null;
     } catch (e) {
-      _errorMessage = e.toString();
+      _actionError = e.toString();
       return null;
     } finally {
       _busyRoutineIds.remove(routineId);

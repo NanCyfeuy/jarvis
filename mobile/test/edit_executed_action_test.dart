@@ -95,7 +95,20 @@ class _Server {
     }
     if (path == '/actions') {
       final wanted = request.url.queryParameters['status'];
-      return _list(wanted == 'pending' ? const [] : executed);
+      if (wanted == 'pending') {
+        return _list(const []);
+      }
+      // The server names the created task by its present title.
+      return _list([
+        for (final item in executed)
+          {
+            ...item,
+            'result': {
+              ...item['result'] as Map,
+              'task': tasks[(item['result'] as Map)['task_id']],
+            },
+          },
+      ]);
     }
     if (path.startsWith('/actions/')) {
       final id = path.split('/')[2];
@@ -183,6 +196,20 @@ class _Server {
         200,
         headers: {'content-type': 'text/event-stream'},
       );
+    }
+    if (path == '/briefings/today') {
+      return _json({'summary_text': '', 'highlights': [], 'insights': []});
+    }
+    if (path == '/calendar/events') {
+      return _json({'connected': false, 'items': [], 'total': 0});
+    }
+    if (path == '/finance/summary') {
+      return _json(<String, Object>{});
+    }
+    if (path == '/finance/categories' ||
+        path == '/routines' ||
+        path == '/routines/presets') {
+      return _list(const []);
     }
     return _error(404, 'NOT_FOUND', 'Not found');
   }
@@ -450,9 +477,41 @@ void main() {
       'Buy oat milk',
     );
     await tapKey(tester, const Key('edit_task_submit_button'));
-    // Saving reloads Home, and the stored proposal still has the old title.
     expect(find.text('Added task "Buy oat milk"'), findsOneWidget);
     expect(find.text('Added task "Buy milk"'), findsNothing);
+  });
+
+  testWidgets('a rename made elsewhere later replaces the title on Home', (
+    tester,
+  ) async {
+    server.tasks['t-1'] = _task('t-1', 'Buy milk');
+    server.executed.add({
+      'id': 'p-1',
+      'conversation_id': null,
+      'action_type': 'create_task',
+      'risk_level': '4',
+      'payload': {'title': 'Buy milk'},
+      'status': 'executed',
+      'result': {'task_id': 't-1', 'task': _task('t-1', 'Buy milk')},
+      'can_undo': true,
+      'created_at': _stamp,
+      'updated_at': _stamp,
+    });
+    await open(tester);
+    await tapKey(tester, editKey);
+    await tester.enterText(
+      find.byKey(const Key('edit_task_title_field')),
+      'Buy oat milk',
+    );
+    await tapKey(tester, const Key('edit_task_submit_button'));
+    server.tasks['t-1']!['title'] = 'Buy soy milk';
+    await tester.fling(
+      find.text('JARVIS Command Center'),
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Added task "Buy soy milk"'), findsOneWidget);
   });
 
   group('at 320x640 with text scale 2.0', () {
