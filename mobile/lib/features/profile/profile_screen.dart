@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
+import '../backup/backup_card.dart';
 import 'account_card.dart';
 import 'audit_log_sheet.dart';
 import 'profile_controller.dart';
@@ -472,6 +473,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                     ],
                     const SizedBox(height: 18),
                     AccountCard(authController: auth),
+                    if (auth.isOnDevice) BackupCard(authController: auth),
                     _buildFooterControls(tokens, textTheme, auth),
                   ],
                 ],

@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends
 from app.api.v1.actions import router as actions_router
 from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.backup import router as backup_router
 from app.api.v1.briefings import router as briefings_router
 from app.api.v1.calendar import router as calendar_router
 from app.api.v1.conversations import router as conversations_router
@@ -53,3 +54,4 @@ api_v1_router.include_router(notion_router)
 api_v1_router.include_router(finance_router)
 api_v1_router.include_router(vision_router)
 api_v1_router.include_router(routines_router)
+api_v1_router.include_router(backup_router)
