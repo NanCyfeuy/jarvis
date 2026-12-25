@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/models/domain_models.dart';
+import '../../core/network/api_models.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
@@ -13,7 +15,10 @@ import '../home/home_controller.dart';
 import '../home/home_screen.dart';
 import '../profile/profile_controller.dart';
 import '../profile/profile_screen.dart';
+import '../tasks/reminder_form_sheet.dart';
+import '../tasks/task_form_sheet.dart';
 import '../tasks/tasks_controller.dart';
+import '../tasks/tasks_format.dart';
 import '../tasks/tasks_screen.dart';
 
 class JarvisShell extends StatefulWidget {
@@ -42,6 +47,7 @@ class _JarvisShellState extends State<JarvisShell> {
   TasksController? _tasksController;
   ProfileController? _profileController;
   Route<void>? _financeRoute;
+  bool _editingCreated = false;
 
   // Position of the Finance entry in the main menu. It opens a route instead of
   // a tab, so menu positions after it are one higher than the tab index.
@@ -176,6 +182,70 @@ class _JarvisShellState extends State<JarvisShell> {
     });
   }
 
+  /// Opens the edit form for what an executed action created, filled with the
+  /// newest version on the server.
+  Future<void> _editCreated(String proposalId, CreatedItem item) async {
+    final auth = widget.authController;
+    final tasks = _tasksController;
+    if (auth == null || tasks == null || _editingCreated) {
+      return;
+    }
+    final scheduler =
+        widget.notificationScheduler ?? auth.notificationScheduler;
+    final epoch = scheduler.lifecycleEpoch;
+    final phase = auth.phase;
+    // True once the user signed out or this screen went away.
+    bool isStale() =>
+        !mounted ||
+        !identical(tasks, _tasksController) ||
+        scheduler.lifecycleEpoch != epoch ||
+        auth.phase != phase;
+    void report(String message) {
+      if (!isStale()) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+
+    void rename(String title) {
+      if (!isStale()) {
+        _chatController?.renameCreatedItem(proposalId, title);
+        _homeController?.renameCreatedItem(proposalId, title);
+      }
+    }
+
+    _editingCreated = true;
+    try {
+      final Widget form = switch (item.kind) {
+        CreatedKind.task => TaskFormSheet(
+          controller: tasks,
+          task: await tasks.fetchTask(item.id),
+          onSaved: (task) => rename(task.title),
+        ),
+        CreatedKind.reminder => ReminderFormSheet(
+          controller: tasks,
+          reminder: await tasks.fetchReminder(item.id),
+          onSaved: (reminder) => rename(reminder.title),
+        ),
+      };
+      if (!mounted || isStale()) {
+        return;
+      }
+      await showTasksSheet(context, form);
+    } on ApiException catch (e) {
+      report(
+        e.statusCode == 404
+            ? 'This ${item.kind.name} no longer exists.'
+            : e.message,
+      );
+    } catch (e) {
+      report(e.toString());
+    } finally {
+      _editingCreated = false;
+    }
+  }
+
   void _openFinance({
     FinanceEntryPoint entry = FinanceEntryPoint.transactions,
   }) {
@@ -239,6 +309,7 @@ class _JarvisShellState extends State<JarvisShell> {
           onOpenAiSettings: _openAiSettings,
           onScanReceipt: _handleScanReceipt,
           onOpenFinance: (entry) => _openFinance(entry: entry),
+          onEditCreated: _editCreated,
         )
       else
         _PlaceholderTabView(spec: _tabs[0]),
@@ -246,6 +317,7 @@ class _JarvisShellState extends State<JarvisShell> {
         ChatScreen(
           controller: _chatController!,
           onOpenAiSettings: _openAiSettings,
+          onEditCreated: _editCreated,
         )
       else
         _PlaceholderTabView(spec: _tabs[1]),

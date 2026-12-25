@@ -771,6 +771,7 @@ class ChatController extends ChangeNotifier {
               payload: payload,
               canUndo: event.data['can_undo'] == true,
               status: 'executed',
+              result: _parseResult(event.data['result']),
             );
             updateAssistant((msg) {
               final next = List<InlineActionItem>.from(msg.inlineActions)
@@ -996,6 +997,7 @@ class ChatController extends ChangeNotifier {
               payload: proposal.payload,
               canUndo: proposal.canUndo,
               status: proposal.status,
+              result: proposal.result,
             ),
           )
           .toList();
@@ -1035,20 +1037,32 @@ class ChatController extends ChangeNotifier {
     }
   }
 
-  void _updateInlineActionStatus(
-    String proposalId, {
-    required String status,
-    bool? canUndo,
-  }) {
+  static Map<String, dynamic>? _parseResult(Object? raw) => raw is Map
+      ? raw.map((k, v) => MapEntry(k.toString(), v))
+      : null;
+
+  /// Shows the title the created task or reminder was saved with.
+  void renameCreatedItem(String proposalId, String title) {
+    _updateInlineAction(
+      proposalId,
+      (item) => item.copyWith(
+        result: CreatedItem.renameResult(item.actionType, item.result, title),
+      ),
+    );
+    _safeNotify();
+  }
+
+  void _updateInlineAction(
+    String proposalId,
+    InlineActionItem Function(InlineActionItem item) update,
+  ) {
     _messages = _messages.map((msg) {
       if (msg.inlineActions.every((item) => item.proposalId != proposalId)) {
         return msg;
       }
       final updatedActions = msg.inlineActions
           .map(
-            (item) => item.proposalId == proposalId
-                ? item.copyWith(status: status, canUndo: canUndo ?? item.canUndo)
-                : item,
+            (item) => item.proposalId == proposalId ? update(item) : item,
           )
           .toList();
       return msg.copyWith(inlineActions: updatedActions);
@@ -1080,10 +1094,16 @@ class ChatController extends ChangeNotifier {
       final canUndo = decoded is Map<String, dynamic>
           ? decoded['can_undo'] == true
           : false;
-      _updateInlineActionStatus(
+      final result = decoded is Map<String, dynamic>
+          ? _parseResult(decoded['result'])
+          : null;
+      _updateInlineAction(
         proposalId,
-        status: nextStatus,
-        canUndo: canUndo,
+        (item) => item.copyWith(
+          status: nextStatus,
+          canUndo: canUndo,
+          result: result,
+        ),
       );
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
@@ -1114,7 +1134,10 @@ class ChatController extends ChangeNotifier {
             ? <String, dynamic>{'reason': reason.trim()}
             : null,
       );
-      _updateInlineActionStatus(proposalId, status: 'rejected', canUndo: false);
+      _updateInlineAction(
+        proposalId,
+        (item) => item.copyWith(status: 'rejected', canUndo: false),
+      );
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
       _errorCode = e.code;
@@ -1139,7 +1162,10 @@ class ChatController extends ChangeNotifier {
 
     try {
       await _apiClient.postJson('/api/v1/actions/$proposalId/undo');
-      _updateInlineActionStatus(proposalId, status: 'undone', canUndo: false);
+      _updateInlineAction(
+        proposalId,
+        (item) => item.copyWith(status: 'undone', canUndo: false),
+      );
       _onWorkspaceMutated?.call();
     } on ApiException catch (e) {
       _errorCode = e.code;

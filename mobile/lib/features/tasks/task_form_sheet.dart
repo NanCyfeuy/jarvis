@@ -23,10 +23,18 @@ const Map<String, String> _statusLabels = <String, String>{
 
 /// Creates a task, or edits [task] when one is given.
 class TaskFormSheet extends StatefulWidget {
-  const TaskFormSheet({super.key, required this.controller, this.task});
+  const TaskFormSheet({
+    super.key,
+    required this.controller,
+    this.task,
+    this.onSaved,
+  });
 
   final TasksController controller;
   final TaskItem? task;
+
+  /// Called with every saved version, also when the form was closed meanwhile.
+  final ValueChanged<TaskItem>? onSaved;
 
   @override
   State<TaskFormSheet> createState() => _TaskFormSheetState();
@@ -123,6 +131,7 @@ class _TaskFormSheetState extends State<TaskFormSheet> {
 
     _submitting = true;
     setState(() => _saveError = null);
+    final onSaved = widget.onSaved;
     final saved = task == null
         ? await widget.controller.createTask(
             title: title,
@@ -132,6 +141,9 @@ class _TaskFormSheetState extends State<TaskFormSheet> {
             projectTag: _project.text,
           )
         : await widget.controller.updateTask(task.id, changes!);
+    if (saved != null) {
+      onSaved?.call(saved);
+    }
     if (!mounted) {
       return;
     }

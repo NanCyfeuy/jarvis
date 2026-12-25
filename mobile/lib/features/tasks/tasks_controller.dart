@@ -430,6 +430,24 @@ class TasksController extends ChangeNotifier {
     }
   }
 
+  /// The newest version on the server. Throws when the request fails.
+  Future<TaskItem> fetchTask(String taskId) async =>
+      TaskItem.fromJson(await _fetchObject('/api/v1/tasks/$taskId'));
+
+  /// The newest version on the server. Throws when the request fails.
+  Future<ReminderItem> fetchReminder(String reminderId) async =>
+      ReminderItem.fromJson(
+        await _fetchObject('/api/v1/reminders/$reminderId'),
+      );
+
+  Future<Map<String, dynamic>> _fetchObject(String path) async {
+    final decoded = await _apiClient.getJson(path);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Unexpected server response');
+    }
+    return decoded;
+  }
+
   /// Throws when the request fails, so the caller can offer a retry.
   Future<List<TaskItem>> fetchSubtasks(String taskId) async {
     final decoded = await _apiClient.getJson('/api/v1/tasks/$taskId');

@@ -272,6 +272,61 @@ class DashboardSummary {
   }
 }
 
+enum CreatedKind { task, reminder }
+
+/// The task or reminder an executed action created.
+class CreatedItem {
+  const CreatedItem._(this.kind, this.id, this.title);
+
+  /// Null for every other action, and when the result names no object.
+  static CreatedItem? fromResult(
+    String actionType,
+    Map<String, dynamic>? result,
+  ) {
+    final kind = switch (actionType) {
+      'create_task' => CreatedKind.task,
+      'create_reminder' => CreatedKind.reminder,
+      _ => null,
+    };
+    if (kind == null || result == null) {
+      return null;
+    }
+    final id = result['${kind.name}_id']?.toString() ?? '';
+    if (id.isEmpty) {
+      return null;
+    }
+    final title = _asStringMap(result[kind.name])['title']?.toString().trim();
+    return CreatedItem._(kind, id, title ?? '');
+  }
+
+  static String addedTitle(CreatedKind kind, String title) =>
+      'Added ${kind.name} "$title"';
+
+  /// A copy of [result] in which the created object has [title].
+  static Map<String, dynamic>? renameResult(
+    String actionType,
+    Map<String, dynamic>? result,
+    String title,
+  ) {
+    final created = fromResult(actionType, result);
+    if (created == null) {
+      return result;
+    }
+    final key = created.kind.name;
+    return <String, dynamic>{
+      ...result!,
+      key: <String, dynamic>{..._asStringMap(result[key]), 'title': title},
+    };
+  }
+
+  final CreatedKind kind;
+  final String id;
+  final String title;
+
+  /// Null when the result carries no title.
+  String? get displayTitle => title.isEmpty ? null : addedTitle(kind, title);
+}
+
 class ActionProposalItem {
   const ActionProposalItem({
     required this.id,
@@ -315,6 +370,8 @@ class ActionProposalItem {
 
   bool get isDestructive => actionType.startsWith('delete_');
 
+  CreatedItem? get createdItem => CreatedItem.fromResult(actionType, result);
+
   String get displayTitle {
     final projectTitle = payload['project_title']?.toString().trim();
     if (projectTitle != null && projectTitle.isNotEmpty) {
@@ -330,10 +387,10 @@ class ActionProposalItem {
         return 'Delete reminder "$title"';
       }
       if (actionType == 'create_reminder') {
-        return 'Added reminder "$title"';
+        return CreatedItem.addedTitle(CreatedKind.reminder, title);
       }
       if (actionType == 'create_task') {
-        return 'Added task "$title"';
+        return CreatedItem.addedTitle(CreatedKind.task, title);
       }
       return title;
     }
@@ -479,6 +536,7 @@ class InlineActionItem {
     required this.payload,
     required this.canUndo,
     required this.status,
+    this.result,
   });
 
   final String proposalId;
@@ -489,6 +547,9 @@ class InlineActionItem {
   final Map<String, dynamic> payload;
   final bool canUndo;
   final String status;
+  final Map<String, dynamic>? result;
+
+  CreatedItem? get createdItem => CreatedItem.fromResult(actionType, result);
 
   InlineActionItem copyWith({
     String? proposalId,
@@ -499,6 +560,7 @@ class InlineActionItem {
     Map<String, dynamic>? payload,
     bool? canUndo,
     String? status,
+    Map<String, dynamic>? result,
   }) {
     return InlineActionItem(
       proposalId: proposalId ?? this.proposalId,
@@ -509,6 +571,7 @@ class InlineActionItem {
       payload: payload ?? this.payload,
       canUndo: canUndo ?? this.canUndo,
       status: status ?? this.status,
+      result: result ?? this.result,
     );
   }
 }
