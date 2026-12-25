@@ -1132,6 +1132,28 @@ async def list_action_proposals(
     return ActionProposalListResponse(items=items, total=total)
 
 
+async def list_conversation_actions(
+    db: AsyncSession,
+    user_id: str,
+    conversation_id: str,
+    *,
+    since: datetime,
+    until: datetime | None = None,
+) -> list[ActionProposalOut]:
+    """Actions of a conversation made from [since] up to, not including, [until], oldest first."""
+    query = select(ActionProposal).where(
+        ActionProposal.user_id == user_id,
+        ActionProposal.conversation_id == conversation_id,
+        ActionProposal.created_at >= since,
+    )
+    if until is not None:
+        query = query.where(ActionProposal.created_at < until)
+    rows = await db.execute(query.order_by(ActionProposal.created_at, ActionProposal.id))
+    items = [to_action_proposal_out(r) for r in rows.scalars().all()]
+    await _use_current_titles(db, user_id, items)
+    return items
+
+
 async def approve_action_proposal(
     db: AsyncSession,
     user_id: str,

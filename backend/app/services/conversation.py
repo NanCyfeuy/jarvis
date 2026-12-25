@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +12,7 @@ from app.schemas.conversation import (
     ConversationOut,
     MessageOut,
 )
+from app.services.autonomy import list_conversation_actions
 
 
 async def list_conversations(
@@ -95,6 +98,7 @@ async def get_conversation_detail(
     query = select(Message).where(
         Message.conversation_id == conversation_id, Message.user_id == user_id
     )
+    page_end: datetime | None = None
     if before is not None:
         cursor_res = await db.execute(query.where(Message.id == before))
         cursor = cursor_res.scalar_one_or_none()
@@ -103,6 +107,7 @@ async def get_conversation_detail(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={"code": "INVALID_CURSOR", "message": "Message cursor not found"},
             )
+        page_end = cursor.created_at
         query = query.where(
             or_(
                 Message.created_at < cursor.created_at,
@@ -116,7 +121,8 @@ async def get_conversation_detail(
     )
     rows = list(res.scalars().all())
     has_more = len(rows) > limit
-    messages = rows[:limit][::-1]
+    messages = [MessageOut.model_validate(m) for m in rows[:limit][::-1]]
+    await _attach_actions(db, user_id, conversation_id, messages, page_end)
 
     conv_out = ConversationOut.model_validate(conv)
     return ConversationDetailOut(
@@ -126,10 +132,34 @@ async def get_conversation_detail(
         last_message_at=conv_out.last_message_at,
         created_at=conv_out.created_at,
         updated_at=conv_out.updated_at,
-        messages=[MessageOut.model_validate(m) for m in messages],
+        messages=messages,
         total_messages=total_messages,
         has_more=has_more,
     )
+
+
+async def _attach_actions(
+    db: AsyncSession,
+    user_id: str,
+    conversation_id: str,
+    messages: list[MessageOut],
+    page_end: datetime | None,
+) -> None:
+    """Puts every action on the assistant message it came from.
+
+    The message is stored before its actions, so that is the last one before the action.
+    """
+    replies = [m for m in messages if m.role == "assistant"]
+    if not replies:
+        return
+    actions = await list_conversation_actions(
+        db, user_id, conversation_id, since=replies[0].created_at, until=page_end
+    )
+    index = 0
+    for action in actions:
+        while index + 1 < len(replies) and replies[index + 1].created_at <= action.created_at:
+            index += 1
+        replies[index].actions.append(action)
 
 
 async def delete_conversation(

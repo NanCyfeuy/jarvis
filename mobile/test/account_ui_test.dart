@@ -45,6 +45,7 @@ class _AccountServer {
   final List<http.Request> writes = [];
   final List<Uri> auditCalls = [];
   int refreshCalls = 0;
+  int signOuts = 0;
   bool failAudit = false;
   bool offline = false;
   Completer<void>? writeGate;
@@ -91,6 +92,11 @@ class _AccountServer {
         ..remove('current_password');
       user.addAll(body);
       return _json(user);
+    }
+    if (path == '/auth/logout') {
+      signOuts++;
+      await writeGate?.future;
+      return _json(<String, dynamic>{});
     }
     if (path == '/audit-logs') {
       auditCalls.add(request.url);
@@ -413,5 +419,27 @@ void main() {
       Navigator.of(tester.element(byKey(save))).pop();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('Sign Out says that it is waiting and runs once', (tester) async {
+    final server = _AccountServer()..writeGate = Completer<void>();
+    final (_, auth) = await open(tester, server);
+    final button = find.byKey(const Key('profile_sign_out_button'));
+    await tester.scrollUntilVisible(
+      button,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(button);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Signing out...'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+    final second = auth.logout();
+    server.writeGate!.complete();
+    await second;
+    await tester.pumpAndSettle();
+    expect(server.signOuts, 1);
+    expect(auth.phase, AuthPhase.unauthenticated);
+    expect(auth.isSigningOut, isFalse);
   });
 }
