@@ -38,11 +38,13 @@ class ProfileFormSheet extends StatelessWidget {
     required this.saveLabel,
     required this.saving,
     required this.onSave,
+    this.secondaryAction,
   });
 
   final String title;
   final List<Widget> fields;
   final bool showSecrets;
+
   /// Null for a form without a password.
   final VoidCallback? onToggleSecrets;
   final String? error;
@@ -51,6 +53,9 @@ class ProfileFormSheet extends StatelessWidget {
   final String saveLabel;
   final bool saving;
   final VoidCallback onSave;
+
+  /// Shown below the save button.
+  final Widget? secondaryAction;
 
   @override
   Widget build(BuildContext context) {
@@ -140,6 +145,10 @@ class ProfileFormSheet extends StatelessWidget {
                     )
                   : Text(saveLabel),
             ),
+            if (secondaryAction != null) ...[
+              const SizedBox(height: JarvisSpacing.buttonGap),
+              secondaryAction!,
+            ],
           ],
         ),
       ),
