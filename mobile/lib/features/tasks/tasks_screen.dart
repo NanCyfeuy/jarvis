@@ -1190,13 +1190,17 @@ class _FilterPill extends StatelessWidget {
                     Icon(icon, size: 16, color: textColor),
                     const SizedBox(width: 4),
                   ],
-                  Text(
-                    label,
-                    style: textTheme.labelMedium?.copyWith(
-                      color: textColor,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: textColor,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
                     ),
                   ),
                 ],

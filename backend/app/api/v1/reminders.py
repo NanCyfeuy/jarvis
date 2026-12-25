@@ -13,6 +13,7 @@ from app.schemas.reminder import (
 from app.services.reminder import (
     create_reminder,
     delete_reminder,
+    get_reminder,
     list_reminders,
     update_reminder,
 )
@@ -48,6 +49,15 @@ async def post_reminder(
     db: DbSessionDep,
 ) -> ReminderOut:
     return await create_reminder(db, current_user.id, req)
+
+
+@router.get("/{reminder_id}", response_model=ReminderOut)
+async def get_reminder_by_id(
+    reminder_id: str,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+) -> ReminderOut:
+    return await get_reminder(db, current_user.id, reminder_id)
 
 
 @router.patch("/{reminder_id}", response_model=ReminderOut)

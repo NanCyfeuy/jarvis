@@ -52,7 +52,27 @@ class HomeController extends ChangeNotifier {
   List<ActionProposalItem> get pendingProposals =>
       List<ActionProposalItem>.unmodifiable(_pendingProposals);
   List<ActionProposalItem> get recentExecuted =>
-      List<ActionProposalItem>.unmodifiable(_recentExecuted);
+      List<ActionProposalItem>.unmodifiable(_recentExecuted.map(_withNewTitle));
+
+  // A stored action keeps the title it was executed with, so a later rename is
+  // remembered here and applied over every reload.
+  final Map<String, String> _newTitles = <String, String>{};
+
+  /// Shows the title the created task or reminder was saved with.
+  void renameCreatedItem(String proposalId, String title) {
+    _newTitles[proposalId] = title;
+    _safeNotify();
+  }
+
+  ActionProposalItem _withNewTitle(ActionProposalItem item) {
+    final title = _newTitles[item.id];
+    if (title == null) {
+      return item;
+    }
+    return item.copyWith(
+      result: CreatedItem.renameResult(item.actionType, item.result, title),
+    );
+  }
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
