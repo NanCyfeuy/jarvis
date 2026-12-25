@@ -1,12 +1,22 @@
 package io.github.nancyfeuy.jarvis
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
 import java.util.TimeZone
+import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
+    private class PendingSave(val bytes: ByteArray, val result: MethodChannel.Result)
+
+    private var pendingSave: PendingSave? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jarvis/device")
@@ -14,6 +24,11 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "timeZone" -> result.success(TimeZone.getDefault().id)
                     "restartApp" -> restartApp()
+                    "saveFile" -> saveFile(
+                        call.argument<String>("name")!!,
+                        call.argument<ByteArray>("bytes")!!,
+                        result,
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -23,5 +38,61 @@ class MainActivity : FlutterActivity() {
     private fun restartApp() {
         startActivity(Intent.makeRestartActivityTask(componentName))
         Runtime.getRuntime().exit(0)
+    }
+
+    /** Lets the user choose where to save a file. Answers false when they cancel. */
+    private fun saveFile(name: String, bytes: ByteArray, result: MethodChannel.Result) {
+        if (pendingSave != null) {
+            result.error("BUSY", "Another file is being saved", null)
+            return
+        }
+        pendingSave = PendingSave(bytes, result)
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, name)
+        try {
+            startActivityForResult(intent, SAVE_FILE_REQUEST)
+        } catch (error: ActivityNotFoundException) {
+            pendingSave = null
+            result.error("NO_FILE_PICKER", error.message, null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != SAVE_FILE_REQUEST) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val save = pendingSave ?: return
+        pendingSave = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            save.result.success(false)
+            return
+        }
+        thread {
+            val error = runCatching { write(uri, save.bytes) }.exceptionOrNull()
+            if (error != null) {
+                // An incomplete file could be mistaken for a backup.
+                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+            }
+            runOnUiThread {
+                if (error == null) {
+                    save.result.success(true)
+                } else {
+                    save.result.error("NOT_SAVED", error.message, null)
+                }
+            }
+        }
+    }
+
+    private fun write(uri: Uri, bytes: ByteArray) {
+        val stream = contentResolver.openOutputStream(uri) ?: throw IOException("No output stream")
+        stream.use { it.write(bytes) }
+    }
+
+    private companion object {
+        const val SAVE_FILE_REQUEST = 7301
     }
 }
