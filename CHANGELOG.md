@@ -6,7 +6,7 @@ All notable changes to JARVIS are documented in this file.
 
 ### Added
 - **On-device mode:** the Android app can keep all data on the phone and work without a server and without an internet connection. See `docs/ON_DEVICE.md`.
-- **On-device mode, app closed:** routines, recurring transactions, the daily briefing, and new alarms of repeating reminders go on. A missed routine runs once later on the same day.
+- **On-device mode, app closed:** reminders ring on time. A notification at the time of a routine opens the app, which runs it; a missed routine still runs once later on the same day. If the phone lets closed apps work, routines, recurring transactions, and the daily briefing also go on without opening it.
 - **Backup:** one password-protected file with all data of the phone, saved to a folder or shared, and restored from the first screen or from Profile. `backend/scripts/make_backup.py` makes the same file from a SQLite server with one account.
 - **Google on the phone:** sign-in with the user's own OAuth client, entered in Profile. Google sign-in uses PKCE, on servers too.
 

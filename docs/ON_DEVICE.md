@@ -66,7 +66,7 @@ There is no username or password in this mode. `POST /api/v1/auth/on-device`, av
 |---|---|
 | Reminders | Ring on time. They are already exact Android alarms that do not need the server. Up to 7 coming times are set per reminder; the background job and each app start add more. |
 | Recurring transactions | Recorded at the next background run or app start, with the right date. The server already catches up on missed dates. |
-| Scheduled routines | Run at the next background run or app start. |
+| Scheduled routines | A notification at the time of the routine opens the app, which runs it. Otherwise they run at the next background run or app start. |
 
 The background job (WorkManager, already used) changes from 30 to 15 minutes, the shortest interval Android allows, and no longer requires a network in this mode. Android may delay it to save battery, so a routine can run late.
 
@@ -74,7 +74,13 @@ On a server, a routine more than 15 minutes late is skipped. In on-device mode a
 
 Starting the server costs a few seconds of work, so most runs of the job do not. `POST /api/v1/routines/device-work` finishes what is due and answers with `next_wake_up_at`: the next routine, or the start of the next day. Until then the job ends at once. The app forgets that time whenever the user leaves it, because a routine may have changed.
 
-**To verify first:** starting Python from the background job when the app is fully closed, and sharing the running server when it is not. If that does not work, routines run at the next app start, and a notification at the routine's time opens the app.
+The background job is a best effort. Measured on an Infinix X6853 (Android 16):
+
+- While the app is still in memory, the job shares the running server and ends after a few seconds.
+- When the app is closed, the battery saver of the phone delayed the job by more than two hours, or started the app and froze it after five seconds, before Python was running.
+- An exact alarm rang within a second with the app closed.
+
+Therefore the app sets one alarm per scheduled routine whenever the user leaves it, daily or for each of its weekdays, and removes them when the user returns. Routines inside the quiet hours get none, because the server holds them back.
 
 ## 8. Backup and restore
 
