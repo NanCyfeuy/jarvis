@@ -175,6 +175,14 @@ class _JarvisShellState extends State<JarvisShell> {
     _chatController?.analyzePickedImage(source: source, mode: 'receipt');
   }
 
+  /// Reloads Home together with the reminders, which updates the alarms.
+  Future<void> _refreshHome() async {
+    await Future.wait<void>([
+      ?_homeController?.load(),
+      ?_tasksController?.load(),
+    ]);
+  }
+
   void _openAiSettings() {
     setState(() {
       _selectedIndex = 3;
@@ -310,6 +318,8 @@ class _JarvisShellState extends State<JarvisShell> {
           onScanReceipt: _handleScanReceipt,
           onOpenFinance: (entry) => _openFinance(entry: entry),
           onEditCreated: _editCreated,
+          onRefresh: _refreshHome,
+          tasksController: _tasksController,
         )
       else
         _PlaceholderTabView(spec: _tabs[0]),

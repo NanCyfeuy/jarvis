@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/models/domain_models.dart';
+import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/vision/vision_image_picker.dart';
@@ -8,7 +11,10 @@ import '../../shared/widgets/action_cards.dart';
 import '../finance/activity_widgets.dart';
 import '../finance/finance_shell.dart';
 import '../routines/routines_card.dart';
+import '../tasks/tasks_controller.dart';
+import '../tasks/tasks_format.dart';
 import 'home_controller.dart';
+import 'home_failure_card.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -19,6 +25,8 @@ class HomeScreen extends StatefulWidget {
     this.onScanReceipt,
     this.onOpenFinance,
     this.onEditCreated,
+    this.onRefresh,
+    this.tasksController,
   });
 
   final HomeController controller;
@@ -31,16 +39,27 @@ class HomeScreen extends StatefulWidget {
   final Future<void> Function(String proposalId, CreatedItem item)?
   onEditCreated;
 
+  /// Reloads what Home shows; without it, only [controller] is reloaded.
+  final Future<void> Function()? onRefresh;
+
+  /// Tells whether reminder alarms can ring.
+  final TasksController? tasksController;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _quickChatController = TextEditingController();
+  bool _showAllHighlights = false;
+
+  static const _highlightPreview = 3;
+  ReminderNotificationPermissionStatus? _shownAlarmPermission;
 
   @override
   void initState() {
     super.initState();
+    widget.tasksController?.addListener(_onTasksChanged);
     if (!widget.controller.hasLoaded && !widget.controller.isLoading) {
       widget.controller.load();
     }
@@ -49,6 +68,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.tasksController != widget.tasksController) {
+      oldWidget.tasksController?.removeListener(_onTasksChanged);
+      widget.tasksController?.addListener(_onTasksChanged);
+    }
     if (oldWidget.controller != widget.controller &&
         !widget.controller.hasLoaded &&
         !widget.controller.isLoading) {
@@ -58,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    widget.tasksController?.removeListener(_onTasksChanged);
     _quickChatController.dispose();
     super.dispose();
   }
@@ -94,7 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (task.dueAt != null) {
       if (task.isOverdue) {
-        parts.add('Overdue · ${_formatClock(task.dueAt!)}');
+        parts.add('Overdue · ${formatRelativeDateTime(task.dueAt!)}');
       } else {
         parts.add('Due ${_formatClock(task.dueAt!)}');
       }
@@ -103,6 +127,61 @@ class _HomeScreenState extends State<HomeScreen> {
       return task.status.replaceAll('_', ' ');
     }
     return parts.join(' · ');
+  }
+
+  /// The failure card of [part], unless the error banner says the same.
+  List<Widget> _failureCard(HomePart part) {
+    final controller = widget.controller;
+    final message = controller.failureOf(part);
+    if (message == null || message == controller.errorMessage) {
+      return const <Widget>[];
+    }
+    return [
+      const SizedBox(height: JarvisSpacing.sectionGap),
+      HomeFailureCard(
+        key: Key('home_error_${part.name}'),
+        part: part,
+        message: message,
+        hasData: controller.hasData(part),
+        isRetrying: controller.isRetrying(part),
+        onRetry: () => controller.retry(part),
+      ),
+    ];
+  }
+
+  ReminderNotificationPermissionStatus? get _alarmPermission =>
+      widget.tasksController?.notificationPermissionStatus;
+
+  // The tasks controller also notifies while the shell is building, so the
+  // rebuild waits until that is over.
+  void _onTasksChanged() {
+    if (_alarmPermission != _shownAlarmPermission) {
+      scheduleMicrotask(() {
+        if (mounted) {
+          setState(() {});
+        }
+      });
+    }
+  }
+
+  Widget _buildAlarmStatus(JarvisTokens tokens, TextTheme textTheme) {
+    final permission = _alarmPermission;
+    _shownAlarmPermission = permission;
+    final (label, color) = switch (permission) {
+      ReminderNotificationPermissionStatus.granted => (
+        'Alarms on',
+        tokens.semanticSuccess,
+      ),
+      ReminderNotificationPermissionStatus.denied => (
+        'Notifications off',
+        tokens.semanticWarning,
+      ),
+      _ => (null, null),
+    };
+    if (label == null) {
+      return const SizedBox.shrink();
+    }
+    return Text(label, style: textTheme.labelMedium?.copyWith(color: color));
   }
 
   Color _priorityColor(String priority, JarvisTokens tokens) {
@@ -121,7 +200,10 @@ class _HomeScreenState extends State<HomeScreen> {
   ) {
     final isRefreshing = widget.controller.isRefreshingBriefing;
     final sourceLabel = briefing.generatedBy == 'llm' ? 'AI' : 'Summary';
-    final highlights = briefing.highlights.take(3).toList();
+    final canExpand = briefing.highlights.length > _highlightPreview;
+    final highlights = _showAllHighlights
+        ? briefing.highlights
+        : briefing.highlights.take(_highlightPreview).toList();
 
     return Container(
       key: const Key('home_daily_briefing_card'),
@@ -169,8 +251,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ? null
                     : widget.controller.refreshBriefing,
                 tooltip: 'Refresh briefing',
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                constraints: const BoxConstraints(
+                  minWidth: JarvisSpacing.minTouchTarget,
+                  minHeight: JarvisSpacing.minTouchTarget,
+                ),
                 padding: EdgeInsets.zero,
                 icon: isRefreshing
                     ? SizedBox(
@@ -213,6 +297,24 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ],
+          if (canExpand)
+            TextButton(
+              key: const Key('home_briefing_highlights_toggle'),
+              onPressed: () =>
+                  setState(() => _showAllHighlights = !_showAllHighlights),
+              style: TextButton.styleFrom(
+                minimumSize: const Size.square(JarvisSpacing.minTouchTarget),
+                padding: EdgeInsets.zero,
+                alignment: Alignment.centerLeft,
+                tapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: VisualDensity.standard,
+              ),
+              child: Text(
+                _showAllHighlights
+                    ? 'Show less'
+                    : 'Show all (${briefing.highlights.length})',
+              ),
+            ),
           if (briefing.insights.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(
@@ -554,8 +656,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         horizontal: 10,
                         vertical: 6,
                       ),
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                     child: const Text('Budget'),
                   ),
@@ -569,8 +671,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         horizontal: 10,
                         vertical: 6,
                       ),
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                     child: const Text('+ Record'),
                   ),
@@ -623,8 +725,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         horizontal: 10,
                         vertical: 8,
                       ),
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                   ),
                 ),
@@ -648,8 +750,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       horizontal: 10,
                       vertical: 8,
                     ),
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.standard,
+                    tapTargetSize: MaterialTapTargetSize.padded,
                   ),
                 ),
               ),
@@ -855,7 +957,7 @@ class _HomeScreenState extends State<HomeScreen> {
           bottom: false,
           child: RefreshIndicator(
             color: tokens.brandAccent,
-            onRefresh: widget.controller.load,
+            onRefresh: widget.onRefresh ?? widget.controller.load,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
@@ -885,24 +987,37 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(width: 8),
                     Material(
-                      color: tokens.bgSurface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(JarvisRadii.pill),
-                        side: BorderSide(color: tokens.borderSubtle),
-                      ),
-                      clipBehavior: Clip.antiAlias,
+                      type: MaterialType.transparency,
                       child: InkWell(
                         key: const Key('home_slot_status_pill'),
                         onTap: widget.onOpenAiSettings,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
+                        borderRadius: BorderRadius.circular(JarvisRadii.pill),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: JarvisSpacing.minTouchTarget,
+                            minHeight: JarvisSpacing.minTouchTarget,
                           ),
-                          child: Text(
-                            slotPillLabel,
-                            style: textTheme.labelSmall?.copyWith(
-                              color: slotPillColor,
+                          child: Center(
+                            widthFactor: 1,
+                            heightFactor: 1,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.bgSurface,
+                                borderRadius: BorderRadius.circular(
+                                  JarvisRadii.pill,
+                                ),
+                                border: Border.all(color: tokens.borderSubtle),
+                              ),
+                              child: Text(
+                                slotPillLabel,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: slotPillColor,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -961,16 +1076,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   _buildBriefingCard(briefing, tokens, textTheme),
                 ],
+                ..._failureCard(HomePart.briefing),
                 if (calendar != null && calendar.connected) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   _buildCalendarCard(calendar, tokens, textTheme),
                 ],
+                ..._failureCard(HomePart.calendar),
                 if (finance != null) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   _buildFinanceCard(finance, tokens, textTheme),
                 ],
+                ..._failureCard(HomePart.finance),
                 const SizedBox(height: JarvisSpacing.sectionGap),
                 RoutinesCard(controller: widget.controller),
+                ..._failureCard(HomePart.routines),
                 if (widget.controller.errorMessage != null) ...[
                   const SizedBox(height: JarvisSpacing.sectionGap),
                   Container(
@@ -997,7 +1116,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         TextButton(
-                          onPressed: widget.controller.load,
+                          onPressed: widget.onRefresh ?? widget.controller.load,
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size.square(
+                              JarvisSpacing.minTouchTarget,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                            visualDensity: VisualDensity.standard,
+                          ),
                           child: const Text('Retry'),
                         ),
                       ],
@@ -1130,12 +1256,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ),
-                    Text(
-                      'Local Sync',
-                      style: textTheme.labelMedium?.copyWith(
-                        color: tokens.semanticSuccess,
-                      ),
-                    ),
+                    _buildAlarmStatus(tokens, textTheme),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -1167,6 +1288,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   vertical: 12,
                                 ),
                                 child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Icon(
                                       Icons.notifications_none_outlined,
@@ -1185,21 +1307,25 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            reminders[i].status == 'scheduled'
-                                                ? 'Scheduled · Local Sync'
-                                                : reminders[i].status,
-                                            style: textTheme.bodySmall,
+                                            formatRelativeDateTime(
+                                              reminders[i].nextTime,
+                                            ),
+                                            style: textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color: tokens.semanticSuccess,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                ),
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      _formatClock(reminders[i].nextTime),
-                                      style: textTheme.labelMedium?.copyWith(
-                                        color: tokens.semanticSuccess,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
+                                          if (reminders[i].status !=
+                                              'scheduled') ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              reminders[i].status,
+                                              style: textTheme.bodySmall,
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
