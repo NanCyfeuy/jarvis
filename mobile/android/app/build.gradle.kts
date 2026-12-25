@@ -42,6 +42,14 @@ android {
         multiDexEnabled = true
     }
 
+    packaging {
+        jniLibs {
+            // Python is only packaged for arm64. A plugin library for another architecture would
+            // let Android install the app on phones where it cannot start.
+            excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
+        }
+    }
+
     signingConfigs {
         if (keyPropertiesFile.exists()) {
             create("release") {
