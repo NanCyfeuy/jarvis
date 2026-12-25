@@ -16,7 +16,6 @@ import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/auth/auth_gate_screen.dart';
 import 'package:jarvis_mobile/features/backup/backup_card.dart';
 import 'package:jarvis_mobile/features/backup/backup_sheets.dart';
-import 'package:share_plus/share_plus.dart' hide XFile;
 
 class _FakeServer implements OnDeviceServer {
   int restarts = 0;
@@ -73,7 +72,8 @@ void main() {
                 file,
                 200,
                 headers: {
-                  'content-disposition': 'attachment; filename="j.jarvisbackup"',
+                  'content-disposition':
+                      'attachment; filename="j.jarvisbackup"',
                 },
               );
             case '/api/v1/backup/restore':
@@ -114,23 +114,28 @@ void main() {
     restored = null;
   });
 
-  testWidgets('a shared backup moves the next one a month ahead', (
+  testWidgets('a saved or shared backup moves the next one a month ahead', (
     tester,
   ) async {
     await storage.writeBackupDue(DateTime(2020));
     final auth = build();
     await auth.bootstrap();
     expect(auth.isBackupOverdue, isTrue);
-    var status = ShareResultStatus.dismissed;
-    final shared = <(Uint8List, String)>[];
+    var done = false;
+    final saved = <(Uint8List, String)>[];
+    final shared = <Uint8List>[];
     await show(
       tester,
       Scaffold(
         body: BackupSheet(
           authController: auth,
+          saveToPhone: (bytes, name) async {
+            saved.add((bytes, name));
+            return done;
+          },
           share: (bytes, name) async {
-            shared.add((bytes, name));
-            return ShareResult('', status);
+            shared.add(bytes);
+            return done;
           },
         ),
       ),
@@ -145,18 +150,21 @@ void main() {
     await tester.tap(key('backup_save'));
     await tester.pump();
     expect(find.text('The passwords do not match.'), findsOneWidget);
-    expect(shared, isEmpty);
+    expect(saved, isEmpty);
 
     await tester.enterText(key('backup_confirm_field'), password);
     await tester.tap(key('backup_save'));
     await tester.pumpAndSettle();
-    expect(shared.single.$1, file);
-    expect(shared.single.$2, 'j.jarvisbackup');
+    expect(saved.single.$1, file);
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    expect(saved.single.$2, 'jarvis-$today.jarvisbackup');
     expect(auth.isBackupOverdue, isTrue, reason: 'nothing left the app');
 
-    status = ShareResultStatus.success;
-    await tester.tap(key('backup_save'));
+    done = true;
+    await tester.tap(key('backup_share'));
     await tester.pumpAndSettle();
+    expect(shared.single, file);
+    expect(saved, hasLength(1));
     expect(auth.isBackupOverdue, isFalse);
     final due = (await storage.readBackupDue())!;
     expect(due.difference(DateTime.now()).inDays, inInclusiveRange(29, 30));

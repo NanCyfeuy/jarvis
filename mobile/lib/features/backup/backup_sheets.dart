@@ -1,6 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart' hide XFile;
 
 import '../../core/network/api_models.dart';
@@ -9,19 +10,33 @@ import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_sheet.dart';
 
-typedef BackupShare =
-    Future<ShareResult> Function(Uint8List bytes, String filename);
+/// Hands a backup to the phone. False means that the user cancelled.
+typedef BackupExport = Future<bool> Function(Uint8List bytes, String filename);
 typedef BackupPick = Future<XFile?> Function();
 
 const int _maxBackupBytes = 256 * 1024 * 1024;
 
-Future<ShareResult> _share(Uint8List bytes, String filename) =>
-    SharePlus.instance.share(
-      ShareParams(
-        files: [XFile.fromData(bytes, mimeType: 'application/octet-stream')],
-        fileNameOverrides: [filename],
-      ),
-    );
+Future<bool> _saveToPhone(Uint8List bytes, String filename) async =>
+    await const MethodChannel(
+      'jarvis/device',
+    ).invokeMethod<bool>('saveFile', {'name': filename, 'bytes': bytes}) ??
+    false;
+
+Future<bool> _share(Uint8List bytes, String filename) async {
+  final result = await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile.fromData(bytes, mimeType: 'application/octet-stream')],
+      fileNameOverrides: [filename],
+    ),
+  );
+  return result.status != ShareResultStatus.dismissed;
+}
+
+/// The date is the one on the phone; the server works in UTC.
+String _filename() {
+  final date = DateTime.now().toIso8601String().substring(0, 10);
+  return 'jarvis-$date.jarvisbackup';
+}
 
 /// Lets the user pick a backup file, then asks for its password.
 Future<void> startRestore(
@@ -80,16 +95,18 @@ Widget _passwordField({
   ),
 );
 
-/// Makes an encrypted file of all data and hands it to the share sheet.
+/// Makes an encrypted file of all data, to save or to share.
 class BackupSheet extends StatefulWidget {
   const BackupSheet({
     super.key,
     required this.authController,
+    this.saveToPhone = _saveToPhone,
     this.share = _share,
   });
 
   final AuthController authController;
-  final BackupShare share;
+  final BackupExport saveToPhone;
+  final BackupExport share;
 
   @override
   State<BackupSheet> createState() => _BackupSheetState();
@@ -109,7 +126,9 @@ class _BackupSheetState extends State<BackupSheet> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  Future<void> _saveBackup() => _make(widget.saveToPhone);
+
+  Future<void> _make(BackupExport export) async {
     if (_saving) {
       return;
     }
@@ -128,21 +147,17 @@ class _BackupSheetState extends State<BackupSheet> {
     final auth = widget.authController;
     final messenger = ScaffoldMessenger.of(context);
     String? failure;
-    var shared = false;
+    var exported = false;
     try {
       final file = await auth.apiClient.createBackup(_password.text);
-      final result = await widget.share(
-        file.bytes,
-        file.filename ?? 'jarvis.jarvisbackup',
-      );
-      shared = result.status != ShareResultStatus.dismissed;
-      if (shared) {
+      exported = await export(file.bytes, _filename());
+      if (exported) {
         await auth.planNextBackup();
       }
     } on ApiException catch (e) {
       failure = e.message;
     } catch (_) {
-      failure = 'The backup could not be shared.';
+      failure = 'The backup could not be saved.';
     }
     if (!mounted) {
       return;
@@ -151,7 +166,7 @@ class _BackupSheetState extends State<BackupSheet> {
       _saving = false;
       _error = failure;
     });
-    if (shared && failure == null) {
+    if (exported && failure == null) {
       closeProfileSheet(context);
       messenger.showSnackBar(
         const SnackBar(
@@ -185,7 +200,7 @@ class _BackupSheetState extends State<BackupSheet> {
         label: 'Confirm password',
         controller: _confirm,
         visible: _visible,
-        onDone: _save,
+        onDone: _saveBackup,
       ),
     ],
     showSecrets: _visible,
@@ -193,9 +208,17 @@ class _BackupSheetState extends State<BackupSheet> {
     error: _error,
     errorKey: const Key('backup_error'),
     saveKey: const Key('backup_save'),
-    saveLabel: 'Make Backup',
+    saveLabel: 'Save Backup',
     saving: _saving,
-    onSave: _save,
+    onSave: _saveBackup,
+    secondaryAction: TextButton(
+      key: const Key('backup_share'),
+      onPressed: _saving ? null : () => _make(widget.share),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(double.infinity, JarvisSpacing.minTouchTarget),
+      ),
+      child: const Text('Share Instead'),
+    ),
   );
 }
 
