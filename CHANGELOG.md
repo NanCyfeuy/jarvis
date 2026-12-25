@@ -26,6 +26,8 @@ A full Finance section, repeating reminders, a calendar week, and account manage
 - Network failures are told in a plain sentence instead of the exception text.
 
 ### Fixed
+- A new account starts in the time zone of the phone instead of UTC, so its days, briefings, and routines follow the local clock. For an account made earlier, check the time zone in Profile.
+- Built-in finance categories show their own icons.
 - Reminders ring on time on Android 14 and later, where they could be up to an hour late.
 - Requests no longer fail when they are sent on a connection that the server is closing.
 - Dates outside the years 1 to 9999, unstorable text, and huge offsets are answered with `422` instead of `500`.
