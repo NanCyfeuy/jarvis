@@ -162,6 +162,8 @@ void main() {
         storage: storage(),
         httpClient: MockClient(server.handle),
       ),
+      // On the day of the calendar fixture, in any zone.
+      clock: () => DateTime.utc(2026, 12, 1, 2).toLocal(),
     );
     addTearDown(controller.dispose);
     return controller;

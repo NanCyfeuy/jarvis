@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
 import '../auth/auth_controller.dart';
+import '../calendar/calendar_week_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../finance/finance_controller.dart';
@@ -47,6 +48,7 @@ class _JarvisShellState extends State<JarvisShell> {
   TasksController? _tasksController;
   ProfileController? _profileController;
   Route<void>? _financeRoute;
+  Route<void>? _calendarRoute;
   bool _editingCreated = false;
 
   // Position of the Finance entry in the main menu. It opens a route instead of
@@ -133,6 +135,7 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _disposeTabControllers() {
     _removeFinanceRoute();
+    _removeCalendarRoute();
     _homeController?.dispose();
     _chatController?.dispose();
     _tasksController?.dispose();
@@ -288,13 +291,40 @@ class _JarvisShellState extends State<JarvisShell> {
     });
   }
 
+  void _openCalendar() {
+    final auth = widget.authController;
+    if (auth == null || _calendarRoute != null) {
+      return;
+    }
+    final route = MaterialPageRoute<void>(
+      builder: (_) => CalendarWeekScreen(apiClient: auth.apiClient),
+    );
+    _calendarRoute = route;
+    Navigator.of(context).push(route);
+    route.completed.whenComplete(() {
+      if (identical(_calendarRoute, route)) {
+        _calendarRoute = null;
+      }
+    });
+  }
+
   /// Closes the Finance section when the session it belongs to goes away.
   void _removeFinanceRoute() {
     final route = _financeRoute;
+    _financeRoute = null;
+    _removeRoute(route);
+  }
+
+  void _removeCalendarRoute() {
+    final route = _calendarRoute;
+    _calendarRoute = null;
+    _removeRoute(route);
+  }
+
+  void _removeRoute(Route<void>? route) {
     if (route == null) {
       return;
     }
-    _financeRoute = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final navigator = route.navigator;
       if (navigator != null && route.isActive) {
@@ -317,6 +347,7 @@ class _JarvisShellState extends State<JarvisShell> {
           onOpenAiSettings: _openAiSettings,
           onScanReceipt: _handleScanReceipt,
           onOpenFinance: (entry) => _openFinance(entry: entry),
+          onOpenCalendar: _openCalendar,
           onEditCreated: _editCreated,
           onRefresh: _refreshHome,
           tasksController: _tasksController,

@@ -24,6 +24,7 @@ class HomeScreen extends StatefulWidget {
     this.onOpenAiSettings,
     this.onScanReceipt,
     this.onOpenFinance,
+    this.onOpenCalendar,
     this.onEditCreated,
     this.onRefresh,
     this.tasksController,
@@ -34,6 +35,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenAiSettings;
   final ValueChanged<VisionImageSource>? onScanReceipt;
   final ValueChanged<FinanceEntryPoint>? onOpenFinance;
+  final VoidCallback? onOpenCalendar;
 
   /// Opens what an executed action created; without it there is no Edit button.
   final Future<void> Function(String proposalId, CreatedItem item)?
@@ -391,7 +393,7 @@ class _HomeScreenState extends State<HomeScreen> {
     JarvisTokens tokens,
     TextTheme textTheme,
   ) {
-    final events = calendar.items;
+    final events = widget.controller.todayEvents;
 
     return Container(
       key: const Key('home_calendar_card'),
@@ -430,6 +432,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
+              if (widget.onOpenCalendar != null)
+                TextButton(
+                  key: const Key('home_calendar_week'),
+                  onPressed: widget.onOpenCalendar,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.square(
+                      JarvisSpacing.minTouchTarget,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    visualDensity: VisualDensity.standard,
+                  ),
+                  child: const Text('Week'),
+                ),
             ],
           ),
           const SizedBox(height: 10),
