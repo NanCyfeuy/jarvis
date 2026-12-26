@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:jarvis_mobile/core/models/domain_models.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
+import 'package:jarvis_mobile/features/classes/classes_controller.dart';
 import 'package:jarvis_mobile/features/habits/habits_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
 import 'package:jarvis_mobile/features/home/today_screen.dart';
@@ -45,6 +46,11 @@ class _TodayPageState extends State<TodayPage> {
     notificationScheduler: _scheduler,
   );
 
+  late final ClassesController _classes = ClassesController(
+    apiClient: widget.api,
+    notificationScheduler: _scheduler,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +61,7 @@ class _TodayPageState extends State<TodayPage> {
   void dispose() {
     _tasks.dispose();
     _habits.dispose();
+    _classes.dispose();
     super.dispose();
   }
 
@@ -66,11 +73,13 @@ class _TodayPageState extends State<TodayPage> {
       controller: widget.home,
       tasksController: _tasks,
       habitsController: _habits,
+      classesController: _classes,
       onRefresh: () async {
         await Future.wait<void>([
           widget.home.load(),
           _tasks.load(),
           _habits.load(),
+          _classes.load(),
         ]);
       },
       onAsk: (text) => widget.onAsk?.call(text),

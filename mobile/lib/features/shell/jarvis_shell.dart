@@ -13,6 +13,7 @@ import '../backup/backup_card.dart';
 import '../calendar/calendar_week_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
+import '../classes/classes_controller.dart';
 import '../finance/finance_controller.dart';
 import '../finance/finance_shell.dart';
 import '../habits/habits_controller.dart';
@@ -66,6 +67,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late ChatController _chat;
   late TasksController _tasks;
   late HabitsController _habits;
+  late ClassesController _classes;
   late ProfileController _profile;
 
   /// Null until the Money page is opened for the first time.
@@ -85,6 +87,12 @@ class _JarvisShellState extends State<JarvisShell> {
   void initState() {
     super.initState();
     _initTabControllers();
+    openedClassAlerts.addListener(_showToday);
+  }
+
+  void _showToday() {
+    _closePages();
+    _select(_Tab.today);
   }
 
   @override
@@ -100,6 +108,7 @@ class _JarvisShellState extends State<JarvisShell> {
     late final HomeController home;
     late final TasksController tasks;
     late final HabitsController habits;
+    late final ClassesController classes;
     home = HomeController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () {
@@ -111,10 +120,16 @@ class _JarvisShellState extends State<JarvisShell> {
       apiClient: auth.apiClient,
       notificationScheduler: scheduler,
       onWorkspaceMutated: () => home.load(),
+      classCourses: () => classes.courses,
     );
     habits = HabitsController(
       apiClient: auth.apiClient,
       notificationScheduler: scheduler,
+    );
+    classes = ClassesController(
+      apiClient: auth.apiClient,
+      notificationScheduler: scheduler,
+      taskCourses: () => tasks.courses,
     );
     final profile = ProfileController(
       apiClient: auth.apiClient,
@@ -135,12 +150,14 @@ class _JarvisShellState extends State<JarvisShell> {
     _chat = chat;
     _tasks = tasks;
     _habits = habits;
+    _classes = classes;
     _profile = profile;
     profile.addListener(_rememberLanguage);
     // Before a page listens, because these notify while the shell is built.
     home.load();
     tasks.load();
     habits.load();
+    classes.load();
     profile.load();
     widget.onQuickVoiceHost?.call(
       QuickVoiceHost(
@@ -186,6 +203,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _chat,
       _tasks,
       _habits,
+      _classes,
       _profile,
       ?_finance,
     ];
@@ -230,6 +248,7 @@ class _JarvisShellState extends State<JarvisShell> {
 
   @override
   void dispose() {
+    openedClassAlerts.removeListener(_showToday);
     _disposeTabControllers();
     super.dispose();
   }
@@ -246,7 +265,12 @@ class _JarvisShellState extends State<JarvisShell> {
 
   /// Reloads what the start page shows, which also updates the alarms.
   Future<void> _refreshToday() async {
-    await Future.wait<void>([_home.load(), _tasks.load(), _habits.load()]);
+    await Future.wait<void>([
+      _home.load(),
+      _tasks.load(),
+      _habits.load(),
+      _classes.load(),
+    ]);
   }
 
   void _openTask(TaskItem task) {
@@ -339,7 +363,10 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _openCalendar() => _openPage(
     _PageKind.calendar,
-    (_) => CalendarWeekScreen(apiClient: widget.authController.apiClient),
+    (_) => CalendarWeekScreen(
+      apiClient: widget.authController.apiClient,
+      classesController: _classes,
+    ),
   );
 
   void _openSettings() => _openPage(
@@ -423,6 +450,7 @@ class _JarvisShellState extends State<JarvisShell> {
                   controller: _home,
                   tasksController: _tasks,
                   habitsController: _habits,
+                  classesController: _classes,
                   onRefresh: _refreshToday,
                   onAsk: _ask,
                   onSpeak: widget.onSpeak ?? _openChat,

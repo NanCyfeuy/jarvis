@@ -37,6 +37,7 @@ EXPECTED_CORE_TABLES = {
     "audit_logs",
     "habits",
     "habit_checks",
+    "classes",
 }
 
 

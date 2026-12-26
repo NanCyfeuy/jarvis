@@ -19,8 +19,10 @@ from app.schemas.briefing import (
     ProactiveInsightsResponse,
 )
 from app.schemas.calendar import CalendarConflictItem, CalendarEventOut
+from app.schemas.class_schedule import ClassOut
 from app.schemas.preference import ProactivityLevel
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
+from app.services.class_schedule import list_classes
 from app.services.common import resolve_timezone
 from app.services.finance import get_finance_summary
 from app.services.llm_adapter import LLMError, call_llm
@@ -46,6 +48,7 @@ class _BriefingContext:
     upcoming_reminders: list[Reminder]
     pending_approvals_count: int
     insights: list[ProactiveInsightOut]
+    classes: list[ClassOut] = field(default_factory=list)
     calendar_events: list[CalendarEventOut] = field(default_factory=list)
     calendar_conflicts: list[CalendarConflictItem] = field(default_factory=list)
 
@@ -180,6 +183,8 @@ async def _collect_briefing_context(
         )
     )
     pending_approvals_count = int((await db.execute(approvals_query)).scalar() or 0)
+
+    classes = (await list_classes(db, user_id, day=now_local.date())).items
 
     calendar_events: list[CalendarEventOut] = []
     calendar_conflicts: list[CalendarConflictItem] = []
@@ -362,6 +367,7 @@ async def _collect_briefing_context(
         unscheduled_tasks=unscheduled_tasks,
         upcoming_reminders=upcoming_reminders,
         pending_approvals_count=pending_approvals_count,
+        classes=classes,
         calendar_events=calendar_events,
         calendar_conflicts=calendar_conflicts,
         insights=filtered_insights,
@@ -395,6 +401,13 @@ def _build_highlights(ctx: _BriefingContext) -> list[str]:
             highlights.append(f"Terlambat ({len(ctx.overdue_tasks)}): {titles}")
         else:
             highlights.append(f"Overdue ({len(ctx.overdue_tasks)}): {titles}")
+
+    if ctx.classes:
+        names = ", ".join(f"{item.start_time} {item.course}" for item in ctx.classes)
+        if is_id:
+            highlights.append(f"Kuliah hari ini ({len(ctx.classes)}): {names}")
+        else:
+            highlights.append(f"Classes today ({len(ctx.classes)}): {names}")
 
     if ctx.calendar_events:
         summaries = ", ".join(ev.summary for ev in ctx.calendar_events[:3])
@@ -438,6 +451,12 @@ def _build_deterministic_summary(ctx: _BriefingContext) -> str:
             parts.append(
                 f"Anda memiliki {len(ctx.overdue_tasks)} tugas terlambat (terdekat: {top_overdue})."
             )
+        if ctx.classes:
+            first = ctx.classes[0]
+            parts.append(
+                f"Ada {len(ctx.classes)} kuliah hari ini, dimulai pukul {first.start_time} "
+                f"dengan {first.course}."
+            )
         if ctx.calendar_events:
             top_event = ctx.calendar_events[0].summary
             parts.append(
@@ -468,6 +487,12 @@ def _build_deterministic_summary(ctx: _BriefingContext) -> str:
         top_overdue = ctx.overdue_tasks[0].title
         parts.append(
             f"You have {len(ctx.overdue_tasks)} overdue task(s), starting with {top_overdue}."
+        )
+    if ctx.classes:
+        first = ctx.classes[0]
+        parts.append(
+            f"You have {len(ctx.classes)} class(es) today, starting at {first.start_time} "
+            f"with {first.course}."
         )
     if ctx.calendar_events:
         top_event = ctx.calendar_events[0].summary
@@ -518,7 +543,7 @@ def _build_briefing_llm_messages(
         f"{ctx.local_time} ({ctx.timezone})\n"
         f"Counts: overdue={len(ctx.overdue_tasks)}, today={len(ctx.today_tasks)}, "
         f"unscheduled={len(ctx.unscheduled_tasks)}, reminders_24h={len(ctx.upcoming_reminders)}, "
-        f"calendar_events={len(ctx.calendar_events)}, "
+        f"classes={len(ctx.classes)}, calendar_events={len(ctx.calendar_events)}, "
         f"calendar_conflicts={len(ctx.calendar_conflicts)}, "
         f"pending_approvals={ctx.pending_approvals_count}\n"
         f"Highlights:\n{bullet_lines}\n"

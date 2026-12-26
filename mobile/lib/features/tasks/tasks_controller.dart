@@ -18,7 +18,9 @@ class TasksController extends ChangeNotifier {
     required JarvisApiClient apiClient,
     ReminderNotificationScheduler? notificationScheduler,
     VoidCallback? onWorkspaceMutated,
+    List<String> Function()? classCourses,
   }) : _apiClient = apiClient,
+       _classCourses = classCourses,
        _notificationScheduler =
            notificationScheduler ?? LocalReminderNotificationService(),
        _onWorkspaceMutated = onWorkspaceMutated;
@@ -26,6 +28,7 @@ class TasksController extends ChangeNotifier {
   final JarvisApiClient _apiClient;
   final ReminderNotificationScheduler _notificationScheduler;
   final VoidCallback? _onWorkspaceMutated;
+  final List<String> Function()? _classCourses;
   Future<bool>? _applyingActions;
 
   TasksTab _tab = TasksTab.tasks;
@@ -59,6 +62,10 @@ class TasksController extends ChangeNotifier {
     return names.toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
+
+  /// The courses to choose from: those of tasks and of classes.
+  List<String> get courseChoices =>
+      distinctCourses([...courses, ...?_classCourses?.call()]);
 
   TaskItem? taskById(String id) {
     for (final task in _tasks) {

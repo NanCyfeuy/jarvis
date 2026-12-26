@@ -1,5 +1,7 @@
 import 'package:timezone/timezone.dart' as tz;
 
+import '../l10n.dart';
+import '../models/class_item.dart';
 import '../models/domain_models.dart';
 import '../models/habit_item.dart';
 
@@ -9,13 +11,21 @@ const String kRoutineAlertPayloadPrefix = 'routine:';
 /// Marks the alarms of habits among all alarms of the app.
 const String kHabitAlertPayloadPrefix = 'habit:';
 
-/// A weekly or daily alarm.
+/// Marks the alarms of classes among all alarms of the app.
+const String kClassAlertPayloadPrefix = 'class:';
+
+/// Most alarms for classes with a last day. Each of their weeks has its own.
+const int kMaxDatedClassAlerts = 60;
+
+/// A weekly or daily alarm, or a single one.
 class RepeatingAlert {
   const RepeatingAlert({
     required this.payload,
     required this.name,
     required this.weekday,
     required this.firstTime,
+    this.repeats = true,
+    this.body,
   });
 
   /// Tells what it belongs to, starting with one of the prefixes above.
@@ -25,6 +35,12 @@ class RepeatingAlert {
   /// From [DateTime.monday] to [DateTime.sunday], or null for every day.
   final int? weekday;
   final tz.TZDateTime firstTime;
+
+  /// Whether it rings again after [firstTime].
+  final bool repeats;
+
+  /// Replaces the text that all alarms of its kind share.
+  final String? body;
 }
 
 /// Minutes after midnight of a time written as `HH:MM`.
@@ -111,6 +127,65 @@ List<RepeatingAlert> planHabitAlerts(
     );
   }
   return alerts;
+}
+
+/// The alarms for the classes with a reminder. A weekly alarm would go on after
+/// the last day of a term while the app stays closed, so a class with a last
+/// day gets single alarms. The nearest ones are set, the others on a later load.
+List<RepeatingAlert> planClassAlerts(
+  List<ClassItem> classes,
+  String timezone,
+  DateTime now,
+) {
+  final start = tz.TZDateTime.from(now, _zoneOf(timezone));
+  final weekly = <RepeatingAlert>[];
+  final dated = <RepeatingAlert>[];
+  for (final item in classes) {
+    final minutes = item.remindMinutes;
+    if (minutes == null) {
+      continue;
+    }
+    final repeats = item.until == null;
+    final place = item.place ?? '';
+    final body =
+        tr('Starts at ', 'Mulai pukul ') +
+        formatClock(item.start ~/ 60, item.start % 60) +
+        (place.isEmpty ? '' : ' · $place');
+    // The day of the class: its alarm can ring on the evening before.
+    var day = DateTime(
+      start.year,
+      start.month,
+      start.day + (item.weekday - start.weekday) % 7,
+    );
+    var planned = 0;
+    while (planned < (repeats ? 1 : kMaxDatedClassAlerts) &&
+        !item.isEnded(day)) {
+      final time = tz.TZDateTime(
+        start.location,
+        day.year,
+        day.month,
+        day.day,
+        0,
+        item.start - minutes,
+      );
+      if (time.isAfter(start)) {
+        planned++;
+        (repeats ? weekly : dated).add(
+          RepeatingAlert(
+            payload: '$kClassAlertPayloadPrefix${item.id}',
+            name: item.course,
+            weekday: time.weekday,
+            firstTime: time,
+            repeats: repeats,
+            body: body,
+          ),
+        );
+      }
+      day = DateTime(day.year, day.month, day.day + 7);
+    }
+  }
+  dated.sort((a, b) => a.firstTime.compareTo(b.firstTime));
+  return [...weekly, ...dated.take(kMaxDatedClassAlerts)];
 }
 
 tz.Location _zoneOf(String name) {

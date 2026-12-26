@@ -125,6 +125,10 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `PATCH` | `/api/v1/habits/{id}` | Updates a habit. |
 | `DELETE` | `/api/v1/habits/{id}` | Deletes a habit with its marks. |
 | `PUT` / `DELETE` | `/api/v1/habits/{id}/days/{YYYY-MM-DD}` | Marks a day as done, or takes the mark away. A coming day is refused with `400 HABIT_DAY_IN_FUTURE`. |
+| `GET` | `/api/v1/classes` | Lists the weekly classes in the order of the week, and the `timezone` in which their days and times are meant. |
+| `POST` | `/api/v1/classes` | Creates one class for each of `weekdays` (1–7 from Monday) and returns them as `items`: `course`, `start_time` and `end_time` `HH:MM` local, `place`, `note`, `remind_minutes` (0–180 before the start), `until` (last day). Classes may overlap. |
+| `PATCH` | `/api/v1/classes/{id}` | Updates a class (`weekday` for its day). An end that is not after the start is refused with `422 CLASS_END_BEFORE_START`. |
+| `DELETE` | `/api/v1/classes/{id}` | Deletes a class. |
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
@@ -170,6 +174,7 @@ A streak counts days on which the habit is due; other days neither end it nor ad
 | `propose_task_breakdown` | Level 3 (Approve) | `project_title`, `tasks[]` | Creates single batch `pending` proposal for multiple tasks. |
 | `list_habits` | Level 0 | none | Returns the habits the user shares with the assistant. |
 | `mark_habit` | Level 4 (Undo) | `habit_id`, `day?`, `done?` | Marks a shared habit as done or not done. |
+| `list_classes` | Level 0 | `day?` | Returns the weekly classes, or those that take place on a day. |
 | `list_reminders` | Level 0 | `status?`, `upcoming_hours?` | Returns scheduled reminders. |
 | `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
 | `delete_reminder` | Level 3 (Approve) | `reminder_id`, `reason` | Creates `pending` proposal. |

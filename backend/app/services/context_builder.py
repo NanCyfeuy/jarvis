@@ -11,6 +11,7 @@ from app.models.integration import IntegrationConnection
 from app.models.memory import Memory
 from app.models.productivity import Task
 from app.services.calendar import list_calendar_events
+from app.services.class_schedule import list_classes
 from app.services.memory_retrieval import rank_memories
 from app.services.preference import get_user_preferences
 from app.services.reminder import list_reminders
@@ -146,6 +147,22 @@ async def build_chat_messages(
 
     workload_section = "\n\nWorkload Snapshot:\n" + "\n".join(workload_lines)
 
+    class_lines: list[str] = []
+    for name, day in (
+        ("Today", now_local.date()),
+        ("Tomorrow", now_local.date() + timedelta(days=1)),
+    ):
+        for item in (await list_classes(db, user_id, day=day)).items:
+            place = f" ({item.place})" if item.place else ""
+            class_lines.append(
+                f"- {name}: {item.course}, {item.start_time} to {item.end_time}{place}"
+            )
+    classes_section = (
+        "\n\nClasses today and tomorrow (local time):\n" + "\n".join(class_lines)
+        if class_lines
+        else ""
+    )
+
     calendar_section = ""
     if settings is not None:
         try:
@@ -197,7 +214,7 @@ async def build_chat_messages(
 
     system_content = (
         f"{system_instruction}{profile_section}{relevant_section}"
-        f"{workload_section}{calendar_section}{integrations_section}"
+        f"{workload_section}{classes_section}{calendar_section}{integrations_section}"
     )
 
     hist_stmt = select(Message).where(

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from fastapi import HTTPException
@@ -11,6 +11,7 @@ from app.schemas.autonomy import ActionProposalOut
 from app.schemas.calendar import CalendarConflictsResponse
 from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
+from app.services.class_schedule import list_classes
 from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.finance import get_finance_summary, list_transactions
 from app.services.finance_categories import resolve_category_key
@@ -34,6 +35,7 @@ from app.services.routine import (
 from app.services.task import list_tasks
 
 _DATETIME_ADAPTER = TypeAdapter(datetime)
+_DATE_ADAPTER = TypeAdapter(date)
 
 ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
@@ -217,6 +219,26 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 "done": {"type": "boolean", "description": "False to take the mark away"},
             },
             "required": ["habit_id"],
+        },
+    },
+    {
+        "name": "list_classes",
+        "description": (
+            "List the user's weekly university classes, which are not part of the calendar "
+            "events. weekday is 1 (Monday) to 7 (Sunday), times are the user's local time, and "
+            "until is the last day of the term."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "day": {
+                    "type": "string",
+                    "description": (
+                        "Date (YYYY-MM-DD) to list only the classes of that day; "
+                        "the whole week if left out"
+                    ),
+                },
+            },
         },
     },
     {
@@ -1014,6 +1036,19 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Found {len(habits.items)} habit(s)",
                 output=habits.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "list_classes":
+            raw_day = clean_args.get("day")
+            classes = await list_classes(
+                db, user_id, day=_DATE_ADAPTER.validate_python(raw_day) if raw_day else None
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {len(classes.items)} class(es)",
+                output=classes.model_dump(mode="json"),
                 proposal=None,
             )
 

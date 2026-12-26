@@ -48,6 +48,18 @@ JarvisHue courseHue(String course) {
   return _courseHues[sum % _courseHues.length];
 }
 
+/// [names] in alphabetical order. The same name in other letters is the same
+/// course, and the first way of writing it stays.
+List<String> distinctCourses(Iterable<String> names) {
+  final courses = <String, String>{};
+  for (final name in names.map((name) => name.trim())) {
+    if (name.isNotEmpty) {
+      courses.putIfAbsent(name.toLowerCase(), () => name);
+    }
+  }
+  return [for (final key in courses.keys.toList()..sort()) courses[key]!];
+}
+
 /// Such as `Yesterday`, `2 days left` or `8 Jan`.
 String formatDue(DateTime due, {DateTime? now}) {
   final local = due.toLocal();

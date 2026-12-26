@@ -12,11 +12,7 @@ String _dayAndMonth(DateTime day) => '${day.day} ${monthShort(day.month)}';
 String _fullDate(DateTime day) =>
     '${weekdayShort(day.weekday)} ${_dayAndMonth(day)} ${day.year}';
 
-String clockLabel(DateTime value) {
-  final local = value.toLocal();
-  return '${local.hour.toString().padLeft(2, '0')}:'
-      '${local.minute.toString().padLeft(2, '0')}';
-}
+String clockLabel(DateTime value) => formatTime(value);
 
 String rangeLabel(DateTime first, DateTime last) {
   final start = first.year == last.year

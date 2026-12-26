@@ -54,9 +54,10 @@ Times, dates and amounts use tabular figures.
 
 ## Pages
 - **Main menu:** Today, Tasks, JARVIS, Habits, Money. Settings open from the round button on Today.
-- **Today:** the ask field, what waits for permission, the schedule, the nearest tasks, to-dos, and the habits of the day. A card without content is left out.
+- **Today:** the ask field, what waits for permission, the schedule with classes and calendar events by time, the nearest tasks, to-dos, and the habits of the day. A card without content is left out.
 - A page has one main action: a floating button on a list, or a wide button at the end of a form.
 - **Tasks:** three tabs with an underline: Tasks, To-do, Reminders. Tasks are grouped by the chosen order; a row has the course in its own colour, the note, the deadline and the status. Filter pills open one sheet.
+- **Class schedule** opens from the week behind the schedule of Today, or from the schedule itself while there are no classes. It has one card for each weekday, with *Today* on the present one; classes of an earlier term come last and look quieter. A class is a line with a round cap icon, and its name is in the colour of the course; one that is over today turns grey. Touching a class opens its form, which warns about an overlap but allows it.
 - **To-dos** are written in the field at the top of their tab. Every other thing is added with the round button at the bottom.
 - **Money:** four tabs with an underline: Summary, Transactions, Statistics, Wallets. The menu holds budgets, goals, recurring entries, categories and the export. The colour a user gave to a category or a wallet appears as a light bubble (`ApiBubble`), and transactions are one card for each day.
 - **Settings:** groups of rows (`ValueRow`) with an icon, a name and the current value. A row opens its own page (`SettingsPage`), or a sheet when there are only a few choices. Choices are stored at once; only forms have a save button, and they show their error inside the sheet.

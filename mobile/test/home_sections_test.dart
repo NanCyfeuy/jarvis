@@ -270,7 +270,11 @@ void main() {
     for (final today in [true, false]) {
       await tester.pumpWidget(const SizedBox());
       await openHome(tester, today: today);
-      expect(find.byKey(const Key('home_calendar_card')), findsNothing);
+      // Without a calendar, the schedule still leads to the classes.
+      expect(
+        find.byKey(const Key('home_add_classes')),
+        today ? findsOneWidget : findsNothing,
+      );
       expect(find.byKey(const Key('home_daily_briefing_card')), findsNothing);
       for (final section in _sections) {
         expect(errorCard(section), findsNothing);

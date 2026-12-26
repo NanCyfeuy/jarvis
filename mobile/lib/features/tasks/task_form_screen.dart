@@ -5,7 +5,9 @@ import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/option_sheet.dart';
 import 'confirm_delete_dialog.dart';
+import 'course_sheet.dart';
 import 'task_labels.dart';
 import 'tasks_controller.dart';
 import 'tasks_format.dart';
@@ -67,56 +69,18 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   }
 
   Future<void> _pickCourse() async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) =>
-          _CourseSheet(courses: _controller.courses, selected: _course),
+    final picked = await pickCourse(
+      context,
+      _controller.courseChoices,
+      _course,
     );
     if (picked != null && mounted) {
       setState(() => _course = picked);
     }
   }
 
-  /// Lets the user choose one of [options], given as value and label.
-  Future<String?> _pickOption(
-    Map<String, String> options,
-    String selected,
-  ) => showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final MapEntry(key: value, value: label) in options.entries)
-              AppRow(
-                key: Key('option_$value'),
-                title: label,
-                trailing: value == selected
-                    ? Icon(
-                        LucideIcons.check,
-                        size: 20,
-                        color: context.jarvis.brandAccent,
-                      )
-                    : null,
-                keepsTrailing: true,
-                onTap: () => Navigator.of(context).pop(value),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-
   Future<void> _pickPriority() async {
-    final picked = await _pickOption({
+    final picked = await pickOption(context, {
       for (final priority in taskPriorities.reversed)
         priority: taskPriorityLabel(priority),
     }, _priority);
@@ -126,7 +90,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   }
 
   Future<void> _pickWhen() async {
-    final picked = await _pickOption({
+    final picked = await pickOption(context, {
       'todo': tr('Today', 'Hari ini'),
       'someday': tr('Someday', 'Lain kali'),
     }, _kind);
@@ -516,82 +480,6 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         controller: _newStep,
         hint: tr('Add a step', 'Tambah langkah'),
         onAdd: _addStep,
-      ),
-    ],
-  );
-}
-
-/// Chooses one of the courses in use, or writes a new one.
-class _CourseSheet extends StatefulWidget {
-  const _CourseSheet({required this.courses, required this.selected});
-
-  final List<String> courses;
-  final String? selected;
-
-  @override
-  State<_CourseSheet> createState() => _CourseSheetState();
-}
-
-class _CourseSheetState extends State<_CourseSheet> {
-  final TextEditingController _name = TextEditingController();
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  void _useNew() {
-    final name = _name.text.trim();
-    if (name.isEmpty) {
-      return;
-    }
-    // The same name in other letters is the same course.
-    final known = widget.courses.where(
-      (course) => course.toLowerCase() == name.toLowerCase(),
-    );
-    Navigator.of(context).pop(known.firstOrNull ?? name);
-  }
-
-  @override
-  Widget build(BuildContext context) => TasksSheetBody(
-    children: [
-      Text(
-        tr('Course', 'Mata kuliah'),
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final course in widget.courses)
-            ChoicePill(
-              key: Key('course_$course'),
-              label: course,
-              isSelected: course == widget.selected,
-              onTap: () => Navigator.of(context).pop(course),
-            ),
-        ],
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        key: const Key('course_new'),
-        controller: _name,
-        maxLength: 100,
-        textCapitalization: TextCapitalization.sentences,
-        textInputAction: TextInputAction.done,
-        decoration: InputDecoration(
-          counterText: '',
-          labelText: tr('Other course', 'Mata kuliah lain'),
-          suffixIcon: IconButton(
-            key: const Key('course_use'),
-            tooltip: tr('Use', 'Pakai'),
-            onPressed: _useNew,
-            icon: const Icon(LucideIcons.check),
-          ),
-        ),
-        onSubmitted: (_) => _useNew(),
       ),
     ],
   );

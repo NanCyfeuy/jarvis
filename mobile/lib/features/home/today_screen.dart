@@ -7,6 +7,9 @@ import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/action_cards.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../classes/class_labels.dart';
+import '../classes/classes_controller.dart';
+import '../classes/classes_screen.dart';
 import '../habits/habit_labels.dart';
 import '../habits/habits_controller.dart';
 import '../habits/habits_screen.dart';
@@ -15,13 +18,14 @@ import '../tasks/tasks_controller.dart';
 import 'home_controller.dart';
 import 'home_failure_card.dart';
 
-/// What the day holds: approvals, events, the nearest tasks, to-dos, habits.
+/// What the day holds: approvals, events and classes, the nearest tasks, to-dos, habits.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
     required this.controller,
     required this.tasksController,
     required this.habitsController,
+    required this.classesController,
     required this.onRefresh,
     required this.onAsk,
     required this.onSpeak,
@@ -39,6 +43,7 @@ class TodayScreen extends StatefulWidget {
   final HomeController controller;
   final TasksController tasksController;
   final HabitsController habitsController;
+  final ClassesController classesController;
   final Future<void> Function() onRefresh;
   final ValueChanged<String> onAsk;
   final VoidCallback onSpeak;
@@ -60,27 +65,30 @@ class _TodayScreenState extends State<TodayScreen> {
   HomeController get controller => widget.controller;
   TasksController get tasksController => widget.tasksController;
   HabitsController get habitsController => widget.habitsController;
+  ClassesController get classesController => widget.classesController;
 
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _refreshOnNewDay);
-    if (!controller.hasLoaded && !controller.isLoading) {
-      controller.load();
-    }
-    if (!habitsController.hasLoaded && !habitsController.isLoading) {
-      habitsController.load();
-    }
+    _loadMissing();
   }
 
   @override
   void didUpdateWidget(covariant TodayScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _loadMissing();
+  }
+
+  void _loadMissing() {
     if (!controller.hasLoaded && !controller.isLoading) {
       controller.load();
     }
     if (!habitsController.hasLoaded && !habitsController.isLoading) {
       habitsController.load();
+    }
+    if (!classesController.hasLoaded && !classesController.isLoading) {
+      classesController.load();
     }
   }
 
@@ -92,8 +100,10 @@ class _TodayScreenState extends State<TodayScreen> {
 
   void _refreshOnNewDay() {
     final today = dayOf(DateTime.now());
-    if (today != _shownDay) {
-      setState(() => _shownDay = today);
+    final isNewDay = today != _shownDay;
+    // A class can be over by now.
+    setState(() => _shownDay = today);
+    if (isNewDay) {
       widget.onRefresh();
     }
   }
@@ -108,6 +118,7 @@ class _TodayScreenState extends State<TodayScreen> {
           controller,
           tasksController,
           habitsController,
+          classesController,
         ]),
         builder: (context, _) => RefreshIndicator(
           onRefresh: widget.onRefresh,
@@ -158,6 +169,12 @@ class _TodayScreenState extends State<TodayScreen> {
     final todos = tasksController.todosOf('todo');
     final today = habitsController.today;
     final habits = habitsController.dueOn(today);
+    final otherError =
+        tasksError ??
+        habitsController.errorMessage ??
+        classesController.errorMessage;
+    final isConnected = calendar?.connected ?? false;
+    final hasClasses = classesController.current.isNotEmpty;
     final isEmpty =
         tasksController.hasLoaded &&
         habitsController.hasLoaded &&
@@ -169,12 +186,12 @@ class _TodayScreenState extends State<TodayScreen> {
     return [
       if (controller.errorMessage != null)
         HomeErrorCard(controller: controller, onRetry: widget.onRefresh)
-      else if (tasksError != null || habitsController.errorMessage != null)
+      else if (otherError != null)
         NoticeCard(
           icon: LucideIcons.circleAlert,
           hue: JarvisHue.red,
           title: tr('Something went wrong', 'Ada yang gagal'),
-          subtitle: tasksError ?? habitsController.errorMessage,
+          subtitle: otherError,
           action: tr('Try again', 'Coba lagi'),
           actionKey: const Key('home_retry'),
           onAction: widget.onRefresh,
@@ -193,7 +210,8 @@ class _TodayScreenState extends State<TodayScreen> {
           onAction: widget.onOpenAiSettings,
         ),
       if (tasksController.showNotificationPermissionWarning ||
-          habitsController.remindersAreBlocked)
+          habitsController.remindersAreBlocked ||
+          classesController.remindersAreBlocked)
         NoticeCard(
           icon: LucideIcons.bell,
           hue: JarvisHue.orange,
@@ -207,12 +225,18 @@ class _TodayScreenState extends State<TodayScreen> {
           onAction: () async {
             await tasksController.requestNotificationPermission();
             await habitsController.allowReminders();
+            await classesController.allowReminders();
           },
         ),
       if (controller.pendingProposals.isNotEmpty) _buildApprovals(context),
-      if (calendar != null && calendar.connected)
-        _buildSchedule(context)
-      else if (calendarFailure != null &&
+      if (isConnected ||
+          hasClasses ||
+          (classesController.isKnown &&
+              calendar != null &&
+              calendarFailure == null))
+        _buildSchedule(context, canAddClasses: !isConnected && !hasClasses),
+      if (!isConnected &&
+          calendarFailure != null &&
           calendarFailure != controller.errorMessage)
         HomeFailureCard(
           key: const Key('home_error_calendar'),
@@ -303,8 +327,13 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  Widget _buildSchedule(BuildContext context) {
-    final events = controller.todayEvents;
+  Widget _buildSchedule(BuildContext context, {required bool canAddClasses}) {
+    final now = classesController.now;
+    final schedule = scheduleOf(
+      classesController.today,
+      controller.todayEvents,
+      classesController.classes,
+    );
     return AppCard(
       key: const Key('home_calendar_card'),
       title: tr('Schedule', 'Jadwal'),
@@ -315,24 +344,51 @@ class _TodayScreenState extends State<TodayScreen> {
       ),
       dividerIndent: 50,
       children: [
-        if (events.isEmpty)
-          EmptyText(tr('No events today', 'Tidak ada acara hari ini')),
-        for (final event in events)
+        if (canAddClasses)
           AppRow(
-            minHeight: 52,
+            key: const Key('home_add_classes'),
             leading: const IconBubble(
-              LucideIcons.calendarDays,
+              LucideIcons.graduationCap,
               JarvisHue.blue,
               size: 36,
             ),
-            title: event.summary,
-            subtitle: event.location?.trim(),
-            trailing: MutedText(
-              event.allDay
-                  ? tr('All day', 'Seharian')
-                  : formatTime(event.start),
+            title: tr('Enter your classes', 'Isi jadwal kuliah'),
+            subtitle: tr(
+              'They show up here every week',
+              'Kuliah Anda muncul di sini setiap minggu',
             ),
+            onTap: () => openClasses(context, classesController),
+          )
+        else if (schedule.isEmpty)
+          EmptyText(
+            controller.calendarEvents?.connected ?? false
+                ? tr('No events today', 'Tidak ada acara hari ini')
+                : tr('No classes today', 'Tidak ada kuliah hari ini'),
           ),
+        for (final (:event, :lesson) in schedule)
+          if (lesson != null)
+            ClassRow(
+              key: Key('home_class_${lesson.id}'),
+              item: lesson,
+              isOver: lesson.isOverAt(now),
+              onTap: () => openClassForm(context, classesController, lesson),
+            )
+          else if (event != null)
+            AppRow(
+              minHeight: 52,
+              leading: const IconBubble(
+                LucideIcons.calendarDays,
+                JarvisHue.blue,
+                size: 36,
+              ),
+              title: event.summary,
+              subtitle: event.location?.trim(),
+              trailing: MutedText(
+                event.allDay
+                    ? tr('All day', 'Seharian')
+                    : formatTime(event.start),
+              ),
+            ),
       ],
     );
   }
