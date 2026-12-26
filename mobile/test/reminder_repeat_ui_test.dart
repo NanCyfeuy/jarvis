@@ -270,7 +270,9 @@ void main() {
               case 'canScheduleExactNotifications':
                 return false;
               case 'zonedSchedule':
-                alarms[(args as Map)['id'] as int] = args['payload'] as String;
+                alarms[(args as Map)['id'] as int] = (args['payload'] as String)
+                    .split('\n')
+                    .first;
                 if (++scheduled == 3) {
                   // Not awaited: its platform calls queue behind this one.
                   duringThirdAlarm?.call();
