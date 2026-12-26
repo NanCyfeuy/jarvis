@@ -41,12 +41,14 @@ void main() {
 
   group('notification buttons', () {
     final alarms = <int, Map<Object?, Object?>>{};
+    final removed = <Object?>[];
     late LocalReminderNotificationService service;
     late MemoryTokenStorage store;
 
     setUp(() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       alarms.clear();
+      removed.clear();
       AndroidFlutterLocalNotificationsPlugin.registerWith();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_channel, (call) async {
@@ -62,8 +64,10 @@ void main() {
                 alarms[(args as Map)['id'] as int] = args;
               case 'cancel':
                 alarms.remove((args as Map)['id']);
+                removed.add(args['id']);
               case 'cancelAll':
                 alarms.clear();
+                removed.add('all');
               case 'pendingNotificationRequests':
                 return [
                   for (final alarm in alarms.values)
@@ -136,6 +140,30 @@ void main() {
 
       await service.syncReminders([_reminder('r1', _now)], now: _now);
       expect(alarms.keys, [reminderSnoozeId('r1')]);
+    });
+
+    test('a sync leaves a reminder that just rang on the screen', () async {
+      final rang = _reminder('r1', _now);
+      final next = _reminder('r2', _now.add(const Duration(hours: 1)));
+      await service.scheduleReminder(
+        rang,
+        now: _now.subtract(const Duration(minutes: 1)),
+      );
+      alarms.clear();
+      removed.clear();
+
+      await service.syncReminders([rang], now: _now);
+      await service.syncReminders([rang, next], now: _now);
+      await service.syncReminders([rang], now: _now);
+      expect(removed, isNot(contains(reminderNotificationId('r1'))));
+      expect(removed, isNot(contains('all')));
+      expect(removed, contains(reminderNotificationId('r2')));
+      expect(alarms, isEmpty);
+
+      await service.syncReminders([
+        _reminder('r1', _now, status: 'completed'),
+      ], now: _now);
+      expect(removed, contains(reminderNotificationId('r1')));
     });
 
     test('finishing, deleting, or signing out stops a snooze', () async {
