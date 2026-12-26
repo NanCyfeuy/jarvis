@@ -434,31 +434,38 @@ class LocalReminderNotificationService
     }
   }
 
-  Future<void> _cancelAllScheduled({bool onlyPlanned = false}) async {
-    final idsToCancel = <int>{
+  /// Removes every alarm and every notification on the screen.
+  Future<void> _cancelEverything() async {
+    final ids = <int>{
       for (final id in _scheduledIds)
         for (var i = 0; i < kMaxAlarmsPerReminder; i++) reminderAlarmId(id, i),
+      for (final request in await _pendingRequests()) request.id,
     };
-    final pending = await _pendingRequests();
-    var keepsAlarm = false;
-    for (final request in pending) {
-      if (onlyPlanned && _isSetElsewhere(request)) {
-        keepsAlarm = true;
-      } else {
-        idsToCancel.add(request.id);
-      }
-    }
-    for (final id in idsToCancel) {
+    for (final id in ids) {
       await _cancelNotificationId(id);
     }
-    if (!keepsAlarm &&
-        _androidPlugin != null &&
+    if (_androidPlugin != null &&
         _permissionStatus != ReminderNotificationPermissionStatus.unsupported) {
       try {
         await _plugin.cancelAll();
       } catch (_) {
         // Ignore native channel failures in headless or non-Android environments.
       }
+    }
+    _scheduledIds.clear();
+  }
+
+  /// Removes the coming alarms of the reminders. Notifications on the screen
+  /// stay, because a sync can run right after a reminder rang.
+  Future<void> _cancelPlannedAlarms() async {
+    final ids = <int>{
+      for (final id in _scheduledIds)
+        for (var i = 0; i < kMaxAlarmsPerReminder; i++) reminderAlarmId(id, i),
+      for (final request in await _pendingRequests())
+        if (!_isSetElsewhere(request)) request.id,
+    };
+    for (final id in ids) {
+      await _cancelNotificationId(id);
     }
     _scheduledIds.clear();
   }
@@ -573,7 +580,7 @@ class LocalReminderNotificationService
   Future<void> cancelAllReminders() async {
     _cancelEpoch++;
     await initialize();
-    await _cancelAllScheduled();
+    await _cancelEverything();
   }
 
   @override
@@ -649,9 +656,10 @@ class LocalReminderNotificationService
       if (reminder.isRepeating) {
         await cancelReminder(reminder.id);
       } else {
-        // Extra alarms of an earlier rule are found in the pending list below.
-        await _cancelNotificationId(reminderNotificationId(reminder.id));
+        // Its other alarms are found in the pending list below. One that is due
+        // and still open may be on the screen right now.
         if (reminder.status != 'scheduled') {
+          await _cancelNotificationId(reminderNotificationId(reminder.id));
           await _cancelNotificationId(reminderSnoozeId(reminder.id));
         }
         _scheduledIds.remove(reminder.id);
@@ -666,7 +674,7 @@ class LocalReminderNotificationService
       if (_cancelEpoch != startEpoch) {
         return;
       }
-      await _cancelAllScheduled(onlyPlanned: true);
+      await _cancelPlannedAlarms();
       return;
     }
 
@@ -675,7 +683,7 @@ class LocalReminderNotificationService
       return;
     }
     if (!granted) {
-      await _cancelAllScheduled(onlyPlanned: true);
+      await _cancelPlannedAlarms();
       return;
     }
 
