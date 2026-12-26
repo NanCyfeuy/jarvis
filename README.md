@@ -49,7 +49,7 @@ Jarvis/
 │   ├── scripts/smoke_e2e.py  # Cross-process real HTTP/SSE end-to-end smoke check
 │   └── tests/                # Pytest async test suite, on SQLite and PostgreSQL
 ├── mobile/                   # Flutter Android-first & Web client
-│   ├── lib/                  # Command Center (Home, Chat, Tasks, Finance, Profile)
+│   ├── lib/                  # App (Today, Tasks, JARVIS chat, Habits, Finance, Settings)
 │   └── test/                 # Flutter unit & widget test suite
 ├── docs/                     # Architecture, API spec, deploy guide, design assets, PRD
 ├── docker-compose.yml        # FastAPI + PostgreSQL (pgvector) production stack

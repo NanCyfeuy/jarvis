@@ -130,7 +130,7 @@ void main() {
 
       expect(auth.phase, AuthPhase.authenticated);
       expect(auth.bootstrapError, isNull);
-      expect(find.text('JARVIS Command Center'), findsWidgets);
+      expect(find.byKey(const Key('nav_today')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

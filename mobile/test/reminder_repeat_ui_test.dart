@@ -11,8 +11,6 @@ import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
-import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
 import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
@@ -88,36 +86,6 @@ void main() {
 
   final past = DateTime.now().toUtc().subtract(const Duration(days: 3));
   final ahead = DateTime.now().toUtc().add(const Duration(days: 5));
-
-  testWidgets('Home shows the next time of a missed repeat', (tester) async {
-    _viewport(tester, const Size(390, 844));
-    final missedAt = DateTime(2020, 1, 1, 6, 11);
-    final nextAt = DateTime(2099, 3, 1, 17, 42);
-    final controller = HomeController(
-      apiClient: _api((request) async {
-        if (request.url.path == '/api/v1/dashboard/summary') {
-          return _json({
-            'upcoming_reminders': [
-              _reminder('a', remindAt: missedAt, next: [nextAt], rule: 'FREQ=DAILY'),
-            ],
-          });
-        }
-        return _json({'items': <Object>[], 'total': 0});
-      }),
-    );
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: JarvisTheme.dark(),
-        home: Scaffold(body: HomeScreen(controller: controller)),
-      ),
-    );
-    await controller.load();
-    await tester.pumpAndSettle();
-
-    expect(find.text('2099-03-01 17:42'), findsOneWidget);
-    expect(find.text('06:11'), findsNothing);
-  });
 
   testWidgets('a failed Skip next shows the error and no success message', (
     tester,

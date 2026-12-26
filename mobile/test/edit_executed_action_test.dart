@@ -11,6 +11,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const _stamp = '2026-12-01T00:00:00Z';
 
@@ -94,21 +95,7 @@ class _Server {
       });
     }
     if (path == '/actions') {
-      final wanted = request.url.queryParameters['status'];
-      if (wanted == 'pending') {
-        return _list(const []);
-      }
-      // The server names the created task by its present title.
-      return _list([
-        for (final item in executed)
-          {
-            ...item,
-            'result': {
-              ...item['result'] as Map,
-              'task': tasks[(item['result'] as Map)['task_id']],
-            },
-          },
-      ]);
+      return _list(const []);
     }
     if (path.startsWith('/actions/')) {
       final id = path.split('/')[2];
@@ -288,7 +275,7 @@ void main() {
   }
 
   Future<void> chat(WidgetTester tester) async {
-    await openTab(tester, Icons.chat_bubble_outline);
+    await openTab(tester, LucideIcons.messageCircle);
     await tester.enterText(find.byKey(const Key('chat_input_field')), 'Go');
     await tester.tap(find.byKey(const Key('chat_send_button')));
     await tester.pumpAndSettle();
@@ -378,7 +365,7 @@ void main() {
     await chat(tester);
     server.tasks.clear();
     await tapKey(tester, editKey);
-    expect(find.text('This task no longer exists.'), findsOneWidget);
+    expect(find.text('This no longer exists.'), findsOneWidget);
     expect(find.byKey(const Key('edit_task_title_field')), findsNothing);
   });
 
@@ -454,66 +441,6 @@ void main() {
     expect(find.byKey(const Key('edit_task_title_field')), findsOneWidget);
   });
 
-  testWidgets('an executed action on Home is edited and keeps the new title', (
-    tester,
-  ) async {
-    server.tasks['t-1'] = _task('t-1', 'Buy milk');
-    server.executed.add({
-      'id': 'p-1',
-      'conversation_id': null,
-      'action_type': 'create_task',
-      'risk_level': '4',
-      'payload': {'title': 'Buy milk'},
-      'status': 'executed',
-      'result': {'task_id': 't-1', 'task': _task('t-1', 'Buy milk')},
-      'can_undo': true,
-      'created_at': _stamp,
-      'updated_at': _stamp,
-    });
-    await open(tester);
-    await tapKey(tester, editKey);
-    await tester.enterText(
-      find.byKey(const Key('edit_task_title_field')),
-      'Buy oat milk',
-    );
-    await tapKey(tester, const Key('edit_task_submit_button'));
-    expect(find.text('Added task "Buy oat milk"'), findsOneWidget);
-    expect(find.text('Added task "Buy milk"'), findsNothing);
-  });
-
-  testWidgets('a rename made elsewhere later replaces the title on Home', (
-    tester,
-  ) async {
-    server.tasks['t-1'] = _task('t-1', 'Buy milk');
-    server.executed.add({
-      'id': 'p-1',
-      'conversation_id': null,
-      'action_type': 'create_task',
-      'risk_level': '4',
-      'payload': {'title': 'Buy milk'},
-      'status': 'executed',
-      'result': {'task_id': 't-1', 'task': _task('t-1', 'Buy milk')},
-      'can_undo': true,
-      'created_at': _stamp,
-      'updated_at': _stamp,
-    });
-    await open(tester);
-    await tapKey(tester, editKey);
-    await tester.enterText(
-      find.byKey(const Key('edit_task_title_field')),
-      'Buy oat milk',
-    );
-    await tapKey(tester, const Key('edit_task_submit_button'));
-    server.tasks['t-1']!['title'] = 'Buy soy milk';
-    await tester.fling(
-      find.text('JARVIS Command Center'),
-      const Offset(0, 400),
-      1000,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Added task "Buy soy milk"'), findsOneWidget);
-  });
-
   group('at 320x640 with text scale 2.0', () {
     const small = Size(320, 640);
 
@@ -521,7 +448,7 @@ void main() {
       tester,
     ) async {
       await open(tester, size: small, scale: 2);
-      await openTab(tester, Icons.chat_bubble_outline);
+      await openTab(tester, LucideIcons.messageCircle);
       expect(tester.takeException(), isNull);
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();
@@ -568,7 +495,7 @@ void main() {
       });
       server.tasks['t-2'] = _task('t-2', 'Old', {'status': 'archived'});
       await open(tester, size: small, scale: 2);
-      await openTab(tester, Icons.check_circle_outline);
+      await openTab(tester, LucideIcons.listChecks);
       expect(tester.takeException(), isNull);
     });
   });

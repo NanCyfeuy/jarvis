@@ -9,7 +9,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_screen.dart';
 
@@ -24,7 +24,7 @@ void main() {
   }
 
   testWidgets(
-    'HomeScreen renders Daily Briefing card with highlights, proactive insights, and refreshes cleanly',
+    'OverviewScreen renders Daily Briefing card with highlights, proactive insights, and refreshes cleanly',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -127,7 +127,7 @@ void main() {
           theme: JarvisTheme.light(),
           darkTheme: JarvisTheme.dark(),
           themeMode: ThemeMode.dark,
-          home: Scaffold(body: HomeScreen(controller: controller)),
+          home: Scaffold(body: OverviewScreen(controller: controller)),
         ),
       );
       await tester.pumpAndSettle();
@@ -153,7 +153,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen omits Daily Briefing card gracefully when endpoint is unavailable',
+    'OverviewScreen omits Daily Briefing card gracefully when endpoint is unavailable',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(360, 800));
       final storage = MemoryTokenStorage(
@@ -194,7 +194,7 @@ void main() {
           theme: JarvisTheme.light(),
           darkTheme: JarvisTheme.dark(),
           themeMode: ThemeMode.light,
-          home: Scaffold(body: HomeScreen(controller: controller)),
+          home: Scaffold(body: OverviewScreen(controller: controller)),
         ),
       );
       await tester.pumpAndSettle();

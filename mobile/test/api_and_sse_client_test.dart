@@ -353,4 +353,23 @@ void main() {
       );
     });
   });
+
+  test('JarvisApiClient enforces requestTimeout and throws REQUEST_TIMEOUT', () async {
+    final storage = MemoryTokenStorage();
+    final slowClient = MockClient((request) async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      return http.Response(jsonEncode({'status': 'ok', 'version': '0.1.0', 'db': 'sqlite'}), 200);
+    });
+
+    final api = JarvisApiClient(
+      storage: storage,
+      httpClient: slowClient,
+      requestTimeout: const Duration(milliseconds: 30),
+    );
+
+    await expectLater(
+      api.checkHealth('https://jarvis.home.lan:8000'),
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', 'REQUEST_TIMEOUT')),
+    );
+  });
 }

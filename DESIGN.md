@@ -1,65 +1,66 @@
-# JARVIS Mobile Design System (Phase 1 — Android Material 3)
+# JARVIS Mobile Design System (Android, Material 3)
 
 ## Overview
-JARVIS uses a **Dual-Mode Material 3** design system with **one shared structural grammar** (identical layout, spacing, corner radii, typography scale, and touch targets) and **two color token modes** bound via FigCraft Variable Collection `JarvisTheme` (`Dark` / `Light`) and Flutter `JarvisTheme` (`ThemeData` + `ThemeExtension`):
+Calm, simple and in order: one surface colour on a quiet canvas, one blue for what can be touched, and small coloured circles or labels that say what a thing is. Light and dark share the same layout, spacing, shapes and type; only the colours differ.
 
-- **Dark Mode — Graphite Folio:** Matte slate tonal ladder (`#121519` -> `#1B2027` -> `#232A34`) with warm parchment ink (`#EDEBE4`), oxidized copper (`#D4814A`) primary actions, eucalyptus teal (`#5BC2AA`) Level 4 executed/undoable confirmations, and muted vermilion (`#F06A6A`) Level 3 destructive/approval gates.
-- **Light Mode — Pocket Field Ledger:** Warm alabaster canvas (`#F6F4EF`) with white ledger surfaces (`#FFFFFF`), deep slate ink (`#191E24`), deep pine (`#256B52`) primary/executed ink, and vermilion (`#B83223`) Level 3 approval gates.
+- **Source of the values:** `mobile/lib/core/theme.dart` (`JarvisTokens`, `JarvisSpacing`, `JarvisRadii`, `JarvisHue`, `JarvisTheme`).
+- **Shared components:** `mobile/lib/shared/widgets/app_ui.dart`.
+- **Earlier design:** `docs/design/` and `.impeccable/design.json` describe the first version of the app and no longer match it.
 
-## Source Design Files
-- **FigCraft Master File:** `docs/design/jarvis-mobile-phase1.figcraft` (2 pages: `Dark - Graphite Folio`, `Light - Pocket Field Ledger`; 23 bound variables; 5 Android screens at `390x844`).
-- **Reference Exports (`390x844` @2x PNG):**
-  - Dark: `docs/design/png/dark/01-auth-setup-gate.png`, `02-home-command-center.png`, `03-chat-sse-stream.png`, `04-tasks-reminders.png`, `05-profile-memory-byok.png`
-  - Light: `docs/design/png/light/01-auth-setup-gate.png`, `02-home-command-center.png`, `03-chat-sse-stream.png`, `04-tasks-reminders.png`, `05-profile-memory-byok.png`
-- **Machine-Readable Tokens:** `.impeccable/design.json`
+## Colours
 
-## Color Tokens (`JarvisTheme`)
-
-| Token | Dark (`Graphite Folio`) | Light (`Pocket Field Ledger`) | Semantic Role |
+| Token | Dark | Light | Used for |
 |---|---|---|---|
-| `bg/canvas` | `#121519` | `#F6F4EF` | Screen scaffold background |
-| `bg/surface` | `#1B2027` | `#FFFFFF` | Primary cards, lists, form containers |
-| `bg/surfaceRaised` | `#232A34` | `#EFECE4` | Secondary buttons, segmented tracks, tool pills |
-| `bg/nav` | `#161A20` | `#EFECE4` | Material 3 bottom NavigationBar |
-| `bg/input` | `#171C22` | `#FFFFFF` | Text fields and search inputs |
-| `border/subtle` | `#272F3A` | `#DFDCD3` | 1dp card borders and list hairlines |
-| `border/strong` | `#384352` | `#C7C2B4` | Focused inputs, outline buttons, active chips |
-| `text/primary` | `#EDEBE4` | `#191E24` | Headings, body copy, active controls (≥ 13:1) |
-| `text/secondary` | `#9FA9B6` | `#535C66` | Supporting metadata, subtitles (≥ 6.8:1) |
-| `text/muted` | `#7C8796` | `#6B7480` | Completed items, timestamps, disabled rows |
-| `brand/accent` | `#D4814A` | `#256B52` | Primary CTAs (`Approve`, `Send`, `+ New`, active switches) |
-| `brand/onAccent` | `#121519` | `#FFFFFF` | Text/icons on `brand/accent` (≥ 6.3:1) |
-| `brand/accentContainer` | `#33241B` | `#D7E8E0` | Active nav pill, user chat bubble, selected chips |
-| `brand/onAccentContainer` | `#F1B48A` | `#1A4D3B` | Icons/labels inside `brand/accentContainer` |
-| `semantic/success` | `#5BC2AA` | `#1E5C46` | Level 4 Executed + Undo, healthy server, local alarm sync |
-| `semantic/successSurface` | `#162622` | `#E8F3EE` | Undo strips, sync banners, health pills |
-| `semantic/successBorder` | `#2A5247` | `#B4D7C7` | 1dp border on success surfaces |
-| `semantic/danger` | `#F06A6A` | `#B83223` | Level 3 destructive gates, `Reject`, overdue indicators |
-| `semantic/dangerSurface` | `#2B181B` | `#FDF1F0` | Destructive badges, sign-out surface, overdue chips |
-| `semantic/dangerBorder` | `#632A2F` | `#E6B4AE` | 1dp border on danger surfaces |
-| `semantic/warning` | `#E5A54B` | `#9A5B0E` | Level 3 batch proposals, `HIGH` priority labels |
-| `semantic/warningSurface` | `#292116` | `#FAF1E1` | Batch proposal badges |
-| `semantic/warningBorder` | `#5C4422` | `#E3C89A` | 1dp border on batch approval cards |
+| `bgCanvas` | `#101218` | `#F3F5FA` | Background of every page |
+| `bgSurface` | `#1B1E27` | `#FFFFFF` | Cards, the ask field, sheets |
+| `bgSurfaceRaised` | `#262A36` | `#EDF0F7` | Secondary buttons, segments |
+| `bgNav` | `#171A22` | `#FFFFFF` | Main menu |
+| `bgInput` | `#12151C` | `#F3F5FA` | Text fields on a card |
+| `borderSubtle` | `#2A2E3A` | `#E8EBF2` | Lines between rows |
+| `borderStrong` | `#7F879A` | `#7C8498` | Open circles, outlined controls |
+| `textPrimary` | `#E8EAF0` | `#1B1E27` | Titles and content |
+| `textSecondary` | `#A7AEBF` | `#5C6373` | Card headings, details |
+| `brandAccent` | `#A9C1FF` | `#2F62E0` | Main button, links, done marks, today |
+| `brandAccentContainer` | `#2A3A66` | `#DFE8FD` | Selected menu entry, done days |
+| `semanticDanger` | `#FFB4AB` | `#B3261E` | Late or nearly due, deleting |
+| `semanticSuccess` | `#8FD8A6` | `#2B7A45` | Something was carried out |
+| `semanticWarning` | `#FFB68A` | `#A84A0A` | Needs attention, not urgent |
 
-## Typography & Numerals
-- **Font Family:** `Roboto` (Android Material 3 native type scale, `sp` units so OS `font_scale` is honored).
-- **Tabular Numerals (`fontFeatures: [FontFeature.tabularFigures()]`):** Mandatory on all timestamps (`09:39`, `14:00`), counts (`Tasks (5)`, `1 Overdue`), masked keys (`****8899`), and latency readouts.
-- **Scale Roles:**
-  - `headlineSmall` / Brand Header: `20–24sp`, Bold (`w700`), tracking `+0.4`
-  - `titleMedium` / Card & Section Titles: `15–16sp`, Bold (`w700`)
-  - `bodyMedium` / Primary Content & List Rows: `13–14sp`, Regular/Medium (`w400`/`w500`), line-height `1.4`
-  - `bodySmall` / Metadata & Supporting Copy: `12sp`, Regular (`w400`), line-height `1.4`
-  - `labelSmall` / Semantic Pills & Priority Tags: `10–11sp`, Bold (`w700`)
+`JarvisHue` (orange, blue, cyan, violet, green, grey, red) colours icons and labels by meaning, always as a strong foreground on a pale tint of itself. A course keeps its colour, because the colour comes from its name. Colour never carries a meaning alone: a label, a mark or a word says the same.
 
-## Spacing, Radii, & Material 3 Constraints
-- **Screen Horizontal Padding:** `16dp` (content), `20dp` (top app bars and auth gate).
-- **Section & Card Rhythm:** `12dp` vertical gap between peer cards; `14dp` inner card padding; `10–12dp` list row vertical padding with `1dp` bottom hairlines (`border/subtle`).
-- **Corner Radii:** `14dp` for cards/lists/quick-chat/inputs, `12dp` for secondary banners & primary CTAs, `10dp` for inline action buttons & segmented items, `6–8dp` for status pills & checkboxes, `999dp` (pill) strictly for nav active indicator (`56x30dp`) and compact metadata badges.
-- **Elevation Policy:** Tonal surface steps + crisp `1dp` full borders (`border/subtle` or semantic border). Zero arbitrary drop shadows; zero one-sided vertical accent stripes on rounded cards; zero nested cards.
-- **Touch Targets & Insets:** Minimum `48x48dp` interactive hit area (`42–48dp` visible button height with padded tap target, ≥ `8dp` gap), edge-to-edge `SafeArea` + keyboard IME insets, and standard Android predictive Back support.
+## Type
+Roboto, in `sp`, so that the text size of the phone is respected. Two weights: regular and medium.
 
-## Component Rules
-1. **Level 3 Approval Card:** `bg/surface` container with `1.2dp` semantic border (`semantic/danger` for destructive actions, `semantic/warningBorder` for batch/implicit proposals), status pill + timestamp header, action title + rationale, and a 3-button row: `Approve` (filled `brand/accent`), `Edit` (tonal `bg/surfaceRaised`), `Reject` (outlined `semantic/danger`).
-2. **Level 4 Action Executed Strip:** `semantic/successSurface` container with `semantic/successBorder`, concise summary of the executed action, and a right-aligned `Undo` pill button.
-3. **Material 3 NavigationBar (`74dp` + bottom inset):** 4 destinations (`Home`, `Chat`, `Tasks`, `Profile`), active pill `56x30dp` in `brand/accentContainer`, `20dp` vector icons with `1.8–2.0dp` stroke weight (never emoji or Unicode placeholders).
-4. **Honest Empty/Error States:** Unconfigured LLM slots display explicit `LLM_NOT_CONFIGURED` recovery action linking directly to Profile -> AI Model Slots; SSE stream errors preserve unsent user input and show a clear inline retry banner.
+| Role | Size / weight | Used for |
+|---|---|---|
+| `headlineSmall` | 24 / 500 | Title of a page in the main menu |
+| `titleLarge` | 20 / 500 | Title of a page above the menu, of a sheet |
+| `titleSmall` | 14 / 500, secondary | Heading of a card |
+| `bodyLarge` | 16 / 400 | Title of a row, text fields |
+| `bodySmall` | 14 / 400, secondary | Details of a row |
+| `labelLarge` | 15 / 500 | Buttons |
+| `labelMedium` | 13 / 500 | Labels such as a course |
+| `labelSmall` | 12 / 500 | Menu entries, weekdays |
+
+Times, dates and amounts use tabular figures.
+
+## Shape and space
+- 16 dp at the sides of a page; 10–12 dp between cards; 16 dp inside a card.
+- Radii: card 16, button 22, text field 12, label 8, sheet 28.
+- No shadows, no border around a card, and no card inside a card. Rows of a card are divided by a thin line that starts at the text.
+- Everything that can be touched is at least 48 × 48 dp. Pages fit 320 × 640 dp with text at 200 %; there, the trailing part of a row moves below its title.
+
+## Pages
+- **Main menu:** Today, Tasks, JARVIS, Habits, Money. Settings open from the round button on Today.
+- **Today:** the ask field, what waits for permission, the schedule, the nearest tasks, to-dos, and the habits of the day. A card without content is left out.
+- A page has one main action: a floating button on a list, or a wide button at the end of a form.
+- **Circles** show and change a state: open, half (in progress), full (done). Finishing a task offers *Undo*.
+- **Notices** (`NoticeCard`) say in one line what is wrong and hold the one button that fixes it. A failed part keeps what it showed before and can be loaded again on its own.
+- **Approval cards** name the action and offer *Approve*, *Edit*, *Reject*.
+- An empty page says what belongs there and how to add it.
+
+## Icons
+Lucide (`lucide_icons_flutter`), 20–24 dp, regular stroke. No emoji.
+
+## Language
+Indonesian by default and English in Settings. Every text of the app is written in both with `tr(english, indonesian)` from `mobile/lib/core/l10n.dart`; dates and times come from the helpers in the same file.

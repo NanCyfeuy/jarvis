@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/domain_models.dart';
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
 import '../quick_voice/quick_voice_card.dart';
@@ -21,12 +24,16 @@ class ProfileScreen extends StatefulWidget {
     required this.authController,
     this.initiallyShowAdvanced = false,
     this.onOpenExternalUrl,
+    this.onOpenOverview,
   });
 
   final ProfileController controller;
   final AuthController authController;
   final bool initiallyShowAdvanced;
   final Future<bool> Function(Uri uri)? onOpenExternalUrl;
+
+  /// Opens the summary of the day with the routines.
+  final VoidCallback? onOpenOverview;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -445,6 +452,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                     ),
                   ] else ...[
                     const SizedBox(height: 16),
+                    _buildGeneralCard(auth),
+                    const SizedBox(height: 16),
                     _buildMemorySection(tokens, textTheme, controller),
                     const SizedBox(height: 18),
                     _buildPersonalizationSection(tokens, textTheme, controller),
@@ -552,6 +561,30 @@ class _ProfileScreenState extends State<ProfileScreen>
             child: const Text('Dark / Light'),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildGeneralCard(AuthController auth) {
+    final language = appLanguage.value;
+    return AppCard(
+      children: [
+        ValueRow(
+          key: const Key('settings_language'),
+          icon: LucideIcons.globe,
+          label: tr('Language', 'Bahasa'),
+          value: language.label,
+          onTap: () => auth.setAppLanguage(
+            language == AppLanguage.id ? AppLanguage.en : AppLanguage.id,
+          ),
+        ),
+        if (widget.onOpenOverview != null)
+          ValueRow(
+            key: const Key('settings_overview'),
+            icon: LucideIcons.sunrise,
+            label: tr('Summary and routines', 'Ringkasan dan rutinitas'),
+            onTap: widget.onOpenOverview,
+          ),
       ],
     );
   }

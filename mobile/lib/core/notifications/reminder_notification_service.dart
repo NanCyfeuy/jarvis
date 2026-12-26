@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../l10n.dart';
 import '../models/domain_models.dart';
 import '../storage/token_storage.dart';
 import 'reminder_actions.dart';
@@ -48,10 +49,12 @@ int reminderSnoozeId(String reminderId) =>
 @pragma('vm:entry-point')
 Future<void> onReminderAction(NotificationResponse response) async {
   DartPluginRegistrant.ensureInitialized();
+  final storage = SecureTokenStorage();
+  await loadAppLanguage(storage);
   await handleReminderAction(
     response,
     LocalReminderNotificationService(),
-    SecureTokenStorage(),
+    storage,
     DateTime.now(),
   );
 }
@@ -97,7 +100,10 @@ abstract class ReminderNotificationScheduler {
   });
 
   /// Replaces the alarms of all routines. It never asks for permission.
-  Future<void> setRoutineAlerts(List<RoutineAlert> alerts);
+  Future<void> setRoutineAlerts(List<RepeatingAlert> alerts);
+
+  /// Replaces the alarms of all habits, and asks for permission to ring.
+  Future<void> setHabitAlerts(List<RepeatingAlert> alerts);
 
   Future<ReminderNotificationPermissionStatus> refreshPermissionStatus();
 
@@ -128,29 +134,30 @@ class LocalReminderNotificationService
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const String _channelId = 'jarvis_reminders';
-  static const String _channelName = 'JARVIS Reminders';
-  static const String _channelDescription =
-      'Scheduled local reminders synced from JARVIS';
   static const String _briefingChannelId = 'jarvis_briefings';
-  static const String _briefingChannelName = 'JARVIS Daily Briefings';
-  static const String _briefingChannelDescription =
-      'Proactive daily briefing notifications from JARVIS';
   static const String _routineChannelId = 'jarvis_routines';
-  static const String _routineChannelName = 'JARVIS Routines';
-  static const String _routineChannelDescription =
-      'Tells when a routine is due while JARVIS is closed';
+  static const String _habitChannelId = 'jarvis_habits';
 
-  static const String _reminderTitle = 'JARVIS Reminder';
-  static const NotificationDetails _reminderDetails = NotificationDetails(
+  static String get _reminderTitle => tr('Reminder', 'Pengingat');
+  static NotificationDetails get _reminderDetails => NotificationDetails(
     android: AndroidNotificationDetails(
       _channelId,
-      _channelName,
-      channelDescription: _channelDescription,
+      tr('Reminders', 'Pengingat'),
+      channelDescription: tr(
+        'Rings at the time of a reminder',
+        'Berbunyi pada waktu pengingat',
+      ),
       importance: Importance.high,
       priority: Priority.high,
       actions: <AndroidNotificationAction>[
-        AndroidNotificationAction(kReminderDoneActionId, 'Done'),
-        AndroidNotificationAction(kReminderSnoozeActionId, 'Snooze 10 min'),
+        AndroidNotificationAction(
+          kReminderDoneActionId,
+          tr('Done', 'Selesai'),
+        ),
+        AndroidNotificationAction(
+          kReminderSnoozeActionId,
+          tr('Snooze 10 min', 'Tunda 10 menit'),
+        ),
       ],
     ),
   );
@@ -163,7 +170,7 @@ class LocalReminderNotificationService
 
   /// Counts cancellations per reminder, so that work started earlier stops.
   final Map<String, int> _generations = <String, int>{};
-  Future<void> _routineWork = Future<void>.value();
+  Future<void> _alertWork = Future<void>.value();
   bool _initialized = false;
   bool _hasPromptedPermission = false;
   ReminderNotificationPermissionStatus _permissionStatus =
@@ -470,33 +477,83 @@ class LocalReminderNotificationService
     _scheduledIds.clear();
   }
 
-  bool _isRoutineAlert(PendingNotificationRequest request) =>
-      request.payload?.startsWith(kRoutineAlertPayloadPrefix) ?? false;
+  static bool _belongsTo(PendingNotificationRequest request, String prefix) =>
+      request.payload?.startsWith(prefix) ?? false;
 
   /// A sync of the reminders leaves these alarms alone.
   bool _isSetElsewhere(PendingNotificationRequest request) =>
-      _isRoutineAlert(request) ||
+      _belongsTo(request, kRoutineAlertPayloadPrefix) ||
+      _belongsTo(request, kHabitAlertPayloadPrefix) ||
       (ReminderPayload.parse(request.payload)?.isSnoozed ?? false);
 
   @override
-  Future<void> setRoutineAlerts(List<RoutineAlert> alerts) =>
+  Future<void> setRoutineAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
+    alerts,
+    prefix: kRoutineAlertPayloadPrefix,
+    body: tr(
+      'This routine is due. Tap to open JARVIS and run it.',
+      'Waktunya rutinitas ini. Ketuk untuk membuka JARVIS dan menjalankannya.',
+    ),
+    channel: AndroidNotificationDetails(
+      _routineChannelId,
+      tr('Routines', 'Rutinitas'),
+      channelDescription: tr(
+        'Tells when a routine is due while JARVIS is closed',
+        'Memberi tahu waktu rutinitas saat JARVIS ditutup',
+      ),
+    ),
+  );
+
+  @override
+  Future<void> setHabitAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
+    alerts,
+    prefix: kHabitAlertPayloadPrefix,
+    body: tr('Time for your habit', 'Waktunya kebiasaan Anda'),
+    channel: AndroidNotificationDetails(
+      _habitChannelId,
+      tr('Habits', 'Kebiasaan'),
+      channelDescription: tr(
+        'Reminds you of your habits',
+        'Mengingatkan kebiasaan Anda',
+      ),
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+    askPermission: true,
+  );
+
+  Future<void> _replaceAlerts(
+    List<RepeatingAlert> alerts, {
+    required String prefix,
+    required String body,
+    required AndroidNotificationDetails channel,
+    bool askPermission = false,
+  }) =>
       // One at a time, so that an earlier call cannot add alarms after a later
       // one removed them.
-      _routineWork = _routineWork
-          .then((_) => _replaceRoutineAlerts(alerts))
+      _alertWork = _alertWork
+          .then(
+            (_) =>
+                _setAlerts(alerts, prefix, body, channel, askPermission),
+          )
           .catchError((_) {});
 
-  Future<void> _replaceRoutineAlerts(List<RoutineAlert> alerts) async {
+  Future<void> _setAlerts(
+    List<RepeatingAlert> alerts,
+    String prefix,
+    String body,
+    AndroidNotificationDetails channel,
+    bool askPermission,
+  ) async {
     final startEpoch = _cancelEpoch;
     await initialize();
     for (final request in await _pendingRequests()) {
-      if (_isRoutineAlert(request)) {
+      if (_belongsTo(request, prefix)) {
         await _cancelNotificationId(request.id);
       }
     }
     if (alerts.isEmpty ||
-        await refreshPermissionStatus() !=
-            ReminderNotificationPermissionStatus.granted) {
+        !await _ensurePermission(allowPrompt: askPermission)) {
       return;
     }
     final scheduleMode = await _resolveScheduleMode();
@@ -507,19 +564,13 @@ class LocalReminderNotificationService
       await _plugin.zonedSchedule(
         id: reminderNotificationId('${alert.payload}:${alert.weekday}'),
         scheduledDate: alert.firstTime,
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            _routineChannelId,
-            _routineChannelName,
-            channelDescription: _routineChannelDescription,
-          ),
-        ),
+        notificationDetails: NotificationDetails(android: channel),
         androidScheduleMode: scheduleMode,
         matchDateTimeComponents: alert.weekday == null
             ? DateTimeComponents.time
             : DateTimeComponents.dayOfWeekAndTime,
         title: alert.name,
-        body: 'This routine is due. Tap to open JARVIS and run it.',
+        body: body,
         payload: alert.payload,
       );
     }
@@ -610,11 +661,14 @@ class LocalReminderNotificationService
         id: kDailyBriefingNotificationId,
         title: title,
         body: body,
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _briefingChannelId,
-            _briefingChannelName,
-            channelDescription: _briefingChannelDescription,
+            tr('Daily summary', 'Ringkasan harian'),
+            channelDescription: tr(
+              'A summary of the day',
+              'Ringkasan hari ini',
+            ),
             importance: Importance.defaultImportance,
             priority: Priority.defaultPriority,
           ),
@@ -751,7 +805,8 @@ class InMemoryReminderNotificationScheduler
   final List<String> _cancelledIds = <String>[];
   final List<({String title, String body, String? payload})> _shownBriefings =
       <({String title, String body, String? payload})>[];
-  List<RoutineAlert> routineAlerts = const <RoutineAlert>[];
+  List<RepeatingAlert> routineAlerts = const <RepeatingAlert>[];
+  List<RepeatingAlert> habitAlerts = const <RepeatingAlert>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -780,8 +835,12 @@ class InMemoryReminderNotificationScheduler
   Future<void> initialize() async {}
 
   @override
-  Future<void> setRoutineAlerts(List<RoutineAlert> alerts) async =>
+  Future<void> setRoutineAlerts(List<RepeatingAlert> alerts) async =>
       routineAlerts = alerts;
+
+  @override
+  Future<void> setHabitAlerts(List<RepeatingAlert> alerts) async =>
+      habitAlerts = alerts;
 
   @override
   Future<ReminderNotificationPermissionStatus>

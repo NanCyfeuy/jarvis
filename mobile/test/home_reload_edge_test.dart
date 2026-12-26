@@ -6,12 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
-import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
-import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 
 const _stamp = '2026-12-01T00:00:00Z';
 
@@ -67,20 +65,6 @@ class _Server {
       fails ? 503 : 200,
       headers: {'content-type': 'application/json'},
     );
-  }
-}
-
-class _Scheduler extends InMemoryReminderNotificationScheduler {
-  ReminderNotificationPermissionStatus status =
-      ReminderNotificationPermissionStatus.denied;
-
-  @override
-  ReminderNotificationPermissionStatus get permissionStatus => status;
-
-  @override
-  Future<bool> requestPermissionOrOpenSettings() async {
-    status = ReminderNotificationPermissionStatus.granted;
-    return true;
   }
 }
 
@@ -259,7 +243,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: JarvisTheme.dark(),
-        home: Scaffold(body: HomeScreen(controller: home)),
+        home: Scaffold(body: OverviewScreen(controller: home)),
       ),
     );
     await tester.pump(const Duration(seconds: 2));
@@ -276,31 +260,5 @@ void main() {
     await reload;
     await tester.pumpAndSettle();
     expect(home.errorMessage, isNotNull);
-  });
-
-  testWidgets('Home follows a permission granted while it is shown', (
-    tester,
-  ) async {
-    final tasks = TasksController(
-      apiClient: api(),
-      notificationScheduler: _Scheduler(),
-    );
-    addTearDown(tasks.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: JarvisTheme.dark(),
-        home: Scaffold(
-          body: HomeScreen(controller: newController(), tasksController: tasks),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Notifications off'), findsOneWidget);
-
-    await tasks.requestNotificationPermission();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Alarms on'), findsOneWidget);
-    expect(find.text('Notifications off'), findsNothing);
   });
 }

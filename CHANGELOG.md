@@ -10,6 +10,14 @@ All notable changes to JARVIS are documented in this file.
 ### Added
 - **Habits API:** habits with their days of the week, a reminder time, a mark per day, and the current and best streak. A habit is part of requests to an AI provider only when it is shared (`share_with_ai`).
 - **Tasks API:** the kinds `task`, `todo` and `someday`, the date on which a task was given, and the time at which it was finished. `someday` items are left out of what the assistant is told by default.
+- **Habits in the app:** a list for each day of the week, a month calendar in which earlier days can be marked, the current and best streak, chosen weekdays, and a reminder that stays quiet once the habit is done.
+- **Indonesian:** the app is in Indonesian, with English as an option in Settings. The new pages follow the choice; the others are translated step by step.
+
+### Changed
+- **New look:** calmer colours with blue as the main colour, larger text, and the same cards and rows on every new page, in light and dark.
+- **Today** replaces Home: ask or speak to JARVIS, what waits for permission, the schedule, the nearest tasks, to-dos and habits.
+- **Menu:** Today, Tasks, JARVIS, Habits and Money. Settings open from the round button on Today; the daily summary, the money of the month and the routines are found there under *Summary and routines*.
+- Actions that JARVIS carried out are undone or edited in the chat, no longer on the first page.
 
 ## [0.8.0] - 2026-12-26
 

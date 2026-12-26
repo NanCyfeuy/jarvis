@@ -254,7 +254,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final button = tester.widget<TextButton>(
-      find.byKey(const Key('home_calendar_week')),
+      find.descendant(
+        of: find.byKey(const Key('home_calendar_week')),
+        matching: find.byType(TextButton),
+      ),
     );
     button.onPressed!();
     button.onPressed!();

@@ -1,37 +1,63 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jarvis_mobile/core/theme.dart';
-import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:jarvis_mobile/core/l10n.dart';
+import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
+import 'package:jarvis_mobile/core/storage/token_storage.dart';
+import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/main.dart';
 
 void main() {
-  testWidgets('JarvisShell renders 4-tab navigation and switches tabs in dark mode', (
-    WidgetTester tester,
+  tearDown(() => appLanguage.value = AppLanguage.en);
+
+  testWidgets('the menu has five entries and follows the chosen language', (
+    tester,
   ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: JarvisTheme.light(),
-        darkTheme: JarvisTheme.dark(),
-        themeMode: ThemeMode.dark,
-        home: const JarvisShell(),
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = MemoryTokenStorage(
+      initialServerUrl: 'http://localhost:8000',
+      initialAccessToken: 'a',
+      initialRefreshToken: 'r',
+    );
+    final auth = AuthController(
+      storage: storage,
+      apiClient: JarvisApiClient(
+        storage: storage,
+        httpClient: MockClient(
+          (request) async => http.Response(
+            request.url.path.endsWith('/auth/me')
+                ? '{"id": "u", "email": "a@b.c", "username": "a", '
+                      '"role": "owner", "is_active": true}'
+                : '{"items": [], "total": 0}',
+            200,
+          ),
+        ),
       ),
     );
-
-    expect(find.text('JARVIS Command Center'), findsWidgets);
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Chat'), findsOneWidget);
-    expect(find.text('Tasks'), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
-
-    await tester.tap(find.text('Chat'));
+    await tester.pumpWidget(JarvisApp(authController: auth));
     await tester.pumpAndSettle();
-    expect(find.text('JARVIS Chat'), findsWidgets);
 
-    await tester.tap(find.text('Tasks'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tasks & Reminders'), findsWidgets);
+    List<String> labels() => [
+      for (final entry in tester.widgetList<NavigationDestination>(
+        find.byType(NavigationDestination),
+      ))
+        entry.label,
+    ];
+    expect(labels(), ['Today', 'Tasks', 'JARVIS', 'Habits', 'Money']);
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.byKey(const Key('home_open_settings')));
     await tester.pumpAndSettle();
-    expect(find.text('Memory & Settings'), findsWidgets);
+    await tester.tap(find.byKey(const Key('settings_language')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pengaturan'), findsOneWidget);
+    expect(await storage.readAppLanguage(), 'id');
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(labels(), ['Hari ini', 'Tugas', 'JARVIS', 'Kebiasaan', 'Keuangan']);
+    expect(tester.takeException(), isNull);
   });
 }

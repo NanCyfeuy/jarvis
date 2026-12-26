@@ -70,6 +70,11 @@ abstract class TokenStorage {
   Future<String?> readLanguage();
 
   Future<void> writeLanguage(String language);
+
+  /// The language of the texts in the app, or null until the user chose one.
+  Future<String?> readAppLanguage();
+
+  Future<void> writeAppLanguage(String language);
 }
 
 class SecureTokenStorage implements TokenStorage {
@@ -89,6 +94,7 @@ class SecureTokenStorage implements TokenStorage {
       'jarvis_last_briefing_notified_date';
 
   static const String _languageKey = 'jarvis_language';
+  static const String _appLanguageKey = 'jarvis_app_language';
 
   // One entry per reminder, because the app and a notification can write at the
   // same time.
@@ -225,6 +231,13 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeLanguage(String language) =>
       _storage.write(key: _languageKey, value: language);
+
+  @override
+  Future<String?> readAppLanguage() => _storage.read(key: _appLanguageKey);
+
+  @override
+  Future<void> writeAppLanguage(String language) =>
+      _storage.write(key: _appLanguageKey, value: language);
 }
 
 class MemoryTokenStorage implements TokenStorage {
@@ -361,5 +374,15 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeLanguage(String language) async {
     _language = language;
+  }
+
+  String? _appLanguage;
+
+  @override
+  Future<String?> readAppLanguage() async => _appLanguage;
+
+  @override
+  Future<void> writeAppLanguage(String language) async {
+    _appLanguage = language;
   }
 }

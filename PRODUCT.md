@@ -28,7 +28,7 @@ Unlike closed SaaS assistants or raw chat wrappers, JARVIS runs on a self-hosted
   - Tab 3 — **Tasks:** Segmented switch between Tasks and Reminders, filter chips (`All`, `Todo`, `Overdue`, `Done`), manual creation modal, completion toggle, delete, and Android local notification sync.
   - Tab 4 — **Profile:** Personal Memory Manager (browse by category, search, active toggle, CRUD), BYOK AI Model Settings (`smart`/`fast` provider, model, custom `base_url`, masked API key, Test Connection), Autonomy Settings (per-action Level 3/4 toggle), Server URL, Audit Log Viewer, and Logout.
 - **Explicit Phase 1 exclusions:** No voice STT/TTS (Phase 2), no semantic vector search UI (Phase 2), no push/WorkManager briefings (Phase 2), no Google Calendar/Gmail/Notion integrations (Phase 3).
-- **Language:** English UI labels for global open-source readiness; user chat, tasks, reminders, and memories support free-form Indonesian and English content.
+- **Language:** Indonesian UI by default with English as an option in Settings; user chat, tasks, reminders, and memories support free-form Indonesian and English content.
 - **Technical stack:** Flutter (Dart) mobile client (`mobile/`) communicating via REST + SSE with Python 3.12 FastAPI backend (`backend/`). Target Android viewports: `390x844` and `360x800`.
 
 ## Brand Commitments

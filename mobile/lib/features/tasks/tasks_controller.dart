@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/notifications/reminder_actions.dart';
 import '../../core/notifications/reminder_notification_service.dart';
+import 'task_labels.dart';
 
 enum TasksTabSegment { tasks, reminders }
 
@@ -79,6 +81,54 @@ class TasksController extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  Iterable<TaskItem> get _ownTasks =>
+      _tasks.where((task) => task.parentTaskId == null);
+
+  /// Open tasks for the start page: by deadline, then those without one.
+  List<TaskItem> get nearestTasks {
+    final open = _ownTasks.where(
+      (task) => task.kind == 'task' && isOpen(task),
+    );
+    return [
+      ...open.where((task) => task.dueAt != null).toList()
+        ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!)),
+      ...open.where((task) => task.dueAt == null),
+    ];
+  }
+
+  /// To-dos of today, open ones first, with those finished today.
+  List<TaskItem> get todosOfToday {
+    final today = dayOf(DateTime.now());
+    final todos = _ownTasks.where((task) => task.kind == 'todo').toList();
+    return [
+      ...todos.where(isOpen).toList().reversed,
+      ...todos.where((task) {
+        final finished = task.completedAt?.toLocal();
+        return task.isDone && finished != null && dayOf(finished) == today;
+      }),
+    ];
+  }
+
+  /// How many steps a task has, and how many of them are done.
+  ({int done, int total}) stepsOf(String taskId) {
+    final steps = _tasks.where((task) => task.parentTaskId == taskId);
+    return (
+      done: steps.where((step) => step.isDone).length,
+      total: steps.length,
+    );
+  }
+
+  /// The next time a reminder of the task rings.
+  DateTime? nextReminderOf(String taskId) {
+    final now = DateTime.now();
+    final times = [
+      for (final reminder in _reminders)
+        if (reminder.taskId == taskId && reminder.status == 'scheduled')
+          reminder.nextTime,
+    ].where((time) => time.isAfter(now)).toList()..sort();
+    return times.firstOrNull;
   }
 
   List<TaskItem> get filteredTasks {
@@ -524,6 +574,9 @@ class TasksController extends ChangeNotifier {
     parentTaskId: null,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
+    kind: task.kind,
+    givenOn: task.givenOn,
+    completedAt: task.completedAt,
   );
 
   Future<ReminderItem?> createReminder({

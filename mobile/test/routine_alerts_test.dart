@@ -57,7 +57,7 @@ void main() {
   // Saturday 01:00 in Makassar, still Friday in UTC.
   final now = DateTime.utc(2026, 12, 25, 17);
 
-  List<RoutineAlert> plan(
+  List<RepeatingAlert> plan(
     List<Map<String, dynamic>> routines, {
     UserPreferences? preferences,
   }) => planRoutineAlerts(
@@ -104,8 +104,8 @@ void main() {
           _routine('night', time: '06:59'),
           _routine('late', time: '22:00'),
           _routine('morning', time: '07:00'),
-        ], preferences: quiet).map((alert) => alert.routineId),
-        ['morning'],
+        ], preferences: quiet).map((alert) => alert.payload),
+        ['routine:morning'],
       );
       final off = _preferences(
         quiet: {'enabled': false, 'start': '22:00', 'end': '07:00'},
@@ -266,7 +266,7 @@ void main() {
 
     await auth.bootstrap();
     await auth.prepareForBackground();
-    expect(alarms.routineAlerts.single.routineId, 'a');
+    expect(alarms.routineAlerts.single.payload, 'routine:a');
     await auth.clearRoutineAlerts();
     expect(alarms.routineAlerts, isEmpty);
 

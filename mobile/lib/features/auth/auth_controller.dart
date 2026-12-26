@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/background/proactive_sync_service.dart';
 import '../../core/config/app_config.dart';
+import '../../core/l10n.dart';
 import '../../core/device/device_time_zone.dart';
 import '../../core/network/api_models.dart';
 import '../../core/models/domain_models.dart';
@@ -461,6 +462,11 @@ class AuthController extends ChangeNotifier {
     }
     _themeMode = mode;
     _safeNotify();
+  }
+
+  void setAppLanguage(AppLanguage language) {
+    unawaited(_storage.writeAppLanguage(language.name).catchError((_) {}));
+    appLanguage.value = language;
   }
 
   void toggleThemeMode(Brightness currentBrightness) {

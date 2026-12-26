@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
 import '../calendar/calendar_week_screen.dart';
@@ -13,8 +16,11 @@ import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../finance/finance_controller.dart';
 import '../finance/finance_shell.dart';
+import '../habits/habits_controller.dart';
+import '../habits/habits_screen.dart';
 import '../home/home_controller.dart';
-import '../home/home_screen.dart';
+import '../home/overview_screen.dart';
+import '../home/today_screen.dart';
 import '../profile/profile_controller.dart';
 import '../profile/profile_screen.dart';
 import '../quick_voice/quick_voice_controller.dart';
@@ -27,14 +33,15 @@ import '../tasks/tasks_screen.dart';
 class JarvisShell extends StatefulWidget {
   const JarvisShell({
     super.key,
-    this.authController,
+    required this.authController,
     this.notificationScheduler,
     this.voiceService,
     this.visionPicker,
     this.onQuickVoiceHost,
+    this.onSpeak,
   });
 
-  final AuthController? authController;
+  final AuthController authController;
   final ReminderNotificationScheduler? notificationScheduler;
   final VoiceInteractionService? voiceService;
   final VisionImagePicker? visionPicker;
@@ -42,56 +49,28 @@ class JarvisShell extends StatefulWidget {
   /// Receives what answers spoken requests, and null when it goes away.
   final ValueChanged<QuickVoiceHost?>? onQuickVoiceHost;
 
+  /// Listens to a spoken request. Without it, the chat opens instead.
+  final VoidCallback? onSpeak;
+
   @override
   State<JarvisShell> createState() => _JarvisShellState();
 }
 
+/// Places of the pages in the main menu. Finance opens above the menu.
+enum _Tab { today, tasks, chat, habits, finance }
+
 class _JarvisShellState extends State<JarvisShell> {
-  int _selectedIndex = 0;
-  bool _profileAdvancedExpanded = false;
-  HomeController? _homeController;
-  ChatController? _chatController;
-  TasksController? _tasksController;
-  ProfileController? _profileController;
-  Route<void>? _financeRoute;
-  Route<void>? _calendarRoute;
+  _Tab _tab = _Tab.today;
+  late HomeController _home;
+  late ChatController _chat;
+  late TasksController _tasks;
+  late HabitsController _habits;
+  late ProfileController _profile;
+
+  /// The page of each kind that is open above the menu.
+  final Map<_PageKind, Route<void>> _pages = <_PageKind, Route<void>>{};
   bool _editingCreated = false;
   String? _savedLanguage;
-
-  // Position of the Finance entry in the main menu. It opens a route instead of
-  // a tab, so menu positions after it are one higher than the tab index.
-  static const _financeDestination = 3;
-
-  static const _tabs = <_TabSpec>[
-    _TabSpec(
-      label: 'Home',
-      title: 'JARVIS Command Center',
-      subtitle: 'Today overview, pending approvals, and quick capture.',
-      icon: Icons.home_outlined,
-      selectedIcon: Icons.home,
-    ),
-    _TabSpec(
-      label: 'Chat',
-      title: 'JARVIS Chat',
-      subtitle: 'Streaming assistant conversation with inline action cards.',
-      icon: Icons.chat_bubble_outline,
-      selectedIcon: Icons.chat_bubble,
-    ),
-    _TabSpec(
-      label: 'Tasks',
-      title: 'Tasks & Reminders',
-      subtitle: 'Manage tasks, due dates, and synced local reminders.',
-      icon: Icons.check_circle_outline,
-      selectedIcon: Icons.check_circle,
-    ),
-    _TabSpec(
-      label: 'Profile',
-      title: 'Memory & Settings',
-      subtitle: 'Personal memory, BYOK models, autonomy rules, and server URL.',
-      icon: Icons.person_outline,
-      selectedIcon: Icons.person,
-    ),
-  ];
 
   @override
   void initState() {
@@ -101,24 +80,26 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _initTabControllers() {
     final auth = widget.authController;
-    if (auth == null) {
-      _homeController = null;
-      _chatController = null;
-      _tasksController = null;
-      _profileController = null;
-      return;
-    }
+    final scheduler =
+        widget.notificationScheduler ?? auth.notificationScheduler;
     late final HomeController home;
     late final TasksController tasks;
+    late final HabitsController habits;
     home = HomeController(
       apiClient: auth.apiClient,
-      onWorkspaceMutated: () => tasks.load(),
+      onWorkspaceMutated: () {
+        tasks.load();
+        habits.load();
+      },
     );
     tasks = TasksController(
       apiClient: auth.apiClient,
-      notificationScheduler:
-          widget.notificationScheduler ?? auth.notificationScheduler,
+      notificationScheduler: scheduler,
       onWorkspaceMutated: () => home.load(),
+    );
+    habits = HabitsController(
+      apiClient: auth.apiClient,
+      notificationScheduler: scheduler,
     );
     final profile = ProfileController(
       apiClient: auth.apiClient,
@@ -132,13 +113,20 @@ class _JarvisShellState extends State<JarvisShell> {
       onWorkspaceMutated: () {
         home.load();
         tasks.load();
+        habits.load();
       },
     );
-    _homeController = home;
-    _chatController = chat;
-    _tasksController = tasks;
-    _profileController = profile;
+    _home = home;
+    _chat = chat;
+    _tasks = tasks;
+    _habits = habits;
+    _profile = profile;
     profile.addListener(_rememberLanguage);
+    // Before a page listens, because these notify while the shell is built.
+    home.load();
+    tasks.load();
+    habits.load();
+    profile.load();
     widget.onQuickVoiceHost?.call(
       QuickVoiceHost(
         chat: chat,
@@ -149,7 +137,7 @@ class _JarvisShellState extends State<JarvisShell> {
             description: fits ? null : text,
           );
           return task == null
-              ? tasks.errorMessage ?? 'The task was not saved.'
+              ? tasks.errorMessage ?? tr('The task was not saved.', 'Tugas belum tersimpan.')
               : null;
         },
         openChat: _openChat,
@@ -161,34 +149,29 @@ class _JarvisShellState extends State<JarvisShell> {
 
   /// The next spoken request may come before the server has answered.
   void _rememberLanguage() {
-    final language = _profileController?.preferences?.language;
+    final language = _profile.preferences?.language;
     if (language == null || language == _savedLanguage) {
       return;
     }
     _savedLanguage = language;
-    widget.authController?.apiClient.storage
+    widget.authController.apiClient.storage
         .writeLanguage(language)
         .ignore();
   }
 
   void _openChat() {
-    _removeFinanceRoute();
-    _removeCalendarRoute();
-    setState(() => _selectedIndex = 1);
+    _closePages();
+    setState(() => _tab = _Tab.chat);
   }
 
   void _disposeTabControllers() {
     widget.onQuickVoiceHost?.call(null);
-    _removeFinanceRoute();
-    _removeCalendarRoute();
-    _homeController?.dispose();
-    _chatController?.dispose();
-    _tasksController?.dispose();
-    _profileController?.dispose();
-    _homeController = null;
-    _chatController = null;
-    _tasksController = null;
-    _profileController = null;
+    _closePages();
+    _home.dispose();
+    _chat.dispose();
+    _tasks.dispose();
+    _habits.dispose();
+    _profile.dispose();
   }
 
   @override
@@ -209,41 +192,32 @@ class _JarvisShellState extends State<JarvisShell> {
     super.dispose();
   }
 
-  void _handleQuickChatSubmit(String prompt) {
-    setState(() {
-      _selectedIndex = 1;
-    });
-    _chatController?.sendMessage(prompt);
+  void _ask(String prompt) {
+    _openChat();
+    _chat.sendMessage(prompt);
   }
 
-  void _handleScanReceipt(VisionImageSource source) {
-    setState(() {
-      _selectedIndex = 1;
-    });
-    _chatController?.analyzePickedImage(source: source, mode: 'receipt');
+  void _scanReceipt(VisionImageSource source) {
+    _openChat();
+    _chat.analyzePickedImage(source: source, mode: 'receipt');
   }
 
-  /// Reloads Home together with the reminders, which updates the alarms.
-  Future<void> _refreshHome() async {
-    await Future.wait<void>([
-      ?_homeController?.load(),
-      ?_tasksController?.load(),
-    ]);
+  /// Reloads what the start page shows, which also updates the alarms.
+  Future<void> _refreshToday() async {
+    await Future.wait<void>([_home.load(), _tasks.load(), _habits.load()]);
   }
 
-  void _openAiSettings() {
-    setState(() {
-      _selectedIndex = 3;
-      _profileAdvancedExpanded = true;
-    });
+  void _openTask(TaskItem task) {
+    _dropFocus();
+    showTasksSheet(context, TaskFormSheet(controller: _tasks, task: task));
   }
 
   /// Opens the edit form for what an executed action created, filled with the
   /// newest version on the server.
   Future<void> _editCreated(String proposalId, CreatedItem item) async {
     final auth = widget.authController;
-    final tasks = _tasksController;
-    if (auth == null || tasks == null || _editingCreated) {
+    final tasks = _tasks;
+    if (_editingCreated) {
       return;
     }
     final scheduler =
@@ -253,7 +227,7 @@ class _JarvisShellState extends State<JarvisShell> {
     // True once the user signed out or this screen went away.
     bool isStale() =>
         !mounted ||
-        !identical(tasks, _tasksController) ||
+        !identical(tasks, _tasks) ||
         scheduler.lifecycleEpoch != epoch ||
         auth.phase != phase;
     void report(String message) {
@@ -266,8 +240,7 @@ class _JarvisShellState extends State<JarvisShell> {
 
     void rename(String title) {
       if (!isStale()) {
-        _chatController?.renameCreatedItem(proposalId, title);
-        _homeController?.renameCreatedItem(proposalId, title);
+        _chat.renameCreatedItem(proposalId, title);
       }
     }
 
@@ -293,7 +266,7 @@ class _JarvisShellState extends State<JarvisShell> {
     } on ApiException catch (e) {
       report(
         e.statusCode == 404
-            ? 'This ${item.kind.name} no longer exists.'
+            ? tr('This no longer exists.', 'Ini sudah tidak ada.')
             : e.message,
       );
     } catch (e) {
@@ -306,35 +279,74 @@ class _JarvisShellState extends State<JarvisShell> {
   void _openFinance({
     FinanceEntryPoint entry = FinanceEntryPoint.transactions,
   }) {
-    final auth = widget.authController;
-    if (auth == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Sign in to use Finance.')));
+    if (_pages.containsKey(_PageKind.finance)) {
       return;
     }
-    if (_financeRoute != null) {
-      return;
-    }
-    if (_selectedIndex == 1) {
-      _chatController?.stopVoiceInteraction();
-    }
+    _leaveChat();
     final finance = FinanceController(
-      apiClient: auth.apiClient,
-      onWorkspaceMutated: () => _homeController?.load(),
+      apiClient: widget.authController.apiClient,
+      onWorkspaceMutated: () => _home.load(),
     );
-    final route = MaterialPageRoute<void>(
-      builder: (_) => FinanceShell(controller: finance, initialEntry: entry),
+    final home = _home;
+    _openPage(
+      _PageKind.finance,
+      (_) => FinanceShell(controller: finance, initialEntry: entry),
+      onClosed: () {
+        finance.dispose();
+        if (mounted && identical(home, _home)) {
+          home.load();
+        }
+      },
     );
-    _financeRoute = route;
+  }
+
+  void _openCalendar() => _openPage(
+    _PageKind.calendar,
+    (_) => CalendarWeekScreen(apiClient: widget.authController.apiClient),
+  );
+
+  void _openSettings({bool showsAdvanced = false}) => _openPage(
+    _PageKind.settings,
+    (_) => Scaffold(
+      appBar: SubPageBar(title: tr('Settings', 'Pengaturan')),
+      body: ProfileScreen(
+        controller: _profile,
+        authController: widget.authController,
+        initiallyShowAdvanced: showsAdvanced,
+        onOpenOverview: _openOverview,
+      ),
+    ),
+  );
+
+  void _openAiSettings() => _openSettings(showsAdvanced: true);
+
+  void _openOverview() => _openPage(
+    _PageKind.overview,
+    (_) => OverviewScreen(
+      controller: _home,
+      onScanReceipt: _scanReceipt,
+      onOpenFinance: (entry) => _openFinance(entry: entry),
+    ),
+  );
+
+  /// Opens a page above the menu, unless it is open already.
+  void _openPage(
+    _PageKind kind,
+    WidgetBuilder builder, {
+    VoidCallback? onClosed,
+  }) {
+    if (_pages.containsKey(kind)) {
+      return;
+    }
+    final route = MaterialPageRoute<void>(builder: builder);
+    _pages[kind] = route;
     _dropFocus();
     Navigator.of(context).push(route);
     route.completed.whenComplete(() {
-      finance.dispose();
-      if (identical(_financeRoute, route)) {
-        _financeRoute = null;
+      if (identical(_pages[kind], route)) {
+        _pages.remove(kind);
       }
-      _homeController?.load();
+      onClosed?.call();
     });
   }
 
@@ -342,46 +354,27 @@ class _JarvisShellState extends State<JarvisShell> {
   /// user comes back to this screen.
   void _dropFocus() => FocusManager.instance.primaryFocus?.unfocus();
 
-  void _openCalendar() {
-    final auth = widget.authController;
-    if (auth == null || _calendarRoute != null) {
-      return;
+  void _leaveChat() {
+    if (_tab == _Tab.chat) {
+      _chat.stopVoiceInteraction();
     }
-    final route = MaterialPageRoute<void>(
-      builder: (_) => CalendarWeekScreen(apiClient: auth.apiClient),
-    );
-    _calendarRoute = route;
-    _dropFocus();
-    Navigator.of(context).push(route);
-    route.completed.whenComplete(() {
-      if (identical(_calendarRoute, route)) {
-        _calendarRoute = null;
-      }
-    });
   }
 
-  /// Closes the Finance section when the session it belongs to goes away.
-  void _removeFinanceRoute() {
-    final route = _financeRoute;
-    _financeRoute = null;
-    _removeRoute(route);
-  }
-
-  void _removeCalendarRoute() {
-    final route = _calendarRoute;
-    _calendarRoute = null;
-    _removeRoute(route);
-  }
-
-  void _removeRoute(Route<void>? route) {
-    if (route == null) {
+  /// Closes the pages above the menu, with everything on top of them. They
+  /// belong to the session, which can go away while they are open.
+  void _closePages() {
+    final routes = _pages.values.toList(growable: false);
+    _pages.clear();
+    if (routes.isEmpty) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final navigator = route.navigator;
-      if (navigator != null && route.isActive) {
-        navigator.popUntil((other) => identical(other, route));
-        navigator.removeRoute(route);
+      for (final route in routes.reversed) {
+        final navigator = route.navigator;
+        if (navigator != null && route.isActive) {
+          navigator.popUntil((other) => identical(other, route));
+          navigator.removeRoute(route);
+        }
       }
     });
   }
@@ -389,205 +382,87 @@ class _JarvisShellState extends State<JarvisShell> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
-    final authController = widget.authController;
-
-    final tabViews = <Widget>[
-      if (_homeController != null)
-        HomeScreen(
-          controller: _homeController!,
-          onQuickChatSubmit: _handleQuickChatSubmit,
-          onOpenAiSettings: _openAiSettings,
-          onScanReceipt: _handleScanReceipt,
-          onOpenFinance: (entry) => _openFinance(entry: entry),
-          onOpenCalendar: _openCalendar,
-          onEditCreated: _editCreated,
-          onRefresh: _refreshHome,
-          tasksController: _tasksController,
-        )
-      else
-        _PlaceholderTabView(spec: _tabs[0]),
-      if (_chatController != null)
-        ChatScreen(
-          controller: _chatController!,
-          onOpenAiSettings: _openAiSettings,
-          onEditCreated: _editCreated,
-        )
-      else
-        _PlaceholderTabView(spec: _tabs[1]),
-      if (_tasksController != null)
-        TasksScreen(controller: _tasksController!)
-      else
-        _PlaceholderTabView(spec: _tabs[2]),
-      if (_profileController != null && authController != null)
-        ProfileScreen(
-          controller: _profileController!,
-          authController: authController,
-          initiallyShowAdvanced: _profileAdvancedExpanded,
-        )
-      else
-        _PlaceholderTabView(spec: _tabs[3]),
-    ];
-
     return Scaffold(
-      backgroundColor: tokens.bgCanvas,
       body: Column(
         children: [
           Expanded(
-            child: IndexedStack(index: _selectedIndex, children: tabViews),
+            child: IndexedStack(
+              index: _tab.index,
+              children: [
+                TodayScreen(
+                  controller: _home,
+                  tasksController: _tasks,
+                  habitsController: _habits,
+                  onRefresh: _refreshToday,
+                  onAsk: _ask,
+                  onSpeak: widget.onSpeak ?? _openChat,
+                  onOpenSettings: _openSettings,
+                  onOpenAiSettings: _openAiSettings,
+                  onOpenCalendar: _openCalendar,
+                  onOpenTask: _openTask,
+                  onOpenTodos: () => _select(_Tab.tasks),
+                  onOpenHabits: () => _select(_Tab.habits),
+                ),
+                TasksScreen(controller: _tasks),
+                ChatScreen(
+                  controller: _chat,
+                  onOpenAiSettings: _openAiSettings,
+                  onEditCreated: _editCreated,
+                ),
+                HabitsScreen(controller: _habits),
+              ],
+            ),
           ),
-          if (authController != null)
-            BackupNotice(authController: authController),
+          BackupNotice(authController: widget.authController),
         ],
       ),
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tokens.bgNav,
-          border: Border(top: BorderSide(color: tokens.borderSubtle)),
-        ),
-        child: NavigationBar(
-          height: JarvisSpacing.navBarHeight,
-          backgroundColor: tokens.bgNav,
-          selectedIndex: _selectedIndex < _financeDestination
-              ? _selectedIndex
-              : _selectedIndex + 1,
-          onDestinationSelected: (destination) {
-            if (destination == _financeDestination) {
-              _openFinance();
-              return;
-            }
-            final index = destination < _financeDestination
-                ? destination
-                : destination - 1;
-            if (_selectedIndex == 1 && index != 1) {
-              _chatController?.stopVoiceInteraction();
-            }
-            _dropFocus();
-            setState(() {
-              _selectedIndex = index;
-              if (index != 3) {
-                _profileAdvancedExpanded = false;
-              }
-            });
-          },
-          destinations: [
-            for (final tab in _tabs.take(_financeDestination))
-              NavigationDestination(
-                icon: Icon(tab.icon),
-                selectedIcon: Icon(tab.selectedIcon),
-                label: tab.label,
-              ),
-            const NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              label: 'Finance',
-            ),
-            for (final tab in _tabs.skip(_financeDestination))
-              NavigationDestination(
-                icon: Icon(tab.icon),
-                selectedIcon: Icon(tab.selectedIcon),
-                label: tab.label,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PlaceholderTabView extends StatelessWidget {
-  const _PlaceholderTabView({required this.spec});
-
-  final _TabSpec spec;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              JarvisSpacing.topBarHorizontal,
-              16,
-              JarvisSpacing.topBarHorizontal,
-              8,
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(spec.title, style: textTheme.titleLarge),
-            ),
+      bottomNavigationBar: NavigationBar(
+        height: JarvisSpacing.navBarHeight,
+        backgroundColor: tokens.bgNav,
+        selectedIndex: _tab.index,
+        onDestinationSelected: (index) => _select(_Tab.values[index]),
+        destinations: [
+          NavigationDestination(
+            key: const Key('nav_today'),
+            icon: const Icon(LucideIcons.house),
+            label: tr('Today', 'Hari ini'),
           ),
-          Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: JarvisSpacing.screenHorizontal,
-                  vertical: 24,
-                ),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: tokens.bgSurface,
-                    borderRadius: BorderRadius.circular(JarvisRadii.card),
-                    border: Border.all(color: tokens.borderSubtle),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: tokens.brandAccentContainer,
-                          borderRadius: BorderRadius.circular(JarvisRadii.card),
-                        ),
-                        child: Icon(
-                          spec.selectedIcon,
-                          size: 28,
-                          color: tokens.brandOnAccentContainer,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        spec.title,
-                        textAlign: TextAlign.center,
-                        style: textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        spec.subtitle,
-                        textAlign: TextAlign.center,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          NavigationDestination(
+            key: const Key('nav_tasks'),
+            icon: const Icon(LucideIcons.listChecks),
+            label: tr('Tasks', 'Tugas'),
+          ),
+          const NavigationDestination(
+            key: Key('nav_chat'),
+            icon: Icon(LucideIcons.messageCircle),
+            label: 'JARVIS',
+          ),
+          NavigationDestination(
+            key: const Key('nav_habits'),
+            icon: const Icon(LucideIcons.repeat),
+            label: tr('Habits', 'Kebiasaan'),
+          ),
+          NavigationDestination(
+            key: const Key('nav_finance'),
+            icon: const Icon(LucideIcons.wallet),
+            label: tr('Money', 'Keuangan'),
           ),
         ],
       ),
     );
   }
+
+  void _select(_Tab tab) {
+    if (tab == _Tab.finance) {
+      _openFinance();
+      return;
+    }
+    if (tab != _Tab.chat) {
+      _leaveChat();
+    }
+    _dropFocus();
+    setState(() => _tab = tab);
+  }
 }
 
-class _TabSpec {
-  const _TabSpec({
-    required this.label,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.selectedIcon,
-  });
-
-  final String label;
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final IconData selectedIcon;
-}
+enum _PageKind { finance, calendar, settings, overview }

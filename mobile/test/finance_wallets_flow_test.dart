@@ -239,7 +239,7 @@ void main() {
       tester,
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Finance'),
+        matching: find.text('Money'),
       ),
     );
     await tapKey(tester, 'finance_nav_add');

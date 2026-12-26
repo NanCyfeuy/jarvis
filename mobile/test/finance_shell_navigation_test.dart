@@ -9,6 +9,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/finance/finance_shell.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 
 void main() {
@@ -88,41 +89,43 @@ void main() {
   ) async {
     await pumpShell(tester);
     await tap(tester, menuEntry('Tasks'));
-    expect(selectedDestination(tester), 2);
+    expect(selectedDestination(tester), 1);
 
-    await tap(tester, menuEntry('Finance'));
+    await tap(tester, menuEntry('Money'));
     expect(find.byType(FinanceShell), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byKey(const Key('finance_nav_wallets')), findsOneWidget);
 
     await tap(tester, find.byType(BackButton));
     expect(find.byType(FinanceShell), findsNothing);
-    expect(selectedDestination(tester), 2);
+    expect(selectedDestination(tester), 1);
 
-    await tap(tester, menuEntry('Finance'));
+    await tap(tester, menuEntry('Money'));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(FinanceShell), findsNothing);
-    expect(selectedDestination(tester), 2);
+    expect(selectedDestination(tester), 1);
   });
 
-  testWidgets('Profile stays reachable after the Finance entry', (
-    tester,
-  ) async {
+  testWidgets('Settings open above the menu and back returns', (tester) async {
     await pumpShell(tester);
-    await tap(tester, menuEntry('Profile'));
-    expect(selectedDestination(tester), 4);
-    expect(
-      tester.widget<IndexedStack>(find.byType(IndexedStack).first).index,
-      3,
-    );
+    await tap(tester, find.byKey(const Key('home_open_settings')));
+    expect(find.byKey(const Key('settings_language')), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    await tap(tester, find.byKey(const Key('settings_overview')));
+    expect(find.byType(OverviewScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(selectedDestination(tester), 0);
   });
 
   testWidgets('Home reloads after a transaction is saved in Finance', (
     tester,
   ) async {
     await pumpShell(tester);
-    await tap(tester, menuEntry('Finance'));
+    await tap(tester, menuEntry('Money'));
     final before = summaryRequests;
     await tap(tester, find.byKey(const Key('finance_nav_add')));
     await tester.enterText(find.byKey(const Key('entry_amount')), '5000');
@@ -135,14 +138,14 @@ void main() {
     tester,
   ) async {
     await pumpShell(tester);
-    await tap(tester, menuEntry('Chat'));
+    await tap(tester, menuEntry('JARVIS'));
     final field = find.byKey(const Key('chat_input_field'));
 
     await tester.showKeyboard(field);
     expect(tester.testTextInput.isVisible, isTrue);
-    await tap(tester, menuEntry('Finance'));
+    await tap(tester, menuEntry('Money'));
     await tap(tester, find.byType(BackButton));
-    expect(selectedDestination(tester), 1);
+    expect(selectedDestination(tester), 2);
     expect(tester.testTextInput.isVisible, isFalse);
 
     await tester.showKeyboard(field);
@@ -153,7 +156,7 @@ void main() {
   testWidgets('the icon buttons of the chat field have a name', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpShell(tester);
-    await tap(tester, menuEntry('Chat'));
+    await tap(tester, menuEntry('JARVIS'));
     for (final (key, name) in const [
       ('chat_camera_button', 'Add a photo'),
       ('chat_mic_button', 'Speak a message'),
@@ -165,17 +168,5 @@ void main() {
       );
     }
     semantics.dispose();
-  });
-
-  testWidgets('Finance without an AuthController does not crash', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(theme: JarvisTheme.dark(), home: const JarvisShell()),
-    );
-    await tap(tester, menuEntry('Finance'));
-    expect(find.byType(FinanceShell), findsNothing);
-    expect(find.text('Sign in to use Finance.'), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 }

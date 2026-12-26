@@ -11,9 +11,11 @@ import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/core/vision/vision_image_picker.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
+
+import 'support/open_overview.dart';
 
 void main() {
   Future<void> setViewport(WidgetTester tester, Size size) async {
@@ -110,7 +112,7 @@ void main() {
   }
 
   testWidgets(
-    'HomeScreen renders Finance Snapshot card with spending, over-budget badge, and goal progress at 390x844 dark',
+    'OverviewScreen renders Finance Snapshot card with spending, over-budget badge, and goal progress at 390x844 dark',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -136,7 +138,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.dark(),
-          home: Scaffold(body: HomeScreen(controller: home)),
+          home: Scaffold(body: OverviewScreen(controller: home)),
         ),
       );
       await tester.pumpAndSettle();
@@ -148,7 +150,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(card, findsOneWidget);
-      expect(find.textContaining('Finance'), findsWidgets);
+      expect(find.text('Money this month'), findsOneWidget);
       expect(find.textContaining('Over budget'), findsWidgets);
       expect(find.textContaining('Emergency Fund'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -156,7 +158,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen stays resilient with errorMessage null when /api/v1/finance/summary returns 503',
+    'OverviewScreen stays resilient with errorMessage null when /api/v1/finance/summary returns 503',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -182,7 +184,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.dark(),
-          home: Scaffold(body: HomeScreen(controller: home)),
+          home: Scaffold(body: OverviewScreen(controller: home)),
         ),
       );
       await tester.pumpAndSettle();
@@ -357,7 +359,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen Finance card exposes Scan Receipt button and forwards Camera/Gallery choice at 360x800 light',
+    'OverviewScreen Finance card exposes Scan Receipt button and forwards Camera/Gallery choice at 360x800 light',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(360, 800));
       final storage = MemoryTokenStorage(
@@ -386,7 +388,7 @@ void main() {
         MaterialApp(
           theme: JarvisTheme.light(),
           home: Scaffold(
-            body: HomeScreen(
+            body: OverviewScreen(
               controller: home,
               onScanReceipt: chosenSources.add,
             ),
@@ -554,12 +556,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await openOverview(tester);
       final scanBtn = find.byKey(const Key('home_finance_scan_btn'));
-      await tester.scrollUntilVisible(
-        scanBtn,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(scanBtn);
       await tester.pumpAndSettle();
       await tester.tap(scanBtn);
       await tester.pumpAndSettle();
@@ -609,7 +608,7 @@ void main() {
         MaterialApp(
           theme: JarvisTheme.dark(),
           home: Scaffold(
-            body: HomeScreen(
+            body: OverviewScreen(
               controller: home,
               onScanReceipt: (_) => callbackCalls++,
             ),
@@ -637,7 +636,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.dark(),
-          home: Scaffold(body: HomeScreen(controller: home)),
+          home: Scaffold(body: OverviewScreen(controller: home)),
         ),
       );
       await tester.pumpAndSettle();

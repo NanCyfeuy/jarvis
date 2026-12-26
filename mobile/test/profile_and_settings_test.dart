@@ -393,7 +393,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('JarvisApp Profile tab toggles Dark/Light theme and signs out to AuthGateScreen', (
+  testWidgets('JarvisApp Settings page toggles Dark/Light theme and signs out to AuthGateScreen', (
     WidgetTester tester,
   ) async {
     await setViewport(tester, const Size(390, 844));
@@ -467,7 +467,7 @@ void main() {
     await tester.pumpWidget(JarvisApp(authController: auth));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.byKey(const Key('home_open_settings')));
     await tester.pumpAndSettle();
 
     // Toggle Dark -> Light

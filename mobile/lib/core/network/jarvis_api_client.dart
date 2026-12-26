@@ -269,15 +269,17 @@ class JarvisApiClient {
     return _decodeJsonBody(response.body);
   }
 
-  Future<void> delete(
+  /// Returns the decoded answer, or null when it is empty.
+  Future<dynamic> delete(
     String path, {
     Map<String, String>? queryParameters,
   }) async {
-    await _sendAuthenticated(
+    final response = await _sendAuthenticated(
       method: 'DELETE',
       path: path,
       queryParameters: queryParameters,
     );
+    return _decodeJsonBody(response.body);
   }
 
   Future<DownloadedBytes> getBytes(

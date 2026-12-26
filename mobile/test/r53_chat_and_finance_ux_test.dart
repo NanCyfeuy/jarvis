@@ -13,7 +13,7 @@ import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/chat/chat_controller.dart';
 import 'package:jarvis_mobile/features/chat/chat_screen.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:jarvis_mobile/shared/widgets/markdown_message_text.dart';
 
@@ -379,7 +379,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Switch to Chat tab and trigger Listen + Mic.
-      await tester.tap(find.text('Chat'));
+      await tester.tap(find.byKey(const Key('nav_chat')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('chat_speak_button_m-voice-1')));
@@ -453,7 +453,7 @@ void main() {
 
   group('K4: Finance Snapshot History button', () {
     testWidgets(
-      'K4: HomeScreen Finance Snapshot History button renders without overflow at 360x800 with and without onScanReceipt',
+      'K4: OverviewScreen Finance Snapshot History button renders without overflow at 360x800 with and without onScanReceipt',
       (WidgetTester tester) async {
         await setViewport(tester, const Size(360, 800));
         final storage = MemoryTokenStorage(
@@ -480,7 +480,7 @@ void main() {
           MaterialApp(
             theme: JarvisTheme.dark(),
             home: Scaffold(
-              body: HomeScreen(
+              body: OverviewScreen(
                 controller: homeWithScan,
                 onScanReceipt: (_) {},
               ),
@@ -508,7 +508,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: JarvisTheme.dark(),
-            home: Scaffold(body: HomeScreen(controller: homeWithoutScan)),
+            home: Scaffold(body: OverviewScreen(controller: homeWithoutScan)),
           ),
         );
         await tester.pumpAndSettle();

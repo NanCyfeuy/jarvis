@@ -388,7 +388,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      1,
+      2,
     );
   });
 
