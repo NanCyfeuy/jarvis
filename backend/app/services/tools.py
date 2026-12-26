@@ -226,7 +226,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
         "description": (
             "List the user's weekly university classes, which are not part of the calendar "
             "events. weekday is 1 (Monday) to 7 (Sunday), times are the user's local time, and "
-            "until is the last day of the term."
+            "since and until are the first and the last day of the term."
         ),
         "parameters": {
             "type": "object",

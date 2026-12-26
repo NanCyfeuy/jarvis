@@ -70,6 +70,7 @@ const _indonesian = <String, String>{
   'REMINDER_NOT_FOUND': 'Pengingat ini sudah tidak ada.',
   'ROUTINE_DISABLED': 'Rutinitas ini dimatikan.',
   'ROUTINE_NOT_FOUND': 'Rutinitas ini sudah tidak ada.',
+  'SEMESTER_NOT_FOUND': 'Semester ini sudah tidak ada.',
   'SIGNUP_DISABLED': 'Pendaftaran ditutup di server ini.',
   'TASK_NOT_FOUND': 'Tugas ini sudah tidak ada.',
   'TOO_MANY_PAST_DATES': 'Tanggal mulainya terlalu jauh ke belakang.',

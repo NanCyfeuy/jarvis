@@ -31,8 +31,48 @@ void main() {
     alarms = InMemoryReminderNotificationScheduler();
   });
 
-  void classes(List<Map<String, dynamic>> items) => server.bodies['/classes'] =
-      {'timezone': 'Asia/Makassar', 'items': items};
+  void classes(
+    List<Map<String, dynamic>> items, {
+    List<Map<String, dynamic>> semesters = const [],
+  }) => server.bodies['/classes'] = {
+    'timezone': 'Asia/Makassar',
+    'semesters': semesters,
+    'items': items,
+  };
+
+  final coming = semesterJson(
+    's6',
+    'Semester 6',
+    DateTime(2027, 2, 8),
+    DateTime(2027, 6, 18),
+    remind: 30,
+  );
+  final over = semesterJson(
+    's5',
+    'Semester 5',
+    DateTime(2026, 8, 31),
+    DateTime(2026, 12, 18),
+  );
+  Map<String, dynamic> inComing(String id, String course, int weekday) =>
+      classJson(
+        id,
+        course,
+        weekday,
+        remind: 30,
+        since: DateTime(2027, 2, 8),
+        until: DateTime(2027, 6, 18),
+        semester: 's6',
+        follows: true,
+      );
+  Map<String, dynamic> inOver(String id, String course, int weekday) =>
+      classJson(
+        id,
+        course,
+        weekday,
+        since: DateTime(2026, 8, 31),
+        until: DateTime(2026, 12, 18),
+        semester: 's5',
+      );
 
   ClassesController controller({List<String> taskCourses = const []}) {
     final controller = ClassesController(
@@ -132,6 +172,16 @@ void main() {
       expect(alert.firstTime.toUtc(), DateTime.utc(2027, 1, 2, 0, 55));
     });
 
+    test('begin with the first day of the semester', () {
+      final alerts = plan([
+        inComing('c', 'Physics', DateTime.wednesday),
+        inOver('old', 'Ethics', DateTime.monday),
+      ]);
+      expect(alerts.every((alert) => alert.payload == 'class:c'), isTrue);
+      expect(alerts.first.firstTime.toUtc(), DateTime.utc(2027, 2, 9, 23, 30));
+      expect(alerts.last.firstTime.isBefore(DateTime.utc(2027, 6, 18)), isTrue);
+    });
+
     test('never ring after the last day', () {
       final alerts = plan([
         classJson(
@@ -205,7 +255,12 @@ void main() {
     classes([
       classJson('mon', 'Calculus', DateTime.monday, place: 'Room 201'),
       classJson('sat', 'Physics', DateTime.saturday),
-      classJson('old', 'Ethics', DateTime.monday, until: DateTime(2026, 12, 25)),
+      classJson(
+        'old',
+        'Ethics',
+        DateTime.monday,
+        until: DateTime(2026, 12, 25),
+      ),
     ]);
     await open(tester);
     Finder inDay(int weekday, String text) => find.descendant(
@@ -268,8 +323,149 @@ void main() {
       'note': '',
       'remind_minutes': 30,
       'until': '2027-01-31',
+      'semester_id': null,
+      'follows_semester': false,
     });
     expect(find.byKey(const Key('classes_add')), findsOneWidget);
+  });
+
+  testWidgets('one semester is shown at a time, the next one first', (
+    tester,
+  ) async {
+    classes(
+      [
+        inComing('new', 'Physics', DateTime.saturday),
+        inOver('old', 'Ethics', DateTime.monday),
+      ],
+      semesters: [coming, over],
+    );
+    final opened = await open(tester);
+    expect(find.text('Physics'), findsOneWidget);
+    expect(find.text('Ethics'), findsNothing);
+    expect(find.textContaining('Starts on Monday, 8 Feb'), findsOneWidget);
+    expect(opened.current.single.isOn(now), isFalse, reason: 'not yet');
+
+    await tap(tester, 'classes_semester');
+    expect(find.textContaining('Coming · 8 Feb – 18 Jun'), findsOneWidget);
+    await tap(tester, 'semester_s5');
+    expect(find.text('Ethics'), findsOneWidget);
+    expect(find.text('Physics'), findsNothing);
+    expect(find.textContaining('Over. Its classes'), findsOneWidget);
+  });
+
+  testWidgets('a class follows its semester, or has its own reminder', (
+    tester,
+  ) async {
+    classes(
+      [
+        inComing('new', 'Physics', DateTime.monday),
+        inOver('old', 'Ethics', DateTime.monday),
+      ],
+      semesters: [coming, over],
+    );
+    await open(tester, taskCourses: ['Algebra']);
+    await tap(tester, 'classes_add');
+    await tap(tester, 'class_course');
+    await tap(tester, 'course_Algebra');
+    await tap(tester, 'class_weekday_1');
+    expect(find.text('As the semester'), findsOneWidget);
+    expect(find.byKey(const Key('class_until')), findsNothing);
+    // Only classes of the same semester can overlap.
+    expect(find.textContaining('Overlaps with Physics'), findsOneWidget);
+    expect(find.textContaining('Ethics'), findsNothing);
+    await tap(tester, 'class_save');
+    expect(
+      server.changes.last.body,
+      allOf(
+        containsPair('semester_id', 's6'),
+        containsPair('follows_semester', true),
+        containsPair('until', null),
+      ),
+    );
+
+    await tap(tester, 'class_new');
+    await tap(tester, 'class_reminder');
+    expect(find.text('As the semester: 30 min before'), findsOneWidget);
+    await tap(tester, 'option_10');
+    await tap(tester, 'class_save');
+    expect(
+      server.changes.last.body,
+      allOf(
+        containsPair('follows_semester', false),
+        containsPair('remind_minutes', 10),
+      ),
+    );
+  });
+
+  testWidgets('a semester is made from the empty page and then shown', (
+    tester,
+  ) async {
+    classes([]);
+    await open(tester);
+    await tap(tester, 'classes_first_semester');
+    await tap(tester, 'semester_save');
+    expect(find.text('Give the semester a name.'), findsOneWidget);
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('semester_name')),
+        matching: find.byType(TextField),
+      ),
+      ' Semester 6 ',
+    );
+    await tap(tester, 'semester_save');
+    expect(find.text('Choose the first and the last day.'), findsOneWidget);
+
+    Future<void> chooseDay(String key, String day, {int months = 0}) async {
+      await tap(tester, key);
+      for (var i = 0; i < months; i++) {
+        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text(day));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    await chooseDay('semester_start', '8', months: 2);
+    await chooseDay('semester_end', '7');
+    await tap(tester, 'semester_save');
+    expect(
+      find.text('The last day must come after the first.'),
+      findsOneWidget,
+    );
+    await chooseDay('semester_end', '18', months: 4);
+    server.bodies['POST /semesters'] = coming;
+    classes([], semesters: [coming]);
+    await tap(tester, 'semester_save');
+    expect(server.changes.single.call, 'POST /semesters');
+    expect(server.changes.single.body, {
+      'name': 'Semester 6',
+      'start_day': '2027-02-08',
+      'end_day': '2027-06-18',
+      'remind_minutes': 30,
+    });
+    expect(find.text('Semester 6'), findsOneWidget);
+    expect(find.text('No classes yet'), findsOneWidget);
+  });
+
+  testWidgets('deleting a semester names how many classes go with it', (
+    tester,
+  ) async {
+    classes(
+      [inOver('old', 'Ethics', DateTime.monday)],
+      semesters: [coming, over],
+    );
+    await open(tester);
+    await tap(tester, 'classes_semester');
+    await tap(tester, 'semester_edit_s5');
+    await tap(tester, 'semester_delete');
+    expect(find.textContaining('Semester 5 with 1 class'), findsOneWidget);
+    classes([], semesters: [coming]);
+    await tap(tester, 'confirm_delete_button');
+    expect(server.changes.single.call, 'DELETE /semesters/s5');
+    expect(find.byKey(const Key('semester_s5')), findsNothing);
+    expect(find.byKey(const Key('semester_s6')), findsOneWidget);
   });
 
   testWidgets('the end follows a new start, and must come after it', (
@@ -327,7 +523,13 @@ void main() {
 
   testWidgets('the week shows classes between the events', (tester) async {
     classes([
-      classJson('late', 'Physics', DateTime.monday, start: '13:00', end: '14:40'),
+      classJson(
+        'late',
+        'Physics',
+        DateTime.monday,
+        start: '13:00',
+        end: '14:40',
+      ),
       classJson(
         'early',
         'Calculus',
@@ -486,8 +688,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      int tab() =>
-          tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+      int tab() => tester
+          .widget<NavigationBar>(find.byType(NavigationBar))
+          .selectedIndex;
       void touch(String payload) => onNotificationOpened(
         NotificationResponse(
           notificationResponseType:
@@ -526,7 +729,12 @@ void main() {
           until: DateTime(2027, 1, 31),
         ),
         classJson('b', 'Physics', DateTime.monday),
-        classJson('old', 'Ethics', DateTime.monday, until: DateTime(2026, 1, 5)),
+        classJson(
+          'old',
+          'Ethics',
+          DateTime.monday,
+          until: DateTime(2026, 1, 5),
+        ),
       ]);
       const small = Size(320, 640);
       // To the end of the page and back.
@@ -560,6 +768,25 @@ void main() {
       await scroll();
       await tap(tester, 'class_reminder');
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+
+      classes(
+        [
+          inComing('new', 'Introduction to thermodynamics', DateTime.monday),
+          classJson('b', 'Physics', DateTime.monday),
+        ],
+        semesters: [coming, over],
+      );
+      await open(tester, size: small, scale: 2);
+      await scroll();
+      await tap(tester, 'class_new');
+      await scroll();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      await tap(tester, 'classes_semester');
+      await scroll();
+      await tap(tester, 'semester_edit_s6');
+      await scroll();
     });
   }
 }

@@ -410,7 +410,11 @@ class _TodayScreenState extends State<TodayScreen> {
               key: Key('home_class_${lesson.id}'),
               item: lesson,
               isOver: lesson.isOverAt(now),
-              onTap: () => openClassForm(context, classesController, lesson),
+              onTap: () => openClassForm(
+                context,
+                classesController,
+                item: lesson,
+              ),
             )
           else if (event != null)
             AppRow(

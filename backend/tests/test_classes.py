@@ -51,7 +51,10 @@ async def test_class_life_cycle(tmp_path: Path) -> None:
             "place": "Room 201",
             "note": None,
             "remind_minutes": 15,
+            "since": None,
             "until": "2027-01-31",
+            "semester_id": None,
+            "follows_semester": False,
         }
 
         # An overlap is allowed.
@@ -128,6 +131,91 @@ async def test_classes_of_another_user_stay_hidden(tmp_path: Path) -> None:
         assert (await client.get(URL, headers=other)).json()["items"] == []
         assert (await client.patch(url, json={"course": "x"}, headers=other)).status_code == 404
         assert (await client.delete(url, headers=other)).status_code == 404
+
+
+SEMESTER = {"name": "Semester 6", "start_day": "2027-02-08", "end_day": "2027-06-18"}
+
+
+async def test_a_semester_gives_its_classes_their_days_and_reminder(tmp_path: Path) -> None:
+    async for client, settings in _make_client(tmp_path / "classes.db"):
+        headers, user_id = await _setup_owner(client)
+        resp = await client.post(
+            "/api/v1/semesters", json={**SEMESTER, "remind_minutes": 30}, headers=headers
+        )
+        assert resp.status_code == 201, resp.text
+        semester = resp.json()
+        assert semester == {**SEMESTER, "id": semester["id"], "remind_minutes": 30}
+        url = f"/api/v1/semesters/{semester['id']}"
+
+        [item] = await _create(
+            client, headers, semester_id=semester["id"], follows_semester=True, until="2026-01-01"
+        )
+        [own] = await _create(
+            client, headers, course="Own", semester_id=semester["id"], remind_minutes=5
+        )
+        assert (item["since"], item["until"]) == ("2027-02-08", "2027-06-18")
+        assert (item["remind_minutes"], own["remind_minutes"]) == (30, 5)
+
+        changed = {**SEMESTER, "end_day": "2027-02-15", "remind_minutes": None}
+        assert (await client.put(url, json=changed, headers=headers)).status_code == 200
+        listed = (await client.get(URL, headers=headers)).json()
+        assert [entry["id"] for entry in listed["semesters"]] == [semester["id"]]
+        assert [entry["remind_minutes"] for entry in listed["items"]] == [None, 5]
+
+        engine = build_engine(settings)
+        try:
+            async with build_session_factory(engine)() as db:
+                # Mondays before, on the first and the last day, and after it.
+                counts = [
+                    len(await _listed(db, user_id, day=day))
+                    for day in ("2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22")
+                ]
+                assert counts == [0, 2, 2, 0]
+        finally:
+            await engine.dispose()
+
+        # Without a semester a class has its own days again.
+        free = await client.patch(
+            f"{URL}/{own['id']}", json={"semester_id": None}, headers=headers
+        )
+        assert (free.json()["since"], free.json()["until"]) == (None, None)
+        assert (await client.delete(url, headers=headers)).status_code == 204
+        listed = (await client.get(URL, headers=headers)).json()
+        assert listed["semesters"] == []
+        assert [entry["course"] for entry in listed["items"]] == ["Own"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"name": "  "},
+        {"end_day": "2027-02-08"},
+        {"start_day": "soon"},
+        {"remind_minutes": 181},
+    ],
+)
+async def test_semester_input_is_checked(tmp_path: Path, fields: dict[str, object]) -> None:
+    async for client, _ in _make_client(tmp_path / "classes.db"):
+        headers, _ = await _setup_owner(client)
+        resp = await client.post("/api/v1/semesters", json={**SEMESTER, **fields}, headers=headers)
+        assert resp.status_code == 422
+
+
+async def test_semesters_of_another_user_stay_hidden(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "classes.db", allow_signup=True):
+        headers, _ = await _setup_owner(client)
+        other, _ = await _register_user(client, "two@example.com", "two")
+        made = await client.post("/api/v1/semesters", json=SEMESTER, headers=headers)
+        semester_id = made.json()["id"]
+        url = f"/api/v1/semesters/{semester_id}"
+        assert (await client.get(URL, headers=other)).json()["semesters"] == []
+        assert (await client.put(url, json=SEMESTER, headers=other)).status_code == 404
+        assert (await client.delete(url, headers=other)).status_code == 404
+        taken = await client.post(
+            URL, json={**CALCULUS, "semester_id": semester_id}, headers=other
+        )
+        assert taken.status_code == 404
+        assert taken.json()["error"]["code"] == "SEMESTER_NOT_FOUND"
 
 
 async def _listed(db: AsyncSession, user_id: str, **arguments: object) -> list[str]:

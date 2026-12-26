@@ -96,7 +96,11 @@ class ManageWorkoutsScreen extends StatelessWidget {
                 AppRow(
                   key: Key('manage_exercise_${exercise.id}'),
                   title: exercise.name,
-                  subtitle: exercise.muscles.map(muscleName).join(', '),
+                  subtitle: [
+                    if (exercise.muscles.isNotEmpty)
+                      exercise.muscles.map(muscleName).join(', '),
+                    if (exercise.perSide) tr('per side', 'per sisi'),
+                  ].join(' · '),
                   trailing: MutedText(
                     formatTarget(
                       exercise.target,
