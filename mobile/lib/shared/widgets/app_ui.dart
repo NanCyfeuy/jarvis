@@ -779,6 +779,7 @@ class CardField extends StatelessWidget {
     this.maxLines = 1,
     this.fontSize,
     this.autofocus = false,
+    this.onChanged,
     this.onSubmitted,
   });
 
@@ -790,6 +791,7 @@ class CardField extends StatelessWidget {
   final int? maxLines;
   final double? fontSize;
   final bool autofocus;
+  final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -813,6 +815,7 @@ class CardField extends StatelessWidget {
         enabledBorder: InputBorder.none,
         focusedBorder: InputBorder.none,
       ),
+      onChanged: onChanged,
       onSubmitted: onSubmitted,
     ),
   );

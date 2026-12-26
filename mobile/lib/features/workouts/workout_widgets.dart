@@ -1,0 +1,397 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/l10n.dart';
+import '../../core/models/workout_models.dart';
+import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
+import 'workout_labels.dart';
+
+const int maxSets = 50;
+const int maxAmount = 3600;
+
+/// Asks before something is lost. True when the user goes on.
+Future<bool> confirmLoss(
+  BuildContext context, {
+  required String title,
+  required String text,
+  required String action,
+  String? cancel,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(
+            key: const Key('workout_loss_cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(cancel ?? tr('Cancel', 'Batal')),
+          ),
+          TextButton(
+            key: const Key('workout_loss_confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: context.jarvis.semanticDanger,
+            ),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Why a change was not stored.
+class ProblemText extends StatelessWidget {
+  const ProblemText(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: context.jarvis.semanticDanger,
+      ),
+    ),
+  );
+}
+
+/// A number with a button on each side. It can also be typed.
+class NumberStepper extends StatefulWidget {
+  const NumberStepper({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.max,
+    required this.onChanged,
+    this.min = 1,
+    this.step = 1,
+  });
+
+  final String label;
+  final int value;
+  final int min;
+  final int max;
+
+  /// The buttons go to the next multiple of this.
+  final int step;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<NumberStepper> createState() => _NumberStepperState();
+}
+
+class _NumberStepperState extends State<NumberStepper> {
+  late final TextEditingController _text = TextEditingController(
+    text: '${widget.value}',
+  );
+  late final FocusNode _focus = FocusNode()..addListener(_onFocus);
+
+  @override
+  void didUpdateWidget(covariant NumberStepper oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A number that is being typed can be empty or too small for a moment.
+    if (!_focus.hasFocus) {
+      _show(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _show(int value) {
+    if (_text.text != '$value') {
+      _text.text = '$value';
+    }
+  }
+
+  void _onFocus() {
+    if (_focus.hasFocus) {
+      _text.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _text.text.length,
+      );
+    } else {
+      _show(widget.value);
+    }
+  }
+
+  void _type(String text) {
+    final value = int.tryParse(text);
+    if (value != null && value >= widget.min && value <= widget.max) {
+      widget.onChanged(value);
+    }
+  }
+
+  void _press(int value) {
+    final next = value.clamp(widget.min, widget.max);
+    _show(next);
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final value = widget.value;
+    final step = widget.step;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(widget.label, style: textTheme.labelSmall),
+        const SizedBox(height: 4),
+        Material(
+          color: tokens.bgSurfaceRaised,
+          borderRadius: BorderRadius.circular(JarvisRadii.input),
+          clipBehavior: Clip.antiAlias,
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: '${tr('Less', 'Kurangi')}: ${widget.label}',
+                onPressed: value <= widget.min
+                    ? null
+                    : () => _press((value - 1) ~/ step * step),
+                icon: const Icon(LucideIcons.minus, size: 20),
+              ),
+              Expanded(
+                child: Semantics(
+                  label: widget.label,
+                  child: TextField(
+                    controller: _text,
+                    focusNode: _focus,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    textAlign: TextAlign.center,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(
+                        '${widget.max}'.length,
+                      ),
+                    ],
+                    style: textTheme.titleMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      contentPadding: EdgeInsets.symmetric(vertical: 14),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
+                    onChanged: _type,
+                    onTapOutside: (_) => _focus.unfocus(),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '${tr('More', 'Tambah')}: ${widget.label}',
+                onPressed: value >= widget.max
+                    ? null
+                    : () => _press((value ~/ step + 1) * step),
+                icon: const Icon(LucideIcons.plus, size: 20),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Steppers side by side, or below each other when the text is large.
+class StepperRow extends StatelessWidget {
+  const StepperRow({super.key, required this.children});
+
+  static const double _gap = 12;
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final half = (box.maxWidth - _gap) / 2;
+      final needed =
+          2 * JarvisSpacing.minTouchTarget +
+          MediaQuery.textScalerOf(context).scale(40);
+      return Wrap(
+        spacing: _gap,
+        runSpacing: 8,
+        children: [
+          for (final child in children)
+            SizedBox(width: half < needed ? box.maxWidth : half, child: child),
+        ],
+      );
+    },
+  );
+}
+
+/// The number of [unit]s with the steps that suit it.
+class AmountStepper extends StatelessWidget {
+  const AmountStepper({
+    super.key,
+    required this.label,
+    required this.unit,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final ExerciseUnit unit;
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => NumberStepper(
+    label: label,
+    value: value,
+    max: maxAmount,
+    step: unit == ExerciseUnit.seconds ? 5 : 1,
+    onChanged: onChanged,
+  );
+}
+
+/// Sets, and the range of the amount.
+class TargetFields extends StatelessWidget {
+  const TargetFields({
+    super.key,
+    required this.target,
+    required this.unit,
+    required this.onChanged,
+  });
+
+  final WorkoutTarget target;
+  final ExerciseUnit unit;
+  final ValueChanged<WorkoutTarget> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final max = target.max ?? target.min;
+    void change({int? sets, int? from, int? to}) {
+      final newMin = from ?? (to != null && to < target.min ? to : target.min);
+      final newMax = to ?? (from != null && from > max ? from : max);
+      onChanged(
+        WorkoutTarget(
+          sets: sets ?? target.sets,
+          min: newMin,
+          max: newMax == newMin ? null : newMax,
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        StepperRow(
+          children: [
+            NumberStepper(
+              key: const Key('target_sets'),
+              label: tr('Sets', 'Set'),
+              value: target.sets,
+              max: maxSets,
+              onChanged: (value) => change(sets: value),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        StepperRow(
+          children: [
+            AmountStepper(
+              key: const Key('target_min'),
+              label: '${unitName(unit)}, ${tr('at least', 'minimal')}',
+              unit: unit,
+              value: target.min,
+              onChanged: (value) => change(from: value),
+            ),
+            AmountStepper(
+              key: const Key('target_max'),
+              label: '${unitName(unit)}, ${tr('at most', 'maksimal')}',
+              unit: unit,
+              value: max,
+              onChanged: (value) => change(to: value),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Rows of a card that can be dragged into another order.
+class ReorderableRows extends StatelessWidget {
+  const ReorderableRows({
+    super.key,
+    required this.count,
+    required this.rowBuilder,
+    required this.onMove,
+  });
+
+  final int count;
+
+  /// Builds a row with a key. The second argument is what the user drags.
+  final Widget Function(int index, Widget handle) rowBuilder;
+
+  /// Gets the old and the new place.
+  final void Function(int from, int to) onMove;
+
+  @override
+  Widget build(BuildContext context) => ReorderableListView.builder(
+    shrinkWrap: true,
+    primary: false,
+    physics: const NeverScrollableScrollPhysics(),
+    buildDefaultDragHandles: false,
+    itemCount: count,
+    onReorder: (from, to) => onMove(from, to > from ? to - 1 : to),
+    proxyDecorator: (child, _, _) =>
+        Material(color: context.jarvis.bgSurfaceRaised, child: child),
+    itemBuilder: (context, index) => rowBuilder(
+      index,
+      ReorderableDragStartListener(
+        index: index,
+        child: Semantics(
+          label: tr('Change the order', 'Ubah urutan'),
+          child: SizedBox.square(
+            dimension: JarvisSpacing.minTouchTarget,
+            child: Icon(
+              LucideIcons.gripVertical,
+              size: 20,
+              color: context.jarvis.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Last row of a card that adds something to it.
+class AddRow extends StatelessWidget {
+  const AddRow({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AppRow(
+    minHeight: 52,
+    leading: Icon(
+      LucideIcons.plus,
+      size: 22,
+      color: context.jarvis.brandAccent,
+    ),
+    title: label,
+    titleStyle: TextStyle(color: context.jarvis.brandAccent),
+    onTap: onTap,
+  );
+}

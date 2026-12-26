@@ -5,12 +5,14 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Upgrading from 0.8.0
-- **Server:** migration `0009` adds habits and new fields of a task, and `0010` the weekly classes.
+- **Server:** migration `0009` adds habits and new fields of a task, `0010` the weekly classes, and `0011` workouts, exercises and trainings.
 
 ### Added
 - **Habits API:** habits with their days of the week, a reminder time, a mark per day, and the current and best streak. A habit is part of requests to an AI provider only when it is shared (`share_with_ai`).
 - **Tasks API:** the kinds `task`, `todo` and `someday`, the date on which a task was given, and the time at which it was finished. `someday` items are left out of what the assistant is told by default.
 - **Habits in the app:** a list for each day of the week, a month calendar in which earlier days can be marked, the current and best streak, chosen weekdays, and a reminder that stays quiet once the habit is done.
+- **Workouts API:** workouts with their weekdays and a reminder time, exercises with a target that a workout can replace, and one training per workout and day. Trainings stay when a workout or an exercise is deleted. Workouts are never part of a request to an AI provider.
+- **Workouts in the app:** a second part of Habits. A training is one list, filled with the numbers of the last time; entries that were not saved survive a closed app. It shows the week, the progress of each exercise, a reminder that stays quiet on a trained day, and the workout of the day on Today. An example plan can be added with one tap.
 - **Indonesian:** the app is in Indonesian, with English as an option in Settings. Every page, message and notification follows the choice, and JARVIS answers in it too.
 - **To-dos in the app:** a tab of its own for small things, written in one line, for today or for *Someday*. Finished ones leave the list the next day and stay in the history.
 - **Task filters:** status, course, date given, and three orders. The app remembers the last choice. Search also finds finished tasks.

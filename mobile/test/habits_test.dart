@@ -7,6 +7,7 @@ import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/habits/habit_labels.dart';
 import 'package:jarvis_mobile/features/habits/habits_controller.dart';
 import 'package:jarvis_mobile/features/habits/habits_screen.dart';
+import 'package:jarvis_mobile/features/workouts/workouts_controller.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 
 import 'support/fake_server.dart';
@@ -50,11 +51,22 @@ void main() {
       clock: () => now,
     );
     addTearDown(controller.dispose);
+    final workouts = WorkoutsController(
+      apiClient: server.client(),
+      notificationScheduler: alarms,
+      clock: () => now,
+    );
+    addTearDown(workouts.dispose);
     await controller.load();
     await tester.pumpWidget(
       MaterialApp(
         theme: JarvisTheme.dark(),
-        home: Scaffold(body: HabitsScreen(controller: controller)),
+        home: Scaffold(
+          body: HabitsScreen(
+            controller: controller,
+            workoutsController: workouts,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();

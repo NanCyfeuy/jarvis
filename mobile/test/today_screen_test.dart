@@ -167,6 +167,31 @@ void main() {
     expect(server.changes.last.body, {'status': 'in_progress'});
   });
 
+  testWidgets('the workout of today is shown until it is done', (
+    tester,
+  ) async {
+    server.bodies['/workouts'] = {
+      'items': [
+        workoutJson('push', 'Push', weekdays: [now.weekday]),
+        workoutJson('pull', 'Pull', weekdays: [now.weekday % 7 + 1]),
+      ],
+    };
+    await open(tester);
+    expect(find.text('Pull'), findsNothing);
+    await tap(tester, 'home_workout_push');
+    expect(find.text('No exercises yet'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    server.bodies['/workout-sessions'] = {
+      'items': [sessionJson('s', 'push', 'Push', day(0), [])],
+      'total': 1,
+    };
+    await tester.drag(find.byType(ListView), const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Push'), findsNothing);
+  });
+
   testWidgets('a habit is marked, and the mark goes away when that fails', (
     tester,
   ) async {

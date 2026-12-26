@@ -84,6 +84,11 @@ abstract class TokenStorage {
   Future<String?> readTaskFilters();
 
   Future<void> writeTaskFilters(String filters);
+
+  /// Trainings that were not saved yet, or null without one.
+  Future<String?> readWorkoutDrafts();
+
+  Future<void> writeWorkoutDrafts(String? drafts);
 }
 
 class SecureTokenStorage implements TokenStorage {
@@ -106,6 +111,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _languageKey = 'jarvis_language';
   static const String _appLanguageKey = 'jarvis_app_language';
   static const String _taskFiltersKey = 'jarvis_task_filters';
+  static const String _workoutDraftsKey = 'jarvis_workout_drafts';
 
   // One entry per reminder, because the app and a notification can write at the
   // same time.
@@ -197,6 +203,7 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _themeModeKey);
     await _storage.delete(key: _accentKey);
     await _storage.delete(key: _lastBriefingNotifiedDateKey);
+    await _storage.delete(key: _workoutDraftsKey);
   }
 
   @override
@@ -264,6 +271,13 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeTaskFilters(String filters) =>
       _storage.write(key: _taskFiltersKey, value: filters);
+
+  @override
+  Future<String?> readWorkoutDrafts() => _storage.read(key: _workoutDraftsKey);
+
+  @override
+  Future<void> writeWorkoutDrafts(String? drafts) =>
+      _storage.write(key: _workoutDraftsKey, value: drafts);
 }
 
 class MemoryTokenStorage implements TokenStorage {
@@ -359,6 +373,7 @@ class MemoryTokenStorage implements TokenStorage {
     _themeMode = null;
     _accent = null;
     _lastBriefingNotifiedDate = null;
+    _workoutDrafts = null;
   }
 
   @override
@@ -414,6 +429,7 @@ class MemoryTokenStorage implements TokenStorage {
 
   String? _appLanguage;
   String? _taskFilters;
+  String? _workoutDrafts;
 
   @override
   Future<String?> readAppLanguage() async => _appLanguage;
@@ -429,5 +445,13 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeTaskFilters(String filters) async {
     _taskFilters = filters;
+  }
+
+  @override
+  Future<String?> readWorkoutDrafts() async => _workoutDrafts;
+
+  @override
+  Future<void> writeWorkoutDrafts(String? drafts) async {
+    _workoutDrafts = drafts;
   }
 }

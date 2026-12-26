@@ -13,7 +13,7 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 - **On-Device Mode:** the Android app can run without a server: all data stays on the phone, it works offline, and an encrypted backup file moves it to another phone. See [On-Device Mode](docs/ON_DEVICE.md).
 ### Core Intelligence & Autonomy
 - **Self-Hostable & Privacy-First:** Single-user default (`ALLOW_SIGNUP=false`) with `user_id`-scoped multi-tenant schema, Argon2 password hashing, JWT access/refresh rotation, and Fernet encryption at rest for API keys and OAuth tokens.
-- **Dual-Mode Database:** Zero-Docker SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose and reversible Alembic migrations (`0001`–`0009`).
+- **Dual-Mode Database:** Zero-Docker SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose and reversible Alembic migrations (`0001`–`0011`).
 - **Multi-Provider BYOK LLM Adapter:** Supports **Google Gemini**, **OpenAI**, **Anthropic**, **OpenRouter**, and local keyless **Ollama** across `smart` and `fast` slots (text, tool calling, reasoning signatures, and multimodal image analysis).
 - **Supervised Autonomy (Levels 0–4):** Low-risk explicit actions execute with one-tap **Undo**; destructive, batch, implicit memory, vision-extracted, and external write actions always require explicit confirmation via inline **Approval Cards** (`Approve` / `Edit` / `Reject`) with immutable **Audit Logs**.
 
@@ -45,7 +45,7 @@ Jarvis/
 │   │   ├── models/           # SQLAlchemy ORM models
 │   │   ├── schemas/          # Pydantic v2 contracts & validators
 │   │   └── services/         # Domain logic, LLM adapter, Autonomy Engine, Routine Scheduler
-│   ├── alembic/              # Reversible schema migrations (0001–0009)
+│   ├── alembic/              # Reversible schema migrations (0001–0011)
 │   ├── scripts/smoke_e2e.py  # Cross-process real HTTP/SSE end-to-end smoke check
 │   └── tests/                # Pytest async test suite, on SQLite and PostgreSQL
 ├── mobile/                   # Flutter Android-first & Web client

@@ -4,6 +4,7 @@ import '../l10n.dart';
 import '../models/class_item.dart';
 import '../models/domain_models.dart';
 import '../models/habit_item.dart';
+import '../models/workout_models.dart';
 
 /// Marks the alarms of routines among all alarms of the app.
 const String kRoutineAlertPayloadPrefix = 'routine:';
@@ -13,6 +14,9 @@ const String kHabitAlertPayloadPrefix = 'habit:';
 
 /// Marks the alarms of classes among all alarms of the app.
 const String kClassAlertPayloadPrefix = 'class:';
+
+/// Marks the alarms of workouts among all alarms of the app.
+const String kWorkoutAlertPayloadPrefix = 'workout:';
 
 /// Most alarms for classes with a last day. Each of their weeks has its own.
 const int kMaxDatedClassAlerts = 60;
@@ -186,6 +190,34 @@ List<RepeatingAlert> planClassAlerts(
   }
   dated.sort((a, b) => a.firstTime.compareTo(b.firstTime));
   return [...weekly, ...dated.take(kMaxDatedClassAlerts)];
+}
+
+/// The alarms for the workouts with a reminder, on their weekdays. They stay
+/// quiet on a day that is in [trainedDays].
+List<RepeatingAlert> planWorkoutAlerts(
+  List<Workout> workouts,
+  Set<DateTime> trainedDays,
+  String timezone,
+  DateTime now,
+) {
+  final start = tz.TZDateTime.from(now, _zoneOf(timezone));
+  final trainedToday = trainedDays.contains(
+    DateTime(start.year, start.month, start.day),
+  );
+  return [
+    for (final workout in workouts)
+      if (_minutes(workout.remindTime) case final minutes?)
+        ..._alertsAt(
+          workout.weekdays.length == 7
+              ? const <int?>[null]
+              : workout.weekdays,
+          minutes,
+          start,
+          payload: '$kWorkoutAlertPayloadPrefix${workout.id}',
+          name: workout.name,
+          skipToday: trainedToday,
+        ),
+  ];
 }
 
 tz.Location _zoneOf(String name) {

@@ -5,6 +5,9 @@ import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../workouts/manage_workouts_screen.dart';
+import '../workouts/workouts_controller.dart';
+import '../workouts/workouts_view.dart';
 import 'habit_detail_screen.dart';
 import 'habit_form_screen.dart';
 import 'habit_labels.dart';
@@ -25,10 +28,16 @@ Future<void> toggleHabitDay(
   }
 }
 
+/// Habits and workouts, each in a tab of its own.
 class HabitsScreen extends StatefulWidget {
-  const HabitsScreen({super.key, required this.controller});
+  const HabitsScreen({
+    super.key,
+    required this.controller,
+    required this.workoutsController,
+  });
 
   final HabitsController controller;
+  final WorkoutsController workoutsController;
 
   @override
   State<HabitsScreen> createState() => _HabitsScreenState();
@@ -39,6 +48,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
   DateTime? _chosenDay;
 
   HabitsController get _controller => widget.controller;
+  WorkoutsController get _workouts => widget.workoutsController;
 
   Future<void> _open(Widget screen) => Navigator.of(
     context,
@@ -47,31 +57,69 @@ class _HabitsScreenState extends State<HabitsScreen> {
   void _openForm() => _open(HabitFormScreen(controller: _controller));
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        key: const Key('habits_add'),
-        heroTag: null,
-        tooltip: tr('New habit', 'Kebiasaan baru'),
-        onPressed: _openForm,
-        child: const Icon(LucideIcons.plus),
-      ),
-      body: SafeArea(
-        bottom: false,
-        child: ListenableBuilder(
-          listenable: _controller,
-          builder: (context, _) => RefreshIndicator(
-            onRefresh: _controller.load,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([_controller, _workouts]),
+    builder: (context, _) {
+      final showsHabits = _controller.tab == HabitsTab.habits;
+      return Scaffold(
+        floatingActionButton: showsHabits
+            ? FloatingActionButton(
+                key: const Key('habits_add'),
+                heroTag: null,
+                tooltip: tr('New habit', 'Kebiasaan baru'),
+                onPressed: _openForm,
+                child: const Icon(LucideIcons.plus),
+              )
+            : null,
+        body: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: showsHabits ? _controller.load : _workouts.load,
             child: ListView(
+              // Each part starts at its top.
+              key: ValueKey(_controller.tab),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 96),
+              padding: EdgeInsets.only(bottom: showsHabits ? 96 : 16),
               children: [
-                PageTitle(tr('Habits', 'Kebiasaan')),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: _buildWeek(context),
+                PageTitle(
+                  tr('Habits', 'Kebiasaan'),
+                  actions: [
+                    if (!showsHabits)
+                      IconButton(
+                        key: const Key('workouts_manage'),
+                        tooltip: tr('Manage workouts', 'Atur latihan'),
+                        onPressed: () => _open(
+                          ManageWorkoutsScreen(controller: _workouts),
+                        ),
+                        icon: const Icon(LucideIcons.settings2),
+                      ),
+                  ],
                 ),
-                for (final child in _buildCards(context))
+                PageTabs(
+                  tabs: [
+                    (
+                      key: const Key('habits_tab_habits'),
+                      label: tr('Habits', 'Kebiasaan'),
+                    ),
+                    (
+                      key: const Key('habits_tab_workouts'),
+                      label: tr('Workouts', 'Olahraga'),
+                    ),
+                  ],
+                  selected: _controller.tab.index,
+                  onSelect: (index) =>
+                      _controller.setTab(HabitsTab.values[index]),
+                ),
+                const SizedBox(height: 12),
+                if (showsHabits)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _buildWeek(context),
+                  ),
+                for (final child
+                    in showsHabits
+                        ? _buildCards(context)
+                        : buildWorkoutCards(context, _workouts))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: child,
@@ -80,9 +128,9 @@ class _HabitsScreenState extends State<HabitsScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 
   Widget _buildWeek(BuildContext context) {
     final today = _controller.today;

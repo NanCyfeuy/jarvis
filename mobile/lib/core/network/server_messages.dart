@@ -29,6 +29,7 @@ const _indonesian = <String, String>{
   'DATE_OUT_OF_RANGE': 'Tanggal ini terlalu jauh.',
   'DRIVE_FILE_NOT_FOUND': 'Berkas ini tidak ada di Google Drive.',
   'EMPTY_IMAGE': 'Foto ini kosong.',
+  'EXERCISE_NOT_FOUND': 'Gerakan ini sudah tidak ada.',
   'GMAIL_API_ERROR': 'Gmail menolak permintaan ini.',
   'GMAIL_UPSTREAM_UNAVAILABLE':
       'Gmail sedang tidak bisa dihubungi. Coba lagi nanti.',
@@ -86,4 +87,7 @@ const _indonesian = <String, String>{
   'WALLET_IS_DEFAULT': 'Ini dompet utama. Pilih dompet utama lain dulu.',
   'WALLET_NAME_EXISTS': 'Dompet dengan nama ini sudah ada.',
   'WALLET_NOT_FOUND': 'Dompet ini sudah tidak ada.',
+  'WORKOUT_DAY_IN_FUTURE': 'Hari ini belum tiba.',
+  'WORKOUT_NOT_FOUND': 'Latihan ini sudah tidak ada.',
+  'WORKOUT_SESSION_NOT_FOUND': 'Catatan latihan ini sudah tidak ada.',
 };
