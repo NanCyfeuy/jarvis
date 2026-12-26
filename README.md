@@ -20,7 +20,7 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 ### Personal Intelligence
 - **Daily Briefing & Proactive Insights:** Timezone-aware daily briefings with caching, LLM narrative generation + deterministic fallback, `proactivity_level` controls, and cross-midnight `quiet_hours`.
 - **Smart Personal Memory:** Local 64-dim hybrid retrieval (`BM25/IDF + cosine + tag + recency`), exact deduplication with undo safety, and explicit vs implicit memory gates.
-- **On-Device Voice & Background Sync:** Zero-cost Android/Web Speech-to-Text (`speech_to_text`), Text-to-Speech (`flutter_tts`) with auto-read toggle, Android scheduled local reminder alarms, and `WorkManager` periodic background sync.
+- **On-Device Voice & Background Sync:** Zero-cost Android/Web Speech-to-Text (`speech_to_text`), Text-to-Speech (`flutter_tts`) with auto-read toggle, a quick voice button for the home screen and quick settings, Android scheduled local reminder alarms, and `WorkManager` periodic background sync.
 
 ### Connected Workspace
 - **Google Calendar:** Dual-mode connector supporting OAuth2 Google Calendar REST v3 (read + approval-gated write) and read-only RFC 5545 `.ics` feeds, repeating events, a week view with overlaps, and the Home agenda.
