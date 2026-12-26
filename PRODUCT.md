@@ -23,10 +23,10 @@ Unlike closed SaaS assistants or raw chat wrappers, JARVIS runs on a self-hosted
 ## Capabilities and Constraints
 - **Navigation:** five tabs, with Settings behind the round button on Today.
   - Connection & Auth Gate (Server URL validation, First-Run Owner Setup, Login, optional Register when `ALLOW_SIGNUP=true`).
-  - **Today:** ask or speak, approvals, schedule, nearest tasks, to-dos of the day, habits of the day.
+  - **Today:** ask or speak, approvals, schedule, nearest tasks, to-dos of the day, the planned workout, habits of the day.
   - **Tasks:** three parts. Tasks (three states, course, date given, deadline, note, steps, remembered filters), To-do (today and someday), Reminders (synced to Android alarms).
   - **JARVIS (chat):** Conversation drawer + new chat, live SSE streaming responses (`message_start`, `tool_status`, `token`, `action_executed`, `action_proposal`, `done`, `error`), inline Action Executed Cards (`Undo`) and Approval Cards (`Approve`, `Edit`, `Reject`).
-  - **Habits:** list per day of the week, month calendar, streaks, reminders.
+  - **Habits:** two parts. Habits (list per day of the week, month calendar, streaks, reminders), Workouts (weekly plan, trainings with sets and reps or seconds, progress, reminders; never sent to an AI provider).
   - **Money:** transactions, wallets, budgets, statistics.
   - **Settings:** Personal Memory Manager (browse by category, search, active toggle, CRUD), BYOK AI Model Settings (`smart`/`fast` provider, model, custom `base_url`, masked API key, Test Connection), Autonomy Settings (per-action Level 3/4 toggle), Server URL, Audit Log Viewer, and Logout.
 - **Explicit Phase 1 exclusions:** No voice STT/TTS (Phase 2), no semantic vector search UI (Phase 2), no push/WorkManager briefings (Phase 2), no Google Calendar/Gmail/Notion integrations (Phase 3).

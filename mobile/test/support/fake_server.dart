@@ -77,6 +77,76 @@ Map<String, dynamic> classJson(
   'until': until == null ? null : isoDay(until),
 };
 
+Map<String, dynamic> exerciseJson(
+  String id,
+  String name, {
+  String unit = 'reps',
+  bool perSide = false,
+  (int, int, int?) target = (3, 8, 12),
+  List<String> muscles = const ['chest'],
+  String? note,
+  Map<String, dynamic>? last,
+}) => {
+  'id': id,
+  'name': name,
+  'muscles': muscles,
+  'unit': unit,
+  'per_side': perSide,
+  'target': {'sets': target.$1, 'min': target.$2, 'max': target.$3},
+  'note': note,
+  'last_result': last,
+};
+
+/// [exercises] are ids, with a target of its own or null.
+Map<String, dynamic> workoutJson(
+  String id,
+  String name, {
+  List<int> weekdays = const [],
+  Map<String, (int, int, int?)?> exercises = const {},
+  String? remind,
+}) => {
+  'id': id,
+  'name': name,
+  'weekdays': weekdays,
+  'remind_time': remind,
+  'exercises': [
+    for (final MapEntry(:key, :value) in exercises.entries)
+      {
+        'exercise_id': key,
+        'target': value == null
+            ? null
+            : {'sets': value.$1, 'min': value.$2, 'max': value.$3},
+      },
+  ],
+};
+
+/// [entries] are exercises as id, name, sets and amount.
+Map<String, dynamic> sessionJson(
+  String id,
+  String? workoutId,
+  String name,
+  DateTime day,
+  List<(String?, String, int, int)> entries,
+) => {
+  'id': id,
+  'workout_id': workoutId,
+  'workout_name': name,
+  'day': isoDay(day),
+  'note': null,
+  'entries': [
+    for (final (exerciseId, exercise, sets, amount) in entries)
+      {
+        'exercise_id': exerciseId,
+        'name': exercise,
+        'unit': 'reps',
+        'per_side': false,
+        'sets': sets,
+        'amount': amount,
+        'note': null,
+      },
+  ],
+};
+
 /// Answers with [bodies] and keeps every request that changes something.
 class FakeServer {
   final Map<String, Object> bodies = {};

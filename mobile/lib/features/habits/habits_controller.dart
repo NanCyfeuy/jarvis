@@ -7,6 +7,9 @@ import '../../core/network/jarvis_api_client.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/notifications/routine_alerts.dart';
 
+/// Parts of the page.
+enum HabitsTab { habits, workouts }
+
 class HabitsController extends ChangeNotifier {
   HabitsController({
     required JarvisApiClient apiClient,
@@ -37,6 +40,9 @@ class HabitsController extends ChangeNotifier {
   int _latestLoad = 0;
   bool _disposed = false;
 
+  HabitsTab _tab = HabitsTab.habits;
+
+  HabitsTab get tab => _tab;
   List<HabitItem> get habits => _habits;
   bool get hasLoaded => _hasLoaded;
   bool get isLoading => _isLoading;
@@ -59,6 +65,11 @@ class HabitsController extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  void setTab(HabitsTab tab) {
+    _tab = tab;
+    _notify();
   }
 
   @override

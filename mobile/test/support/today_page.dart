@@ -7,6 +7,7 @@ import 'package:jarvis_mobile/features/habits/habits_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
 import 'package:jarvis_mobile/features/home/today_screen.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
+import 'package:jarvis_mobile/features/workouts/workouts_controller.dart';
 
 /// The start page on its own, with the controllers that it reads.
 class TodayPage extends StatefulWidget {
@@ -51,10 +52,16 @@ class _TodayPageState extends State<TodayPage> {
     notificationScheduler: _scheduler,
   );
 
+  late final WorkoutsController _workouts = WorkoutsController(
+    apiClient: widget.api,
+    notificationScheduler: _scheduler,
+  );
+
   @override
   void initState() {
     super.initState();
     _tasks.load();
+    _workouts.load();
   }
 
   @override
@@ -62,6 +69,7 @@ class _TodayPageState extends State<TodayPage> {
     _tasks.dispose();
     _habits.dispose();
     _classes.dispose();
+    _workouts.dispose();
     super.dispose();
   }
 
@@ -74,12 +82,14 @@ class _TodayPageState extends State<TodayPage> {
       tasksController: _tasks,
       habitsController: _habits,
       classesController: _classes,
+      workoutsController: _workouts,
       onRefresh: () async {
         await Future.wait<void>([
           widget.home.load(),
           _tasks.load(),
           _habits.load(),
           _classes.load(),
+          _workouts.load(),
         ]);
       },
       onAsk: (text) => widget.onAsk?.call(text),

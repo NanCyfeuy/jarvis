@@ -19,6 +19,13 @@ from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
 from app.models.routine import Routine, RoutineRun
 from app.models.user import LLMConfig, RefreshToken, User, UserPreference
+from app.models.workout import (
+    Exercise,
+    Workout,
+    WorkoutEntry,
+    WorkoutExercise,
+    WorkoutSession,
+)
 
 __all__ = [
     "ActionProposal",
@@ -26,6 +33,7 @@ __all__ = [
     "Base",
     "Conversation",
     "DailyBriefing",
+    "Exercise",
     "FinanceBudget",
     "FinanceCategory",
     "FinanceGoal",
@@ -48,6 +56,10 @@ __all__ = [
     "User",
     "UserPreference",
     "WeeklyClass",
+    "Workout",
+    "WorkoutEntry",
+    "WorkoutExercise",
+    "WorkoutSession",
     "generate_uuid",
     "utcnow",
 ]

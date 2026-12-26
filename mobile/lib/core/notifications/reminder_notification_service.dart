@@ -118,6 +118,9 @@ abstract class ReminderNotificationScheduler {
   /// Replaces the alarms of all classes, and asks for permission to ring.
   Future<void> setClassAlerts(List<RepeatingAlert> alerts);
 
+  /// Replaces the alarms of all workouts, and asks for permission to ring.
+  Future<void> setWorkoutAlerts(List<RepeatingAlert> alerts);
+
   Future<ReminderNotificationPermissionStatus> refreshPermissionStatus();
 
   Future<bool> requestPermissionOrOpenSettings();
@@ -151,6 +154,7 @@ class LocalReminderNotificationService
   static const String _routineChannelId = 'jarvis_routines';
   static const String _habitChannelId = 'jarvis_habits';
   static const String _classChannelId = 'jarvis_classes';
+  static const String _workoutChannelId = 'jarvis_workouts';
 
   static String get _reminderTitle => tr('Reminder', 'Pengingat');
   static NotificationDetails get _reminderDetails => NotificationDetails(
@@ -500,6 +504,7 @@ class LocalReminderNotificationService
       _belongsTo(request, kRoutineAlertPayloadPrefix) ||
       _belongsTo(request, kHabitAlertPayloadPrefix) ||
       _belongsTo(request, kClassAlertPayloadPrefix) ||
+      _belongsTo(request, kWorkoutAlertPayloadPrefix) ||
       (ReminderPayload.parse(request.payload)?.isSnoozed ?? false);
 
   @override
@@ -549,6 +554,24 @@ class LocalReminderNotificationService
       channelDescription: tr(
         'Reminds you of your classes',
         'Mengingatkan jadwal kuliah Anda',
+      ),
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+    askPermission: true,
+  );
+
+  @override
+  Future<void> setWorkoutAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
+    alerts,
+    prefix: kWorkoutAlertPayloadPrefix,
+    body: tr('Time for your workout', 'Waktunya olahraga'),
+    channel: AndroidNotificationDetails(
+      _workoutChannelId,
+      tr('Workouts', 'Olahraga'),
+      channelDescription: tr(
+        'Reminds you of your workouts',
+        'Mengingatkan jadwal olahraga Anda',
       ),
       importance: Importance.high,
       priority: Priority.high,
@@ -847,6 +870,7 @@ class InMemoryReminderNotificationScheduler
   List<RepeatingAlert> routineAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> habitAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> classAlerts = const <RepeatingAlert>[];
+  List<RepeatingAlert> workoutAlerts = const <RepeatingAlert>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -885,6 +909,10 @@ class InMemoryReminderNotificationScheduler
   @override
   Future<void> setClassAlerts(List<RepeatingAlert> alerts) async =>
       classAlerts = alerts;
+
+  @override
+  Future<void> setWorkoutAlerts(List<RepeatingAlert> alerts) async =>
+      workoutAlerts = alerts;
 
   @override
   Future<ReminderNotificationPermissionStatus>

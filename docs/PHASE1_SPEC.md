@@ -132,6 +132,24 @@ Identifiers share one namespace because login accepts either: an email or userna
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
+#### Workouts
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/workouts` | Lists workouts in their order, with the `today` and `timezone` they refer to. |
+| `POST` | `/api/v1/workouts` | Creates a workout: `name`, `weekdays` (1–7 from Monday, may be empty), `remind_time` (`HH:MM` local) and `exercises` in the order of the training, each `{ exercise_id, target }`. |
+| `PATCH` / `DELETE` | `/api/v1/workouts/{id}` | Updates a workout (`exercises` replaces the whole list), or deletes it. |
+| `PUT` | `/api/v1/workouts/order` | Orders the workouts by `ids`; those left out come last. |
+| `POST` | `/api/v1/workouts/plan` | Adds several workouts with their `exercises` in one step. A workout names an exercise by its position. An exercise whose name exists already is used again. |
+| `GET` / `POST` | `/api/v1/exercises` | Lists exercises with their `last_result`, or creates one: `name`, `muscles`, `unit` (`reps` or `seconds`), `per_side`, `target`, `note`. |
+| `PATCH` / `DELETE` | `/api/v1/exercises/{id}` | Updates an exercise, or deletes it and takes it out of every workout. |
+| `GET` | `/api/v1/exercises/{id}/results` | Everything that was done of an exercise, newest first. |
+| `GET` | `/api/v1/workout-sessions` | Lists trainings, newest first (`start`, `end`, `limit`), with their `total`. |
+| `PUT` | `/api/v1/workout-sessions` | Stores a training: `workout_id`, `day`, `note` and all `entries` (`exercise_id`, `sets`, `amount`, `note`). It replaces the one of the same workout and day. `moved_from` names its earlier day. A coming day is refused with `400 WORKOUT_DAY_IN_FUTURE`. |
+| `DELETE` | `/api/v1/workout-sessions/{id}` | Deletes a training. |
+
+A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `null` means the target of the exercise. Trainings keep the names and units when their workout or exercise is deleted; the id is `null` then. The assistant has no tools for workouts, and they are not part of its context or the briefing.
+
 #### Repeating reminders
 
 - **Rules:** `FREQ=DAILY|WEEKLY|MONTHLY`, optional `INTERVAL` (1-366), and `BYMONTHDAY` (1-31, monthly only). Any case, any part order, and an `RRULE:` prefix are accepted; the stored form is `FREQ`, `INTERVAL` (omitted when 1), `BYMONTHDAY`. A blank value means `null`; anything else returns `422`. An unsupported rule already stored stays readable and does not repeat.

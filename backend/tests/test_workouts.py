@@ -1,0 +1,301 @@
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from httpx import AsyncClient
+
+from tests.test_core_crud import _make_client, _register_user, _setup_owner
+
+PUSH_UP = {"name": "Push-up", "muscles": ["chest"], "target": {"sets": 3, "min": 8, "max": 12}}
+PLANK = {
+    "name": "Plank",
+    "muscles": ["core"],
+    "unit": "seconds",
+    "target": {"sets": 3, "min": 45, "max": 60},
+}
+
+
+async def _send(
+    client: AsyncClient,
+    headers: dict[str, str],
+    call: str,
+    body: object = None,
+    status: int = 200,
+) -> dict:
+    method, path = call.split(" ")
+    resp = await client.request(method, f"/api/v1{path}", json=body, headers=headers)
+    assert resp.status_code == status, resp.text
+    return resp.json() if resp.content else {}
+
+
+async def _today(client: AsyncClient, headers: dict[str, str]) -> date:
+    return date.fromisoformat((await _send(client, headers, "GET /workouts"))["today"])
+
+
+async def test_workouts_share_exercises_with_their_own_targets(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        assert (await client.get("/api/v1/workouts")).status_code == 401
+        headers, _ = await _setup_owner(client)
+        push_up = await _send(client, headers, "POST /exercises", PUSH_UP, 201)
+        plank = await _send(client, headers, "POST /exercises", PLANK, 201)
+        assert push_up["target"] == {"sets": 3, "min": 8, "max": 12}
+        assert (push_up["unit"], push_up["per_side"], push_up["note"]) == ("reps", False, None)
+
+        own = {"sets": 4, "min": 10, "max": None}
+        push = await _send(
+            client,
+            headers,
+            "POST /workouts",
+            {
+                "name": " Push ",
+                "weekdays": [5, 1, 1],
+                "remind_time": "17:00",
+                "exercises": [
+                    {"exercise_id": plank["id"]},
+                    {"exercise_id": push_up["id"], "target": own},
+                ],
+            },
+            201,
+        )
+        assert (push["name"], push["weekdays"], push["remind_time"]) == ("Push", [1, 5], "17:00")
+        assert push["exercises"] == [
+            {"exercise_id": plank["id"], "target": None},
+            {"exercise_id": push_up["id"], "target": own},
+        ]
+        free = await _send(client, headers, "POST /workouts", {"name": "Travel"}, 201)
+        assert (free["weekdays"], free["exercises"]) == ([], [])
+
+        changed = await _send(
+            client,
+            headers,
+            f"PATCH /workouts/{push['id']}",
+            {"remind_time": None, "exercises": [{"exercise_id": push_up["id"]}]},
+        )
+        assert (changed["name"], changed["remind_time"]) == ("Push", None)
+        assert changed["exercises"] == [{"exercise_id": push_up["id"], "target": None}]
+
+        ordered = await _send(
+            client, headers, "PUT /workouts/order", {"ids": [free["id"]]}
+        )
+        assert [item["name"] for item in ordered["items"]] == ["Travel", "Push"]
+
+        renamed = await _send(
+            client,
+            headers,
+            f"PATCH /exercises/{push_up['id']}",
+            {"name": "Knee push-up", "target": {"sets": 2, "min": 5}, "note": "Slowly"},
+        )
+        assert renamed["target"] == {"sets": 2, "min": 5, "max": None}
+        assert (renamed["muscles"], renamed["note"]) == (["chest"], "Slowly")
+
+        await _send(client, headers, f"DELETE /exercises/{push_up['id']}", status=204)
+        listed = await _send(client, headers, "GET /workouts")
+        assert listed["items"][1]["exercises"] == []
+        assert listed["timezone"] == "UTC"
+
+
+async def test_a_session_replaces_the_one_of_the_same_day(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        headers, _ = await _setup_owner(client)
+        push_up = await _send(client, headers, "POST /exercises", PUSH_UP, 201)
+        plank = await _send(client, headers, "POST /exercises", PLANK, 201)
+        push = await _send(client, headers, "POST /workouts", {"name": "Push"}, 201)
+        today = await _today(client, headers)
+        yesterday = today - timedelta(days=1)
+
+        def session(
+            day: date, *entries: dict, workout_id: str = push["id"], **fields: object
+        ) -> dict:
+            return {"workout_id": workout_id, "day": str(day), "entries": [*entries], **fields}
+
+        def done(exercise: dict, sets: int, amount: int, **fields: object) -> dict:
+            return {"exercise_id": exercise["id"], "sets": sets, "amount": amount, **fields}
+
+        put = "PUT /workout-sessions"
+        first = await _send(client, headers, put, session(yesterday, done(push_up, 3, 8)))
+        await _send(client, headers, put, session(today, done(push_up, 1, 1)))
+        for _ in range(2):  # Sending it again changes nothing.
+            second = await _send(
+                client,
+                headers,
+                put,
+                session(
+                    today,
+                    done(plank, 3, 45, note="hard"),
+                    done(push_up, 3, 10),
+                    note=" Good ",
+                ),
+            )
+        assert second["note"] == "Good"
+        assert [
+            (entry["name"], entry["unit"], entry["sets"], entry["amount"], entry["note"])
+            for entry in second["entries"]
+        ] == [("Plank", "seconds", 3, 45, "hard"), ("Push-up", "reps", 3, 10, None)]
+
+        listed = await _send(client, headers, "GET /workout-sessions")
+        assert [item["id"] for item in listed["items"]] == [second["id"], first["id"]]
+        limited = await _send(client, headers, "GET /workout-sessions?limit=1")
+        assert (len(limited["items"]), limited["total"]) == (1, 2)
+        period = await _send(
+            client, headers, f"GET /workout-sessions?start={yesterday}&end={yesterday}"
+        )
+        assert [item["id"] for item in period["items"]] == [first["id"]]
+
+        exercises = (await _send(client, headers, "GET /exercises"))["items"]
+        last = next(item for item in exercises if item["name"] == "Push-up")["last_result"]
+        assert (last["day"], last["sets"], last["amount"]) == (str(today), 3, 10)
+        results = await _send(client, headers, f"GET /exercises/{push_up['id']}/results")
+        assert [item["amount"] for item in results["items"]] == [10, 8]
+        assert results["items"][0]["workout_name"] == "Push"
+
+        # Moving a session to a day takes the place of what was there.
+        moved = await _send(
+            client,
+            headers,
+            put,
+            session(yesterday, done(push_up, 4, 11), moved_from=str(today)),
+        )
+        assert moved["id"] == second["id"]
+        listed = await _send(client, headers, "GET /workout-sessions")
+        assert [(item["id"], item["day"]) for item in listed["items"]] == [
+            (moved["id"], str(yesterday))
+        ]
+
+        future = await client.put(
+            "/api/v1/workout-sessions",
+            json=session(today + timedelta(days=1), done(push_up, 3, 8)),
+            headers=headers,
+        )
+        assert future.json()["error"]["code"] == "WORKOUT_DAY_IN_FUTURE"
+        await _send(client, headers, f"DELETE /workout-sessions/{moved['id']}", status=204)
+        await _send(client, headers, f"DELETE /workout-sessions/{moved['id']}", status=404)
+
+
+async def test_history_outlives_workouts_and_exercises(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        headers, _ = await _setup_owner(client)
+        plank = await _send(client, headers, "POST /exercises", PLANK, 201)
+        core = await _send(client, headers, "POST /workouts", {"name": "Core"}, 201)
+        today = await _today(client, headers)
+        body = {
+            "workout_id": core["id"],
+            "day": str(today),
+            "entries": [{"exercise_id": plank["id"], "sets": 3, "amount": 50}],
+        }
+        await _send(client, headers, "PUT /workout-sessions", body)
+        # A corrected name is corrected in the history too.
+        await _send(client, headers, f"PATCH /workouts/{core['id']}", {"name": "Abs"})
+        await _send(client, headers, f"PATCH /exercises/{plank['id']}", {"name": "Low plank"})
+        await _send(client, headers, f"DELETE /exercises/{plank['id']}", status=204)
+
+        listed = await _send(client, headers, "GET /workout-sessions")
+        entry = listed["items"][0]["entries"][0]
+        assert entry == {
+            "exercise_id": None,
+            "name": "Low plank",
+            "unit": "seconds",
+            "per_side": False,
+            "sets": 3,
+            "amount": 50,
+            "note": None,
+        }
+        # An entry without its exercise can be stored again.
+        await _send(client, headers, "PUT /workout-sessions", {**body, "entries": [entry]})
+        await _send(client, headers, f"DELETE /workouts/{core['id']}", status=204)
+
+        kept = (await _send(client, headers, "GET /workout-sessions"))["items"][0]
+        assert (kept["workout_id"], kept["workout_name"]) == (None, "Abs")
+        assert kept["entries"] == [entry]
+
+
+async def test_a_plan_adds_workouts_and_uses_known_exercises(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        headers, _ = await _setup_owner(client)
+        known = await _send(client, headers, "POST /exercises", PUSH_UP, 201)
+        plan = {
+            "exercises": [{**PUSH_UP, "name": "push-up"}, PLANK],
+            "workouts": [
+                {
+                    "name": "Push",
+                    "weekdays": [1],
+                    "exercises": [{"exercise": 1}, {"exercise": 0}],
+                },
+                {
+                    "name": "Upper",
+                    "weekdays": [5],
+                    "exercises": [{"exercise": 0, "target": {"sets": 3, "min": 10}}],
+                },
+            ],
+        }
+        added = await _send(client, headers, "POST /workouts/plan", plan, 201)
+        assert [item["name"] for item in added["items"]] == ["Push", "Upper"]
+        exercises = (await _send(client, headers, "GET /exercises"))["items"]
+        assert [item["name"] for item in exercises] == ["Plank", "Push-up"]
+        assert added["items"][0]["exercises"][1]["exercise_id"] == known["id"]
+        assert added["items"][1]["exercises"][0]["target"]["min"] == 10
+
+        plan["workouts"][0]["exercises"] = [{"exercise": 2}]
+        await _send(client, headers, "POST /workouts/plan", plan, 422)
+
+
+@pytest.mark.parametrize(
+    ("call", "body"),
+    [
+        ("POST /exercises", {**PUSH_UP, "name": "  "}),
+        ("POST /exercises", {**PUSH_UP, "name": "x" * 101}),
+        ("POST /exercises", {**PUSH_UP, "muscles": ["wings"]}),
+        ("POST /exercises", {**PUSH_UP, "unit": "km"}),
+        ("POST /exercises", {**PUSH_UP, "note": "x" * 1001}),
+        ("POST /exercises", {**PUSH_UP, "target": {"sets": 0, "min": 8}}),
+        ("POST /exercises", {**PUSH_UP, "target": {"sets": 3, "min": 8, "max": 7}}),
+        ("POST /workouts", {"name": "x" * 61}),
+        ("POST /workouts", {"name": "Push", "weekdays": [8]}),
+        ("POST /workouts", {"name": "Push", "remind_time": "7:00"}),
+        ("POST /workouts", {"name": "Push", "exercises": [{"exercise_id": "a"}] * 2}),
+        ("PUT /workout-sessions", {"workout_id": "a", "day": "2026-12-01", "entries": []}),
+        (
+            "PUT /workout-sessions",
+            {"workout_id": "a", "day": "2026-12-01", "entries": [{"sets": 3, "amount": 8}]},
+        ),
+    ],
+)
+async def test_workout_input_is_checked(tmp_path: Path, call: str, body: dict) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        headers, _ = await _setup_owner(client)
+        await _send(client, headers, call, body, 422)
+
+
+async def test_workouts_of_another_user_stay_hidden(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db", allow_signup=True):
+        headers, _ = await _setup_owner(client)
+        other, _ = await _register_user(client, "two@example.com", "two")
+        exercise = await _send(client, headers, "POST /exercises", PUSH_UP, 201)
+        workout = await _send(client, headers, "POST /workouts", {"name": "Push"}, 201)
+        mine = await _send(client, other, "POST /workouts", {"name": "Mine"}, 201)
+        today = str(await _today(client, headers))
+        entries = [{"exercise_id": exercise["id"], "sets": 3, "amount": 8}]
+        session = await _send(
+            client,
+            headers,
+            "PUT /workout-sessions",
+            {"workout_id": workout["id"], "day": today, "entries": entries},
+        )
+
+        assert (await _send(client, other, "GET /exercises"))["items"] == []
+        assert (await _send(client, other, "GET /workout-sessions"))["total"] == 0
+        for call, body in [
+            (f"PATCH /exercises/{exercise['id']}", {"name": "x"}),
+            (f"DELETE /exercises/{exercise['id']}", None),
+            (f"GET /exercises/{exercise['id']}/results", None),
+            (f"PATCH /workouts/{workout['id']}", {"name": "x"}),
+            (f"DELETE /workouts/{workout['id']}", None),
+            ("PUT /workouts/order", {"ids": [workout["id"]]}),
+            (f"PATCH /workouts/{mine['id']}", {"exercises": [{"exercise_id": exercise["id"]}]}),
+            (
+                "PUT /workout-sessions",
+                {"workout_id": workout["id"], "day": today, "entries": entries},
+            ),
+            ("PUT /workout-sessions", {"workout_id": mine["id"], "day": today, "entries": entries}),
+            (f"DELETE /workout-sessions/{session['id']}", None),
+        ]:
+            await _send(client, other, call, body, 404)

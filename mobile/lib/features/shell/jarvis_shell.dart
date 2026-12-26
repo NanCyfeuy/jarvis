@@ -31,6 +31,7 @@ import '../tasks/task_form_screen.dart';
 import '../tasks/tasks_controller.dart';
 import '../tasks/tasks_format.dart';
 import '../tasks/tasks_screen.dart';
+import '../workouts/workouts_controller.dart';
 
 class JarvisShell extends StatefulWidget {
   const JarvisShell({
@@ -68,6 +69,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late TasksController _tasks;
   late HabitsController _habits;
   late ClassesController _classes;
+  late WorkoutsController _workouts;
   late ProfileController _profile;
 
   /// Null until the Money page is opened for the first time.
@@ -109,11 +111,13 @@ class _JarvisShellState extends State<JarvisShell> {
     late final TasksController tasks;
     late final HabitsController habits;
     late final ClassesController classes;
+    late final WorkoutsController workouts;
     home = HomeController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () {
         tasks.load();
         habits.load();
+        workouts.load();
       },
     );
     tasks = TasksController(
@@ -130,6 +134,10 @@ class _JarvisShellState extends State<JarvisShell> {
       apiClient: auth.apiClient,
       notificationScheduler: scheduler,
       taskCourses: () => tasks.courses,
+    );
+    workouts = WorkoutsController(
+      apiClient: auth.apiClient,
+      notificationScheduler: scheduler,
     );
     final profile = ProfileController(
       apiClient: auth.apiClient,
@@ -151,6 +159,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _tasks = tasks;
     _habits = habits;
     _classes = classes;
+    _workouts = workouts;
     _profile = profile;
     profile.addListener(_rememberLanguage);
     // Before a page listens, because these notify while the shell is built.
@@ -158,6 +167,7 @@ class _JarvisShellState extends State<JarvisShell> {
     tasks.load();
     habits.load();
     classes.load();
+    workouts.load();
     profile.load();
     widget.onQuickVoiceHost?.call(
       QuickVoiceHost(
@@ -204,6 +214,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _tasks,
       _habits,
       _classes,
+      _workouts,
       _profile,
       ?_finance,
     ];
@@ -270,6 +281,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _tasks.load(),
       _habits.load(),
       _classes.load(),
+      _workouts.load(),
     ]);
   }
 
@@ -451,6 +463,7 @@ class _JarvisShellState extends State<JarvisShell> {
                   tasksController: _tasks,
                   habitsController: _habits,
                   classesController: _classes,
+                  workoutsController: _workouts,
                   onRefresh: _refreshToday,
                   onAsk: _ask,
                   onSpeak: widget.onSpeak ?? _openChat,
@@ -462,7 +475,10 @@ class _JarvisShellState extends State<JarvisShell> {
                     _tasks.setTab(TasksTab.todos);
                     _select(_Tab.tasks);
                   },
-                  onOpenHabits: () => _select(_Tab.habits),
+                  onOpenHabits: () {
+                    _habits.setTab(HabitsTab.habits);
+                    _select(_Tab.habits);
+                  },
                 ),
                 TasksScreen(controller: _tasks, habitsController: _habits),
                 ChatScreen(
@@ -470,7 +486,10 @@ class _JarvisShellState extends State<JarvisShell> {
                   onOpenAiSettings: _openAiSettings,
                   onEditCreated: _editCreated,
                 ),
-                HabitsScreen(controller: _habits),
+                HabitsScreen(
+                  controller: _habits,
+                  workoutsController: _workouts,
+                ),
                 if (_finance case final finance?)
                   FinanceShell(
                     key: _financePage,

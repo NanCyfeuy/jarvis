@@ -22,6 +22,7 @@ from app.api.v1.reminders import router as reminders_router
 from app.api.v1.routines import router as routines_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.vision import router as vision_router
+from app.api.v1.workouts import router as workouts_router
 from app.core.input_guard import reject_unstorable_text
 
 api_v1_router = APIRouter(
@@ -43,6 +44,7 @@ api_v1_router.include_router(tasks_router)
 api_v1_router.include_router(reminders_router)
 api_v1_router.include_router(habits_router)
 api_v1_router.include_router(classes_router)
+api_v1_router.include_router(workouts_router)
 api_v1_router.include_router(memories_router)
 api_v1_router.include_router(preferences_router)
 api_v1_router.include_router(dashboard_router)

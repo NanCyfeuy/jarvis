@@ -15,10 +15,14 @@ import '../habits/habits_controller.dart';
 import '../habits/habits_screen.dart';
 import '../tasks/task_row.dart';
 import '../tasks/tasks_controller.dart';
+import '../workouts/workout_labels.dart';
+import '../workouts/workouts_controller.dart';
+import '../workouts/workouts_view.dart';
 import 'home_controller.dart';
 import 'home_failure_card.dart';
 
-/// What the day holds: approvals, events and classes, the nearest tasks, to-dos, habits.
+/// What the day holds: approvals, events and classes, the nearest tasks, to-dos,
+/// the workout, habits.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
@@ -26,6 +30,7 @@ class TodayScreen extends StatefulWidget {
     required this.tasksController,
     required this.habitsController,
     required this.classesController,
+    required this.workoutsController,
     required this.onRefresh,
     required this.onAsk,
     required this.onSpeak,
@@ -44,6 +49,7 @@ class TodayScreen extends StatefulWidget {
   final TasksController tasksController;
   final HabitsController habitsController;
   final ClassesController classesController;
+  final WorkoutsController workoutsController;
   final Future<void> Function() onRefresh;
   final ValueChanged<String> onAsk;
   final VoidCallback onSpeak;
@@ -66,6 +72,7 @@ class _TodayScreenState extends State<TodayScreen> {
   TasksController get tasksController => widget.tasksController;
   HabitsController get habitsController => widget.habitsController;
   ClassesController get classesController => widget.classesController;
+  WorkoutsController get workoutsController => widget.workoutsController;
 
   @override
   void initState() {
@@ -119,6 +126,7 @@ class _TodayScreenState extends State<TodayScreen> {
           tasksController,
           habitsController,
           classesController,
+          workoutsController,
         ]),
         builder: (context, _) => RefreshIndicator(
           onRefresh: widget.onRefresh,
@@ -175,6 +183,7 @@ class _TodayScreenState extends State<TodayScreen> {
         classesController.errorMessage;
     final isConnected = calendar?.connected ?? false;
     final hasClasses = classesController.current.isNotEmpty;
+    final workouts = workoutsController.openToday;
     final isEmpty =
         tasksController.hasLoaded &&
         habitsController.hasLoaded &&
@@ -182,7 +191,8 @@ class _TodayScreenState extends State<TodayScreen> {
         habitsController.errorMessage == null &&
         nearest.isEmpty &&
         todos.isEmpty &&
-        habits.isEmpty;
+        habits.isEmpty &&
+        workouts.isEmpty;
     return [
       if (controller.errorMessage != null)
         HomeErrorCard(controller: controller, onRetry: widget.onRefresh)
@@ -211,7 +221,8 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
       if (tasksController.showNotificationPermissionWarning ||
           habitsController.remindersAreBlocked ||
-          classesController.remindersAreBlocked)
+          classesController.remindersAreBlocked ||
+          workoutsController.remindersAreBlocked)
         NoticeCard(
           icon: LucideIcons.bell,
           hue: JarvisHue.orange,
@@ -226,6 +237,7 @@ class _TodayScreenState extends State<TodayScreen> {
             await tasksController.requestNotificationPermission();
             await habitsController.allowReminders();
             await classesController.allowReminders();
+            await workoutsController.allowReminders();
           },
         ),
       if (controller.pendingProposals.isNotEmpty) _buildApprovals(context),
@@ -290,6 +302,33 @@ class _TodayScreenState extends State<TodayScreen> {
                 key: Key('home_todo_${todo.id}'),
                 controller: tasksController,
                 task: todo,
+              ),
+          ],
+        ),
+      if (workouts.isNotEmpty)
+        AppCard(
+          title: tr('Workout', 'Olahraga'),
+          dividerIndent: 50,
+          children: [
+            for (final workout in workouts)
+              AppRow(
+                key: Key('home_workout_${workout.id}'),
+                minHeight: 60,
+                leading: const IconBubble(
+                  LucideIcons.dumbbell,
+                  JarvisHue.violet,
+                  size: 36,
+                ),
+                title: workout.name,
+                subtitle: formatExerciseCount(workout.exercises.length),
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: 18,
+                  color: context.jarvis.textSecondary,
+                ),
+                keepsTrailing: true,
+                onTap: () =>
+                    openWorkoutSession(context, workoutsController, workout),
               ),
           ],
         ),
