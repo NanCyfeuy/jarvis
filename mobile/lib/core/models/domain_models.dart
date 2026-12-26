@@ -254,61 +254,6 @@ class ReminderItem {
       !remindAt.toUtc().isAfter(DateTime.now().toUtc());
 }
 
-class DashboardSummary {
-  const DashboardSummary({
-    required this.todayTasks,
-    required this.overdueCount,
-    required this.upcomingReminders,
-    required this.pendingApprovalsCount,
-    required this.activeMemoriesCount,
-  });
-
-  factory DashboardSummary.fromJson(Map<String, dynamic> json) {
-    final rawTasks = json['today_tasks'];
-    final rawReminders = json['upcoming_reminders'];
-    return DashboardSummary(
-      todayTasks: rawTasks is List
-          ? rawTasks
-                .whereType<Map>()
-                .map((item) => TaskItem.fromJson(_asStringMap(item)))
-                .toList()
-          : const <TaskItem>[],
-      overdueCount: _asInt(json['overdue_count']),
-      upcomingReminders: rawReminders is List
-          ? rawReminders
-                .whereType<Map>()
-                .map((item) => ReminderItem.fromJson(_asStringMap(item)))
-                .toList()
-          : const <ReminderItem>[],
-      pendingApprovalsCount: _asInt(json['pending_approvals_count']),
-      activeMemoriesCount: _asInt(json['active_memories_count']),
-    );
-  }
-
-  final List<TaskItem> todayTasks;
-  final int overdueCount;
-  final List<ReminderItem> upcomingReminders;
-  final int pendingApprovalsCount;
-  final int activeMemoriesCount;
-
-  DashboardSummary copyWith({
-    List<TaskItem>? todayTasks,
-    int? overdueCount,
-    List<ReminderItem>? upcomingReminders,
-    int? pendingApprovalsCount,
-    int? activeMemoriesCount,
-  }) {
-    return DashboardSummary(
-      todayTasks: todayTasks ?? this.todayTasks,
-      overdueCount: overdueCount ?? this.overdueCount,
-      upcomingReminders: upcomingReminders ?? this.upcomingReminders,
-      pendingApprovalsCount:
-          pendingApprovalsCount ?? this.pendingApprovalsCount,
-      activeMemoriesCount: activeMemoriesCount ?? this.activeMemoriesCount,
-    );
-  }
-}
-
 enum CreatedKind { task, reminder }
 
 /// The task or reminder an executed action created.

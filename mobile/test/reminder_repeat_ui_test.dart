@@ -11,6 +11,7 @@ import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/shared/widgets/app_ui.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
 import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
@@ -65,7 +66,7 @@ Future<void> _openReminders(
     notificationScheduler: InMemoryReminderNotificationScheduler(),
   );
   addTearDown(controller.dispose);
-  controller.setSegment(TasksTabSegment.reminders);
+  controller.setTab(TasksTab.reminders);
   await tester.pumpWidget(
     MaterialApp(
       theme: JarvisTheme.dark(),
@@ -105,12 +106,14 @@ void main() {
       return _json({'items': rows, 'total': rows.length});
     });
 
+    await tester.tap(find.byKey(const Key('reminder_a')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Skip next'));
     await tester.tap(find.text('Skip next'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Skip was refused'), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
-    expect(find.text('Skip next'), findsOneWidget);
+    expect(find.textContaining('Skip was refused'), findsWidgets);
+    expect(find.textContaining('Skipped'), findsNothing);
   });
 
   testWidgets('repeating reminders fit a small screen with large text', (
@@ -131,11 +134,13 @@ void main() {
     expect(find.textContaining('Every 3 days'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    final row = find.byKey(const Key('reminder_row_b'));
+    final row = find.byKey(const Key('reminder_b'));
     await tester.ensureVisible(row);
-    await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ChoiceChip, 'Every 2 weeks'), findsOneWidget);
+    // The round button can cover the end of the row.
+    await tester.tapAt(tester.getTopLeft(row) + const Offset(30, 30));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ChoicePill, 'Every 2 weeks'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -190,7 +195,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Repeats: Weekly'), findsOneWidget);
+      expect(find.text('Repeats: Every week'), findsOneWidget);
       await tester.tap(find.byKey(const Key('action_edit_p1')));
       await tester.pumpAndSettle();
       return approved;

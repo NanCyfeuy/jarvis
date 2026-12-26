@@ -169,25 +169,13 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
         AppCard(
           title: tr('Name', 'Nama'),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                key: const Key('habit_name'),
-                controller: _name,
-                autofocus: habit == null,
-                maxLength: 100,
-                textCapitalization: TextCapitalization.sentences,
-                style: textTheme.bodyLarge?.copyWith(fontSize: 18),
-                decoration: InputDecoration(
-                  hintText: tr('Read 20 minutes', 'Baca 20 menit'),
-                  filled: false,
-                  counterText: '',
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                ),
-              ),
+            CardField(
+              key: const Key('habit_name'),
+              controller: _name,
+              autofocus: habit == null,
+              maxLength: 100,
+              fontSize: 18,
+              hint: tr('Read 20 minutes', 'Baca 20 menit'),
             ),
           ],
         ),

@@ -30,7 +30,7 @@ void main() {
     String due(int days) =>
         formatDue(DateTime(2026, 12, 26 + days, 0, 5), now: now);
     expect(
-      [-30, -3, -1, 0, 1, 7, 8].map(due),
+      [-30, -3, -1, 0, 1, 7, 8, 400].map(due),
       [
         '26 Nov',
         '3 days ago',
@@ -38,7 +38,8 @@ void main() {
         'Today',
         'Tomorrow',
         '7 days left',
-        '3 Jan 2027',
+        '3 Jan',
+        '30 Jan 2028',
       ],
     );
   });

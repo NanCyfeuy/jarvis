@@ -18,7 +18,7 @@ JARVIS is an open-source, self-hostable Personal AI Operating Layer built around
 ```mermaid
 flowchart TB
     subgraph Mobile["Client Layer (Flutter — Android First)"]
-        UI["4-Tab UI: Home | Chat | Tasks | Profile"]
+        UI["5-Tab UI: Today | Tasks | JARVIS | Habits | Money"]
         SSE["HTTP + SSE Stream Client"]
         LocalStore["Local Cache + Secure Storage (Android Keystore)"]
         Notif["Local Notification Scheduler (Exact Alarms)"]

@@ -155,7 +155,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final calendarFailure = controller.failureOf(HomePart.calendar);
     final tasksError = tasksController.errorMessage;
     final nearest = tasksController.nearestTasks;
-    final todos = tasksController.todosOfToday;
+    final todos = tasksController.todosOf('todo');
     final today = habitsController.today;
     final habits = habitsController.dueOn(today);
     final isEmpty =

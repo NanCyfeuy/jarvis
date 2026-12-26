@@ -25,7 +25,8 @@ import '../profile/profile_controller.dart';
 import '../profile/profile_screen.dart';
 import '../quick_voice/quick_voice_controller.dart';
 import '../tasks/reminder_form_sheet.dart';
-import '../tasks/task_form_sheet.dart';
+import '../tasks/task_detail_screen.dart';
+import '../tasks/task_form_screen.dart';
 import '../tasks/tasks_controller.dart';
 import '../tasks/tasks_format.dart';
 import '../tasks/tasks_screen.dart';
@@ -209,7 +210,11 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _openTask(TaskItem task) {
     _dropFocus();
-    showTasksSheet(context, TaskFormSheet(controller: _tasks, task: task));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TaskDetailScreen(controller: _tasks, task: task),
+      ),
+    );
   }
 
   /// Opens the edit form for what an executed action created, filled with the
@@ -246,23 +251,29 @@ class _JarvisShellState extends State<JarvisShell> {
 
     _editingCreated = true;
     try {
-      final Widget form = switch (item.kind) {
-        CreatedKind.task => TaskFormSheet(
-          controller: tasks,
-          task: await tasks.fetchTask(item.id),
-          onSaved: (task) => rename(task.title),
-        ),
-        CreatedKind.reminder => ReminderFormSheet(
-          controller: tasks,
-          reminder: await tasks.fetchReminder(item.id),
-          onSaved: (reminder) => rename(reminder.title),
-        ),
-      };
+      final isTask = item.kind == CreatedKind.task;
+      final Widget form = isTask
+          ? TaskFormScreen(
+              controller: tasks,
+              task: await tasks.fetchTask(item.id),
+              onSaved: (task) => rename(task.title),
+            )
+          : ReminderFormSheet(
+              controller: tasks,
+              reminder: await tasks.fetchReminder(item.id),
+              onSaved: (reminder) => rename(reminder.title),
+            );
       if (!mounted || isStale()) {
         return;
       }
       _dropFocus();
-      await showTasksSheet(context, form);
+      if (isTask) {
+        await Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => form));
+      } else {
+        await showTasksSheet(context, form);
+      }
     } on ApiException catch (e) {
       report(
         e.statusCode == 404
@@ -400,10 +411,13 @@ class _JarvisShellState extends State<JarvisShell> {
                   onOpenAiSettings: _openAiSettings,
                   onOpenCalendar: _openCalendar,
                   onOpenTask: _openTask,
-                  onOpenTodos: () => _select(_Tab.tasks),
+                  onOpenTodos: () {
+                    _tasks.setTab(TasksTab.todos);
+                    _select(_Tab.tasks);
+                  },
                   onOpenHabits: () => _select(_Tab.habits),
                 ),
-                TasksScreen(controller: _tasks),
+                TasksScreen(controller: _tasks, habitsController: _habits),
                 ChatScreen(
                   controller: _chat,
                   onOpenAiSettings: _openAiSettings,

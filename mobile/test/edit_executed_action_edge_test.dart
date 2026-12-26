@@ -17,7 +17,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const _stamp = '2026-12-01T00:00:00Z';
 const _editKey = Key('action_edit_result_p-1');
-const _titleField = Key('edit_task_title_field');
+const _titleField = Key('task_title');
 
 const _task = <String, dynamic>{
   'id': 't-1',
@@ -209,7 +209,7 @@ void main() {
     await openChat(tester);
     await tapKey(tester, _editKey);
     await tester.enterText(find.byKey(_titleField), 'Buy oat milk');
-    await tapKey(tester, const Key('edit_task_submit_button'));
+    await tapKey(tester, const Key('task_save'));
     expect(find.text('Disk is full'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -224,7 +224,7 @@ void main() {
     await openChat(tester);
     await tapKey(tester, _editKey);
     await tester.enterText(find.byKey(_titleField), 'Buy oat milk');
-    await tester.tap(find.byKey(const Key('edit_task_submit_button')));
+    await tester.tap(find.byKey(const Key('task_save')));
     await tester.pump();
     await tester.binding.handlePopRoute();
     await tester.pump();
@@ -247,7 +247,7 @@ void main() {
     await tapKey(tester, _editKey);
     await tester.enterText(find.byKey(_titleField), 'Unbreakable' * 12);
     await tester.pumpAndSettle();
-    await tapKey(tester, const Key('edit_task_submit_button'));
+    await tapKey(tester, const Key('task_save'));
     expect(find.text('Added task "${'Unbreakable' * 12}"'), findsOneWidget);
     await tapKey(tester, _editKey);
     expect(find.byKey(_titleField), findsOneWidget);

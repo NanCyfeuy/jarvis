@@ -75,6 +75,11 @@ abstract class TokenStorage {
   Future<String?> readAppLanguage();
 
   Future<void> writeAppLanguage(String language);
+
+  /// The filters of the task list as the user left them.
+  Future<String?> readTaskFilters();
+
+  Future<void> writeTaskFilters(String filters);
 }
 
 class SecureTokenStorage implements TokenStorage {
@@ -95,6 +100,7 @@ class SecureTokenStorage implements TokenStorage {
 
   static const String _languageKey = 'jarvis_language';
   static const String _appLanguageKey = 'jarvis_app_language';
+  static const String _taskFiltersKey = 'jarvis_task_filters';
 
   // One entry per reminder, because the app and a notification can write at the
   // same time.
@@ -238,6 +244,13 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeAppLanguage(String language) =>
       _storage.write(key: _appLanguageKey, value: language);
+
+  @override
+  Future<String?> readTaskFilters() => _storage.read(key: _taskFiltersKey);
+
+  @override
+  Future<void> writeTaskFilters(String filters) =>
+      _storage.write(key: _taskFiltersKey, value: filters);
 }
 
 class MemoryTokenStorage implements TokenStorage {
@@ -377,6 +390,7 @@ class MemoryTokenStorage implements TokenStorage {
   }
 
   String? _appLanguage;
+  String? _taskFilters;
 
   @override
   Future<String?> readAppLanguage() async => _appLanguage;
@@ -384,5 +398,13 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeAppLanguage(String language) async {
     _appLanguage = language;
+  }
+
+  @override
+  Future<String?> readTaskFilters() async => _taskFilters;
+
+  @override
+  Future<void> writeTaskFilters(String filters) async {
+    _taskFilters = filters;
   }
 }

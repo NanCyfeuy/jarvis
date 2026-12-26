@@ -179,18 +179,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('tasks_new_button')));
+      await tester.tap(find.byKey(const Key('tasks_add')));
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.byKey(const Key('create_task_title_field')),
+        find.byKey(const Key('task_title')),
         'Prepare v0.1 release notes',
       );
 
       await tester.ensureVisible(
-        find.byKey(const Key('create_task_pick_due_button')),
+        find.byKey(const Key('task_due')),
       );
-      await tester.tap(find.byKey(const Key('create_task_pick_due_button')));
+      await tester.tap(find.byKey(const Key('task_due')));
       await tester.pumpAndSettle();
 
       // Confirm default date in showDatePicker dialog
@@ -202,14 +202,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.byKey(const Key('create_task_clear_due_button')),
+        find.byTooltip('Clear Deadline'),
         findsOneWidget,
       );
 
       await tester.ensureVisible(
-        find.byKey(const Key('create_task_submit_button')),
+        find.byKey(const Key('task_save')),
       );
-      await tester.tap(find.byKey(const Key('create_task_submit_button')));
+      await tester.tap(find.byKey(const Key('task_save')));
       await tester.pumpAndSettle();
 
       expect(capturedTaskBody, isNotNull);
@@ -289,10 +289,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('tasks_segment_reminders')));
+      await tester.tap(find.byKey(const Key('tasks_tab_reminders')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('tasks_new_button')));
+      await tester.tap(find.byKey(const Key('tasks_add')));
       await tester.pumpAndSettle();
 
       await tester.enterText(

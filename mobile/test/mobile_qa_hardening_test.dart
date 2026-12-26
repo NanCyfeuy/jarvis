@@ -14,6 +14,7 @@ import 'package:jarvis_mobile/features/chat/chat_controller.dart';
 import 'package:jarvis_mobile/features/chat/chat_screen.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/tasks/task_labels.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
 
@@ -154,7 +155,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining(_localDateTime(futureUtc)), findsOneWidget);
+      expect(find.text(formatDue(futureUtc)), findsOneWidget);
       if (futureUtc.toLocal().timeZoneOffset != Duration.zero) {
         expect(find.textContaining('2028-03-15 01:45'), findsNothing);
       }

@@ -305,7 +305,12 @@ class AppRow extends StatelessWidget {
             ),
             if (trailing != null && !isBelow) ...[
               const SizedBox(width: 12),
-              trailing,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.5,
+                ),
+                child: trailing,
+              ),
             ],
           ],
         ),
@@ -322,15 +327,21 @@ class ValueRow extends StatelessWidget {
     this.icon,
     required this.label,
     this.value = '',
+    this.valueColor,
     this.valueWidget,
     this.onTap,
+    this.onClear,
   });
 
   final IconData? icon;
   final String label;
   final String value;
+  final Color? valueColor;
   final Widget? valueWidget;
   final VoidCallback? onTap;
+
+  /// Offers to empty the value.
+  final VoidCallback? onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -338,6 +349,7 @@ class ValueRow extends StatelessWidget {
     final icon = this.icon;
     return AppRow(
       minHeight: 52,
+      padding: EdgeInsets.fromLTRB(16, 2, onClear == null ? 16 : 2, 2),
       leading: icon == null
           ? null
           : Icon(icon, size: 22, color: tokens.textPrimary),
@@ -345,13 +357,19 @@ class ValueRow extends StatelessWidget {
       onTap: onTap,
       trailing: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.48,
+          maxWidth: MediaQuery.sizeOf(context).width * 0.5,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(child: valueWidget ?? MutedText(value)),
-            if (onTap != null) ...[
+            Flexible(child: valueWidget ?? MutedText(value, color: valueColor)),
+            if (onClear != null)
+              IconButton(
+                tooltip: '${tr('Clear', 'Kosongkan')} $label',
+                onPressed: onClear,
+                icon: const Icon(LucideIcons.x, size: 18),
+              )
+            else if (onTap != null) ...[
               const SizedBox(width: 4),
               Icon(
                 LucideIcons.chevronRight,
@@ -553,6 +571,317 @@ class ChoicePill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pill that shows a choice and opens the page to change it.
+class MenuPill extends StatelessWidget {
+  const MenuPill({
+    super.key,
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  final String label;
+
+  /// Whether the choice hides something.
+  final bool isActive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final color = isActive ? tokens.brandOnAccentContainer : tokens.textPrimary;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: JarvisSpacing.minTouchTarget,
+          ),
+          child: Center(
+            widthFactor: 1,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: isActive ? tokens.brandAccentContainer : null,
+                shape: StadiumBorder(
+                  side: isActive
+                      ? BorderSide.none
+                      : BorderSide(color: tokens.borderStrong),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.labelLarge?.copyWith(color: color),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(LucideIcons.chevronDown, size: 16, color: color),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Parts of one page, side by side under its title.
+class PageTabs extends StatelessWidget {
+  const PageTabs({
+    super.key,
+    required this.tabs,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<({Key key, String label})> tabs;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          for (final (index, tab) in tabs.indexed)
+            Semantics(
+              button: true,
+              selected: index == selected,
+              child: InkWell(
+                key: tab.key,
+                onTap: () => onSelect(index),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minHeight: JarvisSpacing.minTouchTarget,
+                    ),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          width: 2,
+                          color: index == selected
+                              ? tokens.brandAccent
+                              : Colors.transparent,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      tab.label,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontSize: 15,
+                        color: index == selected
+                            ? tokens.brandAccent
+                            : tokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One choice out of a few, over the whole width.
+class SegmentBar extends StatelessWidget {
+  const SegmentBar({
+    super.key,
+    required this.segments,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<({Key key, String label})> segments;
+
+  /// None when it is not one of [segments].
+  final int selected;
+  final ValueChanged<int>? onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final onSelect = this.onSelect;
+    return Material(
+      color: tokens.bgSurface,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Row(
+          children: [
+            for (final (index, segment) in segments.indexed)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: index == selected,
+                  child: Material(
+                    color: index == selected
+                        ? tokens.brandAccentContainer
+                        : Colors.transparent,
+                    shape: const StadiumBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: segment.key,
+                      onTap: onSelect == null ? null : () => onSelect(index),
+                      child: Container(
+                        height: JarvisSpacing.minTouchTarget,
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            segment.label,
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  color: index == selected
+                                      ? tokens.brandOnAccentContainer
+                                      : tokens.textSecondary,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Text field that fills an [AppCard].
+class CardField extends StatelessWidget {
+  const CardField({
+    super.key,
+    required this.controller,
+    this.hint,
+    this.maxLength,
+    this.maxLines = 1,
+    this.fontSize,
+    this.autofocus = false,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String? hint;
+  final int? maxLength;
+
+  /// Null grows with the text.
+  final int? maxLines;
+  final double? fontSize;
+  final bool autofocus;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    child: TextField(
+      controller: controller,
+      autofocus: autofocus,
+      maxLength: maxLength,
+      maxLines: maxLines,
+      textCapitalization: TextCapitalization.sentences,
+      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+        fontSize: fontSize,
+      ),
+      decoration: InputDecoration(
+        hintText: hint,
+        filled: false,
+        counterText: '',
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+      ),
+      onSubmitted: onSubmitted,
+    ),
+  );
+}
+
+/// Last line of a list: writes the next item.
+class AddField extends StatelessWidget {
+  const AddField({
+    super.key,
+    this.fieldKey,
+    this.buttonKey,
+    required this.controller,
+    required this.hint,
+    required this.onAdd,
+    this.isFilled = false,
+  });
+
+  final Key? fieldKey;
+  final Key? buttonKey;
+  final TextEditingController controller;
+  final String hint;
+  final VoidCallback onAdd;
+
+  /// Whether the button has the main colour.
+  final bool isFilled;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+    child: Row(
+      children: [
+        Expanded(
+          child: TextField(
+            key: fieldKey,
+            controller: controller,
+            maxLength: 255,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              hintText: hint,
+              filled: false,
+              counterText: '',
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+            ),
+            // Keeps the keyboard for the next item.
+            onEditingComplete: () {},
+            onSubmitted: (_) => onAdd(),
+          ),
+        ),
+        if (isFilled)
+          IconButton.filled(
+            key: buttonKey,
+            tooltip: tr('Add', 'Tambah'),
+            onPressed: onAdd,
+            icon: const Icon(LucideIcons.plus),
+          )
+        else
+          IconButton(
+            key: buttonKey,
+            tooltip: tr('Add', 'Tambah'),
+            onPressed: onAdd,
+            icon: Icon(LucideIcons.plus, color: context.jarvis.brandAccent),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Card that asks for something the app needs, or tells what went wrong.
