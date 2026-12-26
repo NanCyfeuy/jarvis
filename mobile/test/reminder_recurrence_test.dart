@@ -54,7 +54,9 @@ class _FakeAndroid {
   }
 
   int countFor(String reminderId) =>
-      alarms.values.where((alarm) => alarm['payload'] == reminderId).length;
+      alarms.values
+          .where((alarm) => '${alarm['payload']}'.startsWith('$reminderId\n'))
+          .length;
 }
 
 Map<String, dynamic> _json(

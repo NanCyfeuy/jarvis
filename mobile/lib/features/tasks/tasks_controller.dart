@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/notifications/reminder_actions.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 
 enum TasksTabSegment { tasks, reminders }
@@ -28,6 +29,7 @@ class TasksController extends ChangeNotifier {
   final JarvisApiClient _apiClient;
   final ReminderNotificationScheduler _notificationScheduler;
   final VoidCallback? _onWorkspaceMutated;
+  Future<bool>? _applyingActions;
 
   TasksTabSegment _segment = TasksTabSegment.tasks;
   TaskFilter _taskFilter = TaskFilter.all;
@@ -272,11 +274,27 @@ class TasksController extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Finishes the reminders the user marked as done in a notification.
+  Future<bool> _applyReminderActions() =>
+      _applyingActions ??= applyFinishedReminders(
+        _apiClient.storage,
+        _apiClient,
+      ).whenComplete(() => _applyingActions = null);
+
   Future<void> refreshNotificationSync() async {
     if (_disposed || !_hasLoaded) {
       return;
     }
     final startEpoch = _notificationScheduler.lifecycleEpoch;
+    final changed = await _applyReminderActions();
+    if (_disposed || _notificationScheduler.lifecycleEpoch != startEpoch) {
+      return;
+    }
+    if (changed) {
+      _onWorkspaceMutated?.call();
+      await load();
+      return;
+    }
     await _notificationScheduler.syncReminders(
       _reminders,
       allowPermissionPrompt: false,
@@ -297,6 +315,7 @@ class TasksController extends ChangeNotifier {
     _safeNotify();
 
     try {
+      final finishedReminders = await _applyReminderActions();
       final results = await Future.wait<dynamic>([
         _apiClient.getJson(
           '/api/v1/tasks',
@@ -321,6 +340,9 @@ class TasksController extends ChangeNotifier {
         return;
       }
       _errorMessage = null;
+      if (finishedReminders) {
+        _onWorkspaceMutated?.call();
+      }
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (e) {

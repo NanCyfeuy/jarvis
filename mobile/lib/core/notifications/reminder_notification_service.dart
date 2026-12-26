@@ -1,3 +1,5 @@
+import 'dart:ui' show DartPluginRegistrant;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -5,6 +7,8 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/domain_models.dart';
+import '../storage/token_storage.dart';
+import 'reminder_actions.dart';
 import 'routine_alerts.dart';
 
 enum ReminderNotificationPermissionStatus {
@@ -35,6 +39,41 @@ const int kMaxReminderAlarms = 300;
 /// Stable id of the alarm for the [index]th coming time of a reminder.
 int reminderAlarmId(String reminderId, int index) =>
     reminderNotificationId(index == 0 ? reminderId : '$reminderId#$index');
+
+/// Stable id of the alarm for a reminder the user postponed.
+int reminderSnoozeId(String reminderId) =>
+    reminderNotificationId('$reminderId#snooze');
+
+/// Runs without the app when the user taps a button of a notification.
+@pragma('vm:entry-point')
+Future<void> onReminderAction(NotificationResponse response) async {
+  DartPluginRegistrant.ensureInitialized();
+  await handleReminderAction(
+    response,
+    LocalReminderNotificationService(),
+    SecureTokenStorage(),
+    DateTime.now(),
+  );
+}
+
+@visibleForTesting
+Future<void> handleReminderAction(
+  NotificationResponse response,
+  LocalReminderNotificationService notifications,
+  TokenStorage storage,
+  DateTime now,
+) async {
+  final reminder = ReminderPayload.parse(response.payload);
+  if (reminder == null) {
+    return;
+  }
+  switch (response.actionId) {
+    case kReminderDoneActionId:
+      await storage.addFinishedReminder(reminder.reminderId, now);
+    case kReminderSnoozeActionId:
+      await notifications.snooze(reminder, now);
+  }
+}
 
 abstract class ReminderNotificationScheduler {
   Future<void> initialize();
@@ -101,6 +140,21 @@ class LocalReminderNotificationService
   static const String _routineChannelDescription =
       'Tells when a routine is due while JARVIS is closed';
 
+  static const String _reminderTitle = 'JARVIS Reminder';
+  static const NotificationDetails _reminderDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      _channelId,
+      _channelName,
+      channelDescription: _channelDescription,
+      importance: Importance.high,
+      priority: Priority.high,
+      actions: <AndroidNotificationAction>[
+        AndroidNotificationAction(kReminderDoneActionId, 'Done'),
+        AndroidNotificationAction(kReminderSnoozeActionId, 'Snooze 10 min'),
+      ],
+    ),
+  );
+
   static bool _tzInitialized = false;
   static int _cancelEpoch = 0;
 
@@ -156,6 +210,7 @@ class LocalReminderNotificationService
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         ),
+        onDidReceiveBackgroundNotificationResponse: onReminderAction,
       );
     } on MissingPluginException {
       _permissionStatus = ReminderNotificationPermissionStatus.unsupported;
@@ -276,6 +331,24 @@ class LocalReminderNotificationService
     }
   }
 
+  /// Rings again after [kReminderSnooze], also when the server is off.
+  Future<void> snooze(ReminderPayload reminder, DateTime now) async {
+    await initialize();
+    await _plugin.zonedSchedule(
+      id: reminderSnoozeId(reminder.reminderId),
+      scheduledDate: tz.TZDateTime.from(now.add(kReminderSnooze), tz.UTC),
+      notificationDetails: _reminderDetails,
+      androidScheduleMode: await _resolveScheduleMode(),
+      title: _reminderTitle,
+      body: reminder.title,
+      payload: ReminderPayload(
+        reminderId: reminder.reminderId,
+        title: reminder.title,
+        isSnoozed: true,
+      ).encode(),
+    );
+  }
+
   /// Returns false when the platform refused the alarm.
   Future<bool> _scheduleAlarm(
     _Alarm alarm,
@@ -285,19 +358,14 @@ class LocalReminderNotificationService
       await _plugin.zonedSchedule(
         id: reminderAlarmId(alarm.reminder.id, alarm.index),
         scheduledDate: tz.TZDateTime.from(alarm.time, tz.UTC),
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            _channelId,
-            _channelName,
-            channelDescription: _channelDescription,
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
-        ),
+        notificationDetails: _reminderDetails,
         androidScheduleMode: scheduleMode,
-        title: 'JARVIS Reminder',
+        title: _reminderTitle,
         body: alarm.reminder.title,
-        payload: alarm.reminder.id,
+        payload: ReminderPayload(
+          reminderId: alarm.reminder.id,
+          title: alarm.reminder.title,
+        ).encode(),
       );
       return true;
     } catch (error) {
@@ -366,16 +434,16 @@ class LocalReminderNotificationService
     }
   }
 
-  Future<void> _cancelAllScheduled({bool keepRoutines = false}) async {
+  Future<void> _cancelAllScheduled({bool onlyPlanned = false}) async {
     final idsToCancel = <int>{
       for (final id in _scheduledIds)
         for (var i = 0; i < kMaxAlarmsPerReminder; i++) reminderAlarmId(id, i),
     };
     final pending = await _pendingRequests();
-    var keepsRoutine = false;
+    var keepsAlarm = false;
     for (final request in pending) {
-      if (keepRoutines && _isRoutineAlert(request)) {
-        keepsRoutine = true;
+      if (onlyPlanned && _isSetElsewhere(request)) {
+        keepsAlarm = true;
       } else {
         idsToCancel.add(request.id);
       }
@@ -383,7 +451,7 @@ class LocalReminderNotificationService
     for (final id in idsToCancel) {
       await _cancelNotificationId(id);
     }
-    if (!keepsRoutine &&
+    if (!keepsAlarm &&
         _androidPlugin != null &&
         _permissionStatus != ReminderNotificationPermissionStatus.unsupported) {
       try {
@@ -397,6 +465,11 @@ class LocalReminderNotificationService
 
   bool _isRoutineAlert(PendingNotificationRequest request) =>
       request.payload?.startsWith(kRoutineAlertPayloadPrefix) ?? false;
+
+  /// A sync of the reminders leaves these alarms alone.
+  bool _isSetElsewhere(PendingNotificationRequest request) =>
+      _isRoutineAlert(request) ||
+      (ReminderPayload.parse(request.payload)?.isSnoozed ?? false);
 
   @override
   Future<void> setRoutineAlerts(List<RoutineAlert> alerts) =>
@@ -493,6 +566,7 @@ class LocalReminderNotificationService
     for (var i = 0; i < kMaxAlarmsPerReminder; i++) {
       await _cancelNotificationId(reminderAlarmId(reminderId, i));
     }
+    await _cancelNotificationId(reminderSnoozeId(reminderId));
   }
 
   @override
@@ -577,6 +651,9 @@ class LocalReminderNotificationService
       } else {
         // Extra alarms of an earlier rule are found in the pending list below.
         await _cancelNotificationId(reminderNotificationId(reminder.id));
+        if (reminder.status != 'scheduled') {
+          await _cancelNotificationId(reminderSnoozeId(reminder.id));
+        }
         _scheduledIds.remove(reminder.id);
       }
       if (_cancelEpoch != startEpoch) {
@@ -589,7 +666,7 @@ class LocalReminderNotificationService
       if (_cancelEpoch != startEpoch) {
         return;
       }
-      await _cancelAllScheduled(keepRoutines: true);
+      await _cancelAllScheduled(onlyPlanned: true);
       return;
     }
 
@@ -598,7 +675,7 @@ class LocalReminderNotificationService
       return;
     }
     if (!granted) {
-      await _cancelAllScheduled(keepRoutines: true);
+      await _cancelAllScheduled(onlyPlanned: true);
       return;
     }
 
@@ -640,9 +717,9 @@ class LocalReminderNotificationService
       _scheduledIds.remove(staleId);
     }
     for (final request in pending) {
-      final reminderId = request.payload;
+      final reminderId = ReminderPayload.parse(request.payload)?.reminderId;
       if (plannedNotificationIds.contains(request.id) ||
-          _isRoutineAlert(request) ||
+          _isSetElsewhere(request) ||
           (reminderId != null && isCancelled(reminderId))) {
         continue;
       }

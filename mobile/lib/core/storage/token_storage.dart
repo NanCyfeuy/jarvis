@@ -56,6 +56,15 @@ abstract class TokenStorage {
   Future<String?> readLastBriefingNotifiedDate();
 
   Future<void> writeLastBriefingNotifiedDate(String dateIso);
+
+  /// Remembers that the user finished a reminder from its notification. The
+  /// server may be off at that time, so it is told later.
+  Future<void> addFinishedReminder(String reminderId, DateTime time);
+
+  /// When each of them was finished, by reminder id.
+  Future<Map<String, DateTime>> readFinishedReminders();
+
+  Future<void> removeFinishedReminder(String reminderId);
 }
 
 class SecureTokenStorage implements TokenStorage {
@@ -73,6 +82,10 @@ class SecureTokenStorage implements TokenStorage {
   static const String _themeModeKey = 'jarvis_theme_mode';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
+
+  // One entry per reminder, because the app and a notification can write at the
+  // same time.
+  static const String _finishedReminderPrefix = 'jarvis_finished_reminder_';
 
   final FlutterSecureStorage _storage;
 
@@ -175,6 +188,29 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeLastBriefingNotifiedDate(String dateIso) =>
       _storage.write(key: _lastBriefingNotifiedDateKey, value: dateIso);
+
+  @override
+  Future<void> addFinishedReminder(String reminderId, DateTime time) =>
+      _storage.write(
+        key: '$_finishedReminderPrefix$reminderId',
+        value: time.toUtc().toIso8601String(),
+      );
+
+  @override
+  Future<Map<String, DateTime>> readFinishedReminders() async {
+    final entries = await _storage.readAll();
+    return <String, DateTime>{
+      for (final MapEntry(:key, :value) in entries.entries)
+        if (key.startsWith(_finishedReminderPrefix))
+          key.substring(_finishedReminderPrefix.length): ?DateTime.tryParse(
+            value,
+          ),
+    };
+  }
+
+  @override
+  Future<void> removeFinishedReminder(String reminderId) =>
+      _storage.delete(key: '$_finishedReminderPrefix$reminderId');
 }
 
 class MemoryTokenStorage implements TokenStorage {
@@ -285,5 +321,21 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeLastBriefingNotifiedDate(String dateIso) async {
     _lastBriefingNotifiedDate = dateIso;
+  }
+
+  final Map<String, DateTime> _finishedReminders = <String, DateTime>{};
+
+  @override
+  Future<void> addFinishedReminder(String reminderId, DateTime time) async {
+    _finishedReminders[reminderId] = time;
+  }
+
+  @override
+  Future<Map<String, DateTime>> readFinishedReminders() async =>
+      Map<String, DateTime>.of(_finishedReminders);
+
+  @override
+  Future<void> removeFinishedReminder(String reminderId) async {
+    _finishedReminders.remove(reminderId);
   }
 }

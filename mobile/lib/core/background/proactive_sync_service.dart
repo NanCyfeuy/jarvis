@@ -6,6 +6,7 @@ import 'package:workmanager/workmanager.dart';
 import '../models/domain_models.dart';
 import '../network/api_models.dart';
 import '../network/jarvis_api_client.dart';
+import '../notifications/reminder_actions.dart';
 import '../notifications/reminder_notification_service.dart';
 import '../on_device/on_device_server.dart';
 import '../storage/token_storage.dart';
@@ -148,6 +149,7 @@ Future<ProactiveSyncOutcome> _syncRemindersAndBriefing({
   }
 
   try {
+    await applyFinishedReminders(storage, apiClient);
     final remindersDecoded = await apiClient.getJson('/api/v1/reminders');
     final reminders = _parseReminders(remindersDecoded);
     await notificationScheduler.syncReminders(

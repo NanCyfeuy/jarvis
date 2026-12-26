@@ -65,6 +65,8 @@ class JarvisApiClient {
                 : const Duration(seconds: 65));
 
   final TokenStorage _storage;
+
+  TokenStorage get storage => _storage;
   final http.Client _httpClient;
   final bool _ownsHttpClient;
   final VoidCallback? _onSessionExpired;
