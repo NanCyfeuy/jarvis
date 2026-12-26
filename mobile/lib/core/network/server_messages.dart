@@ -23,6 +23,8 @@ const _indonesian = <String, String>{
   'CATEGORY_EXISTS': 'Kategori dengan nama ini sudah ada.',
   'CATEGORY_IN_USE': 'Kategori ini masih dipakai.',
   'CATEGORY_NOT_FOUND': 'Kategori ini sudah tidak ada.',
+  'CLASS_END_BEFORE_START': 'Jam selesai harus setelah jam mulai.',
+  'CLASS_NOT_FOUND': 'Kuliah ini sudah tidak ada.',
   'CONVERSATION_NOT_FOUND': 'Percakapan ini sudah tidak ada.',
   'DATE_OUT_OF_RANGE': 'Tanggal ini terlalu jauh.',
   'DRIVE_FILE_NOT_FOUND': 'Berkas ini tidak ada di Google Drive.',

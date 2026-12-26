@@ -2,6 +2,7 @@ from app.core.database import Base
 from app.models.autonomy import ActionProposal, AuditLog
 from app.models.base import TimestampMixin, generate_uuid, utcnow
 from app.models.briefing import DailyBriefing
+from app.models.class_schedule import WeeklyClass
 from app.models.conversation import Conversation, Message
 from app.models.finance import (
     FinanceBudget,
@@ -46,6 +47,7 @@ __all__ = [
     "TimestampMixin",
     "User",
     "UserPreference",
+    "WeeklyClass",
     "generate_uuid",
     "utcnow",
 ]

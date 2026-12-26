@@ -78,6 +78,16 @@ Future<void> handleReminderAction(
   }
 }
 
+/// Counts how often the user touched the notification of a class while the app
+/// was running. When it was not, the app opens on Today by itself.
+final ValueNotifier<int> openedClassAlerts = ValueNotifier<int>(0);
+
+void onNotificationOpened(NotificationResponse response) {
+  if (response.payload?.startsWith(kClassAlertPayloadPrefix) ?? false) {
+    openedClassAlerts.value++;
+  }
+}
+
 abstract class ReminderNotificationScheduler {
   Future<void> initialize();
 
@@ -104,6 +114,9 @@ abstract class ReminderNotificationScheduler {
 
   /// Replaces the alarms of all habits, and asks for permission to ring.
   Future<void> setHabitAlerts(List<RepeatingAlert> alerts);
+
+  /// Replaces the alarms of all classes, and asks for permission to ring.
+  Future<void> setClassAlerts(List<RepeatingAlert> alerts);
 
   Future<ReminderNotificationPermissionStatus> refreshPermissionStatus();
 
@@ -137,6 +150,7 @@ class LocalReminderNotificationService
   static const String _briefingChannelId = 'jarvis_briefings';
   static const String _routineChannelId = 'jarvis_routines';
   static const String _habitChannelId = 'jarvis_habits';
+  static const String _classChannelId = 'jarvis_classes';
 
   static String get _reminderTitle => tr('Reminder', 'Pengingat');
   static NotificationDetails get _reminderDetails => NotificationDetails(
@@ -217,6 +231,7 @@ class LocalReminderNotificationService
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         ),
+        onDidReceiveNotificationResponse: onNotificationOpened,
         onDidReceiveBackgroundNotificationResponse: onReminderAction,
       );
     } on MissingPluginException {
@@ -484,6 +499,7 @@ class LocalReminderNotificationService
   bool _isSetElsewhere(PendingNotificationRequest request) =>
       _belongsTo(request, kRoutineAlertPayloadPrefix) ||
       _belongsTo(request, kHabitAlertPayloadPrefix) ||
+      _belongsTo(request, kClassAlertPayloadPrefix) ||
       (ReminderPayload.parse(request.payload)?.isSnoozed ?? false);
 
   @override
@@ -515,6 +531,24 @@ class LocalReminderNotificationService
       channelDescription: tr(
         'Reminds you of your habits',
         'Mengingatkan kebiasaan Anda',
+      ),
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+    askPermission: true,
+  );
+
+  @override
+  Future<void> setClassAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
+    alerts,
+    prefix: kClassAlertPayloadPrefix,
+    body: tr('Your class starts soon', 'Kuliah Anda segera mulai'),
+    channel: AndroidNotificationDetails(
+      _classChannelId,
+      tr('Classes', 'Kuliah'),
+      channelDescription: tr(
+        'Reminds you of your classes',
+        'Mengingatkan jadwal kuliah Anda',
       ),
       importance: Importance.high,
       priority: Priority.high,
@@ -562,15 +596,20 @@ class LocalReminderNotificationService
         return;
       }
       await _plugin.zonedSchedule(
-        id: reminderNotificationId('${alert.payload}:${alert.weekday}'),
+        id: reminderNotificationId(
+          '${alert.payload}:'
+          '${alert.repeats ? alert.weekday : alert.firstTime.toIso8601String()}',
+        ),
         scheduledDate: alert.firstTime,
         notificationDetails: NotificationDetails(android: channel),
         androidScheduleMode: scheduleMode,
-        matchDateTimeComponents: alert.weekday == null
+        matchDateTimeComponents: !alert.repeats
+            ? null
+            : alert.weekday == null
             ? DateTimeComponents.time
             : DateTimeComponents.dayOfWeekAndTime,
         title: alert.name,
-        body: body,
+        body: alert.body ?? body,
         payload: alert.payload,
       );
     }
@@ -807,6 +846,7 @@ class InMemoryReminderNotificationScheduler
       <({String title, String body, String? payload})>[];
   List<RepeatingAlert> routineAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> habitAlerts = const <RepeatingAlert>[];
+  List<RepeatingAlert> classAlerts = const <RepeatingAlert>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -841,6 +881,10 @@ class InMemoryReminderNotificationScheduler
   @override
   Future<void> setHabitAlerts(List<RepeatingAlert> alerts) async =>
       habitAlerts = alerts;
+
+  @override
+  Future<void> setClassAlerts(List<RepeatingAlert> alerts) async =>
+      classAlerts = alerts;
 
   @override
   Future<ReminderNotificationPermissionStatus>

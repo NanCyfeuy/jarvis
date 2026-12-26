@@ -5,7 +5,7 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Upgrading from 0.8.0
-- **Server:** migration `0009` adds habits and new fields of a task.
+- **Server:** migration `0009` adds habits and new fields of a task, and `0010` the weekly classes.
 
 ### Added
 - **Habits API:** habits with their days of the week, a reminder time, a mark per day, and the current and best streak. A habit is part of requests to an AI provider only when it is shared (`share_with_ai`).
@@ -15,6 +15,8 @@ All notable changes to JARVIS are documented in this file.
 - **To-dos in the app:** a tab of its own for small things, written in one line, for today or for *Someday*. Finished ones leave the list the next day and stay in the history.
 - **Task filters:** status, course, date given, and three orders. The app remembers the last choice. Search also finds finished tasks.
 - **A page for each task** with its course, date given, deadline, priority, reminder, note and steps.
+- **Class schedule:** the classes of the week are entered once, on one or more days, with a place, a note, a reminder up to an hour before, and the last day of the term. They appear on Today and in the week between the calendar events, also without a connected calendar. Their courses are offered in tasks, the daily summary counts them, and JARVIS can answer what classes a day has.
+- **Classes API:** `/api/v1/classes`, and the read-only assistant tool `list_classes`.
 
 ### Changed
 - **Tasks:** three states in one touch of the circle, coloured courses, and groups by deadline, with the tasks without a deadline last.

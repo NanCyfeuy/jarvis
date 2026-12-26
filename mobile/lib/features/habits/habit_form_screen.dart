@@ -5,6 +5,7 @@ import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/weekday_picker.dart';
 import 'habit_labels.dart';
 import 'habits_controller.dart';
 
@@ -222,13 +223,11 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
         AppCard(
           title: tr('Days', 'Hari'),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Row(
-                children: [
-                  for (var weekday = 1; weekday <= 7; weekday++)
-                    Expanded(child: _buildDay(context, weekday)),
-                ],
+            WeekdayPicker(
+              keyPrefix: 'habit_weekday',
+              selected: _weekdays,
+              onTap: (weekday) => setState(
+                () => _weekdays.remove(weekday) || _weekdays.add(weekday),
               ),
             ),
           ],
@@ -283,45 +282,6 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
             style: textTheme.bodyMedium?.copyWith(color: tokens.semanticDanger),
           ),
       ],
-    );
-  }
-
-  Widget _buildDay(BuildContext context, int weekday) {
-    final tokens = context.jarvis;
-    final isOn = _weekdays.contains(weekday);
-    return Semantics(
-      label: weekdayName(weekday),
-      button: true,
-      selected: isOn,
-      excludeSemantics: true,
-      child: InkResponse(
-        key: Key('habit_weekday_$weekday'),
-        radius: 24,
-        onTap: () => setState(
-          () => isOn ? _weekdays.remove(weekday) : _weekdays.add(weekday),
-        ),
-        child: SizedBox(
-          height: 48,
-          child: Center(
-            child: Container(
-              width: 42,
-              height: 42,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isOn ? tokens.brandAccent : null,
-                border: isOn ? null : Border.all(color: tokens.borderStrong),
-              ),
-              child: Text(
-                weekdayShort(weekday),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: isOn ? tokens.brandOnAccent : tokens.textPrimary,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

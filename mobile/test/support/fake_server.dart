@@ -56,6 +56,27 @@ Map<String, dynamic> habitJson(
   'done_days': done.map(isoDay).toList(),
 };
 
+Map<String, dynamic> classJson(
+  String id,
+  String course,
+  int weekday, {
+  String start = '08:00',
+  String end = '09:40',
+  String? place,
+  int? remind,
+  DateTime? until,
+}) => {
+  'id': id,
+  'course': course,
+  'weekday': weekday,
+  'start_time': start,
+  'end_time': end,
+  'place': place,
+  'note': null,
+  'remind_minutes': remind,
+  'until': until == null ? null : isoDay(until),
+};
+
 /// Answers with [bodies] and keeps every request that changes something.
 class FakeServer {
   final Map<String, Object> bodies = {};

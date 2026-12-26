@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
+import '../../core/models/class_item.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/failure_card.dart';
+import '../classes/class_labels.dart';
+import '../classes/classes_controller.dart';
+import '../classes/classes_screen.dart';
+import '../tasks/task_labels.dart';
 import 'calendar_event_sheet.dart';
 import 'calendar_labels.dart';
 import 'calendar_week_controller.dart';
@@ -15,11 +22,15 @@ class CalendarWeekScreen extends StatefulWidget {
   const CalendarWeekScreen({
     super.key,
     required this.apiClient,
+    this.classesController,
     this.now,
     this.openUrl = openInExternalApp,
   });
 
   final JarvisApiClient apiClient;
+
+  /// Without it, only the events are shown.
+  final ClassesController? classesController;
   final DateTime Function()? now;
   final OpenExternalUrl openUrl;
 
@@ -29,6 +40,14 @@ class CalendarWeekScreen extends StatefulWidget {
 
 class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
   late final CalendarWeekController _controller;
+
+  List<ClassItem> get _classes =>
+      widget.classesController?.classes ?? const <ClassItem>[];
+
+  Future<void> _refresh() => Future.wait<void>([
+    _controller.load(),
+    ?widget.classesController?.load(),
+  ]);
 
   @override
   void initState() {
@@ -54,10 +73,13 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
       body: SafeArea(
         top: false,
         child: ListenableBuilder(
-          listenable: _controller,
+          listenable: Listenable.merge([
+            _controller,
+            widget.classesController,
+          ]),
           builder: (context, _) => RefreshIndicator(
             color: tokens.brandAccent,
-            onRefresh: _controller.load,
+            onRefresh: _refresh,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
@@ -68,7 +90,14 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [_header(context), ..._content(context)],
+                children: [
+                  _header(context),
+                  if (widget.classesController case final classes?) ...[
+                    const SizedBox(height: 4),
+                    _classesRow(context, classes),
+                  ],
+                  ..._content(context),
+                ],
               ),
             ),
           ),
@@ -119,6 +148,24 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     );
   }
 
+  /// Leads to the page where the classes are entered.
+  Widget _classesRow(BuildContext context, ClassesController classes) {
+    final count = classes.current.length;
+    return AppCard(
+      children: [
+        ValueRow(
+          key: const Key('calendar_classes'),
+          icon: LucideIcons.graduationCap,
+          label: tr('Class schedule', 'Jadwal kuliah'),
+          value: count == 0
+              ? tr('Add', 'Isi')
+              : tr('$count a week', '$count per minggu'),
+          onTap: () => openClasses(context, classes),
+        ),
+      ],
+    );
+  }
+
   Widget _weekButton(
     String key,
     String tooltip,
@@ -145,6 +192,9 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     final eventsError = _controller.eventsError;
     final conflictsError = _controller.conflictsError;
     final connected = events?.connected ?? true;
+    final hasDays =
+        (events?.connected ?? false) ||
+        _classes.any((item) => !item.isEnded(_controller.weekStart));
     const gap = SizedBox(height: JarvisSpacing.sectionGap);
 
     Widget note(String text) => Text(
@@ -176,8 +226,20 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
           onRetry: _controller.retryConflicts,
         ),
       ],
+      if (hasDays) ...[
+        if (events?.warning?.trim().isNotEmpty ?? false) ...[
+          gap,
+          note(events!.warning!.trim()),
+        ],
+        if ((events?.items.length ?? 0) >= calendarEventLimit) ...[
+          gap,
+          note(tr('Only the first $calendarEventLimit events are shown', 'Hanya $calendarEventLimit acara pertama yang ditampilkan')),
+        ],
+        for (final day in weekDays(_controller.weekStart))
+          _day(context, day, events),
+      ],
       if (events == null) ...[
-        if (eventsError == null) ...[
+        if (eventsError == null && !hasDays) ...[
           const SizedBox(height: 48),
           Center(
             child: CircularProgressIndicator(semanticsLabel: tr('Loading', 'Memuat')),
@@ -196,17 +258,6 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
           textAlign: TextAlign.center,
           style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
         ),
-      ] else ...[
-        if (events.warning?.trim().isNotEmpty ?? false) ...[
-          gap,
-          note(events.warning!.trim()),
-        ],
-        if (events.items.length >= calendarEventLimit) ...[
-          gap,
-          note(tr('Only the first $calendarEventLimit events are shown', 'Hanya $calendarEventLimit acara pertama yang ditampilkan')),
-        ],
-        for (final day in weekDays(_controller.weekStart))
-          _day(context, day, events.items),
       ],
     ];
   }
@@ -214,18 +265,17 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
   Widget _day(
     BuildContext context,
     DateTime day,
-    List<CalendarEventItem> items,
+    CalendarEventsSnapshot? events,
   ) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
-    final events = items.where((event) => event.isOn(day)).toList()
-      ..sort((a, b) {
-        if (a.allDay != b.allDay) {
-          return a.allDay ? -1 : 1;
-        }
-        final byStart = a.start.compareTo(b.start);
-        return byStart != 0 ? byStart : a.summary.compareTo(b.summary);
-      });
+    final schedule = scheduleOf(
+      day,
+      (events?.items ?? const <CalendarEventItem>[]).where(
+        (event) => event.isOn(day),
+      ),
+      _classes,
+    );
     String two(int value) => value.toString().padLeft(2, '0');
 
     return Padding(
@@ -243,12 +293,18 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          if (events.isEmpty)
+          if (schedule.isEmpty)
             Text(
-              tr('No events', 'Tidak ada acara'),
+              events?.connected ?? false
+                  ? tr('No events', 'Tidak ada acara')
+                  : tr('No classes', 'Tidak ada kuliah'),
               style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
             ),
-          for (final event in events) _event(context, day, event),
+          for (final (:event, :lesson) in schedule)
+            if (event != null)
+              _event(context, day, event)
+            else if (lesson != null)
+              _lesson(context, lesson),
         ],
       ),
     );
@@ -285,8 +341,74 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     final textTheme = Theme.of(context).textTheme;
     final location = event.location?.trim() ?? '';
     final overlaps = _overlapLines(day, event);
-    final radius = BorderRadius.circular(JarvisRadii.card);
 
+    return _entry(
+      context,
+      time: dayTimeLabel(event, day),
+      onTap: () =>
+          showCalendarEventSheet(context, event, openUrl: widget.openUrl),
+      children: [
+        Text(
+          event.summary,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.bodyMedium?.copyWith(
+            color: tokens.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (location.isNotEmpty) ..._place(context, location),
+        for (final line in [
+          ...overlaps.take(_overlapLineLimit),
+          if (overlaps.length > _overlapLineLimit)
+            tr('+${overlaps.length - _overlapLineLimit} more', '+${overlaps.length - _overlapLineLimit} lagi'),
+        ]) ...[
+          const SizedBox(height: 4),
+          Text(
+            line,
+            style: textTheme.bodySmall?.copyWith(
+              color: tokens.semanticWarning,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _lesson(BuildContext context, ClassItem lesson) {
+    final place = lesson.place ?? '';
+    return _entry(
+      context,
+      time: formatClassTime(lesson),
+      onTap: () => openClassForm(context, widget.classesController!, lesson),
+      children: [
+        HueTag(lesson.course, courseHue(lesson.course)),
+        if (place.isNotEmpty) ..._place(context, place),
+      ],
+    );
+  }
+
+  List<Widget> _place(BuildContext context, String place) => [
+    const SizedBox(height: 2),
+    Text(
+      place,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: context.jarvis.textMuted),
+    ),
+  ];
+
+  /// The card of an event or a class.
+  Widget _entry(
+    BuildContext context, {
+    required String time,
+    required VoidCallback onTap,
+    required List<Widget> children,
+  }) {
+    final tokens = context.jarvis;
+    final radius = BorderRadius.circular(JarvisRadii.card);
     return Padding(
       padding: const EdgeInsets.only(bottom: JarvisSpacing.buttonGap),
       child: Material(
@@ -297,11 +419,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
         ),
         child: InkWell(
           borderRadius: radius,
-          onTap: () => showCalendarEventSheet(
-            context,
-            event,
-            openUrl: widget.openUrl,
-          ),
+          onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               minHeight: JarvisSpacing.minTouchTarget,
@@ -312,46 +430,14 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    dayTimeLabel(event, day),
-                    style: textTheme.labelSmall?.copyWith(
+                    time,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: tokens.brandAccent,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    event.summary,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: tokens.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (location.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      location,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textMuted,
-                      ),
-                    ),
-                  ],
-                  for (final line in [
-                    ...overlaps.take(_overlapLineLimit),
-                    if (overlaps.length > _overlapLineLimit)
-                      tr('+${overlaps.length - _overlapLineLimit} more', '+${overlaps.length - _overlapLineLimit} lagi'),
-                  ]) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      line,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.semanticWarning,
-                      ),
-                    ),
-                  ],
+                  ...children,
                 ],
               ),
             ),

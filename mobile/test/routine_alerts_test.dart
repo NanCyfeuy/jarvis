@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/background/proactive_sync_service.dart';
+import 'package:jarvis_mobile/core/models/class_item.dart';
 import 'package:jarvis_mobile/core/models/domain_models.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
@@ -206,6 +207,47 @@ void main() {
       await service.setRoutineAlerts(plan([_routine('b')]));
       await service.cancelAllReminders();
       expect(pending, isEmpty, reason: 'signing out removes every alarm');
+    });
+
+    test('of a class with a last day ring once and are replaced', () async {
+      final service = LocalReminderNotificationService();
+      // The plugin compares the alarms with the real clock.
+      final today = DateTime.now().toUtc();
+      List<RepeatingAlert> planClass(DateTime? until) => planClassAlerts(
+        [
+          ClassItem(
+            id: 'c1',
+            course: 'Physics',
+            weekday: today.weekday,
+            start: 8 * 60,
+            end: 9 * 60,
+            place: 'Lab 2',
+            remindMinutes: 15,
+            until: until,
+          ),
+        ],
+        'UTC',
+        today,
+      );
+      await service.setClassAlerts(
+        planClass(DateTime(today.year, today.month, today.day + 21)),
+      );
+      expect(pending.length, inInclusiveRange(3, 4));
+      for (final alarm in pending.values) {
+        expect(alarm['matchDateTimeComponents'], isNull);
+        expect(alarm['title'], 'Physics');
+        expect(alarm['body'], 'Starts at 08:00 · Lab 2');
+      }
+
+      await service.syncReminders(const []);
+      await service.setHabitAlerts(const []);
+      expect(pending, isNotEmpty, reason: 'only a new plan replaces them');
+
+      await service.setClassAlerts(planClass(null));
+      expect(
+        pending.values.single['matchDateTimeComponents'],
+        DateTimeComponents.dayOfWeekAndTime.index,
+      );
     });
 
     test('need the permission', () async {
