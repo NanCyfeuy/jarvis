@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
+import '../../core/models/domain_models.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'activity_controllers.dart';
 import 'add_entry_sheet.dart';
 import 'finance_controller.dart';
@@ -31,9 +35,9 @@ class MonthBar extends StatelessWidget {
       children: [
         IconButton(
           key: Key('${keyPrefix}_month_prev'),
-          tooltip: 'Previous month',
+          tooltip: tr('Previous month', 'Bulan sebelumnya'),
           onPressed: () => onShift(-1),
-          icon: const Icon(Icons.chevron_left),
+          icon: const Icon(LucideIcons.chevronLeft),
         ),
         Expanded(
           child: Text(
@@ -44,9 +48,9 @@ class MonthBar extends StatelessWidget {
         ),
         IconButton(
           key: Key('${keyPrefix}_month_next'),
-          tooltip: 'Next month',
+          tooltip: tr('Next month', 'Bulan berikutnya'),
           onPressed: () => onShift(1),
-          icon: const Icon(Icons.chevron_right),
+          icon: const Icon(LucideIcons.chevronRight),
         ),
       ],
     );
@@ -74,7 +78,7 @@ class RetryMessage extends StatelessWidget {
         OutlinedButton(
           key: retryKey,
           onPressed: onRetry,
-          child: const Text('Try again'),
+          child: Text(tr('Try again', 'Coba lagi')),
         ),
       ],
     );
@@ -102,7 +106,7 @@ class EntryRow extends StatelessWidget {
         return wallet.name;
       }
     }
-    return 'Unknown wallet';
+    return tr('Unknown wallet', 'Dompet tidak dikenal');
   }
 
   @override
@@ -114,23 +118,20 @@ class EntryRow extends StatelessWidget {
       TimeOfDay.fromDateTime(entry.time),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    final date = entry.time.year == DateTime.now().year
-        ? localizations.formatShortMonthDay(entry.time)
-        : localizations.formatShortDate(entry.time);
-    final time = showDate ? '$date · $clock' : clock;
+    final time = showDate
+        ? '${formatDay(DateUtils.dateOnly(entry.time))} · $clock'
+        : clock;
     final transaction = entry.transaction;
     final transfer = entry.transfer;
 
-    final Color iconBackground;
-    final IconData icon;
+    final Widget icon;
     final String title;
     final String subtitle;
     final String amount;
-    var amountColor = tokens.textPrimary;
+    Color? amountColor;
     if (transaction != null) {
       final category = categoryFor(finance.categories, transaction.category);
-      iconBackground = apiColor(category.color, tokens.bgSurfaceRaised);
-      icon = categoryIconData(category.icon);
+      icon = ApiBubble(categoryIconData(category.icon), category.color);
       title = transaction.description;
       subtitle = '${_walletName(transaction.walletId)} · $time';
       final isIncome = transaction.txType == 'income';
@@ -142,8 +143,7 @@ class EntryRow extends StatelessWidget {
         amountColor = tokens.semanticSuccess;
       }
     } else {
-      iconBackground = tokens.bgSurfaceRaised;
-      icon = Icons.swap_horiz;
+      icon = const IconBubble(LucideIcons.arrowLeftRight, JarvisHue.grey);
       title =
           '${_walletName(transfer!.fromWalletId)} → '
           '${_walletName(transfer.toWalletId)}';
@@ -157,7 +157,7 @@ class EntryRow extends StatelessWidget {
         transaction.recurringId != null &&
         transaction.recurringId!.isNotEmpty;
 
-    return InkWell(
+    return AppRow(
       onTap: () => showFinanceSheet<void>(
         context,
         (_) => AddEntrySheet(
@@ -166,87 +166,73 @@ class EntryRow extends StatelessWidget {
           transfer: transfer,
         ),
       ),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(
-          horizontal: JarvisSpacing.screenHorizontal,
-          vertical: 10,
-        ),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: iconBackground,
-                child: Icon(icon, size: 18, color: onApiColor(iconBackground)),
-              ),
-              const SizedBox(width: JarvisSpacing.sectionGap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyMedium,
-                    ),
-                    Row(
-                      children: [
-                        if (isRecurring) ...[
-                          Semantics(
-                            container: true,
-                            label: 'Recurring transaction',
-                            excludeSemantics: true,
-                            child: Tooltip(
-                              message: 'Recurring',
-                              child: Icon(
-                                Icons.repeat,
-                                key: Key('tx_recurring_${transaction.id}'),
-                                size: 14,
-                                color: tokens.brandAccent,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        Expanded(
-                          child: Text(
-                            subtitle,
-                            maxLines: showDate ? 2 : 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: tokens.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+      leading: icon,
+      title: title,
+      subtitleWidget: Row(
+        children: [
+          if (isRecurring) ...[
+            Semantics(
+              container: true,
+              label: tr('Recurring transaction', 'Transaksi rutin'),
+              excludeSemantics: true,
+              child: Tooltip(
+                message: tr('Recurring', 'Rutin'),
+                child: Icon(
+                  LucideIcons.repeat,
+                  key: Key('tx_recurring_${transaction.id}'),
+                  size: 14,
+                  color: tokens.brandAccent,
                 ),
               ),
-              const SizedBox(width: JarvisSpacing.buttonGap),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: constraints.maxWidth * 0.45,
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    amount,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: amountColor,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
+            const SizedBox(width: 4),
+          ],
+          Expanded(
+            child: Text(
+              subtitle,
+              maxLines: showDate ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall,
+            ),
           ),
+        ],
+      ),
+      trailing: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          amount,
+          style: textTheme.bodyLarge?.copyWith(
+            color: amountColor,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How much of a budget is used.
+class BudgetBar extends StatelessWidget {
+  const BudgetBar({super.key, required this.budget});
+
+  final FinanceBudgetStatusItem budget;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(JarvisRadii.pill),
+      child: LinearProgressIndicator(
+        value: (budget.percentUsed / 100).clamp(0.0, 1.0),
+        minHeight: 6,
+        backgroundColor: tokens.borderSubtle,
+        valueColor: AlwaysStoppedAnimation<Color>(
+          budget.isOverBudget
+              ? tokens.semanticDanger
+              : budget.percentUsed >= 80
+              ? tokens.semanticWarning
+              : tokens.brandAccent,
         ),
       ),
     );

@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'activity_controllers.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
 
-/// Short form for a calendar cell, for example `45K` or `1.2M`.
+/// Short form for a calendar cell, for example `45K` or `1,2jt`.
 String compactAmount(double amount) {
-  const units = ['', 'K', 'M', 'B', 'T'];
+  final units = appLanguage.value == AppLanguage.id
+      ? const ['', 'rb', 'jt', 'M', 'T']
+      : const ['', 'K', 'M', 'B', 'T'];
   var value = amount.abs();
   var unit = 0;
   while (unit < units.length - 1 && value >= 999.95) {
@@ -18,7 +22,8 @@ String compactAmount(double amount) {
   }
   final text = value.toStringAsFixed(1);
   final short = text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
-  return '${amount < 0 ? '-' : ''}$short${units[unit]}';
+  final digits = tr(short, short.replaceAll('.', ','));
+  return '${amount < 0 ? '-' : ''}$digits${units[unit]}';
 }
 
 class CalendarView extends StatefulWidget {
@@ -182,19 +187,28 @@ class _CalendarViewState extends State<CalendarView> {
               if (!_calendar.hasDayEntries && _calendar.isLoadingDay)
                 const LinearProgressIndicator(),
               if (_calendar.hasDayEntries && entries.isEmpty)
-                const Text('No transactions on this day.'),
+                Text(tr('No transactions on this day.', 'Tidak ada transaksi di hari ini.')),
             ],
           ),
         ),
       ),
-      SliverList.builder(
-        itemCount: entries.length,
-        itemBuilder: (context, index) => EntryRow(
-          key: Key('calendar_tx_${entries[index].transaction!.id}'),
-          entry: entries[index],
-          finance: widget.controller,
+      if (entries.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: AppCard(
+              dividerIndent: 54,
+              children: [
+                for (final entry in entries)
+                  EntryRow(
+                    key: Key('calendar_tx_${entry.transaction!.id}'),
+                    entry: entry,
+                    finance: widget.controller,
+                  ),
+              ],
+            ),
+          ),
         ),
-      ),
     ];
   }
 }
@@ -249,7 +263,7 @@ class _Totals extends StatelessWidget {
             _total(
               context,
               'income',
-              'Income',
+              tr('Income', 'Pemasukan'),
               formatMoney(data.totalIncome, data.currency),
               tokens.semanticSuccess,
             ),
@@ -257,7 +271,7 @@ class _Totals extends StatelessWidget {
             _total(
               context,
               'expense',
-              'Expense',
+              tr('Expense', 'Pengeluaran'),
               formatMoney(data.totalExpense, data.currency),
               tokens.textPrimary,
             ),
@@ -265,7 +279,7 @@ class _Totals extends StatelessWidget {
             _total(
               context,
               'net',
-              'Net',
+              tr('Net', 'Selisih'),
               signedMoney(data.net, data.currency),
               tokens.textPrimary,
             ),

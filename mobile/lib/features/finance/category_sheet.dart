@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import 'activity_controllers.dart';
@@ -90,7 +91,7 @@ class _CategorySheetState extends State<CategorySheet> {
                     if (entries == null && _list.isLoading)
                       const LinearProgressIndicator(),
                     if (entries != null && entries.isEmpty)
-                      const Text('No transactions in this period.'),
+                      Text(tr('No transactions in this period.', 'Tidak ada transaksi di periode ini.')),
                   ],
                 ),
               ),

@@ -1,3 +1,6 @@
+import '../l10n.dart';
+
+/// `IDR 1,240,000.50` in English, `Rp1.240.000,50` in Indonesian.
 String formatMoney(double amount, String currency) {
   final trimmedCurrency = currency.trim();
   if (!amount.isFinite) {
@@ -13,12 +16,15 @@ String formatMoney(double amount, String currency) {
   for (var i = 0; i < intPart.length; i++) {
     final remaining = intPart.length - i;
     if (i > 0 && remaining % 3 == 0) {
-      buffer.write(',');
+      buffer.write(tr(',', '.'));
     }
     buffer.write(intPart[i]);
   }
-  final formatted = parts.length > 1 ? '$buffer.${parts[1]}' : '$buffer';
+  final formatted = parts.length > 1 ? '$buffer${tr('.', ',')}${parts[1]}' : '$buffer';
   final prefix = isNegative ? '-' : '';
+  if (trimmedCurrency == 'IDR' && appLanguage.value == AppLanguage.id) {
+    return '${prefix}Rp$formatted';
+  }
   return trimmedCurrency.isNotEmpty
       ? '$prefix$trimmedCurrency $formatted'
       : '$prefix$formatted';

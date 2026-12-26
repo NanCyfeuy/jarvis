@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'add_entry_sheet.dart';
 import 'budgets_screen.dart';
 import 'calendar_view.dart';
@@ -11,14 +14,17 @@ import 'finance_ui.dart';
 import 'goals_screen.dart';
 import 'recurring_screen.dart';
 import 'statistics_view.dart';
+import 'summary_view.dart';
 import 'transactions_view.dart';
 import 'wallets_view.dart';
 
-enum FinanceEntryPoint { transactions, addSheet, budgets, goals }
+enum FinanceEntryPoint { summary, transactions, addSheet, budgets, goals }
 
-enum _FinanceMenuAction { categories, budgets, goals, recurring, exportCsv }
+enum _FinanceView { summary, transactions, statistics, wallets }
 
-/// Full-screen Finance section with its own bottom menu.
+enum _FinancePage { calendar, categories, budgets, goals, recurring, exportCsv }
+
+/// The Money page of the main menu.
 class FinanceShell extends StatefulWidget {
   const FinanceShell({
     super.key,
@@ -32,32 +38,25 @@ class FinanceShell extends StatefulWidget {
   final CsvShareCallback? shareCsvFile;
 
   @override
-  State<FinanceShell> createState() => _FinanceShellState();
+  State<FinanceShell> createState() => FinanceShellState();
 }
 
-class _FinanceShellState extends State<FinanceShell> {
-  int _view = 0;
+class FinanceShellState extends State<FinanceShell> {
+  _FinanceView _view = _FinanceView.summary;
+
+  /// Views load when they are first shown, and are then kept.
+  final Set<_FinanceView> _visited = <_FinanceView>{};
 
   @override
   void initState() {
     super.initState();
     widget.controller.load();
-    if (widget.initialEntry == FinanceEntryPoint.addSheet) {
+    if (widget.initialEntry == FinanceEntryPoint.transactions) {
+      _view = _FinanceView.transactions;
+    } else if (widget.initialEntry != FinanceEntryPoint.summary) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          _openAddSheet();
-        }
-      });
-    } else if (widget.initialEntry == FinanceEntryPoint.budgets) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _openMenuAction(_FinanceMenuAction.budgets);
-        }
-      });
-    } else if (widget.initialEntry == FinanceEntryPoint.goals) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _openMenuAction(_FinanceMenuAction.goals);
+          open(widget.initialEntry);
         }
       });
     }
@@ -71,6 +70,24 @@ class _FinanceShellState extends State<FinanceShell> {
     }
   }
 
+  /// Shows a part of the page, or opens what belongs to it.
+  void open(FinanceEntryPoint entry) {
+    switch (entry) {
+      case FinanceEntryPoint.summary:
+        _show(_FinanceView.summary);
+      case FinanceEntryPoint.transactions:
+        _show(_FinanceView.transactions);
+      case FinanceEntryPoint.addSheet:
+        _openAddSheet();
+      case FinanceEntryPoint.budgets:
+        _openPage(_FinancePage.budgets);
+      case FinanceEntryPoint.goals:
+        _openPage(_FinancePage.goals);
+    }
+  }
+
+  void _show(_FinanceView view) => setState(() => _view = view);
+
   void _openAddSheet() {
     showFinanceSheet<void>(
       context,
@@ -78,20 +95,19 @@ class _FinanceShellState extends State<FinanceShell> {
     );
   }
 
-  void _openMenuAction(_FinanceMenuAction action) {
-    final Widget screen = switch (action) {
-      _FinanceMenuAction.categories => CategoriesScreen(
-        controller: widget.controller,
+  void _openPage(_FinancePage page) {
+    final controller = widget.controller;
+    final Widget screen = switch (page) {
+      _FinancePage.calendar => Scaffold(
+        appBar: SubPageBar(title: tr('Money calendar', 'Kalender keuangan')),
+        body: CalendarView(controller: controller),
       ),
-      _FinanceMenuAction.budgets => BudgetsScreen(
-        controller: widget.controller,
-      ),
-      _FinanceMenuAction.goals => GoalsScreen(controller: widget.controller),
-      _FinanceMenuAction.recurring => RecurringScreen(
-        controller: widget.controller,
-      ),
-      _FinanceMenuAction.exportCsv => ExportCsvScreen(
-        controller: widget.controller,
+      _FinancePage.categories => CategoriesScreen(controller: controller),
+      _FinancePage.budgets => BudgetsScreen(controller: controller),
+      _FinancePage.goals => GoalsScreen(controller: controller),
+      _FinancePage.recurring => RecurringScreen(controller: controller),
+      _FinancePage.exportCsv => ExportCsvScreen(
+        controller: controller,
         shareFile: widget.shareCsvFile,
       ),
     };
@@ -100,52 +116,102 @@ class _FinanceShellState extends State<FinanceShell> {
 
   @override
   Widget build(BuildContext context) {
+    _visited.add(_view);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Finance'),
-        actions: [
-          PopupMenuButton<_FinanceMenuAction>(
-            key: const Key('finance_menu'),
-            tooltip: 'More Finance options',
-            onSelected: _openMenuAction,
-            itemBuilder: (_) => const [
-              PopupMenuItem<_FinanceMenuAction>(
-                key: Key('finance_menu_categories'),
-                value: _FinanceMenuAction.categories,
-                child: Text('Categories'),
-              ),
-              PopupMenuItem<_FinanceMenuAction>(
-                key: Key('finance_menu_budgets'),
-                value: _FinanceMenuAction.budgets,
-                child: Text('Budgets'),
-              ),
-              PopupMenuItem<_FinanceMenuAction>(
-                key: Key('finance_menu_goals'),
-                value: _FinanceMenuAction.goals,
-                child: Text('Savings goals'),
-              ),
-              PopupMenuItem<_FinanceMenuAction>(
-                key: Key('finance_menu_recurring'),
-                value: _FinanceMenuAction.recurring,
-                child: Text('Recurring'),
-              ),
-              PopupMenuItem<_FinanceMenuAction>(
-                key: Key('finance_menu_export'),
-                value: _FinanceMenuAction.exportCsv,
-                child: Text('Export CSV'),
-              ),
-            ],
-          ),
-        ],
+      floatingActionButton: FloatingActionButton(
+        key: const Key('finance_nav_add'),
+        heroTag: null,
+        tooltip: tr('Add transaction', 'Tambah transaksi'),
+        onPressed: _openAddSheet,
+        child: const Icon(LucideIcons.plus),
       ),
-      body: ListenableBuilder(
-        listenable: widget.controller,
-        builder: (context, _) => _buildBody(context),
-      ),
-      bottomNavigationBar: _FinanceNavBar(
-        selected: _view,
-        onSelected: (view) => setState(() => _view = view),
-        onAdd: _openAddSheet,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageTitle(
+              tr('Money', 'Keuangan'),
+              actions: [
+                IconButton(
+                  key: const Key('finance_nav_calendar'),
+                  tooltip: tr('Calendar', 'Kalender'),
+                  onPressed: () => _openPage(_FinancePage.calendar),
+                  icon: const Icon(LucideIcons.calendarDays, size: 22),
+                ),
+                PopupMenuButton<_FinancePage>(
+                  key: const Key('finance_menu'),
+                  tooltip: tr('More', 'Lainnya'),
+                  icon: const Icon(LucideIcons.ellipsisVertical, size: 22),
+                  onSelected: _openPage,
+                  itemBuilder: (_) => [
+                    for (final (id, page, label) in [
+                      (
+                        'budgets',
+                        _FinancePage.budgets,
+                        tr('Budgets', 'Anggaran'),
+                      ),
+                      (
+                        'goals',
+                        _FinancePage.goals,
+                        tr('Savings goals', 'Target tabungan'),
+                      ),
+                      (
+                        'recurring',
+                        _FinancePage.recurring,
+                        tr('Recurring', 'Transaksi rutin'),
+                      ),
+                      (
+                        'categories',
+                        _FinancePage.categories,
+                        tr('Categories', 'Kategori'),
+                      ),
+                      (
+                        'export',
+                        _FinancePage.exportCsv,
+                        tr('Export CSV', 'Ekspor CSV'),
+                      ),
+                    ])
+                      PopupMenuItem<_FinancePage>(
+                        key: Key('finance_menu_$id'),
+                        value: page,
+                        child: Text(label),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            PageTabs(
+              tabs: [
+                (
+                  key: const Key('finance_nav_summary'),
+                  label: tr('Summary', 'Ringkasan'),
+                ),
+                (
+                  key: const Key('finance_nav_transactions'),
+                  label: tr('Transactions', 'Transaksi'),
+                ),
+                (
+                  key: const Key('finance_nav_statistics'),
+                  label: tr('Charts', 'Grafik'),
+                ),
+                (
+                  key: const Key('finance_nav_wallets'),
+                  label: tr('Wallets', 'Dompet'),
+                ),
+              ],
+              selected: _view.index,
+              onSelect: (index) => _show(_FinanceView.values[index]),
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: ListenableBuilder(
+                listenable: widget.controller,
+                builder: (context, _) => _buildBody(context),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -175,28 +241,35 @@ class _FinanceShellState extends State<FinanceShell> {
           ),
         Expanded(
           child: IndexedStack(
-            index: _view,
+            index: _view.index,
             sizing: StackFit.expand,
             children: [
-              TransactionsView(
-                key: ValueKey(('transactions', controller)),
-                controller: controller,
-              ),
-              CalendarView(
-                key: ValueKey(('calendar', controller)),
-                controller: controller,
-              ),
-              StatisticsView(
-                key: ValueKey(('statistics', controller)),
-                controller: controller,
-              ),
-              WalletsView(controller: controller),
+              for (final view in _FinanceView.values)
+                _visited.contains(view)
+                    ? KeyedSubtree(
+                        key: ValueKey((view, controller)),
+                        child: _buildView(view),
+                      )
+                    : const SizedBox.shrink(),
             ],
           ),
         ),
       ],
     );
   }
+
+  Widget _buildView(_FinanceView view) => switch (view) {
+    _FinanceView.summary => SummaryView(
+      controller: widget.controller,
+      onOpenBudgets: () => _openPage(_FinancePage.budgets),
+      onOpenTransactions: () => _show(_FinanceView.transactions),
+    ),
+    _FinanceView.transactions => TransactionsView(
+      controller: widget.controller,
+    ),
+    _FinanceView.statistics => StatisticsView(controller: widget.controller),
+    _FinanceView.wallets => WalletsView(controller: widget.controller),
+  };
 }
 
 class _LoadError extends StatelessWidget {
@@ -218,165 +291,6 @@ class _LoadError extends StatelessWidget {
           child: const Text('Try again'),
         ),
       ],
-    );
-  }
-}
-
-class _FinanceNavBar extends StatelessWidget {
-  const _FinanceNavBar({
-    required this.selected,
-    required this.onSelected,
-    required this.onAdd,
-  });
-
-  static const double _raise = 16;
-  static const double _addSize = 56;
-
-  final int selected;
-  final ValueChanged<int> onSelected;
-  final VoidCallback onAdd;
-
-  Widget _item(int view, String id, String label, IconData icon) {
-    return Expanded(
-      child: _NavItem(
-        key: Key('finance_nav_$id'),
-        label: label,
-        icon: icon,
-        selected: selected == view,
-        onTap: () => onSelected(view),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    return SizedBox(
-      height: JarvisSpacing.navBarHeight + _raise + bottomInset,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            top: _raise,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tokens.bgNav,
-                border: Border(top: BorderSide(color: tokens.borderSubtle)),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            top: _raise,
-            bottom: bottomInset,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _item(
-                    0,
-                    'transactions',
-                    'Transactions',
-                    Icons.receipt_long_outlined,
-                  ),
-                  _item(
-                    1,
-                    'calendar',
-                    'Calendar',
-                    Icons.calendar_month_outlined,
-                  ),
-                  const Expanded(child: SizedBox.shrink()),
-                  _item(2, 'statistics', 'Statistics', Icons.pie_chart_outline),
-                  _item(
-                    3,
-                    'wallets',
-                    'Wallets',
-                    Icons.account_balance_wallet_outlined,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: SizedBox.square(
-              dimension: _addSize,
-              child: IconButton.filled(
-                key: const Key('finance_nav_add'),
-                tooltip: 'Add transaction',
-                onPressed: onAdd,
-                style: IconButton.styleFrom(
-                  backgroundColor: tokens.brandAccent,
-                  foregroundColor: tokens.brandOnAccent,
-                ),
-                icon: const Icon(Icons.add, size: 28),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NavItem extends StatelessWidget {
-  const _NavItem({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 56,
-              height: 30,
-              decoration: BoxDecoration(
-                color: selected ? tokens.brandAccentContainer : null,
-                borderRadius: BorderRadius.circular(JarvisRadii.pill),
-              ),
-              child: Icon(
-                icon,
-                size: 20,
-                color: selected
-                    ? tokens.brandOnAccentContainer
-                    : tokens.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? tokens.textPrimary : tokens.textSecondary,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

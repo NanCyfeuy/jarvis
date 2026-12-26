@@ -57,7 +57,7 @@ class JarvisShell extends StatefulWidget {
   State<JarvisShell> createState() => _JarvisShellState();
 }
 
-/// Places of the pages in the main menu. Finance opens above the menu.
+/// Places of the pages in the main menu.
 enum _Tab { today, tasks, chat, habits, finance }
 
 class _JarvisShellState extends State<JarvisShell> {
@@ -68,15 +68,29 @@ class _JarvisShellState extends State<JarvisShell> {
   late HabitsController _habits;
   late ProfileController _profile;
 
+  /// Null until the Money page is opened for the first time.
+  FinanceController? _finance;
+  final GlobalKey<FinanceShellState> _financePage =
+      GlobalKey<FinanceShellState>();
+
   /// The page of each kind that is open above the menu.
   final Map<_PageKind, Route<void>> _pages = <_PageKind, Route<void>>{};
   bool _editingCreated = false;
+
+  /// The route that holds the menu.
+  ModalRoute<Object?>? _route;
   String? _savedLanguage;
 
   @override
   void initState() {
     super.initState();
     _initTabControllers();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
   }
 
   void _initTabControllers() {
@@ -167,12 +181,39 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _disposeTabControllers() {
     widget.onQuickVoiceHost?.call(null);
-    _closePages();
-    _home.dispose();
-    _chat.dispose();
-    _tasks.dispose();
-    _habits.dispose();
-    _profile.dispose();
+    final controllers = <ChangeNotifier>[
+      _home,
+      _chat,
+      _tasks,
+      _habits,
+      _profile,
+      ?_finance,
+    ];
+    _finance = null;
+    _pages.clear();
+    final route = _route;
+    // Open pages still use the controllers while this frame is built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route != null) {
+        _removePagesAbove(route);
+      }
+      for (final controller in controllers) {
+        controller.dispose();
+      }
+    });
+  }
+
+  /// Takes the pages away at once: one that slides out would be built again.
+  void _removePagesAbove(ModalRoute<Object?> route) {
+    final navigator = route.navigator;
+    while (navigator != null && route.isActive && !route.isCurrent) {
+      late Route<Object?> top;
+      navigator.popUntil((other) {
+        top = other;
+        return true;
+      });
+      navigator.removeRoute(top);
+    }
   }
 
   @override
@@ -287,27 +328,12 @@ class _JarvisShellState extends State<JarvisShell> {
     }
   }
 
-  void _openFinance({
-    FinanceEntryPoint entry = FinanceEntryPoint.transactions,
-  }) {
-    if (_pages.containsKey(_PageKind.finance)) {
-      return;
-    }
-    _leaveChat();
-    final finance = FinanceController(
-      apiClient: widget.authController.apiClient,
-      onWorkspaceMutated: () => _home.load(),
-    );
-    final home = _home;
-    _openPage(
-      _PageKind.finance,
-      (_) => FinanceShell(controller: finance, initialEntry: entry),
-      onClosed: () {
-        finance.dispose();
-        if (mounted && identical(home, _home)) {
-          home.load();
-        }
-      },
+  void _openFinance(FinanceEntryPoint entry) {
+    _closePages();
+    _select(_Tab.finance);
+    // The page is built with this frame when it was never open before.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _financePage.currentState?.open(entry),
     );
   }
 
@@ -336,16 +362,15 @@ class _JarvisShellState extends State<JarvisShell> {
     (_) => OverviewScreen(
       controller: _home,
       onScanReceipt: _scanReceipt,
-      onOpenFinance: (entry) => _openFinance(entry: entry),
+      onOpenFinance: _openFinance,
     ),
   );
 
   /// Opens a page above the menu, unless it is open already.
   void _openPage(
     _PageKind kind,
-    WidgetBuilder builder, {
-    VoidCallback? onClosed,
-  }) {
+    WidgetBuilder builder,
+  ) {
     if (_pages.containsKey(kind)) {
       return;
     }
@@ -357,7 +382,6 @@ class _JarvisShellState extends State<JarvisShell> {
       if (identical(_pages[kind], route)) {
         _pages.remove(kind);
       }
-      onClosed?.call();
     });
   }
 
@@ -371,21 +395,17 @@ class _JarvisShellState extends State<JarvisShell> {
     }
   }
 
-  /// Closes the pages above the menu, with everything on top of them. They
-  /// belong to the session, which can go away while they are open.
+  /// Closes everything above the menu. It belongs to the session, which can go
+  /// away while a page or a sheet is open.
   void _closePages() {
-    final routes = _pages.values.toList(growable: false);
     _pages.clear();
-    if (routes.isEmpty) {
+    final route = _route;
+    if (route == null) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final route in routes.reversed) {
-        final navigator = route.navigator;
-        if (navigator != null && route.isActive) {
-          navigator.popUntil((other) => identical(other, route));
-          navigator.removeRoute(route);
-        }
+      if (route.isActive) {
+        route.navigator?.popUntil((other) => identical(other, route));
       }
     });
   }
@@ -424,6 +444,14 @@ class _JarvisShellState extends State<JarvisShell> {
                   onEditCreated: _editCreated,
                 ),
                 HabitsScreen(controller: _habits),
+                if (_finance case final finance?)
+                  FinanceShell(
+                    key: _financePage,
+                    controller: finance,
+                    initialEntry: FinanceEntryPoint.summary,
+                  )
+                else
+                  const SizedBox.shrink(),
               ],
             ),
           ),
@@ -468,8 +496,15 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _select(_Tab tab) {
     if (tab == _Tab.finance) {
-      _openFinance();
-      return;
+      final finance = _finance;
+      if (finance != null) {
+        finance.refresh();
+      } else {
+        _finance = FinanceController(
+          apiClient: widget.authController.apiClient,
+          onWorkspaceMutated: () => _home.load(),
+        );
+      }
     }
     if (tab != _Tab.chat) {
       _leaveChat();
@@ -479,4 +514,4 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 }
 
-enum _PageKind { finance, calendar, settings, overview }
+enum _PageKind { calendar, settings, overview }

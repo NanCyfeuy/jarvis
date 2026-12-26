@@ -84,27 +84,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Finance opens full screen and back returns to the same tab', (
+  testWidgets('Money is a page of the menu and loads when it is opened', (
     tester,
   ) async {
     await pumpShell(tester);
-    await tap(tester, menuEntry('Tasks'));
-    expect(selectedDestination(tester), 1);
+    expect(find.byType(FinanceShell, skipOffstage: false), findsNothing);
 
     await tap(tester, menuEntry('Money'));
     expect(find.byType(FinanceShell), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
-    expect(find.byKey(const Key('finance_nav_wallets')), findsOneWidget);
+    expect(selectedDestination(tester), 4);
+    expect(find.byKey(const Key('summary_spent')), findsOneWidget);
 
-    await tap(tester, find.byType(BackButton));
-    expect(find.byType(FinanceShell), findsNothing);
-    expect(selectedDestination(tester), 1);
-
+    // A second visit asks the server again.
+    await tap(tester, menuEntry('Tasks'));
+    final before = summaryRequests;
     await tap(tester, menuEntry('Money'));
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byType(FinanceShell), findsNothing);
-    expect(selectedDestination(tester), 1);
+    expect(summaryRequests, greaterThan(before));
   });
 
   testWidgets('Settings open above the menu and back returns', (tester) async {
@@ -144,7 +139,7 @@ void main() {
     await tester.showKeyboard(field);
     expect(tester.testTextInput.isVisible, isTrue);
     await tap(tester, menuEntry('Money'));
-    await tap(tester, find.byType(BackButton));
+    await tap(tester, menuEntry('JARVIS'));
     expect(selectedDestination(tester), 2);
     expect(tester.testTextInput.isVisible, isFalse);
 

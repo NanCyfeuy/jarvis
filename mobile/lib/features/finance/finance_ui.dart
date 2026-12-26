@@ -1,25 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
 
-const walletTypes = <String, String>{
-  'cash': 'Cash',
-  'bank': 'Bank',
-  'ewallet': 'E-wallet',
-  'savings': 'Savings',
-  'investment': 'Investment',
-  'other': 'Other',
+Map<String, String> get walletTypes => <String, String>{
+  'cash': tr('Cash', 'Tunai'),
+  'bank': tr('Bank', 'Bank'),
+  'ewallet': tr('E-wallet', 'E-wallet'),
+  'savings': tr('Savings', 'Tabungan'),
+  'investment': tr('Investment', 'Investasi'),
+  'other': tr('Other', 'Lainnya'),
 };
 
 const walletIcons = <String, IconData>{
-  'wallet': Icons.account_balance_wallet_outlined,
-  'cash': Icons.payments_outlined,
-  'bank': Icons.account_balance_outlined,
-  'card': Icons.credit_card_outlined,
-  'phone': Icons.phone_android_outlined,
-  'savings': Icons.savings_outlined,
-  'investment': Icons.trending_up,
-  'business': Icons.storefront_outlined,
+  'wallet': LucideIcons.wallet,
+  'cash': LucideIcons.banknote,
+  'bank': LucideIcons.landmark,
+  'card': LucideIcons.creditCard,
+  'phone': LucideIcons.smartphone,
+  'savings': LucideIcons.piggyBank,
+  'investment': LucideIcons.trendingUp,
+  'business': LucideIcons.store,
 };
 
 const walletColors = <String>[
@@ -34,43 +36,43 @@ const walletColors = <String>[
 ];
 
 const categoryPickerIcons = <String, IconData>{
-  'category': Icons.category_outlined,
-  'restaurant': Icons.restaurant_outlined,
-  'transport': Icons.directions_bus_outlined,
-  'bills': Icons.receipt_long_outlined,
-  'shopping': Icons.shopping_bag_outlined,
-  'health': Icons.favorite_outline,
-  'entertainment': Icons.movie_outlined,
-  'salary': Icons.payments_outlined,
-  'pets': Icons.pets_outlined,
-  'home': Icons.home_outlined,
-  'coffee': Icons.coffee_outlined,
-  'travel': Icons.flight_outlined,
-  'education': Icons.school_outlined,
-  'gift': Icons.card_giftcard_outlined,
-  'fitness': Icons.fitness_center_outlined,
-  'subscriptions': Icons.subscriptions_outlined,
-  'work': Icons.work_outline,
-  'savings': Icons.savings_outlined,
+  'category': LucideIcons.shapes,
+  'restaurant': LucideIcons.utensils,
+  'transport': LucideIcons.bus,
+  'bills': LucideIcons.receipt,
+  'shopping': LucideIcons.shoppingBag,
+  'health': LucideIcons.heartPulse,
+  'entertainment': LucideIcons.clapperboard,
+  'salary': LucideIcons.banknote,
+  'pets': LucideIcons.pawPrint,
+  'home': LucideIcons.house,
+  'coffee': LucideIcons.coffee,
+  'travel': LucideIcons.plane,
+  'education': LucideIcons.graduationCap,
+  'gift': LucideIcons.gift,
+  'fitness': LucideIcons.dumbbell,
+  'subscriptions': LucideIcons.tvMinimalPlay,
+  'work': LucideIcons.briefcase,
+  'savings': LucideIcons.piggyBank,
 };
 
 const _categoryIcons = <String, IconData>{
   ...categoryPickerIcons,
-  'food': Icons.restaurant_outlined,
+  'food': LucideIcons.utensils,
   // Names the server gives its built-in categories.
-  'directions_car': Icons.directions_bus_outlined,
-  'receipt_long': Icons.receipt_long_outlined,
-  'shopping_bag': Icons.shopping_bag_outlined,
-  'medical_services': Icons.favorite_outline,
-  'movie': Icons.movie_outlined,
-  'payments': Icons.payments_outlined,
+  'directions_car': LucideIcons.bus,
+  'receipt_long': LucideIcons.receipt,
+  'shopping_bag': LucideIcons.shoppingBag,
+  'medical_services': LucideIcons.heartPulse,
+  'movie': LucideIcons.clapperboard,
+  'payments': LucideIcons.banknote,
 };
 
 IconData walletIconData(String name) =>
-    walletIcons[name] ?? Icons.account_balance_wallet_outlined;
+    walletIcons[name] ?? LucideIcons.wallet;
 
 IconData categoryIconData(String name) =>
-    _categoryIcons[name] ?? Icons.category_outlined;
+    _categoryIcons[name] ?? LucideIcons.shapes;
 
 Color apiColor(String hex, Color fallback) {
   if (hex.length != 7 || !hex.startsWith('#')) {
@@ -80,20 +82,68 @@ Color apiColor(String hex, Color fallback) {
   return value == null ? fallback : Color(0xFF000000 | value);
 }
 
+/// Icon on a light tint of a colour taken from the API.
+class ApiBubble extends StatelessWidget {
+  const ApiBubble(this.icon, this.hex, {super.key, this.size = 40});
+
+  final IconData icon;
+  final String hex;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = apiColor(hex, context.jarvis.textSecondary);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tone = HSLColor.fromColor(color);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          color.withValues(alpha: isDark ? 0.28 : 0.16),
+          context.jarvis.bgSurface,
+        ),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        icon,
+        size: size / 2,
+        color: tone
+            .withLightness(
+              isDark
+                  ? tone.lightness.clamp(0.74, 1.0)
+                  : tone.lightness.clamp(0.0, 0.34),
+            )
+            .toColor(),
+      ),
+    );
+  }
+}
+
 /// Readable foreground for a background taken from the API.
 Color onApiColor(Color background) =>
     ThemeData.estimateBrightnessForColor(background) == Brightness.dark
     ? JarvisTokens.light.bgSurface
     : JarvisTokens.light.textPrimary;
 
-/// Parses `1500`, `1,500`, or `1500.50`. Returns `null` for anything else.
+final _englishAmount = RegExp(r'^-?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$');
+final _indonesianAmount = RegExp(r'^-?(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$');
+
+/// Parses an amount as it is written in the language of the app: `1,500.50` or
+/// `1.500,50`. A form without separators of thousands works in both. Returns
+/// null for anything else.
 double? parseAmount(String input) {
   final text = input.trim();
-  final pattern = RegExp(r'^-?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$');
-  if (!pattern.hasMatch(text)) {
+  final String plain;
+  if (appLanguage.value == AppLanguage.id && _indonesianAmount.hasMatch(text)) {
+    plain = text.replaceAll('.', '').replaceAll(',', '.');
+  } else if (_englishAmount.hasMatch(text) &&
+      (appLanguage.value == AppLanguage.en || !text.contains(','))) {
+    plain = text.replaceAll(',', '');
+  } else {
     return null;
   }
-  final value = double.tryParse(text.replaceAll(',', ''));
+  final value = double.tryParse(plain);
   if (value == null || value.abs() >= 1e12) {
     return null;
   }
@@ -220,9 +270,10 @@ class OptionChip extends StatelessWidget {
       labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
         color: selected ? tokens.brandOnAccentContainer : tokens.textPrimary,
       ),
-      side: BorderSide(
-        color: selected ? tokens.brandAccent : tokens.borderStrong,
-      ),
+      shape: const StadiumBorder(),
+      side: selected
+          ? BorderSide.none
+          : BorderSide(color: tokens.borderStrong),
       onSelected: (_) => onSelected(),
     );
   }

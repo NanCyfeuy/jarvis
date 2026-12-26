@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
 
 enum _CategoryAction { edit, delete }
 
-const _categoryKinds = <String, String>{
-  'expense': 'Expense',
-  'income': 'Income',
-  'both': 'Both',
+Map<String, String> get _categoryKinds => <String, String>{
+  'expense': tr('Expense', 'Pengeluaran'),
+  'income': tr('Income', 'Pemasukan'),
+  'both': tr('Both', 'Keduanya'),
 };
 
 /// Lists Finance categories and lets the user create, edit, and delete custom ones.
@@ -64,17 +67,17 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: dialogContext.jarvis.bgSurface,
-        title: const Text('Delete category'),
-        content: Text('Delete "${category.name}"?'),
+        title: Text(tr('Delete category', 'Hapus kategori')),
+        content: Text(tr('Delete "${category.name}"?', 'Hapus "${category.name}"?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           FilledButton(
             key: const Key('category_delete_confirm'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
+            child: Text(tr('Delete', 'Hapus')),
           ),
         ],
       ),
@@ -119,7 +122,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Widget _buildRow(BuildContext context, FinanceCategoryItem category) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
-    final bg = apiColor(category.color, tokens.bgSurfaceRaised);
     final kindLabel = _categoryKinds[category.kind] ?? category.kind;
     return Container(
       key: Key('category_row_${category.key}'),
@@ -133,15 +135,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: bg,
-            child: Icon(
-              categoryIconData(category.icon),
-              size: 18,
-              color: onApiColor(bg),
-            ),
-          ),
+          ApiBubble(categoryIconData(category.icon), category.color),
           const SizedBox(width: JarvisSpacing.sectionGap),
           Expanded(
             child: Column(
@@ -178,10 +172,9 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                           borderRadius: BorderRadius.circular(
                             JarvisRadii.pill,
                           ),
-                          border: Border.all(color: tokens.borderSubtle),
-                        ),
+                                          ),
                         child: Text(
-                          'Built-in',
+                          tr('Built-in', 'Bawaan'),
                           style: textTheme.labelSmall?.copyWith(
                             color: tokens.textSecondary,
                           ),
@@ -195,19 +188,19 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           if (!category.isBuiltin && category.id != null)
             PopupMenuButton<_CategoryAction>(
               key: Key('category_menu_${category.key}'),
-              tooltip: 'Category options',
+              tooltip: tr('Category options', 'Pilihan kategori'),
               enabled: !_busy,
               onSelected: (action) => _onAction(category, action),
               itemBuilder: (_) => [
                 PopupMenuItem<_CategoryAction>(
                   key: Key('category_edit_${category.key}'),
                   value: _CategoryAction.edit,
-                  child: const Text('Edit'),
+                  child: Text(tr('Edit', 'Ubah')),
                 ),
                 PopupMenuItem<_CategoryAction>(
                   key: Key('category_delete_${category.key}'),
                   value: _CategoryAction.delete,
-                  child: const Text('Delete'),
+                  child: Text(tr('Delete', 'Hapus')),
                 ),
               ],
             ),
@@ -220,14 +213,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Categories'),
+      appBar: SubPageBar(title: tr('Categories', 'Kategori'),
         actions: [
           TextButton.icon(
             key: const Key('categories_add_btn'),
             onPressed: _busy ? null : () => _openForm(),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add'),
+            icon: const Icon(LucideIcons.plus, size: 18),
+            label: Text(tr('Add', 'Tambah')),
           ),
         ],
       ),
@@ -261,7 +253,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       4,
                     ),
                     child: Text(
-                      'Custom',
+                      tr('Custom', 'Buatan sendiri'),
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: tokens.textSecondary,
                       ),
@@ -277,7 +269,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     4,
                   ),
                   child: Text(
-                    'Built-in (read-only)',
+                    tr('Built-in (read-only)', 'Bawaan (tidak bisa diubah)'),
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: tokens.textSecondary,
                     ),
@@ -340,7 +332,7 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
     }
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = 'Enter a category name.');
+      setState(() => _error = tr('Enter a category name.', 'Isi nama kategori.'));
       return;
     }
     setState(() {
@@ -389,16 +381,16 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
     final tokens = context.jarvis;
     final isNew = widget.category == null;
     return SheetBody(
-      title: isNew ? 'New category' : 'Edit category',
+      title: isNew ? tr('New category', 'Kategori baru') : tr('Edit category', 'Ubah kategori'),
       children: [
         TextField(
           key: const Key('category_form_name'),
           controller: _name,
           inputFormatters: [LengthLimitingTextInputFormatter(64)],
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Name'),
+          decoration: InputDecoration(labelText: tr('Name', 'Nama')),
         ),
-        const FieldLabel('Kind'),
+        FieldLabel(tr('Kind', 'Jenis')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
@@ -411,7 +403,7 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
               ),
           ],
         ),
-        const FieldLabel('Icon'),
+        FieldLabel(tr('Icon', 'Ikon')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
@@ -434,14 +426,14 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
               ),
           ],
         ),
-        const FieldLabel('Color'),
+        FieldLabel(tr('Color', 'Warna')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
             for (var i = 0; i < walletColors.length; i++)
               _ColorSwatch(
                 key: Key('category_form_color_$i'),
-                label: 'Color ${i + 1}',
+                label: tr('Color ${i + 1}', 'Warna ${i + 1}'),
                 color: apiColor(walletColors[i], tokens.brandAccent),
                 selected: _color.toUpperCase() == walletColors[i],
                 onTap: () => setState(() => _color = walletColors[i]),
@@ -453,7 +445,7 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
         FilledButton(
           key: const Key('category_form_save'),
           onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Saving…' : 'Save'),
+          child: Text(_saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan')),
         ),
       ],
     );
@@ -487,15 +479,15 @@ class _MoveCategorySheetState extends State<_MoveCategorySheet> {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     return SheetBody(
-      title: 'Category in use',
+      title: tr('Category in use', 'Kategori masih dipakai'),
       children: [
         Text(
-          'Choose another category to receive the transactions, budgets, and recurring rules from "${widget.source.name}".',
+          tr('Choose another category to receive the transactions, budgets, and recurring rules from "${widget.source.name}".', 'Pilih kategori lain untuk menerima transaksi, anggaran, dan transaksi rutin dari "${widget.source.name}".'),
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
         ),
-        const FieldLabel('Move to'),
+        FieldLabel(tr('Move to', 'Pindahkan ke')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
@@ -516,7 +508,7 @@ class _MoveCategorySheetState extends State<_MoveCategorySheet> {
           onPressed: _selectedKey == null
               ? null
               : () => Navigator.of(context).pop(_selectedKey),
-          child: const Text('Move & Delete'),
+          child: Text(tr('Move & Delete', 'Pindahkan & hapus')),
         ),
       ],
     );
@@ -554,7 +546,7 @@ class _ColorSwatch extends StatelessWidget {
               height: 32,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               child: selected
-                  ? Icon(Icons.check, size: 18, color: onApiColor(color))
+                  ? Icon(LucideIcons.check, size: 18, color: onApiColor(color))
                   : null,
             ),
           ),

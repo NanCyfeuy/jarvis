@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
@@ -515,12 +516,13 @@ void main() {
 
       const views = [
         ('finance_nav_transactions', 'finance_menu_categories', 'Categories'),
-        ('finance_nav_calendar', 'finance_menu_budgets', 'Budgets'),
+        ('finance_nav_summary', 'finance_menu_budgets', 'Budgets'),
         ('finance_nav_statistics', 'finance_menu_recurring', 'Recurring'),
         ('finance_nav_wallets', 'finance_menu_export', 'Export CSV'),
       ];
 
       for (final (navKey, menuKey, title) in views) {
+        await tester.ensureVisible(find.byKey(Key(navKey)));
         await tester.tap(find.byKey(Key(navKey)));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('finance_menu')));
@@ -689,7 +691,7 @@ void main() {
       expect(find.text('Food'), findsOneWidget);
       expect(find.text('124%'), findsOneWidget);
       expect(find.textContaining('Over budget'), findsOneWidget);
-      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget);
 
       // Create budget: category picked from list (no free-text category field), rejects invalid limit.
       await tester.tap(find.byKey(const Key('budgets_add_btn')));
@@ -1100,9 +1102,18 @@ void main() {
       server.summaryExpense = 888000.0;
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.pageBack();
+      Future<void> backToOverview() async {
+        await tester.tap(find.byKey(const Key('nav_today')));
+        await tester.pumpAndSettle();
+        await openOverview(tester);
+        await tester.ensureVisible(find.byKey(const Key('home_finance_card')));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byKey(const Key('nav_finance')));
       await tester.pumpAndSettle();
       expect(find.text('IDR 888,000'), findsOneWidget);
+      await backToOverview();
 
       // + Record button opens Finance with AddEntrySheet open.
       await tester.tap(find.byKey(const Key('home_finance_add_btn')));
@@ -1110,8 +1121,7 @@ void main() {
       expect(find.text('Add transaction'), findsOneWidget);
       Navigator.of(tester.element(find.text('Add transaction'))).pop();
       await tester.pumpAndSettle();
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await backToOverview();
 
       // History button opens Finance at Transactions view.
       await tester.tap(find.byKey(const Key('home_finance_history_btn')));

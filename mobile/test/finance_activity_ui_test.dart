@@ -294,7 +294,8 @@ void main() {
     expect(inside('tx_t-lunch', 'Main Wallet'), findsOneWidget);
     expect(inside(newer, '50,000'), findsOneWidget);
     // The transfer is listed but does not change the day's total.
-    expect(inside(older, '5,000,000'), findsOneWidget);
+    // Once for the day and once in the row of the salary.
+    expect(inside(older, '+IDR 5,000,000'), findsNWidgets(2));
     expect(inside('transfer_tr-1', 'BCA'), findsOneWidget);
     expect(inside('transfer_tr-1', 'GoPay'), findsOneWidget);
     expect(key('tx_t-old'), findsNothing);

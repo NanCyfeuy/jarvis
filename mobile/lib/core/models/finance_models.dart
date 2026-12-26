@@ -1,3 +1,5 @@
+import '../l10n.dart';
+
 double _asDouble(dynamic value) {
   if (value is num) {
     return value.toDouble();
@@ -75,16 +77,32 @@ class WalletTotal {
   final double balance;
 }
 
+/// Built-in categories have a name of the server, which is in English.
+String _categoryName(String key, String name) {
+  final (en, id) = switch (key) {
+    'food' => ('Food', 'Makan'),
+    'transport' => ('Transport', 'Transportasi'),
+    'bills' => ('Bills', 'Tagihan'),
+    'shopping' => ('Shopping', 'Belanja'),
+    'health' => ('Health', 'Kesehatan'),
+    'entertainment' => ('Entertainment', 'Hiburan'),
+    'salary' => ('Salary', 'Gaji'),
+    'other' => ('Other', 'Lainnya'),
+    _ => (name, name),
+  };
+  return name == en ? tr(en, id) : name;
+}
+
 class FinanceCategoryItem {
   const FinanceCategoryItem({
     this.id,
     required this.key,
-    required this.name,
+    required String name,
     required this.kind,
     required this.icon,
     required this.color,
     required this.isBuiltin,
-  });
+  }) : _name = name;
 
   factory FinanceCategoryItem.fromJson(Map<String, dynamic> json) {
     final key = (json['key'] ?? 'other').toString();
@@ -102,11 +120,13 @@ class FinanceCategoryItem {
 
   final String? id;
   final String key;
-  final String name;
+  final String _name;
   final String kind;
   final String icon;
   final String color;
   final bool isBuiltin;
+
+  String get name => _categoryName(key, _name);
 
   bool appliesTo(String txType) => kind == txType || kind == 'both';
 }
@@ -198,13 +218,13 @@ List<T> _asList<T>(dynamic raw, T Function(Map json) fromJson) => [
 class StatsCategory {
   const StatsCategory({
     required this.key,
-    required this.name,
+    required String name,
     required this.icon,
     required this.color,
     required this.total,
     required this.count,
     required this.sharePercent,
-  });
+  }) : _name = name;
 
   factory StatsCategory.fromJson(Map json) {
     final key = (json['category'] ?? 'other').toString();
@@ -220,7 +240,8 @@ class StatsCategory {
   }
 
   final String key;
-  final String name;
+  final String _name;
+  String get name => _categoryName(key, _name);
   final String icon;
   final String color;
   final double total;

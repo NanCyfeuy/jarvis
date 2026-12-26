@@ -1,18 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'activity_controllers.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
 
-const _typeLabels = <String, String>{
-  'all': 'All',
-  'expense': 'Expense',
-  'income': 'Income',
-  'transfer': 'Transfer',
+Map<String, String> get _typeLabels => <String, String>{
+  'all': tr('All', 'Semua'),
+  'expense': tr('Expense', 'Pengeluaran'),
+  'income': tr('Income', 'Pemasukan'),
+  'transfer': tr('Transfer', 'Transfer'),
 };
 
 class TransactionsView extends StatefulWidget {
@@ -106,7 +109,7 @@ class _TransactionsViewState extends State<TransactionsView> {
               ),
               alignment: Alignment.center,
               child: Text(
-                'Searching all months',
+                tr('Searching all months', 'Mencari di semua bulan'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             )
@@ -126,16 +129,16 @@ class _TransactionsViewState extends State<TransactionsView> {
                   onChanged: _onSearchChanged,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
-                    hintText: 'Search transactions',
-                    prefixIcon: const Icon(Icons.search),
+                    hintText: tr('Search transactions', 'Cari transaksi'),
+                    prefixIcon: const Icon(LucideIcons.search),
                     suffixIcon: ValueListenableBuilder<TextEditingValue>(
                       valueListenable: _search,
                       builder: (context, value, _) => value.text.isEmpty
                           ? const SizedBox.shrink()
                           : IconButton(
-                              tooltip: 'Clear search',
+                              tooltip: tr('Clear search', 'Hapus pencarian'),
                               onPressed: _clearSearch,
-                              icon: const Icon(Icons.close),
+                              icon: const Icon(LucideIcons.x),
                             ),
                     ),
                   ),
@@ -152,8 +155,8 @@ class _TransactionsViewState extends State<TransactionsView> {
                         foregroundColor: tokens.brandOnAccentContainer,
                         side: BorderSide(color: tokens.brandAccent),
                       ),
-                icon: const Icon(Icons.filter_list, size: 18),
-                label: Text(filters == 0 ? 'Filter' : 'Filter ($filters)'),
+                icon: const Icon(LucideIcons.listFilter, size: 18),
+                label: Text(filters == 0 ? tr('Filter', 'Saring') : tr('Filter ($filters)', 'Saring ($filters)')),
               ),
             ],
           ),
@@ -201,59 +204,39 @@ class _TransactionsViewState extends State<TransactionsView> {
       if (truncated != null)
         SliverToBoxAdapter(
           child: _Note(
-            'Showing the newest ${_list.shownTransactions} of $truncated',
+            tr('Showing the newest ${_list.shownTransactions} of $truncated', 'Menampilkan ${_list.shownTransactions} terbaru dari $truncated'),
           ),
         ),
       if (_list.hasEntries && entries.isEmpty)
         SliverToBoxAdapter(
           child: _Note(
             _list.type == 'transfer' && !_list.includesTransfers
-                ? 'Transfers cannot be searched by text or category.'
-                : 'No transactions found.',
+                ? tr('Transfers cannot be searched by text or category.', 'Transfer tidak bisa dicari dengan teks atau kategori.')
+                : tr('No transactions found.', 'Tidak ada transaksi.'),
             key: const Key('tx_empty'),
           ),
         ),
       _buildList(context, entries),
-      // Space below the last row, clear of the raised add button.
-      const SliverToBoxAdapter(
-        child: SizedBox(height: JarvisSpacing.sectionGap),
-      ),
+      // Space below the last row, clear of the add button.
+      const SliverToBoxAdapter(child: SizedBox(height: 84)),
     ];
   }
 
   Widget _buildList(BuildContext context, List<ActivityEntry> entries) {
-    // Each item is a day header (the day's entries) or a single entry.
-    final items = <Object>[];
-    List<ActivityEntry>? day;
+    final days = <List<ActivityEntry>>[];
     for (final entry in entries) {
-      if (day == null || !DateUtils.isSameDay(day.first.time, entry.time)) {
-        day = <ActivityEntry>[];
-        items.add(day);
+      if (days.isEmpty ||
+          !DateUtils.isSameDay(days.last.first.time, entry.time)) {
+        days.add(<ActivityEntry>[]);
       }
-      day.add(entry);
-      items.add(entry);
+      days.last.add(entry);
     }
     return SliverList.builder(
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        if (item is ActivityEntry) {
-          final transaction = item.transaction;
-          return EntryRow(
-            key: Key(
-              transaction != null
-                  ? 'tx_${transaction.id}'
-                  : 'transfer_${item.transfer!.id}',
-            ),
-            entry: item,
-            finance: widget.controller,
-          );
-        }
-        return _DayHeader(
-          entries: item as List<ActivityEntry>,
-          showYear: _list.isSearching,
-        );
-      },
+      itemCount: days.length,
+      itemBuilder: (context, index) => _DayCard(
+        entries: days[index],
+        finance: widget.controller,
+      ),
     );
   }
 }
@@ -278,22 +261,17 @@ class _Note extends StatelessWidget {
   }
 }
 
-/// A day's date and its net per currency; transfers do not count.
-class _DayHeader extends StatelessWidget {
-  _DayHeader({required this.entries, required this.showYear})
+/// The entries of a day under its date and its net per currency; transfers do
+/// not count.
+class _DayCard extends StatelessWidget {
+  _DayCard({required this.entries, required this.finance})
     : super(key: Key('tx_day_${dateParam(entries.first.time)}'));
 
   final List<ActivityEntry> entries;
-  final bool showYear;
+  final FinanceController finance;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final localizations = MaterialLocalizations.of(context);
-    final style = Theme.of(context).textTheme.labelMedium?.copyWith(
-      color: tokens.textSecondary,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
     final nets = <String, double>{};
     for (final entry in entries) {
       final transaction = entry.transaction;
@@ -303,33 +281,31 @@ class _DayHeader extends StatelessWidget {
             (nets[transaction.currency] ?? 0) + sign * transaction.amount;
       }
     }
-    final date = entries.first.time;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        JarvisSpacing.screenHorizontal,
-        JarvisSpacing.sectionGap,
-        JarvisSpacing.screenHorizontal,
-        4,
-      ),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        spacing: JarvisSpacing.sectionGap,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: AppCard(
+        title: formatDay(DateUtils.dateOnly(entries.first.time)),
+        trailing: nets.isEmpty
+            ? null
+            : Text(
+                [
+                  for (final net in nets.entries)
+                    signedMoney(net.value, net.key),
+                ].join(' · '),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+        dividerIndent: 54,
         children: [
-          Text(
-            showYear
-                ? localizations.formatShortDate(date)
-                : localizations.formatMediumDate(date),
-            style: style,
-          ),
-          if (nets.isNotEmpty)
-            Text(
-              [
-                for (final net in nets.entries) signedMoney(net.value, net.key),
-              ].join(' · '),
-              style: style,
+          for (final entry in entries)
+            EntryRow(
+              key: Key(switch (entry.transaction) {
+                final transaction? => 'tx_${transaction.id}',
+                null => 'transfer_${entry.transfer!.id}',
+              }),
+              entry: entry,
+              finance: finance,
             ),
         ],
       ),
@@ -361,9 +337,9 @@ class _FilterSheetState extends State<_FilterSheet> {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     return SheetBody(
-      title: 'Filter',
+      title: tr('Filter', 'Saring'),
       children: [
-        const FieldLabel('Wallet'),
+        FieldLabel(tr('Wallet', 'Dompet')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
@@ -371,7 +347,7 @@ class _FilterSheetState extends State<_FilterSheet> {
               OptionChip(
                 key: Key('tx_filter_wallet_${wallet.id}'),
                 label: wallet.isArchived
-                    ? '${wallet.name} (archived)'
+                    ? tr('${wallet.name} (archived)', '${wallet.name} (diarsipkan)')
                     : wallet.name,
                 icon: walletIconData(wallet.icon),
                 iconColor: apiColor(wallet.color, tokens.brandAccent),
@@ -382,7 +358,7 @@ class _FilterSheetState extends State<_FilterSheet> {
               ),
           ],
         ),
-        const FieldLabel('Category'),
+        FieldLabel(tr('Category', 'Kategori')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
@@ -405,14 +381,14 @@ class _FilterSheetState extends State<_FilterSheet> {
         FilledButton(
           key: const Key('tx_filter_apply'),
           onPressed: () => Navigator.of(context).pop((_walletId, _category)),
-          child: const Text('Apply'),
+          child: Text(tr('Apply', 'Terapkan')),
         ),
         const SizedBox(height: JarvisSpacing.buttonGap),
         OutlinedButton(
           key: const Key('tx_filter_reset'),
           onPressed: () =>
               Navigator.of(context).pop<(String?, String?)>((null, null)),
-          child: const Text('Reset'),
+          child: Text(tr('Reset', 'Atur ulang')),
         ),
       ],
     );

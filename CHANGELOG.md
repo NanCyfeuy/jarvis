@@ -24,6 +24,7 @@ All notable changes to JARVIS are documented in this file.
 - **New look:** calmer colours with blue as the main colour, larger text, and the same cards and rows on every new page, in light and dark.
 - **Today** replaces Home: ask or speak to JARVIS, what waits for permission, the schedule, the nearest tasks, to-dos and habits.
 - **Menu:** Today, Tasks, JARVIS, Habits and Money. Settings open from the round button on Today; the daily summary, the money of the month and the routines are found there under *Summary and routines*.
+- **Money:** a summary first, with the spending of the month, what is left of the budget, the budgets that need attention and the newest entries. Transactions, statistics and wallets are tabs below the title; budgets, goals, recurring entries, categories and the export are in the menu. Amounts are written the way the chosen language writes them.
 - **Chat:** larger plain replies, one field with a photo button and a microphone that turns into the send button, and calm cards that say in plain words what JARVIS did or asks permission for. Chat and quick voice are in Indonesian too.
 - Actions that JARVIS carried out are undone or edited in the chat, no longer on the first page.
 
