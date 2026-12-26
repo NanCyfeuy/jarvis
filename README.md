@@ -8,7 +8,7 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 
 ---
 
-## Key Capabilities (`v0.7.0`)
+## Key Capabilities (`v0.8.0`)
 
 - **On-Device Mode:** the Android app can run without a server: all data stays on the phone, it works offline, and an encrypted backup file moves it to another phone. See [On-Device Mode](docs/ON_DEVICE.md).
 ### Core Intelligence & Autonomy
@@ -54,7 +54,7 @@ Jarvis/
 ├── docs/                     # Architecture, API spec, deploy guide, design assets, PRD
 ├── docker-compose.yml        # FastAPI + PostgreSQL (pgvector) production stack
 ├── render.yaml               # One-click Docker deployment blueprint
-├── CHANGELOG.md              # Release history (v0.1.0 – v0.7.0)
+├── CHANGELOG.md              # Release history (v0.1.0 – v0.8.0)
 └── .env.example              # Environment configuration template
 ```
 
