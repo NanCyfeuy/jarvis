@@ -65,6 +65,11 @@ abstract class TokenStorage {
   Future<Map<String, DateTime>> readFinishedReminders();
 
   Future<void> removeFinishedReminder(String reminderId);
+
+  /// The language the user speaks, for when the server has not answered yet.
+  Future<String?> readLanguage();
+
+  Future<void> writeLanguage(String language);
 }
 
 class SecureTokenStorage implements TokenStorage {
@@ -82,6 +87,8 @@ class SecureTokenStorage implements TokenStorage {
   static const String _themeModeKey = 'jarvis_theme_mode';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
+
+  static const String _languageKey = 'jarvis_language';
 
   // One entry per reminder, because the app and a notification can write at the
   // same time.
@@ -211,6 +218,13 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> removeFinishedReminder(String reminderId) =>
       _storage.delete(key: '$_finishedReminderPrefix$reminderId');
+
+  @override
+  Future<String?> readLanguage() => _storage.read(key: _languageKey);
+
+  @override
+  Future<void> writeLanguage(String language) =>
+      _storage.write(key: _languageKey, value: language);
 }
 
 class MemoryTokenStorage implements TokenStorage {
@@ -337,5 +351,15 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> removeFinishedReminder(String reminderId) async {
     _finishedReminders.remove(reminderId);
+  }
+
+  String? _language;
+
+  @override
+  Future<String?> readLanguage() async => _language;
+
+  @override
+  Future<void> writeLanguage(String language) async {
+    _language = language;
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -6,6 +7,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
+import '../quick_voice/quick_voice_card.dart';
 import 'account_card.dart';
 import 'audit_log_sheet.dart';
 import 'google_client_sheet.dart';
@@ -474,6 +476,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                     ],
                     const SizedBox(height: 18),
                     AccountCard(authController: auth),
+                    if (!kIsWeb &&
+                        defaultTargetPlatform == TargetPlatform.android)
+                      const QuickVoiceCard(),
                     if (auth.isOnDevice) BackupCard(authController: auth),
                     _buildFooterControls(tokens, textTheme, auth),
                   ],
