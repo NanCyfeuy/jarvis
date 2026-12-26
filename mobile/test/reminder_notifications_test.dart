@@ -142,7 +142,7 @@ void main() {
           android.alarms.values.single['platformSpecifics']! as Map<Object?, Object?>;
       expect(
         specifics['scheduleMode'],
-        exactAllowed ? 'exactAllowWhileIdle' : 'inexactAllowWhileIdle',
+        exactAllowed ? 'alarmClock' : 'inexactAllowWhileIdle',
       );
     });
   }
