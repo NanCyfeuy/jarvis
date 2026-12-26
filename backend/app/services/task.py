@@ -18,6 +18,7 @@ async def list_tasks(
     status_filter: str | None = None,
     priority: str | None = None,
     project_tag: str | None = None,
+    kind: str | None = None,
     due_before: datetime | None = None,
     overdue_only: bool = False,
     limit: int = 100,
@@ -36,6 +37,10 @@ async def list_tasks(
     if project_tag is not None:
         query = query.where(Task.project_tag == project_tag)
         count_query = count_query.where(Task.project_tag == project_tag)
+
+    if kind is not None:
+        query = query.where(Task.kind == kind)
+        count_query = count_query.where(Task.kind == kind)
 
     if overdue_only:
         now_utc = datetime.now(UTC)
@@ -90,6 +95,9 @@ async def create_task(
                 },
             )
 
+    given_on = req.given_on
+    if "given_on" not in req.model_fields_set:
+        given_on = datetime.now(await get_user_zone(db, user_id)).date()
     task = Task(
         user_id=user_id,
         title=req.title,
@@ -99,6 +107,8 @@ async def create_task(
         due_at=ensure_utc(req.due_at),
         project_tag=req.project_tag,
         parent_task_id=req.parent_task_id,
+        kind=req.kind,
+        given_on=given_on,
     )
     db.add(task)
     await db.flush()
@@ -203,7 +213,7 @@ async def update_task(
                     },
                 )
 
-    non_nullable = {"title", "status", "priority"}
+    non_nullable = {"title", "status", "priority", "kind"}
     for field_name in fields_to_set:
         val = getattr(req, field_name)
         if val is None and field_name in non_nullable:

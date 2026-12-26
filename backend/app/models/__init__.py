@@ -12,6 +12,7 @@ from app.models.finance import (
     FinanceTransfer,
     FinanceWallet,
 )
+from app.models.habit import Habit, HabitCheck
 from app.models.integration import IntegrationConnection
 from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
@@ -31,6 +32,8 @@ __all__ = [
     "FinanceTransaction",
     "FinanceTransfer",
     "FinanceWallet",
+    "Habit",
+    "HabitCheck",
     "IntegrationConnection",
     "LLMConfig",
     "Memory",

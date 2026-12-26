@@ -110,8 +110,8 @@ Identifiers share one namespace because login accepts either: an email or userna
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/v1/tasks` | Lists tasks with filters: `status`, `priority`, `project_tag`, `due_before`, `overdue_only`. |
-| `POST` | `/api/v1/tasks` | Creates a task. |
+| `GET` | `/api/v1/tasks` | Lists tasks with filters: `status`, `priority`, `project_tag`, `kind`, `due_before`, `overdue_only`. |
+| `POST` | `/api/v1/tasks` | Creates a task. `kind` is `task` (default), `todo` for a small thing, or `someday` for one without a day. `given_on` is the current day unless it is sent; `completed_at` follows `status`. |
 | `GET` | `/api/v1/tasks/{id}` | Gets single task with subtasks and linked reminders. |
 | `PATCH` | `/api/v1/tasks/{id}` | Updates fields or transitions status. |
 | `DELETE` | `/api/v1/tasks/{id}` | Deletes task (and unlinks/deletes child reminders). |
@@ -120,6 +120,13 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `GET` | `/api/v1/reminders/{id}` | Gets a single reminder, shaped like a list item including `next_occurrences`. `404 REMINDER_NOT_FOUND` when it is missing or belongs to another user. |
 | `PATCH` | `/api/v1/reminders/{id}` | Updates time, title, repeat rule, or status (`dismissed`/`completed`). |
 | `DELETE` | `/api/v1/reminders/{id}` | Deletes reminder. |
+| `GET` | `/api/v1/habits` | Lists habits with `current_streak`, `best_streak` and the done days from `start` to `end` (this week by default). |
+| `POST` | `/api/v1/habits` | Creates a habit (`name`, `icon`, `weekdays` 1–7 from Monday, `remind_time` `HH:MM` local, `share_with_ai`). |
+| `PATCH` | `/api/v1/habits/{id}` | Updates a habit. |
+| `DELETE` | `/api/v1/habits/{id}` | Deletes a habit with its marks. |
+| `PUT` / `DELETE` | `/api/v1/habits/{id}/days/{YYYY-MM-DD}` | Marks a day as done, or takes the mark away. A coming day is refused with `400 HABIT_DAY_IN_FUTURE`. |
+
+A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
 #### Repeating reminders
 
@@ -157,10 +164,12 @@ Identifiers share one namespace because login accepts either: an email or userna
 | Tool Name | Autonomy Default | Input Summary | Output / Side Effect |
 |---|---|---|---|
 | `list_tasks` | Level 0 | `status?`, `priority?`, `overdue_only?`, `limit?` | Returns matching user tasks. |
-| `create_task` | Level 4 (Undo) | `title`, `description?`, `priority?`, `due_at?`, `project_tag?` | Persists task immediately + returns undoable `action_executed`. |
+| `create_task` | Level 4 (Undo) | `title`, `description?`, `priority?`, `due_at?`, `project_tag?`, `kind?`, `given_on?` | Persists task immediately + returns undoable `action_executed`. |
 | `update_task` | Level 4 (Undo) | `task_id`, partial fields | Updates task + stores previous state in `undo_payload_json`. |
 | `delete_task` | Level 3 (Approve) | `task_id`, `reason` | Creates `pending` proposal; executes only after user approves. |
 | `propose_task_breakdown` | Level 3 (Approve) | `project_title`, `tasks[]` | Creates single batch `pending` proposal for multiple tasks. |
+| `list_habits` | Level 0 | none | Returns the habits the user shares with the assistant. |
+| `mark_habit` | Level 4 (Undo) | `habit_id`, `day?`, `done?` | Marks a shared habit as done or not done. |
 | `list_reminders` | Level 0 | `status?`, `upcoming_hours?` | Returns scheduled reminders. |
 | `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
 | `delete_reminder` | Level 3 (Approve) | `reminder_id`, `reason` | Creates `pending` proposal. |

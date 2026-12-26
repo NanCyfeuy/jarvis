@@ -6,6 +6,7 @@ from app.api.deps import CurrentUserDep, DbSessionDep
 from app.schemas.task import (
     TaskCreate,
     TaskDetailOut,
+    TaskKind,
     TaskListResponse,
     TaskOut,
     TaskPriority,
@@ -30,6 +31,7 @@ async def get_tasks(
     status: TaskStatus | None = None,
     priority: TaskPriority | None = None,
     project_tag: str | None = None,
+    kind: TaskKind | None = None,
     due_before: datetime | None = None,
     overdue_only: bool = False,
     limit: int = Query(default=100, ge=1, le=500),
@@ -40,6 +42,7 @@ async def get_tasks(
         status_filter=status,
         priority=priority,
         project_tag=project_tag,
+        kind=kind,
         due_before=due_before,
         overdue_only=overdue_only,
         limit=limit,

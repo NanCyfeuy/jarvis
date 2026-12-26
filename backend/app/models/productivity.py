@@ -1,10 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import ForeignKey, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Date, ForeignKey, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.core.database import Base
-from app.models.base import TimestampMixin, UtcDateTime, generate_uuid
+from app.models.base import TimestampMixin, UtcDateTime, generate_uuid, utcnow
 
 
 class Task(Base, TimestampMixin):
@@ -28,6 +28,20 @@ class Task(Base, TimestampMixin):
         ForeignKey("tasks.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # "task" for work with a deadline, "todo" for a small thing, "someday" for one without a day.
+    kind: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="task", server_default="task"
+    )
+    given_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+
+    @validates("status")
+    def _keep_completion_time(self, _key: str, value: str) -> str:
+        if value != "done":
+            self.completed_at = None
+        elif self.status != "done" or self.completed_at is None:
+            self.completed_at = utcnow()
+        return value
 
 
 class Reminder(Base, TimestampMixin):

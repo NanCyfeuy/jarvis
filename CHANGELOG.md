@@ -4,6 +4,13 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+### Upgrading from 0.8.0
+- **Server:** migration `0009` adds habits and new fields of a task.
+
+### Added
+- **Habits API:** habits with their days of the week, a reminder time, a mark per day, and the current and best streak. A habit is part of requests to an AI provider only when it is shared (`share_with_ai`).
+- **Tasks API:** the kinds `task`, `todo` and `someday`, the date on which a task was given, and the time at which it was finished. `someday` items are left out of what the assistant is told by default.
+
 ## [0.8.0] - 2026-12-26
 
 JARVIS can be used without opening the app: from a reminder's notification, and by voice. Reminders now also ring on phones that freeze apps in the background.

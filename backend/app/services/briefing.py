@@ -155,6 +155,7 @@ async def _collect_briefing_context(
             Task.user_id == user_id,
             Task.status.not_in(["done", "archived"]),
             Task.due_at.is_(None),
+            Task.kind != "someday",
         )
         .order_by(Task.created_at.asc())
     )

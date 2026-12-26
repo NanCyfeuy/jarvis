@@ -119,6 +119,7 @@ async def build_chat_messages(
         .where(
             Task.user_id == user_id,
             Task.status.notin_(["done", "archived", "cancelled"]),
+            Task.kind != "someday",
         )
         .order_by(Task.due_at.asc().nulls_last(), Task.priority.desc())
         .limit(5)
