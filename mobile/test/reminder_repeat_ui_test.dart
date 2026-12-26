@@ -136,6 +136,7 @@ void main() {
 
     final row = find.byKey(const Key('reminder_b'));
     await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
     // The round button can cover the end of the row.
     await tester.tapAt(tester.getTopLeft(row) + const Offset(30, 30));
     await tester.pumpAndSettle();
