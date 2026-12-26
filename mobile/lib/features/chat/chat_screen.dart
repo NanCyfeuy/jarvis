@@ -158,6 +158,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final text = _inputController.text;
     if (text.trim().isEmpty ||
         widget.controller.isStreaming ||
+        widget.controller.isLoadingMessages ||
         widget.controller.isAnalyzingImage) {
       return;
     }
@@ -579,7 +580,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             if (message.role == 'user') {
                               return _UserMessageBubble(message: message);
                             }
-                            return _AssistantMessageBlock(
+                            return AssistantMessageBlock(
                               message: message,
                               busyProposalIds:
                                   widget.controller.busyProposalIds,
@@ -883,7 +884,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       height: 44,
                       child: FilledButton(
                         key: const Key('chat_send_button'),
-                        onPressed: isComposerBusy ? null : _sendMessage,
+                        onPressed: isComposerBusy || widget.controller.isLoadingMessages ? null : _sendMessage,
                         style: FilledButton.styleFrom(
                           padding: EdgeInsets.zero,
                           shape: RoundedRectangleBorder(
@@ -1161,8 +1162,10 @@ class _UserMessageBubble extends StatelessWidget {
   }
 }
 
-class _AssistantMessageBlock extends StatelessWidget {
-  const _AssistantMessageBlock({
+/// A reply of the assistant with the actions it proposed or did.
+class AssistantMessageBlock extends StatelessWidget {
+  const AssistantMessageBlock({
+    super.key,
     required this.message,
     required this.busyProposalIds,
     required this.isSpeaking,

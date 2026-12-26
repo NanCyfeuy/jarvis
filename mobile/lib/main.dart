@@ -4,11 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/background/proactive_sync_service.dart';
+import 'core/device/quick_voice_device.dart';
 import 'core/network/jarvis_api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme.dart';
+import 'core/voice/voice_service.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_gate_screen.dart';
+import 'features/quick_voice/quick_voice_controller.dart';
+import 'features/quick_voice/quick_voice_sheet.dart';
 import 'features/shell/jarvis_shell.dart';
 
 void main() {
@@ -20,10 +24,16 @@ void main() {
 }
 
 class JarvisApp extends StatefulWidget {
-  const JarvisApp({super.key, this.authController, this.themeMode});
+  const JarvisApp({
+    super.key,
+    this.authController,
+    this.themeMode,
+    this.voiceService,
+  });
 
   final AuthController? authController;
   final ThemeMode? themeMode;
+  final VoiceInteractionService? voiceService;
 
   @override
   State<JarvisApp> createState() => _JarvisAppState();
@@ -35,6 +45,14 @@ class _JarvisAppState extends State<JarvisApp> {
   bool _ownsController = false;
   late final AppLifecycleListener _lifecycle;
 
+  // Shared by the chat and quick voice, because the phone has one recognizer.
+  late final VoiceInteractionService _voice =
+      widget.voiceService ?? DeviceVoiceInteractionService();
+  final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+  final QuickVoiceDevice _quickVoiceDevice = const QuickVoiceDevice();
+  QuickVoiceHost? _quickVoiceHost;
+  QuickVoiceController? _quickVoice;
+
   @override
   void initState() {
     super.initState();
@@ -43,9 +61,84 @@ class _JarvisAppState extends State<JarvisApp> {
       onShow: () => _controller.clearRoutineAlerts(),
     );
     _initController();
+    _controller.addListener(_checkQuickVoice);
     if (_controller.phase == AuthPhase.checking) {
       _controller.bootstrap();
     }
+    _quickVoiceDevice.listen(
+      // The navigator exists after the first frame.
+      () => WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _startQuickVoice())
+        ..ensureVisualUpdate(),
+    );
+  }
+
+  /// Listens in a sheet above whatever the app shows, also while it starts.
+  Future<void> _startQuickVoice() async {
+    final running = _quickVoice;
+    if (running != null) {
+      await running.listen();
+      return;
+    }
+    final context = _navigator.currentContext;
+    if (!mounted ||
+        context == null ||
+        _controller.phase == AuthPhase.unauthenticated) {
+      return;
+    }
+    final quickVoice = QuickVoiceController(
+      voice: _voice,
+      readLanguage: _controller.apiClient.storage.readLanguage,
+    )..setHost(_quickVoiceHost);
+    _quickVoice = quickVoice;
+    quickVoice.addListener(_checkQuickVoice);
+    FocusManager.instance.primaryFocus?.unfocus();
+    unawaited(quickVoice.listen());
+    var leaves = false;
+    var opensChat = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => QuickVoiceSheet(
+        controller: quickVoice,
+        onDone: () {
+          leaves = true;
+          Navigator.of(context).pop();
+        },
+        onOpenChat: () {
+          opensChat = true;
+          Navigator.of(context).pop();
+        },
+      ),
+    );
+    _quickVoice = null;
+    final openChat = quickVoice.host?.openChat;
+    quickVoice.dispose();
+    if (opensChat) {
+      openChat?.call();
+    } else if (leaves) {
+      unawaited(_quickVoiceDevice.leaveApp());
+    }
+  }
+
+  /// Ends a spoken request that nothing can answer.
+  void _checkQuickVoice() {
+    final problem = _controller.bootstrapError;
+    if (_controller.phase == AuthPhase.checking && problem != null) {
+      _quickVoice?.failToStart(problem);
+    }
+    if (_controller.phase == AuthPhase.unauthenticated && _quickVoice != null) {
+      _navigator.currentState?.popUntil((route) => route.isFirst);
+    }
+  }
+
+  void _setQuickVoiceHost(QuickVoiceHost? host) {
+    _quickVoiceHost = host;
+    // The shell calls this while it builds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _quickVoice?.setHost(_quickVoiceHost);
+    });
   }
 
   void _initController() {
@@ -72,11 +165,13 @@ class _JarvisAppState extends State<JarvisApp> {
   void didUpdateWidget(covariant JarvisApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.authController != widget.authController) {
+      _controller.removeListener(_checkQuickVoice);
       if (_ownsController) {
         _controller.dispose();
         _ownedApiClient?.close();
       }
       _initController();
+      _controller.addListener(_checkQuickVoice);
       if (_controller.phase == AuthPhase.checking) {
         _controller.bootstrap();
       }
@@ -86,6 +181,9 @@ class _JarvisAppState extends State<JarvisApp> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _quickVoiceDevice.stopListening();
+    _controller.removeListener(_checkQuickVoice);
+    _quickVoice?.dispose();
     if (_ownsController) {
       _controller.dispose();
       _ownedApiClient?.close();
@@ -101,6 +199,7 @@ class _JarvisAppState extends State<JarvisApp> {
         final effectiveThemeMode = widget.themeMode ?? _controller.themeMode;
         return MaterialApp(
           title: 'JARVIS',
+          navigatorKey: _navigator,
           debugShowCheckedModeBanner: false,
           theme: JarvisTheme.light(),
           darkTheme: JarvisTheme.dark(),
@@ -112,7 +211,11 @@ class _JarvisAppState extends State<JarvisApp> {
             AuthPhase.unauthenticated => AuthGateScreen(
               controller: _controller,
             ),
-            AuthPhase.authenticated => JarvisShell(authController: _controller),
+            AuthPhase.authenticated => JarvisShell(
+              authController: _controller,
+              voiceService: _voice,
+              onQuickVoiceHost: _setQuickVoiceHost,
+            ),
           },
         );
       },

@@ -16,9 +16,11 @@ class MainActivity : FlutterActivity() {
     private class PendingSave(val bytes: ByteArray, val result: MethodChannel.Result)
 
     private var pendingSave: PendingSave? = null
+    private var quickVoice: QuickVoice? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        quickVoice = QuickVoice(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jarvis/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -32,6 +34,11 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        quickVoice?.announceRequest()
     }
 
     /** Opens the app in a new process, because Python can only start once in each. */
