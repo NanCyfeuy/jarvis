@@ -180,7 +180,6 @@ void main() {
                 proposalId: 'p1',
                 actionType: 'create_reminder',
                 title: 'Create reminder',
-                riskLevel: '2',
                 payload: const {
                   'title': 'Stretch',
                   'remind_at': '2099-03-01T09:00:00Z',

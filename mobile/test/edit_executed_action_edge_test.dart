@@ -268,6 +268,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('chat_input_field')), 'Go');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('chat_send_button')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chat_error_banner')), findsOneWidget);
@@ -308,12 +309,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tester.tap(find.byKey(const Key('chat_mic_button')));
+    await tester.pumpAndSettle();
     // A long draft makes the message field as tall as it can get.
     await tester.enterText(
       find.byKey(const Key('chat_input_field')),
       'Remind me to call the bank tomorrow. ' * 4,
     );
-    await tester.tap(find.byKey(const Key('chat_mic_button')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('chat_voice_listening_banner')),

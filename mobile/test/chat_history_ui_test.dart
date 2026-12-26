@@ -311,6 +311,7 @@ void main() {
     await open(tester, server);
     await scrollToOldest(tester);
     await tester.enterText(find.byKey(const Key('chat_input_field')), 'Hello');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('chat_send_button')));
     await tester.pumpAndSettle();
     expect(find.text('The newest answer.').hitTestable(), findsOneWidget);

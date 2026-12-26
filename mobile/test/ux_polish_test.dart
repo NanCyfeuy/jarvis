@@ -38,7 +38,6 @@ void main() {
               child: ApprovalActionCard(
                 proposalId: 'prop-edit-1',
                 actionType: 'save_memory',
-                riskLevel: '3',
                 status: 'pending',
                 title: 'Save preference memory',
                 payload: const <String, dynamic>{

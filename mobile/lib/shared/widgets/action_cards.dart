@@ -1,10 +1,45 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../features/tasks/tasks_format.dart' show formatRepeat;
+import 'app_ui.dart';
+
+/// Icon and colour of what an action works on.
+({IconData icon, JarvisHue hue}) _actionLook(String actionType) {
+  if (actionType.startsWith('delete_')) {
+    return (icon: LucideIcons.trash2, hue: JarvisHue.red);
+  }
+  return switch (actionType) {
+    'create_task' ||
+    'update_task' ||
+    'complete_task' ||
+    'propose_task_breakdown' => (
+      icon: LucideIcons.listChecks,
+      hue: JarvisHue.violet,
+    ),
+    'create_reminder' || 'update_reminder' => (
+      icon: LucideIcons.bell,
+      hue: JarvisHue.blue,
+    ),
+    'create_calendar_event' || 'update_calendar_event' => (
+      icon: LucideIcons.calendarDays,
+      hue: JarvisHue.blue,
+    ),
+    'create_email_draft' => (icon: LucideIcons.mail, hue: JarvisHue.blue),
+    'send_email' => (icon: LucideIcons.send, hue: JarvisHue.red),
+    'record_transaction' || 'set_budget' || 'update_savings_goal' => (
+      icon: LucideIcons.wallet,
+      hue: JarvisHue.green,
+    ),
+    'save_memory' => (icon: LucideIcons.brain, hue: JarvisHue.violet),
+    _ => (icon: LucideIcons.sparkles, hue: JarvisHue.blue),
+  };
+}
 
 class ApprovalActionCard extends StatelessWidget {
   const ApprovalActionCard({
@@ -12,7 +47,6 @@ class ApprovalActionCard extends StatelessWidget {
     required this.proposalId,
     required this.actionType,
     required this.title,
-    required this.riskLevel,
     required this.payload,
     required this.status,
     this.timestampLabel,
@@ -26,7 +60,6 @@ class ApprovalActionCard extends StatelessWidget {
   final String proposalId;
   final String actionType;
   final String title;
-  final String riskLevel;
   final Map<String, dynamic> payload;
   final String status;
   final String? timestampLabel;
@@ -68,11 +101,12 @@ class ApprovalActionCard extends StatelessWidget {
     'name',
   ];
 
-  bool get _isDestructive => actionType.startsWith('delete_');
   bool get _isEmailAction =>
       actionType == 'create_email_draft' || actionType == 'send_email';
-  bool get _isHighRisk => _isDestructive || actionType == 'send_email';
-  bool get _isBatchProposal => actionType == 'propose_task_breakdown';
+
+  /// The server keeps nothing with which these could be undone.
+  bool get _isFinal =>
+      actionType == 'send_email' || actionType == 'delete_calendar_event';
   bool get _isCalendarAction =>
       actionType == 'create_calendar_event' ||
       actionType == 'update_calendar_event' ||
@@ -85,32 +119,32 @@ class ApprovalActionCard extends StatelessWidget {
 
   String _structuredFieldLabel(String key) {
     return switch (key) {
-      'to' => 'To',
+      'to' => tr('To', 'Kepada'),
       'cc' => 'CC',
       'bcc' => 'BCC',
-      'subject' => 'Subject',
-      'body' => 'Body',
-      'title' => 'Title',
-      'summary' => 'Summary',
-      'content' => 'Content',
-      'start' => 'Start (ISO-8601)',
-      'end' => 'End (ISO-8601)',
-      'location' => 'Location',
-      'description' => 'Description',
-      'event_id' => 'Event ID',
-      'due_at' => 'Due At (ISO-8601)',
-      'remind_at' => 'Remind At (ISO-8601)',
-      'recurrence_rule' => 'Repeat Rule',
-      'priority' => 'Priority',
-      'category' => 'Category',
-      'tx_type' => 'Type',
-      'amount' => 'Amount',
-      'monthly_limit' => 'Monthly Limit',
-      'current_amount' => 'Current Amount',
-      'add_amount' => 'Add Amount',
-      'target_amount' => 'Target Amount',
-      'currency' => 'Currency',
-      'name' => 'Name',
+      'subject' => tr('Subject', 'Subjek'),
+      'body' => tr('Body', 'Isi'),
+      'title' => tr('Title', 'Judul'),
+      'summary' => tr('Summary', 'Ringkasan'),
+      'content' => tr('Content', 'Isi'),
+      'start' => tr('Start (ISO-8601)', 'Mulai (ISO-8601)'),
+      'end' => tr('End (ISO-8601)', 'Selesai (ISO-8601)'),
+      'location' => tr('Location', 'Lokasi'),
+      'description' => tr('Description', 'Keterangan'),
+      'event_id' => tr('Event ID', 'ID acara'),
+      'due_at' => tr('Due At (ISO-8601)', 'Tenggat (ISO-8601)'),
+      'remind_at' => tr('Remind At (ISO-8601)', 'Diingatkan (ISO-8601)'),
+      'recurrence_rule' => tr('Repeat Rule', 'Aturan ulang'),
+      'priority' => tr('Priority', 'Prioritas'),
+      'category' => tr('Category', 'Kategori'),
+      'tx_type' => tr('Type', 'Jenis'),
+      'amount' => tr('Amount', 'Jumlah'),
+      'monthly_limit' => tr('Monthly Limit', 'Batas per bulan'),
+      'current_amount' => tr('Current Amount', 'Jumlah sekarang'),
+      'add_amount' => tr('Add Amount', 'Tambahan'),
+      'target_amount' => tr('Target Amount', 'Target'),
+      'currency' => tr('Currency', 'Mata uang'),
+      'name' => tr('Name', 'Nama'),
       _ => key,
     };
   }
@@ -118,19 +152,19 @@ class ApprovalActionCard extends StatelessWidget {
   String? _structuredFieldHint(String key) {
     return switch (key) {
       'to' || 'cc' || 'bcc' => 'name@example.com',
-      'subject' => 'Email subject',
-      'body' => 'Email message body',
+      'subject' => tr('Email subject', 'Subjek email'),
+      'body' => tr('Email message body', 'Isi email'),
       'due_at' || 'remind_at' || 'start' || 'end' => 'YYYY-MM-DDTHH:MM:SSZ',
-      'priority' => 'low, medium, high, urgent',
-      'recurrence_rule' => 'FREQ=DAILY, FREQ=WEEKLY, or FREQ=MONTHLY',
-      'tx_type' => 'expense or income',
+      'priority' => tr('low, medium, high, urgent', 'low, medium, high, atau urgent'),
+      'recurrence_rule' => tr('FREQ=DAILY, FREQ=WEEKLY, or FREQ=MONTHLY', 'FREQ=DAILY, FREQ=WEEKLY, atau FREQ=MONTHLY'),
+      'tx_type' => tr('expense or income', 'expense atau income'),
       'amount' ||
       'monthly_limit' ||
       'current_amount' ||
       'add_amount' ||
       'target_amount' => 'e.g. 250000',
       'currency' => 'IDR, USD',
-      'name' => 'Goal name',
+      'name' => tr('Goal name', 'Nama target'),
       _ => null,
     };
   }
@@ -187,7 +221,7 @@ class ApprovalActionCard extends StatelessWidget {
       String fmtClock(DateTime d) =>
           '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
       if (payload['all_day'] == true) {
-        return '${fmtDate(startDt)} · All day';
+        return tr('${fmtDate(startDt)} · All day', '${fmtDate(startDt)} · Seharian');
       }
       return '${fmtDate(startDt)} · ${fmtClock(startDt)}–${fmtClock(endDt)}';
     }
@@ -228,74 +262,39 @@ class ApprovalActionCard extends StatelessWidget {
         ? payload['recurrence_rule']?.toString().trim() ?? ''
         : '';
 
-    final borderColor = _isHighRisk
-        ? tokens.semanticDanger
-        : tokens.semanticWarningBorder;
-    final pillSurface = _isHighRisk
-        ? tokens.semanticDangerSurface
-        : tokens.semanticWarningSurface;
-    final pillBorder = _isHighRisk
-        ? tokens.semanticDangerBorder
-        : tokens.semanticWarningBorder;
-    final pillText = _isHighRisk
-        ? tokens.semanticDanger
-        : tokens.semanticWarning;
-    final pillLabel = _isBatchProposal
-        ? 'Level $riskLevel · Batch Proposal'
-        : 'Level $riskLevel · Approval Required';
-
-    final rightMeta = taskTitles.isNotEmpty
-        ? '${taskTitles.length} ${taskTitles.length == 1 ? 'task' : 'tasks'}'
+    final look = _actionLook(actionType);
+    final count = taskTitles.length;
+    final note = _isFinal
+        ? tr('This cannot be taken back', 'Tidak bisa dikembalikan')
+        : count > 0
+        ? tr('$count ${count == 1 ? 'task' : 'tasks'}', '$count tugas')
         : timestampLabel;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: borderColor, width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: pillSurface,
-                    borderRadius: BorderRadius.circular(JarvisRadii.badge),
-                    border: Border.all(color: pillBorder),
-                  ),
-                  child: Text(
-                    pillLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelSmall?.copyWith(color: pillText),
-                  ),
+              IconBubble(look.icon, look.hue),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: textTheme.bodyLarge),
+                    if (note != null && note.isNotEmpty)
+                      Text(note, style: textTheme.bodySmall),
+                  ],
                 ),
               ),
-              if (rightMeta != null && rightMeta.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Text(
-                  rightMeta,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: tokens.textMuted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
             ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: textTheme.titleMedium?.copyWith(color: tokens.textPrimary),
           ),
           if (taskTitles.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -322,7 +321,7 @@ class ApprovalActionCard extends StatelessWidget {
           ] else if (reason != null) ...[
             const SizedBox(height: 6),
             Text(
-              'Reason: $reason',
+              tr('Reason: $reason', 'Alasan: $reason'),
               style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
             ),
           ] else if (memoryContent != null) ...[
@@ -335,88 +334,40 @@ class ApprovalActionCard extends StatelessWidget {
           if (repeatRule.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
-              'Repeats: ${formatRepeat(repeatRule)}',
+              tr('Repeats: ${formatRepeat(repeatRule)}', 'Berulang: ${formatRepeat(repeatRule)}'),
               style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
             ),
           ],
           const SizedBox(height: 12),
           if (status == 'pending')
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton(
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 4,
+                children: [
+                  TextButton(
+                    key: Key('action_reject_$proposalId'),
+                    onPressed: isBusy ? null : () => onReject(),
+                    child: Text(tr('Reject', 'Tolak')),
+                  ),
+                  TextButton(
+                    key: Key('action_edit_$proposalId'),
+                    onPressed: isBusy ? null : () => _openEditDialog(context),
+                    child: Text(tr('Edit', 'Ubah')),
+                  ),
+                  FilledButton(
                     key: Key('action_approve_$proposalId'),
                     onPressed: isBusy ? null : () => onApprove(),
                     style: FilledButton.styleFrom(
-                      backgroundColor: tokens.brandAccent,
-                      foregroundColor: tokens.brandOnAccent,
                       minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(JarvisRadii.button),
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      shape: const StadiumBorder(),
                     ),
-                    child: const Text(
-                      'Approve',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: Text(tr('Approve', 'Setujui')),
                   ),
-                ),
-                const SizedBox(width: JarvisSpacing.buttonGap),
-                Expanded(
-                  child: FilledButton(
-                    key: Key('action_edit_$proposalId'),
-                    onPressed: isBusy ? null : () => _openEditDialog(context),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: tokens.bgSurfaceRaised,
-                      foregroundColor: tokens.textPrimary,
-                      minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 12,
-                      ),
-                      side: BorderSide(color: tokens.borderStrong),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(JarvisRadii.button),
-                      ),
-                    ),
-                    child: const Text(
-                      'Edit',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: JarvisSpacing.buttonGap),
-                Expanded(
-                  child: OutlinedButton(
-                    key: Key('action_reject_$proposalId'),
-                    onPressed: isBusy ? null : () => onReject(),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: tokens.semanticDangerSurface,
-                      foregroundColor: tokens.semanticDanger,
-                      minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 12,
-                      ),
-                      side: BorderSide(color: tokens.semanticDangerBorder),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(JarvisRadii.button),
-                      ),
-                    ),
-                    child: const Text(
-                      'Reject',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             )
           else if (status == 'executed' && onEditResult != null)
             Wrap(
@@ -469,7 +420,7 @@ class ApprovalActionCard extends StatelessWidget {
             if (summary.isNotEmpty) const SizedBox(height: 4),
             Row(
               children: [
-                Icon(Icons.schedule, size: 14, color: tokens.textMuted),
+                Icon(LucideIcons.clock, size: 14, color: tokens.textMuted),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -488,7 +439,7 @@ class ApprovalActionCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  Icons.location_on_outlined,
+                  LucideIcons.mapPin,
                   size: 14,
                   color: tokens.textMuted,
                 ),
@@ -506,7 +457,7 @@ class ApprovalActionCard extends StatelessWidget {
           ],
           if (summary.isEmpty && timeRange.isEmpty && eventId.isNotEmpty)
             Text(
-              'Event ID: $eventId',
+              tr('Event ID: $eventId', 'ID acara: $eventId'),
               style: textTheme.bodySmall?.copyWith(
                 color: tokens.textSecondary,
               ),
@@ -518,7 +469,7 @@ class ApprovalActionCard extends StatelessWidget {
 
   Widget _buildEmailPreview(JarvisTokens tokens, TextTheme textTheme) {
     final isSend = actionType == 'send_email';
-    final headerLabel = isSend ? 'Send Email' : 'Gmail Draft';
+    final headerLabel = isSend ? tr('Send Email', 'Kirim email') : tr('Gmail Draft', 'Draf Gmail');
     final showHeaderLabel = !title.toLowerCase().contains(
       headerLabel.toLowerCase(),
     );
@@ -577,7 +528,7 @@ class ApprovalActionCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  isSend ? Icons.send_outlined : Icons.drafts_outlined,
+                  isSend ? LucideIcons.send : LucideIcons.mail,
                   size: 14,
                   color: isSend ? tokens.semanticDanger : tokens.brandAccent,
                 ),
@@ -586,7 +537,7 @@ class ApprovalActionCard extends StatelessWidget {
                   child: Text(
                     showHeaderLabel
                         ? headerLabel
-                        : 'External email · cannot be undone',
+                        : tr('External email · cannot be undone', 'Email keluar · tidak bisa diurungkan'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelSmall?.copyWith(
@@ -601,10 +552,10 @@ class ApprovalActionCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
           ],
-          if (to.isNotEmpty) buildFieldRow('To', to),
+          if (to.isNotEmpty) buildFieldRow(tr('To', 'Kepada'), to),
           if (cc.isNotEmpty) buildFieldRow('CC', cc),
           if (bcc.isNotEmpty) buildFieldRow('BCC', bcc),
-          if (subject.isNotEmpty) buildFieldRow('Subject', subject),
+          if (subject.isNotEmpty) buildFieldRow(tr('Subject', 'Subjek'), subject),
           if (body.isNotEmpty) ...[
             if (to.isNotEmpty ||
                 cc.isNotEmpty ||
@@ -684,42 +635,42 @@ class ApprovalActionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (txType.isNotEmpty) buildRow('Type', txType.toUpperCase()),
+          if (txType.isNotEmpty) buildRow(tr('Type', 'Jenis'), txType.toUpperCase()),
           if (payload['amount'] != null)
             buildRow(
-              'Amount',
+              tr('Amount', 'Jumlah'),
               formatFinanceNumber(payload['amount'], currency),
               tabular: true,
             ),
           if (payload['monthly_limit'] != null)
             buildRow(
-              'Monthly Limit',
+              tr('Monthly Limit', 'Batas per bulan'),
               formatFinanceNumber(payload['monthly_limit'], currency),
               tabular: true,
             ),
-          if (name.isNotEmpty) buildRow('Goal', name),
+          if (name.isNotEmpty) buildRow(tr('Goal', 'Target'), name),
           if (payload['target_amount'] != null)
             buildRow(
-              'Target',
+              tr('Target', 'Target'),
               formatFinanceNumber(payload['target_amount'], currency),
               tabular: true,
             ),
           if (payload['current_amount'] != null)
             buildRow(
-              'Current',
+              tr('Current', 'Sekarang'),
               formatFinanceNumber(payload['current_amount'], currency),
               tabular: true,
             ),
           if (payload['add_amount'] != null)
             buildRow(
-              'Add Amount',
+              tr('Add Amount', 'Tambahan'),
               formatFinanceNumber(payload['add_amount'], currency),
               tabular: true,
             ),
-          if (category.isNotEmpty) buildRow('Category', category),
-          if (description.isNotEmpty) buildRow('Description', description),
+          if (category.isNotEmpty) buildRow(tr('Category', 'Kategori'), category),
+          if (description.isNotEmpty) buildRow(tr('Description', 'Keterangan'), description),
           if (isDelete && transactionId.isNotEmpty)
-            buildRow('Transaction ID', transactionId),
+            buildRow(tr('Transaction ID', 'ID transaksi'), transactionId),
         ],
       ),
     );
@@ -738,25 +689,25 @@ class _ProposalStatusBadge extends StatelessWidget {
 
     final (label, fg, bg, border) = switch (status) {
       'approved' || 'executed' => (
-        'Approved',
+        tr('Approved', 'Disetujui'),
         tokens.semanticSuccess,
         tokens.semanticSuccessSurface,
         tokens.semanticSuccessBorder,
       ),
       'rejected' => (
-        'Rejected',
+        tr('Rejected', 'Ditolak'),
         tokens.semanticDanger,
         tokens.semanticDangerSurface,
         tokens.semanticDangerBorder,
       ),
       'undone' => (
-        'Undone',
+        tr('Undone', 'Diurungkan'),
         tokens.textMuted,
         tokens.bgSurfaceRaised,
         tokens.borderSubtle,
       ),
       'failed' => (
-        'Failed',
+        tr('Failed', 'Gagal'),
         tokens.semanticDanger,
         tokens.semanticDangerSurface,
         tokens.semanticDangerBorder,
@@ -810,19 +761,19 @@ class ExecutedActionStrip extends StatelessWidget {
 
   String _formatActionTypeLabel() {
     return switch (actionType) {
-      'create_task' => 'Task Created',
-      'update_task' => 'Task Updated',
-      'delete_task' => 'Task Deleted',
-      'create_reminder' => 'Reminder Created',
-      'create_calendar_event' => 'Calendar Event Created',
-      'update_calendar_event' => 'Calendar Event Updated',
-      'delete_calendar_event' => 'Calendar Event Deleted',
-      'create_email_draft' => 'Email Draft Created',
-      'send_email' => 'Email Sent',
-      'record_transaction' => 'Transaction Recorded',
-      'set_budget' => 'Budget Updated',
-      'update_savings_goal' => 'Savings Goal Updated',
-      'delete_transaction' => 'Transaction Deleted',
+      'create_task' => tr('Task Created', 'Tugas dibuat'),
+      'update_task' => tr('Task Updated', 'Tugas diubah'),
+      'delete_task' => tr('Task Deleted', 'Tugas dihapus'),
+      'create_reminder' => tr('Reminder Created', 'Pengingat dibuat'),
+      'create_calendar_event' => tr('Calendar Event Created', 'Acara dibuat'),
+      'update_calendar_event' => tr('Calendar Event Updated', 'Acara diubah'),
+      'delete_calendar_event' => tr('Calendar Event Deleted', 'Acara dihapus'),
+      'create_email_draft' => tr('Email Draft Created', 'Draf email dibuat'),
+      'send_email' => tr('Email Sent', 'Email terkirim'),
+      'record_transaction' => tr('Transaction Recorded', 'Transaksi dicatat'),
+      'set_budget' => tr('Budget Updated', 'Anggaran diubah'),
+      'update_savings_goal' => tr('Savings Goal Updated', 'Target tabungan diubah'),
+      'delete_transaction' => tr('Transaction Deleted', 'Transaksi dihapus'),
       _ => actionType,
     };
   }
@@ -835,112 +786,71 @@ class ExecutedActionStrip extends StatelessWidget {
     final showUndoButton = canUndo && status == 'executed';
     final showEditButton = onEdit != null && status == 'executed';
 
-    final text = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Action Executed · ${_formatActionTypeLabel()}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.labelSmall?.copyWith(
-            color: isUndone ? tokens.textMuted : tokens.semanticSuccess,
-          ),
+    final look = _actionLook(actionType);
+    final actions = [
+      if (showEditButton)
+        _EditResultButton(
+          key: ValueKey(proposalId),
+          proposalId: proposalId,
+          isBusy: isBusy,
+          onPressed: onEdit!,
         ),
-        const SizedBox(height: 2),
-        Text(
-          summary,
-          style: textTheme.bodyMedium?.copyWith(
-            color: isUndone ? tokens.textMuted : tokens.textPrimary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+      if (showUndoButton)
+        TextButton(
+          key: Key('action_undo_$proposalId'),
+          onPressed: isBusy ? null : () => onUndo(),
+          child: Text(tr('Undo', 'Urungkan')),
         ),
-      ],
-    );
-
-    final undoButton = OutlinedButton(
-      key: Key('action_undo_$proposalId'),
-      onPressed: isBusy ? null : () => onUndo(),
-      style: _stripButtonStyle(tokens),
-      child: const Text('Undo'),
-    );
+    ];
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
       decoration: BoxDecoration(
-        color: isUndone ? tokens.bgSurfaceRaised : tokens.semanticSuccessSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.banner),
-        border: Border.all(
-          color: isUndone ? tokens.borderSubtle : tokens.semanticSuccessBorder,
-        ),
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
       ),
-      // With an Edit button the text keeps the full width, above the buttons.
-      child: showEditButton
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                text,
-                const SizedBox(height: JarvisSpacing.buttonGap),
-                Wrap(
-                  spacing: JarvisSpacing.buttonGap,
-                  runSpacing: JarvisSpacing.buttonGap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconBubble(look.icon, isUndone ? JarvisHue.grey : look.hue),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _EditResultButton(
-                      key: ValueKey(proposalId),
-                      proposalId: proposalId,
-                      isBusy: isBusy,
-                      onPressed: onEdit!,
-                    ),
-                    if (showUndoButton) undoButton,
-                  ],
-                ),
-              ],
-            )
-          : Row(
-              children: [
-                Expanded(child: text),
-                if (showUndoButton) ...[
-                  const SizedBox(width: 10),
-                  undoButton,
-                ] else if (isUndone) ...[
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.bgSurface,
-                      borderRadius: BorderRadius.circular(JarvisRadii.badge),
-                      border: Border.all(color: tokens.borderSubtle),
-                    ),
-                    child: Text(
-                      'Undone',
-                      style: textTheme.labelSmall?.copyWith(
-                        color: tokens.textMuted,
+                    Text(
+                      summary,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: isUndone ? tokens.textSecondary : null,
                       ),
                     ),
-                  ),
-                ],
-              ],
+                    Text(
+                      isUndone
+                          ? tr('Undone', 'Diurungkan')
+                          : _formatActionTypeLabel(),
+                      style: textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
+          if (actions.isEmpty)
+            const SizedBox(height: 6)
+          else
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Wrap(spacing: 4, children: actions),
             ),
+        ],
+      ),
     );
   }
 }
-
-ButtonStyle _stripButtonStyle(JarvisTokens tokens) => OutlinedButton.styleFrom(
-  foregroundColor: tokens.semanticSuccess,
-  backgroundColor: tokens.bgSurface,
-  minimumSize: const Size(
-    JarvisSpacing.minTouchTarget,
-    JarvisSpacing.minTouchTarget,
-  ),
-  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-  side: BorderSide(color: tokens.semanticSuccessBorder),
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(JarvisRadii.button),
-  ),
-);
 
 /// Disabled while [onPressed] runs, so a second tap does nothing.
 class _EditResultButton extends StatefulWidget {
@@ -975,11 +885,10 @@ class _EditResultButtonState extends State<_EditResultButton> {
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
+    return TextButton(
       key: Key('action_edit_result_${widget.proposalId}'),
       onPressed: widget.isBusy || _running ? null : _press,
-      style: _stripButtonStyle(context.jarvis),
-      child: const Text('Edit'),
+      child: Text(tr('Edit', 'Ubah')),
     );
   }
 }
@@ -1095,32 +1004,32 @@ class _EditProposalPayloadDialogState
       final raw = _fieldControllers[key]?.text ?? '';
       final trimmed = raw.trim();
       if ((key == 'to' || key == 'subject') && trimmed.isEmpty) {
-        _fieldErrors[key] = '${widget.fieldLabel(key)} is required.';
+        _fieldErrors[key] = tr('${widget.fieldLabel(key)} is required.', '${widget.fieldLabel(key)} wajib diisi.');
         continue;
       }
       if ((key == 'to' || key == 'cc' || key == 'bcc' || key == 'subject') &&
           (raw.contains('\r') || raw.contains('\n'))) {
-        _fieldErrors[key] = 'Must be a single line without line breaks.';
+        _fieldErrors[key] = tr('Must be a single line without line breaks.', 'Harus satu baris saja.');
         continue;
       }
       if (_positiveNumericKeys.contains(key)) {
         final parsed = double.tryParse(trimmed.replaceAll(',', ''));
         if (parsed == null || !parsed.isFinite || parsed <= 0) {
-          _fieldErrors[key] = 'Enter a number greater than 0.';
+          _fieldErrors[key] = tr('Enter a number greater than 0.', 'Isi angka lebih dari 0.');
         }
         continue;
       }
       if (_nonNegativeNumericKeys.contains(key)) {
         final parsed = double.tryParse(trimmed.replaceAll(',', ''));
         if (parsed == null || !parsed.isFinite || parsed < 0) {
-          _fieldErrors[key] = 'Enter a number 0 or greater.';
+          _fieldErrors[key] = tr('Enter a number 0 or greater.', 'Isi angka 0 atau lebih.');
         }
         continue;
       }
       if (_anyNumericKeys.contains(key)) {
         final parsed = double.tryParse(trimmed.replaceAll(',', ''));
         if (parsed == null || !parsed.isFinite) {
-          _fieldErrors[key] = 'Enter a valid number.';
+          _fieldErrors[key] = tr('Enter a valid number.', 'Isi angka yang benar.');
         }
         continue;
       }
@@ -1129,7 +1038,7 @@ class _EditProposalPayloadDialogState
           key == 'start' ||
           key == 'end') {
         if (trimmed.isNotEmpty && DateTime.tryParse(trimmed) == null) {
-          _fieldErrors[key] = 'Enter a valid ISO-8601 date/time.';
+          _fieldErrors[key] = tr('Enter a valid ISO-8601 date/time.', 'Isi tanggal/waktu ISO-8601 yang benar.');
         }
       }
     }
@@ -1150,7 +1059,7 @@ class _EditProposalPayloadDialogState
         borderRadius: BorderRadius.circular(JarvisRadii.card),
         side: BorderSide(color: tokens.borderSubtle),
       ),
-      title: Text('Edit Proposal Payload', style: textTheme.titleMedium),
+      title: Text(tr('Edit Proposal Payload', 'Ubah tindakan'), style: textTheme.titleMedium),
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
@@ -1163,11 +1072,11 @@ class _EditProposalPayloadDialogState
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    ChoiceChip(
+                    ChoicePill(
                       key: Key('action_edit_mode_fields_${widget.proposalId}'),
-                      label: const Text('Fields'),
-                      selected: !_isJsonMode,
-                      onSelected: (_) {
+                      label: tr('Fields', 'Kolom'),
+                      isSelected: !_isJsonMode,
+                      onTap: () {
                         if (!_isJsonMode) {
                           return;
                         }
@@ -1175,7 +1084,7 @@ class _EditProposalPayloadDialogState
                           final decoded = jsonDecode(_jsonController.text);
                           if (decoded is! Map) {
                             setState(() {
-                              _parseError = 'Payload must be a JSON object.';
+                              _parseError = tr('Payload must be a JSON object.', 'Isinya harus objek JSON.');
                             });
                             return;
                           }
@@ -1188,7 +1097,7 @@ class _EditProposalPayloadDialogState
                           if (nextEditableKeys.isEmpty) {
                             setState(() {
                               _parseError =
-                                  'JSON payload has no structured fields.';
+                                  tr('JSON payload has no structured fields.', 'JSON ini tidak punya kolom yang bisa diubah.');
                             });
                             return;
                           }
@@ -1213,16 +1122,16 @@ class _EditProposalPayloadDialogState
                           });
                         } on FormatException catch (e) {
                           setState(() {
-                            _parseError = 'Invalid JSON: ${e.message}';
+                            _parseError = tr('Invalid JSON: ${e.message}', 'JSON salah: ${e.message}');
                           });
                         }
                       },
                     ),
-                    ChoiceChip(
+                    ChoicePill(
                       key: Key('action_edit_mode_json_${widget.proposalId}'),
-                      label: const Text('JSON'),
-                      selected: _isJsonMode,
-                      onSelected: (_) {
+                      label: 'JSON',
+                      isSelected: _isJsonMode,
+                      onTap: () {
                         if (_isJsonMode) {
                           return;
                         }
@@ -1242,10 +1151,10 @@ class _EditProposalPayloadDialogState
               ],
               if (!_isJsonMode) ...[
                 Text(
-                  'Adjust the proposal fields before approving.',
+                  tr('Adjust the proposal fields before approving.', 'Sesuaikan isinya sebelum disetujui.'),
                   style: textTheme.bodySmall,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 16),
                 for (var i = 0; i < _editableKeys.length; i++) ...[
                   TextField(
                     key: Key(
@@ -1283,12 +1192,12 @@ class _EditProposalPayloadDialogState
                       }
                     },
                   ),
-                  if (i != _editableKeys.length - 1) const SizedBox(height: 10),
+                  if (i != _editableKeys.length - 1) const SizedBox(height: 16),
                 ],
                 if (extraKeys.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Text(
-                    'Preserved keys: ${extraKeys.join(', ')}',
+                    tr('Preserved keys: ${extraKeys.join(', ')}', 'Tetap dipertahankan: ${extraKeys.join(', ')}'),
                     style: textTheme.bodySmall?.copyWith(
                       color: tokens.textMuted,
                     ),
@@ -1296,7 +1205,7 @@ class _EditProposalPayloadDialogState
                 ],
               ] else ...[
                 Text(
-                  'Adjust the JSON fields before approving.',
+                  tr('Adjust the JSON fields before approving.', 'Sesuaikan JSON-nya sebelum disetujui.'),
                   style: textTheme.bodySmall,
                 ),
                 const SizedBox(height: 10),
@@ -1322,7 +1231,7 @@ class _EditProposalPayloadDialogState
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel', 'Batal')),
         ),
         FilledButton(
           key: Key('action_edit_confirm_${widget.proposalId}'),
@@ -1340,7 +1249,7 @@ class _EditProposalPayloadDialogState
               final decoded = jsonDecode(_jsonController.text);
               if (decoded is! Map) {
                 setState(() {
-                  _parseError = 'Payload must be a JSON object.';
+                  _parseError = tr('Payload must be a JSON object.', 'Isinya harus objek JSON.');
                 });
                 return;
               }
@@ -1348,11 +1257,11 @@ class _EditProposalPayloadDialogState
               Navigator.of(context).pop(map);
             } on FormatException catch (e) {
               setState(() {
-                _parseError = 'Invalid JSON: ${e.message}';
+                _parseError = tr('Invalid JSON: ${e.message}', 'JSON salah: ${e.message}');
               });
             }
           },
-          child: const Text('Approve Edited'),
+          child: Text(tr('Approve Edited', 'Setujui perubahan')),
         ),
       ],
     );

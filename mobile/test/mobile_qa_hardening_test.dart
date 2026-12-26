@@ -353,6 +353,7 @@ void main() {
         find.byKey(const Key('chat_input_field')),
         'Scroll me down',
       );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('chat_send_button')));
       await tester.pumpAndSettle();
 

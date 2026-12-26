@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
@@ -140,7 +141,7 @@ class ChatController extends ChangeNotifier {
     if (!available) {
       _isListening = false;
       _voiceErrorMessage =
-          'Voice input unavailable or microphone permission denied.';
+          tr('Voice input unavailable or microphone permission denied.', 'Suara tidak tersedia, atau izin mikrofon belum diberikan.');
       _safeNotify();
       return;
     }
@@ -364,10 +365,10 @@ class ChatController extends ChangeNotifier {
         '/api/v1/conversations?offset=${_conversations.length}',
       );
       if (decoded is! Map<String, dynamic> || decoded['items'] is! List) {
-        throw const ApiException(
+        throw ApiException(
           statusCode: 500,
           code: 'INVALID_RESPONSE',
-          message: 'Unexpected conversation list format',
+          message: tr('Unexpected conversation list format', 'Daftar percakapan tidak bisa dibaca'),
         );
       }
       // A reload or deletion since the request moved the page boundaries.
@@ -406,10 +407,10 @@ class ChatController extends ChangeNotifier {
             : <String, dynamic>{},
       );
       if (decoded is! Map<String, dynamic>) {
-        throw const ApiException(
+        throw ApiException(
           statusCode: 500,
           code: 'INVALID_RESPONSE',
-          message: 'Unexpected conversation response format',
+          message: tr('Unexpected conversation response format', 'Percakapan tidak bisa dibaca'),
         );
       }
       final created = ConversationSummary.fromJson(decoded);
@@ -508,10 +509,10 @@ class ChatController extends ChangeNotifier {
         '/api/v1/conversations/$conversationId?before=$before',
       );
       if (decoded is! Map<String, dynamic>) {
-        throw const ApiException(
+        throw ApiException(
           statusCode: 500,
           code: 'INVALID_RESPONSE',
-          message: 'Unexpected message page format',
+          message: tr('Unexpected message page format', 'Pesan tidak bisa dibaca'),
         );
       }
       if (isCurrent()) {
@@ -830,7 +831,7 @@ class ChatController extends ChangeNotifier {
           case 'error':
             _errorCode = (event.data['code'] ?? 'STREAM_ERROR').toString();
             _errorMessage =
-                (event.data['message'] ?? 'Assistant stream error').toString();
+                (event.data['message'] ?? tr('Assistant stream error', 'Jawaban terputus')).toString();
             _isStreaming = false;
             rollbackOrFinalizeFailedTurn();
             _safeNotify();
@@ -898,14 +899,14 @@ class ChatController extends ChangeNotifier {
 
     if (picked.bytes.isEmpty) {
       _errorCode = 'EMPTY_IMAGE';
-      _errorMessage = 'Selected image is empty.';
+      _errorMessage = tr('Selected image is empty.', 'Gambar yang dipilih kosong.');
       _safeNotify();
       return false;
     }
 
     if (picked.bytes.length > kMaxVisionImageBytes) {
       _errorCode = 'IMAGE_TOO_LARGE';
-      _errorMessage = 'Image exceeds the 5 MB limit.';
+      _errorMessage = tr('Image exceeds the 5 MB limit.', 'Gambar lebih besar dari 5 MB.');
       _safeNotify();
       return false;
     }
@@ -913,7 +914,7 @@ class ChatController extends ChangeNotifier {
     final detectedMime = inferVisionMimeType(picked.bytes);
     if (detectedMime == null) {
       _errorCode = 'UNSUPPORTED_IMAGE_FORMAT';
-      _errorMessage = 'Only JPEG, PNG, and WEBP images are supported.';
+      _errorMessage = tr('Only JPEG, PNG, and WEBP images are supported.', 'Hanya gambar JPEG, PNG, dan WEBP yang didukung.');
       _safeNotify();
       return false;
     }
@@ -940,7 +941,7 @@ class ChatController extends ChangeNotifier {
       conversationId: convId,
       role: 'user',
       content:
-          '[Photo · $mode] ${trimmedPrompt.isNotEmpty ? trimmedPrompt : picked.fileName}',
+          tr('[Photo · $mode] ${trimmedPrompt.isNotEmpty ? trimmedPrompt : picked.fileName}', '[Foto · $mode] ${trimmedPrompt.isNotEmpty ? trimmedPrompt : picked.fileName}'),
       metadata: null,
       createdAt: now,
     );
@@ -948,7 +949,7 @@ class ChatController extends ChangeNotifier {
       id: assistantMsgId,
       conversationId: convId,
       role: 'assistant',
-      content: 'Analyzing image...',
+      content: tr('Analyzing image...', 'Memeriksa gambar...'),
       metadata: null,
       createdAt: now,
       isStreaming: true,
@@ -982,10 +983,10 @@ class ChatController extends ChangeNotifier {
         timeout: _apiClient.startupTimeout,
       );
       if (decoded is! Map<String, dynamic>) {
-        throw const ApiException(
+        throw ApiException(
           statusCode: 500,
           code: 'INVALID_RESPONSE',
-          message: 'Unexpected vision analysis response format',
+          message: tr('Unexpected vision analysis response format', 'Hasil pemeriksaan gambar tidak bisa dibaca'),
         );
       }
       final result = VisionAnalyzeResult.fromJson(decoded);
@@ -1006,7 +1007,7 @@ class ChatController extends ChangeNotifier {
           .toList();
       final summaryText = result.summary.trim().isNotEmpty
           ? result.summary.trim()
-          : 'Image analyzed.';
+          : tr('Image analyzed.', 'Gambar sudah diperiksa.');
 
       _messages = _messages
           .map(

@@ -330,6 +330,7 @@ void main() {
       find.byKey(const Key('chat_input_field')),
       'Remind me to take medication',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('chat_send_button')));
     await tester.pumpAndSettle();
 

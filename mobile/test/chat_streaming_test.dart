@@ -176,6 +176,7 @@ void main() {
       find.byKey(const Key('chat_input_field')),
       'Remind me to standup at 10:00',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('chat_send_button')));
     await tester.pumpAndSettle();
 
@@ -278,6 +279,7 @@ void main() {
       find.byKey(const Key('chat_input_field')),
       'Keep my draft message',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('chat_send_button')));
     await tester.pumpAndSettle();
 

@@ -162,9 +162,16 @@ void main() {
       ('chat_mic_button', 'Speak a message'),
       ('chat_send_button', 'Send message'),
     ]) {
+      if (key == 'chat_send_button') {
+        await tester.enterText(
+          find.byKey(const Key('chat_input_field')),
+          'Hello',
+        );
+        await tester.pump();
+      }
       expect(
         tester.getSemantics(find.byKey(Key(key))),
-        isSemantics(label: name, isButton: true),
+        isSemantics(tooltip: name, isButton: true),
       );
     }
     semantics.dispose();

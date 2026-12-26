@@ -100,7 +100,6 @@ void main() {
                 proposalId: 'prop-draft-1',
                 actionType: 'create_email_draft',
                 title: 'Create Gmail Draft',
-                riskLevel: 'medium',
                 payload: const {
                   'to': 'alice@example.com',
                   'cc': 'bob@example.com',
@@ -191,7 +190,6 @@ void main() {
                 proposalId: 'prop-send-1',
                 actionType: 'send_email',
                 title: 'Send Email',
-                riskLevel: 'high',
                 payload: const {
                   'to': 'client@example.com',
                   'subject': 'Invoice #42',
@@ -548,7 +546,6 @@ void main() {
                 proposalId: 'prop-crlf-1',
                 actionType: 'send_email',
                 title: 'Send Email',
-                riskLevel: 'high',
                 payload: const {
                   'to': 'alice@example.com',
                   'bcc': 'audit@example.com',

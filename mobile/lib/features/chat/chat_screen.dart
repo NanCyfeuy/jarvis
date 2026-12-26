@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/action_cards.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/markdown_message_text.dart';
 import 'chat_controller.dart';
 
@@ -175,17 +178,11 @@ class _ChatScreenState extends State<ChatScreen> {
     if (widget.controller.isStreaming || widget.controller.isAnalyzingImage) {
       return;
     }
-    final tokens = context.jarvis;
     final initialDraft = _inputController.text.trim();
     final selection = await showModalBottomSheet<_VisionCaptureSelection>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: tokens.bgSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(JarvisRadii.card),
-        ),
-      ),
+      useSafeArea: true,
       builder: (_) => _VisionCaptureSheet(initialPrompt: initialDraft),
     );
     if (selection == null || !mounted) {
@@ -231,12 +228,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: tokens.bgSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(JarvisRadii.card),
-        ),
-      ),
+      useSafeArea: true,
       builder: (sheetContext) {
         return SafeArea(
           child: ListenableBuilder(
@@ -256,7 +248,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Conversations',
+                            tr('Conversations', 'Percakapan'),
                             style: textTheme.titleMedium,
                           ),
                         ),
@@ -272,7 +264,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               vertical: 8,
                             ),
                           ),
-                          child: const Text('+ New Chat'),
+                          child: Text(tr('+ New Chat', 'Percakapan baru')),
                         ),
                       ],
                     ),
@@ -292,7 +284,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 20),
                         child: Text(
-                          'No conversations yet. Start a new chat.',
+                          tr('No conversations yet. Start a new chat.', 'Belum ada percakapan.'),
                           style: textTheme.bodySmall?.copyWith(
                             color: tokens.textMuted,
                           ),
@@ -308,7 +300,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             if (index == conversations.length) {
                               return _LoadMoreButton(
                                 buttonKey: const Key('conversations_load_more'),
-                                label: 'Show more',
+                                label: tr('Show more', 'Tampilkan lagi'),
                                 isLoading: widget
                                     .controller
                                     .isLoadingMoreConversations,
@@ -326,15 +318,15 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                               leading: Icon(
                                 isSelected
-                                    ? Icons.chat_bubble
-                                    : Icons.chat_bubble_outline,
+                                    ? LucideIcons.messageCircle
+                                    : LucideIcons.messageCircle,
                                 size: 18,
                                 color: isSelected
                                     ? tokens.brandAccent
                                     : tokens.textSecondary,
                               ),
                               title: Text(
-                                item.title,
+                                _titleOf(item)!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: textTheme.bodyLarge?.copyWith(
@@ -345,7 +337,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                               trailing: IconButton(
                                 icon: Icon(
-                                  Icons.delete_outline,
+                                  LucideIcons.trash2,
                                   size: 20,
                                   color: tokens.textMuted,
                                 ),
@@ -375,6 +367,87 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Widget _buildComposer(
+    BuildContext context, {
+    required bool isBusy,
+    required int maxLines,
+  }) {
+    final controller = widget.controller;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Material(
+        color: context.jarvis.bgSurface,
+        borderRadius: BorderRadius.circular(26),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              IconButton(
+                key: const Key('chat_camera_button'),
+                tooltip: tr('Add a photo', 'Tambah foto'),
+                onPressed: isBusy ? null : _openVisionCaptureSheet,
+                icon: controller.isAnalyzingImage
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(LucideIcons.image, size: 22),
+              ),
+              Expanded(
+                child: TextField(
+                  key: const Key('chat_input_field'),
+                  controller: _inputController,
+                  minLines: 1,
+                  maxLines: maxLines,
+                  textInputAction: TextInputAction.send,
+                  textCapitalization: TextCapitalization.sentences,
+                  onSubmitted: (_) => _sendMessage(),
+                  decoration: InputDecoration(
+                    hintText: tr('Message JARVIS...', 'Tulis pesan'),
+                    hintMaxLines: 1,
+                    filled: false,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              // The microphone gives way to the send button once there is text.
+              ListenableBuilder(
+                listenable: _inputController,
+                builder: (context, _) =>
+                    _inputController.text.trim().isEmpty &&
+                        !controller.isStreaming
+                    ? _RoundButton(
+                        key: const Key('chat_mic_button'),
+                        icon: controller.isListening
+                            ? LucideIcons.square
+                            : LucideIcons.mic,
+                        label: controller.isListening
+                            ? tr('Stop listening', 'Berhenti mendengarkan')
+                            : tr('Speak a message', 'Ucapkan pesan'),
+                        onPressed: isBusy ? null : _toggleVoiceInput,
+                      )
+                    : _RoundButton(
+                        key: const Key('chat_send_button'),
+                        icon: LucideIcons.arrowUp,
+                        label: tr('Send message', 'Kirim pesan'),
+                        isBusy: controller.isStreaming,
+                        onPressed: isBusy || controller.isLoadingMessages
+                            ? null
+                            : _sendMessage,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
@@ -383,8 +456,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        final activeTitle =
-            widget.controller.activeConversation?.title ?? 'JARVIS Chat';
+        final activeTitle = _titleOf(widget.controller.activeConversation);
         final messages = widget.controller.messages;
         final errorMessage = widget.controller.errorMessage;
         final errorCode = widget.controller.errorCode;
@@ -415,93 +487,42 @@ class _ChatScreenState extends State<ChatScreen> {
             final inputLines = constraints.maxHeight < 500 ? 2 : 4;
             return Column(
             children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(8, 8, 16, 10),
-                decoration: BoxDecoration(
-                  color: tokens.bgCanvas,
-                  border: Border(
-                    bottom: BorderSide(color: tokens.borderSubtle),
+              PageTitle(
+                'JARVIS',
+                subtitle: activeTitle,
+                actions: [
+                  IconButton(
+                    key: const Key('chat_auto_read_button'),
+                    onPressed: () => widget.controller.toggleAutoReadReplies(),
+                    tooltip: autoReadReplies
+                        ? tr('Auto-read replies: ON', 'Jawaban dibacakan: nyala')
+                        : tr(
+                            'Auto-read replies: OFF',
+                            'Jawaban dibacakan: mati',
+                          ),
+                    color: autoReadReplies ? tokens.brandAccent : null,
+                    icon: Icon(
+                      autoReadReplies
+                          ? LucideIcons.volume2
+                          : LucideIcons.volumeX,
+                      size: 22,
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      key: const Key('chat_drawer_button'),
-                      onPressed: _openConversationSheet,
-                      icon: Icon(Icons.menu, color: tokens.textPrimary),
-                      tooltip: 'Conversations',
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            activeTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            'SSE Streaming · smart slot',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      key: const Key('chat_auto_read_button'),
-                      onPressed: () =>
-                          widget.controller.toggleAutoReadReplies(),
-                      tooltip: autoReadReplies
-                          ? 'Auto-read replies: ON'
-                          : 'Auto-read replies: OFF',
-                      constraints: const BoxConstraints(
-                        minWidth: 44,
-                        minHeight: 44,
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: autoReadReplies
-                            ? tokens.brandAccentContainer
-                            : Colors.transparent,
-                        foregroundColor: autoReadReplies
-                            ? tokens.brandAccent
-                            : tokens.textSecondary,
-                      ),
-                      icon: Icon(
-                        autoReadReplies
-                            ? Icons.volume_up
-                            : Icons.volume_off_outlined,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    OutlinedButton(
-                      key: const Key('chat_new_button'),
-                      onPressed: widget.controller.isStreaming
-                          ? null
-                          : () => widget.controller.createNewConversation(),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: tokens.bgSurfaceRaised,
-                        foregroundColor: tokens.textPrimary,
-                        minimumSize: const Size(0, 40),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        side: BorderSide(color: tokens.borderStrong),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(JarvisRadii.pill),
-                        ),
-                      ),
-                      child: const Text('+ New'),
-                    ),
-                  ],
-                ),
+                  IconButton(
+                    key: const Key('chat_new_button'),
+                    onPressed: widget.controller.isStreaming
+                        ? null
+                        : () => widget.controller.createNewConversation(),
+                    tooltip: tr('New conversation', 'Percakapan baru'),
+                    icon: const Icon(LucideIcons.squarePen, size: 22),
+                  ),
+                  IconButton(
+                    key: const Key('chat_drawer_button'),
+                    onPressed: _openConversationSheet,
+                    tooltip: tr('Conversations', 'Percakapan'),
+                    icon: const Icon(LucideIcons.history, size: 22),
+                  ),
+                ],
               ),
               Expanded(
                 child: widget.controller.isLoadingMessages && messages.isEmpty
@@ -518,28 +539,19 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: tokens.brandAccentContainer,
-                                  borderRadius: BorderRadius.circular(
-                                    JarvisRadii.card,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.chat_bubble_outline,
-                                  color: tokens.brandOnAccentContainer,
-                                ),
+                              const IconBubble(
+                                LucideIcons.messageCircle,
+                                JarvisHue.blue,
+                                size: 48,
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Ask JARVIS anything',
+                                tr('Ask JARVIS anything', 'Tanya apa saja ke JARVIS'),
                                 style: textTheme.titleMedium,
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Create tasks, schedule reminders, or review proposed actions inline.',
+                                tr('Create tasks, schedule reminders, or review proposed actions inline.', 'Catat tugas, pasang pengingat, atau minta ringkasan dengan kata-kata Anda sendiri.'),
                                 textAlign: TextAlign.center,
                                 style: textTheme.bodySmall,
                               ),
@@ -568,7 +580,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             if (index == messages.length) {
                               return _LoadMoreButton(
                                 buttonKey: const Key('chat_load_older'),
-                                label: 'Load earlier messages',
+                                label: tr('Load earlier messages', 'Muat pesan sebelumnya'),
                                 isLoading: widget.controller.isLoadingOlder,
                                 errorMessage:
                                     widget.controller.olderMessagesError,
@@ -630,7 +642,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
-                              Icons.error_outline,
+                              LucideIcons.circleAlert,
                               size: 18,
                               color: tokens.semanticDanger,
                             ),
@@ -657,8 +669,8 @@ class _ChatScreenState extends State<ChatScreen> {
                               side: BorderSide(color: tokens.borderStrong),
                               minimumSize: const Size(0, 44),
                             ),
-                            icon: const Icon(Icons.tune, size: 18),
-                            label: const Text('Configure AI Models'),
+                            icon: const Icon(LucideIcons.slidersHorizontal, size: 18),
+                            label: Text(tr('Configure AI Models', 'Atur model AI')),
                           ),
                         ],
                       ],
@@ -691,14 +703,14 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: Row(
                       children: [
                         Icon(
-                          Icons.mic,
+                          LucideIcons.mic,
                           size: 18,
                           color: tokens.brandOnAccentContainer,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Listening... Speak now',
+                            tr('Listening... Speak now', 'Mendengarkan... silakan bicara'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.bodySmall?.copyWith(
@@ -719,7 +731,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               vertical: 4,
                             ),
                           ),
-                          child: const Text('Cancel'),
+                          child: Text(tr('Cancel', 'Batal')),
                         ),
                       ],
                     ),
@@ -751,7 +763,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: Row(
                       children: [
                         Icon(
-                          Icons.mic_off_outlined,
+                          LucideIcons.micOff,
                           size: 18,
                           color: tokens.semanticWarning,
                         ),
@@ -766,14 +778,14 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         IconButton(
                           onPressed: widget.controller.clearVoiceError,
-                          tooltip: 'Dismiss',
+                          tooltip: tr('Dismiss', 'Tutup'),
                           constraints: const BoxConstraints(
                             minWidth: 36,
                             minHeight: 36,
                           ),
                           padding: EdgeInsets.zero,
                           icon: Icon(
-                            Icons.close,
+                            LucideIcons.x,
                             size: 18,
                             color: tokens.semanticWarning,
                           ),
@@ -783,134 +795,10 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  JarvisSpacing.screenHorizontal,
-                  8,
-                  JarvisSpacing.screenHorizontal,
-                  12,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: OutlinedButton(
-                        key: const Key('chat_camera_button'),
-                        onPressed: isComposerBusy
-                            ? null
-                            : _openVisionCaptureSheet,
-                        style: OutlinedButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          backgroundColor: tokens.bgSurfaceRaised,
-                          foregroundColor: tokens.textPrimary,
-                          side: BorderSide(color: tokens.borderStrong),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              JarvisRadii.banner,
-                            ),
-                          ),
-                        ),
-                        child: isAnalyzingImage
-                            ? SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: tokens.brandAccent,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.photo_camera_outlined,
-                                size: 20,
-                                semanticLabel: 'Add a photo',
-                              ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: OutlinedButton(
-                        key: const Key('chat_mic_button'),
-                        onPressed: isComposerBusy ? null : _toggleVoiceInput,
-                        style: OutlinedButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          backgroundColor: isListening
-                              ? tokens.brandAccentContainer
-                              : tokens.bgSurfaceRaised,
-                          foregroundColor: isListening
-                              ? tokens.brandAccent
-                              : tokens.textPrimary,
-                          side: BorderSide(
-                            color: isListening
-                                ? tokens.brandAccent
-                                : tokens.borderStrong,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              JarvisRadii.banner,
-                            ),
-                          ),
-                        ),
-                        child: Icon(
-                          isListening ? Icons.mic : Icons.mic_none,
-                          size: 20,
-                          semanticLabel: isListening
-                              ? 'Stop listening'
-                              : 'Speak a message',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextField(
-                        key: const Key('chat_input_field'),
-                        controller: _inputController,
-                        minLines: 1,
-                        maxLines: inputLines,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _sendMessage(),
-                        decoration: const InputDecoration(
-                          hintText: 'Message JARVIS...',
-                          hintMaxLines: 1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: FilledButton(
-                        key: const Key('chat_send_button'),
-                        onPressed: isComposerBusy || widget.controller.isLoadingMessages ? null : _sendMessage,
-                        style: FilledButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              JarvisRadii.banner,
-                            ),
-                          ),
-                        ),
-                        child: widget.controller.isStreaming
-                            ? SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: tokens.brandOnAccent,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.arrow_forward,
-                                size: 20,
-                                semanticLabel: 'Send message',
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
+              _buildComposer(
+                context,
+                isBusy: isComposerBusy,
+                maxLines: inputLines,
               ),
             ],
           );
@@ -921,6 +809,40 @@ class _ChatScreenState extends State<ChatScreen> {
       },
     );
   }
+}
+
+/// A conversation has the title of the server until its first message names it.
+String? _titleOf(ConversationSummary? conversation) =>
+    conversation?.title == 'New Conversation'
+    ? tr('New conversation', 'Percakapan baru')
+    : conversation?.title;
+
+/// Round button at the end of the message field.
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.isBusy = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool isBusy;
+
+  @override
+  Widget build(BuildContext context) => IconButton.filled(
+    tooltip: label,
+    onPressed: isBusy ? null : onPressed,
+    icon: isBusy
+        ? const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Icon(icon, size: 20),
+  );
 }
 
 class _LoadMoreButton extends StatelessWidget {
@@ -1012,11 +934,11 @@ class _VisionCaptureSheet extends StatefulWidget {
 }
 
 class _VisionCaptureSheetState extends State<_VisionCaptureSheet> {
-  static const List<({String value, String label, Key key})> _modes = [
-    (value: 'auto', label: 'Auto', key: Key('vision_mode_auto')),
-    (value: 'receipt', label: 'Receipt', key: Key('vision_mode_receipt')),
-    (value: 'note', label: 'Note', key: Key('vision_mode_note')),
-    (value: 'document', label: 'Document', key: Key('vision_mode_document')),
+  List<({String value, String label, Key key})> get _modes => [
+    (value: 'auto', label: tr('Auto', 'Otomatis'), key: Key('vision_mode_auto')),
+    (value: 'receipt', label: tr('Receipt', 'Struk'), key: Key('vision_mode_receipt')),
+    (value: 'note', label: tr('Note', 'Catatan'), key: Key('vision_mode_note')),
+    (value: 'document', label: tr('Document', 'Dokumen'), key: Key('vision_mode_document')),
   ];
 
   late final TextEditingController _promptController;
@@ -1046,7 +968,6 @@ class _VisionCaptureSheetState extends State<_VisionCaptureSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -1060,34 +981,18 @@ class _VisionCaptureSheetState extends State<_VisionCaptureSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Scan Photo', style: textTheme.titleMedium),
+              Text(tr('Scan Photo', 'Pindai foto'), style: textTheme.titleMedium),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   for (final option in _modes)
-                    ChoiceChip(
+                    ChoicePill(
                       key: option.key,
-                      label: Text(option.label),
-                      selected: _selectedMode == option.value,
-                      selectedColor: tokens.brandAccentContainer,
-                      backgroundColor: tokens.bgSurfaceRaised,
-                      side: BorderSide(
-                        color: _selectedMode == option.value
-                            ? tokens.brandAccent
-                            : tokens.borderSubtle,
-                      ),
-                      labelStyle: textTheme.labelMedium?.copyWith(
-                        color: _selectedMode == option.value
-                            ? tokens.brandOnAccentContainer
-                            : tokens.textPrimary,
-                      ),
-                      onSelected: (_) {
-                        setState(() {
-                          _selectedMode = option.value;
-                        });
-                      },
+                      label: option.label,
+                      isSelected: _selectedMode == option.value,
+                      onTap: () => setState(() => _selectedMode = option.value),
                     ),
                 ],
               ),
@@ -1097,8 +1002,8 @@ class _VisionCaptureSheetState extends State<_VisionCaptureSheet> {
                 controller: _promptController,
                 minLines: 1,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  hintText: 'Optional note or instruction...',
+                decoration: InputDecoration(
+                  hintText: tr('Optional note or instruction...', 'Keterangan (boleh kosong)'),
                 ),
               ),
               const SizedBox(height: 16),
@@ -1107,8 +1012,8 @@ class _VisionCaptureSheetState extends State<_VisionCaptureSheet> {
                 child: FilledButton.icon(
                   key: const Key('vision_take_photo_btn'),
                   onPressed: () => _submit(VisionImageSource.camera),
-                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                  label: const Text('Take Photo'),
+                  icon: const Icon(LucideIcons.camera, size: 18),
+                  label: Text(tr('Take Photo', 'Ambil foto')),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1117,8 +1022,8 @@ class _VisionCaptureSheetState extends State<_VisionCaptureSheet> {
                 child: OutlinedButton.icon(
                   key: const Key('vision_gallery_btn'),
                   onPressed: () => _submit(VisionImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: const Text('Choose from Gallery'),
+                  icon: const Icon(LucideIcons.images, size: 18),
+                  label: Text(tr('Choose from Gallery', 'Pilih dari galeri')),
                 ),
               ),
             ],
@@ -1149,12 +1054,15 @@ class _UserMessageBubble extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: tokens.brandAccentContainer,
-            borderRadius: BorderRadius.circular(JarvisRadii.card),
-            border: Border.all(color: tokens.brandAccent),
+            borderRadius: const BorderRadius.all(
+              Radius.circular(JarvisRadii.card),
+            ).copyWith(bottomRight: const Radius.circular(4)),
           ),
           child: Text(
             message.content,
-            style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
+            style: textTheme.bodyLarge?.copyWith(
+              color: tokens.brandOnAccentContainer,
+            ),
           ),
         ),
       ),
@@ -1216,11 +1124,11 @@ class AssistantMessageBlock extends StatelessWidget {
           MarkdownMessageText(
             key: Key('chat_markdown_${message.id}'),
             text: message.content,
-            style: textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
+            style: textTheme.bodyLarge?.copyWith(color: tokens.textPrimary),
           )
         else if (message.isStreaming)
           Text(
-            'Thinking...',
+            tr('Thinking...', 'Berpikir...'),
             style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
           ),
         if (message.content.trim().isNotEmpty && !message.isStreaming) ...[
@@ -1238,12 +1146,12 @@ class AssistantMessageBlock extends StatelessWidget {
             ),
             icon: Icon(
               isSpeaking
-                  ? Icons.stop_circle_outlined
-                  : Icons.volume_up_outlined,
+                  ? LucideIcons.circleStop
+                  : LucideIcons.volume2,
               size: 16,
             ),
             label: Text(
-              isSpeaking ? 'Stop' : 'Listen',
+              isSpeaking ? tr('Stop', 'Berhenti') : tr('Listen', 'Dengarkan'),
               style: textTheme.labelMedium?.copyWith(
                 color: isSpeaking ? tokens.brandAccent : tokens.textSecondary,
               ),
@@ -1261,7 +1169,6 @@ class AssistantMessageBlock extends StatelessWidget {
                   (action.summary.isNotEmpty
                       ? action.summary
                       : action.actionType),
-              riskLevel: action.riskLevel,
               payload: action.payload,
               status: action.status,
               isBusy: busyProposalIds.contains(action.proposalId),
@@ -1302,7 +1209,7 @@ class _ToolStatusPill extends StatelessWidget {
     final toolsLabel = badges.map((b) => b.tool).join(' · ');
 
     final icon = hasFailed
-        ? Icon(Icons.error_outline, size: 15, color: tokens.semanticDanger)
+        ? Icon(LucideIcons.circleAlert, size: 15, color: tokens.semanticDanger)
         : hasRunning
         ? SizedBox(
             width: 14,
@@ -1312,7 +1219,7 @@ class _ToolStatusPill extends StatelessWidget {
               color: tokens.brandAccent,
             ),
           )
-        : Icon(Icons.check, size: 15, color: tokens.semanticSuccess);
+        : Icon(LucideIcons.check, size: 15, color: tokens.semanticSuccess);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

@@ -211,7 +211,6 @@ void main() {
                 proposalId: 'prop-fin-1',
                 actionType: 'set_budget',
                 title: 'Set Monthly Budget',
-                riskLevel: 'medium',
                 payload: const {
                   'category': 'food',
                   'monthly_limit': 250000.0,
@@ -320,7 +319,6 @@ void main() {
                 proposalId: 'prop-fin-nan',
                 actionType: 'set_budget',
                 title: 'Set Monthly Budget',
-                riskLevel: 'medium',
                 payload: const {
                   'category': 'food',
                   'monthly_limit': 100000.0,

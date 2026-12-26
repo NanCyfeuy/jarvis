@@ -1,3 +1,5 @@
+import '../l10n.dart';
+
 DateTime _parseDateTime(dynamic value) {
   if (value is DateTime) {
     return value;
@@ -282,7 +284,9 @@ class CreatedItem {
   }
 
   static String addedTitle(CreatedKind kind, String title) =>
-      'Added ${kind.name} "$title"';
+      kind == CreatedKind.task
+      ? tr('Added task "$title"', 'Menambah tugas "$title"')
+      : tr('Added reminder "$title"', 'Menambah pengingat "$title"');
 
   /// A copy of [result] in which the created object has [title].
   static Map<String, dynamic>? renameResult(
@@ -363,10 +367,10 @@ class ActionProposalItem {
     final title = payload['title']?.toString().trim();
     if (title != null && title.isNotEmpty) {
       if (actionType == 'delete_task') {
-        return 'Delete task "$title"';
+        return tr('Delete task "$title"', 'Hapus tugas "$title"');
       }
       if (actionType == 'delete_reminder') {
-        return 'Delete reminder "$title"';
+        return tr('Delete reminder "$title"', 'Hapus pengingat "$title"');
       }
       if (actionType == 'create_reminder') {
         return CreatedItem.addedTitle(CreatedKind.reminder, title);
@@ -380,13 +384,13 @@ class ActionProposalItem {
     final summary = payload['summary']?.toString().trim();
     if (summary != null && summary.isNotEmpty) {
       if (actionType == 'create_calendar_event') {
-        return 'Schedule "$summary"';
+        return tr('Schedule "$summary"', 'Jadwalkan "$summary"');
       }
       if (actionType == 'update_calendar_event') {
-        return 'Update event "$summary"';
+        return tr('Update event "$summary"', 'Ubah acara "$summary"');
       }
       if (actionType == 'delete_calendar_event') {
-        return 'Delete event "$summary"';
+        return tr('Delete event "$summary"', 'Hapus acara "$summary"');
       }
       return summary;
     }
@@ -407,14 +411,14 @@ class ActionProposalItem {
     final name = payload['name']?.toString().trim();
     if (name != null && name.isNotEmpty) {
       if (actionType == 'update_savings_goal') {
-        return 'Update goal "$name"';
+        return tr('Update goal "$name"', 'Ubah target "$name"');
       }
       return name;
     }
 
     final category = payload['category']?.toString().trim();
     if (category != null && category.isNotEmpty && actionType == 'set_budget') {
-      return 'Set budget "$category"';
+      return tr('Set budget "$category"', 'Atur anggaran "$category"');
     }
 
     return actionType.replaceAll('_', ' ');
@@ -737,7 +741,7 @@ class LlmSlotConfig {
     return LlmSlotConfig(
       slot: slot,
       provider: 'unconfigured',
-      modelName: 'Not configured',
+      modelName: tr('Not configured', 'Belum diatur'),
       baseUrl: null,
       maskedApiKey: '',
       hasApiKey: false,

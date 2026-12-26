@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/voice/voice_service.dart';
 import '../chat/chat_controller.dart';
@@ -88,8 +89,7 @@ class QuickVoiceController extends ChangeNotifier {
     }
     if (!available) {
       _fail(
-        'Voice input is not available. Allow the microphone for JARVIS in the '
-        'phone settings.',
+        tr('Voice input is not available. Allow the microphone for JARVIS in the phone settings.', 'Suara tidak tersedia. Izinkan mikrofon untuk JARVIS di setelan HP.'),
       );
       return;
     }
@@ -135,7 +135,7 @@ class QuickVoiceController extends ChangeNotifier {
 
   void _finish() {
     if (_transcript.isEmpty) {
-      _fail('I did not hear anything.');
+      _fail(tr('I did not hear anything.', 'Tidak ada suara yang terdengar.'));
       return;
     }
     _setPhase(QuickVoicePhase.waiting);
@@ -188,7 +188,7 @@ class QuickVoiceController extends ChangeNotifier {
     if (sent) {
       _setPhase(QuickVoicePhase.answered);
     } else {
-      _fail(chat.errorMessage ?? 'JARVIS could not answer.');
+      _fail(chat.errorMessage ?? tr('JARVIS could not answer.', 'JARVIS tidak bisa menjawab.'));
     }
   }
 
@@ -231,20 +231,18 @@ class QuickVoiceController extends ChangeNotifier {
 
   static String _explain(String code) {
     if (code.contains('no_match') || code.contains('speech_timeout')) {
-      return 'I did not hear anything.';
+      return tr('I did not hear anything.', 'Tidak ada suara yang terdengar.');
     }
     if (code.contains('network') || code.contains('server')) {
-      return 'The speech recognition of this phone needs an internet '
-          'connection.';
+      return tr('The speech recognition of this phone needs an internet connection.', 'Pengenal suara di HP ini butuh koneksi internet.');
     }
     if (code.contains('permission')) {
-      return 'Allow the microphone for JARVIS in the phone settings.';
+      return tr('Allow the microphone for JARVIS in the phone settings.', 'Izinkan mikrofon untuk JARVIS di setelan HP.');
     }
     if (code.contains('language')) {
-      return 'The speech recognition of this phone does not have your '
-          'language.';
+      return tr('The speech recognition of this phone does not have your language.', 'Pengenal suara di HP ini tidak punya bahasa Anda.');
     }
-    return 'Voice input failed ($code).';
+    return tr('Voice input failed ($code).', 'Input suara gagal ($code).');
   }
 
   @override

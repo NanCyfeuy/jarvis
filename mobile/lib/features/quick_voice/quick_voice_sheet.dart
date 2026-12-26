@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../chat/chat_screen.dart';
 import 'quick_voice_controller.dart';
@@ -28,12 +29,12 @@ class QuickVoiceSheet extends StatelessWidget {
       final chat = controller.host?.chat;
       final reply = controller.reply;
       final status = switch (phase) {
-        QuickVoicePhase.listening => 'Listening…',
-        QuickVoicePhase.waiting => 'Starting JARVIS…',
-        QuickVoicePhase.sending => 'Asking JARVIS…',
+        QuickVoicePhase.listening => tr('Listening…', 'Mendengarkan…'),
+        QuickVoicePhase.waiting => tr('Starting JARVIS…', 'Menyiapkan JARVIS…'),
+        QuickVoicePhase.sending => tr('Asking JARVIS…', 'Bertanya ke JARVIS…'),
         QuickVoicePhase.answered => 'JARVIS',
-        QuickVoicePhase.savedAsTask => 'Saved as a task',
-        QuickVoicePhase.failed => 'Not done',
+        QuickVoicePhase.savedAsTask => tr('Saved as a task', 'Disimpan sebagai tugas'),
+        QuickVoicePhase.failed => tr('Not done', 'Belum berhasil'),
       };
       final isBusy =
           phase == QuickVoicePhase.waiting || phase == QuickVoicePhase.sending;
@@ -88,7 +89,7 @@ class QuickVoiceSheet extends StatelessWidget {
                   children: [
                     Text(
                       transcript.isEmpty
-                          ? 'Say what JARVIS should do.'
+                          ? tr('Say what JARVIS should do.', 'Ucapkan apa yang harus dikerjakan JARVIS.')
                           : '“$transcript”',
                       key: const Key('quick_voice_transcript'),
                       style: textTheme.bodyLarge?.copyWith(
@@ -164,16 +165,16 @@ class QuickVoiceSheet extends StatelessWidget {
     );
     final again = outlined(
       'quick_voice_again_button',
-      phase == QuickVoicePhase.failed ? 'Try Again' : 'Ask Again',
+      phase == QuickVoicePhase.failed ? tr('Try Again', 'Coba lagi') : tr('Ask Again', 'Tanya lagi'),
       controller.listen,
     );
-    final done = filled('quick_voice_done_button', 'Done', onDone);
+    final done = filled('quick_voice_done_button', tr('Done', 'Selesai'), onDone);
 
     return switch (phase) {
       QuickVoicePhase.listening => [
         row(
-          outlined('quick_voice_cancel_button', 'Cancel', onDone),
-          filled('quick_voice_send_button', 'Send', controller.finishListening),
+          outlined('quick_voice_cancel_button', tr('Cancel', 'Batal'), onDone),
+          filled('quick_voice_send_button', tr('Send', 'Kirim'), controller.finishListening),
         ),
       ],
       QuickVoicePhase.waiting || QuickVoicePhase.sending => const [],
@@ -183,19 +184,19 @@ class QuickVoiceSheet extends StatelessWidget {
         TextButton(
           key: const Key('quick_voice_open_chat_button'),
           onPressed: onOpenChat,
-          child: const Text('Open Chat'),
+          child: Text(tr('Open Chat', 'Buka percakapan')),
         ),
       ],
       QuickVoicePhase.failed => [
         if (controller.host != null && controller.transcript.isNotEmpty) ...[
           filled(
             'quick_voice_save_task_button',
-            'Save as Task',
+            tr('Save as Task', 'Simpan sebagai tugas'),
             controller.saveAsTask,
           ),
           const SizedBox(height: JarvisSpacing.buttonGap),
         ],
-        row(again, outlined('quick_voice_close_button', 'Close', onDone)),
+        row(again, outlined('quick_voice_close_button', tr('Close', 'Tutup'), onDone)),
       ],
     };
   }
