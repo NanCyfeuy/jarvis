@@ -618,6 +618,31 @@ void main() {
     });
   });
 
+  testWidgets('typing the end of a range keeps its start', (tester) async {
+    serveUsual();
+    server.bodies['POST /exercises'] = exerciseJson('new', 'Row');
+    await open(tester);
+    await tap(tester, 'workouts_manage');
+    await tap(tester, 'manage_add_exercise');
+    await tester.enterText(
+      within('exercise_name', find.byType(TextField)),
+      'Row',
+    );
+    for (final typed in ['1', '15']) {
+      await tester.enterText(
+        within('target_max', find.byType(TextField)),
+        typed,
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(numberIn(tester, 'target_min'), '8');
+    // The number of sets changes nothing else.
+    await step(tester, 'target_sets');
+    await tap(tester, 'exercise_save');
+    final body = server.changes.single.body as Map<String, dynamic>;
+    expect(body['target'], {'sets': 4, 'min': 8, 'max': 15});
+  });
+
   testWidgets('an exercise shows its progress and can be deleted', (
     tester,
   ) async {

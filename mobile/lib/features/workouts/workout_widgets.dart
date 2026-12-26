@@ -54,9 +54,9 @@ class ProblemText extends StatelessWidget {
     liveRegion: true,
     child: Text(
       text,
-      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-        color: context.jarvis.semanticDanger,
-      ),
+      style: Theme.of(
+        context,
+      ).textTheme.bodyMedium?.copyWith(color: context.jarvis.semanticDanger),
     ),
   );
 }
@@ -174,9 +174,7 @@ class _NumberStepperState extends State<NumberStepper> {
                     textAlign: TextAlign.center,
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(
-                        '${widget.max}'.length,
-                      ),
+                      LengthLimitingTextInputFormatter('${widget.max}'.length),
                     ],
                     style: textTheme.titleMedium?.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -262,7 +260,7 @@ class AmountStepper extends StatelessWidget {
 }
 
 /// Sets, and the range of the amount.
-class TargetFields extends StatelessWidget {
+class TargetFields extends StatefulWidget {
   const TargetFields({
     super.key,
     required this.target,
@@ -275,20 +273,58 @@ class TargetFields extends StatelessWidget {
   final ValueChanged<WorkoutTarget> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final max = target.max ?? target.min;
-    void change({int? sets, int? from, int? to}) {
-      final newMin = from ?? (to != null && to < target.min ? to : target.min);
-      final newMax = to ?? (from != null && from > max ? from : max);
-      onChanged(
-        WorkoutTarget(
-          sets: sets ?? target.sets,
-          min: newMin,
-          max: newMax == newMin ? null : newMax,
-        ),
-      );
-    }
+  State<TargetFields> createState() => _TargetFieldsState();
+}
 
+class _TargetFieldsState extends State<TargetFields> {
+  /// What the user chose for each end. The other end moves along when the range
+  /// would be turned around, and comes back once there is room: typing 15 is a
+  /// 1 for a moment.
+  late int _min = _minOf(widget.target);
+  late int _max = _maxOf(widget.target);
+  late WorkoutTarget _sent = widget.target;
+
+  static int _minOf(WorkoutTarget target) => target.min;
+  static int _maxOf(WorkoutTarget target) => target.max ?? target.min;
+
+  @override
+  void didUpdateWidget(covariant TargetFields oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final target = widget.target;
+    if (_minOf(target) != _minOf(_sent) || _maxOf(target) != _maxOf(_sent)) {
+      _min = _minOf(target);
+      _max = _maxOf(target);
+      _sent = target;
+    }
+  }
+
+  void _send({required int sets, required int min, required int max}) {
+    _sent = WorkoutTarget(sets: sets, min: min, max: max == min ? null : max);
+    widget.onChanged(_sent);
+  }
+
+  void _changeMin(int value) {
+    _min = value;
+    _send(
+      sets: widget.target.sets,
+      min: value,
+      max: _max < value ? value : _max,
+    );
+  }
+
+  void _changeMax(int value) {
+    _max = value;
+    _send(
+      sets: widget.target.sets,
+      min: _min > value ? value : _min,
+      max: value,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final target = widget.target;
+    final unit = widget.unit;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -300,7 +336,8 @@ class TargetFields extends StatelessWidget {
               label: tr('Sets', 'Set'),
               value: target.sets,
               max: maxSets,
-              onChanged: (value) => change(sets: value),
+              onChanged: (value) =>
+                  _send(sets: value, min: target.min, max: _maxOf(target)),
             ),
           ],
         ),
@@ -312,14 +349,14 @@ class TargetFields extends StatelessWidget {
               label: '${unitName(unit)}, ${tr('at least', 'minimal')}',
               unit: unit,
               value: target.min,
-              onChanged: (value) => change(from: value),
+              onChanged: _changeMin,
             ),
             AmountStepper(
               key: const Key('target_max'),
               label: '${unitName(unit)}, ${tr('at most', 'maksimal')}',
               unit: unit,
-              value: max,
-              onChanged: (value) => change(to: value),
+              value: _maxOf(target),
+              onChanged: _changeMax,
             ),
           ],
         ),
