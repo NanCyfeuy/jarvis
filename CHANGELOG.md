@@ -4,6 +4,14 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+JARVIS can be used without opening the app: from a reminder's notification, and by voice. Reminders now also ring on phones that freeze apps in the background.
+
+### Upgrading from 0.7.0
+- **Android:** install the new APK over the old one and open JARVIS once, so that reminders are set again the new way.
+- **Server:** no new migrations.
+
 ### Added
 - **Reminder notifications:** *Done* and *Snooze 10 min* buttons that work without opening the app, also while it is closed.
 - **Quick voice:** a button on the home screen and in the quick settings that opens JARVIS listening. It shows the reply with its approval cards, and can keep the words as a task when no language model can be reached. Add the buttons in Profile, or hold the app icon.
@@ -11,6 +19,7 @@ All notable changes to JARVIS are documented in this file.
 ### Fixed
 - Reminders and routine notifications did not ring on phones that freeze apps in the background, such as Infinix, until JARVIS was opened again. They are now set as alarm clocks, so Android shows its alarm icon while one is set.
 - Opening the app, or a sync in the background, removed the notification of a reminder that had just rung and was still open.
+- A message sent before the conversation had loaded disappeared from the chat until it was opened again.
 
 ## [0.7.0] - 2026-12-26
 
