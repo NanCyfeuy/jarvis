@@ -255,6 +255,34 @@ void main() {
     expect(serverMessage('NEW_CODE', 'Something else'), 'Something else');
   });
 
+  test('every permission has an Indonesian name', () {
+    appLanguage.value = AppLanguage.id;
+    for (final action in const [
+      'create_task',
+      'update_task',
+      'delete_task',
+      'propose_task_breakdown',
+      'mark_habit',
+      'create_reminder',
+      'delete_reminder',
+      'save_memory_explicit',
+      'save_memory_implicit',
+      'delete_memory',
+      'create_calendar_event',
+      'update_calendar_event',
+      'delete_calendar_event',
+      'create_email_draft',
+      'send_email',
+      'record_transaction',
+      'set_budget',
+      'update_savings_goal',
+      'delete_transaction',
+    ]) {
+      final words = action.replaceAll('_', ' ');
+      expect(actionName(action).toLowerCase(), isNot(words), reason: action);
+    }
+  });
+
   testWidgets('a permission is on while JARVIS asks first', (tester) async {
     await open(tester);
     await tap(tester, 'settings_permissions');

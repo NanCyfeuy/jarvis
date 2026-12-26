@@ -29,6 +29,10 @@ All notable changes to JARVIS are documented in this file.
 - **Chat:** larger plain replies, one field with a photo button and a microphone that turns into the send button, and calm cards that say in plain words what JARVIS did or asks permission for. Chat and quick voice are in Indonesian too.
 - Actions that JARVIS carried out are undone or edited in the chat, no longer on the first page.
 
+### Fixed
+- The ready-made routines and the results of a routine are written in the chosen language.
+- The keyboard no longer rises again after closing a page, sheet or dialog that was opened over a text field.
+
 ## [0.8.0] - 2026-12-26
 
 JARVIS can be used without opening the app: from a reminder's notification, and by voice. Reminders now also ring on phones that freeze apps in the background.

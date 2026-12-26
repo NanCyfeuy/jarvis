@@ -10,6 +10,7 @@ import 'core/l10n.dart';
 import 'core/network/jarvis_api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme.dart';
+import 'core/utils/keyboard_observer.dart';
 import 'core/voice/voice_service.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_gate_screen.dart';
@@ -52,6 +53,7 @@ class _JarvisAppState extends State<JarvisApp> {
   late final VoiceInteractionService _voice =
       widget.voiceService ?? DeviceVoiceInteractionService();
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+  final _keyboard = KeyboardObserver();
   final QuickVoiceDevice _quickVoiceDevice = const QuickVoiceDevice();
   QuickVoiceHost? _quickVoiceHost;
   QuickVoiceController? _quickVoice;
@@ -210,6 +212,7 @@ class _JarvisAppState extends State<JarvisApp> {
         return MaterialApp(
           title: 'JARVIS',
           navigatorKey: _navigator,
+          navigatorObservers: [_keyboard],
           debugShowCheckedModeBanner: false,
           theme: JarvisTheme.light(),
           darkTheme: JarvisTheme.dark(),
