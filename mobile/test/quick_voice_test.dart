@@ -63,6 +63,9 @@ class _FakeVoice implements VoiceInteractionService {
 class _Server {
   bool started = true;
   bool hasModel = true;
+
+  /// Messages of a conversation from before, sent after a moment.
+  bool hasEarlierConversation = false;
   final List<String> asked = [];
   final List<Map<String, dynamic>> tasks = [];
 
@@ -117,6 +120,33 @@ class _Server {
       };
       tasks.add(task);
       return json(task, 201);
+    }
+    if (hasEarlierConversation && path.startsWith('/api/v1/conversations')) {
+      final conversation = <String, dynamic>{
+        'id': 'c0',
+        'title': 'Earlier',
+        'created_at': '2026-12-25T08:00:00Z',
+        'updated_at': '2026-12-25T08:00:00Z',
+      };
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (path == '/api/v1/conversations') {
+        return json({
+          'items': [conversation],
+          'total': 1,
+        });
+      }
+      return json({
+        ...conversation,
+        'messages': [
+          {
+            'id': 'm0',
+            'conversation_id': 'c0',
+            'role': 'assistant',
+            'content': 'An earlier reply.',
+            'created_at': '2026-12-25T08:00:00Z',
+          },
+        ],
+      });
     }
     if (path == '/api/v1/conversations' && request.method == 'POST') {
       return json({
@@ -251,6 +281,27 @@ void main() {
     voice.say('buy milk', true);
     await tester.pumpAndSettle();
     expect(server.asked, ['buy milk']);
+  });
+
+  testWidgets('an earlier reply is not shown as the answer', (tester) async {
+    server.hasEarlierConversation = true;
+    await open(tester);
+    voice.say('remind me to pay rent', true);
+    // The list of conversations is there, its messages are not.
+    await tester.pump(const Duration(seconds: 2));
+    final sheet = find.byType(BottomSheet);
+    Finder inSheet(String text) =>
+        find.descendant(of: sheet, matching: find.textContaining(text));
+    expect(server.asked, isEmpty);
+    expect(inSheet('An earlier reply.'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(server.asked, ['remind me to pay rent']);
+    expect(status(tester), 'JARVIS');
+    expect(inSheet('An earlier reply.'), findsNothing);
+    expect(inSheet('I will remind you.'), findsOneWidget);
+    expect(inSheet('Approve'), findsWidgets);
   });
 
   testWidgets('without a model the words can be saved as a task', (
