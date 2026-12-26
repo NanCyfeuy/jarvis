@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
@@ -81,7 +82,7 @@ class FinanceController extends ChangeNotifier {
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
 
-  /// Counts successful writes, so that lists know when to reload.
+  /// Changes when the data may have changed, so that lists know when to reload.
   int get revision => _revision;
 
   /// API error code of the last failed write.
@@ -134,6 +135,12 @@ class FinanceController extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Loads everything again, also what the lists show.
+  Future<void> refresh() {
+    _revision++;
+    return load();
+  }
+
   /// Returns what went wrong, or null.
   Future<String?> _loadWallets(int generation) async {
     try {
@@ -145,7 +152,7 @@ class FinanceController extends ChangeNotifier {
         return null;
       }
       if (decoded is! Map<String, dynamic>) {
-        return 'Unexpected response from the server';
+        return tr('Unexpected response from the server', 'Jawaban server tidak bisa dibaca');
       }
       _wallets = _parseList(decoded['items'], WalletItem.fromJson);
       _totals = _parseList(decoded['totals'], WalletTotal.fromJson);
@@ -166,7 +173,7 @@ class FinanceController extends ChangeNotifier {
         return null;
       }
       if (decoded is! Map<String, dynamic>) {
-        return 'Unexpected response from the server';
+        return tr('Unexpected response from the server', 'Jawaban server tidak bisa dibaca');
       }
       _categories = _parseList(decoded['items'], FinanceCategoryItem.fromJson);
       return null;

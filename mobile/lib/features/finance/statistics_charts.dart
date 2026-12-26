@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -11,21 +12,6 @@ import 'finance_ui.dart';
 
 /// Largest categories with their own slice; the rest share one.
 const _slices = 6;
-
-const _monthNames = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 
 /// Shares of the categories, which are listed in full next to it.
 class CategoryDonut extends StatelessWidget {
@@ -57,10 +43,13 @@ class CategoryDonut extends StatelessWidget {
         .skip(_slices)
         .fold<double>(0, (sum, c) => sum + c.total);
     final description = [
-      '$title ${formatMoney(total, currency)} by category',
+      tr(
+        '$title ${formatMoney(total, currency)} by category',
+        '$title ${formatMoney(total, currency)} per kategori',
+      ),
       for (final c in largest) '${c.name} ${c.sharePercent.round()}%',
       if (rest > 0 && total > 0)
-        'other categories ${(rest / total * 100).round()}%',
+        tr('other categories ${(rest / total * 100).round()}%', 'kategori lain ${(rest / total * 100).round()}%'),
     ].join(', ');
     return Semantics(
       label: description,
@@ -154,7 +143,7 @@ class _TrendChartState extends State<TrendChart> {
     final last = _date(widget.trend.last.bucket);
     if (bucket.length == 7) {
       return first.year == last.year
-          ? _monthNames[date.month - 1]
+          ? monthName(date.month).substring(0, 3)
           : '${date.month}/${date.year % 100}';
     }
     return first.year == last.year && first.month == last.month
@@ -205,7 +194,7 @@ class _TrendChartState extends State<TrendChart> {
     final textTheme = Theme.of(context).textTheme;
     final trend = widget.trend;
     if (trend.isEmpty) {
-      return const Text('No trend for this period.');
+      return Text(tr('No trend for this period.', 'Belum ada tren di periode ini.'));
     }
     // These two differ in lightness in both themes, not only in hue.
     final incomeColor = tokens.brandAccent;
@@ -242,8 +231,8 @@ class _TrendChartState extends State<TrendChart> {
         Wrap(
           spacing: JarvisSpacing.topBarHorizontal,
           children: [
-            _legend('Income (left)', incomeColor),
-            _legend('Expense (right)', expenseColor),
+            _legend(tr('Income (left)', 'Pemasukan (kiri)'), incomeColor),
+            _legend(tr('Expense (right)', 'Pengeluaran (kanan)'), expenseColor),
           ],
         ),
         const SizedBox(height: JarvisSpacing.sectionGap),
@@ -362,10 +351,8 @@ class _TrendChartState extends State<TrendChart> {
           liveRegion: true,
           child: Text(
             selected == null
-                ? 'Touch a bar to see its amounts.'
-                : '${_longLabel(context, selected.bucket)}\n'
-                      'Income ${formatMoney(selected.income, widget.currency)}\n'
-                      'Expense ${formatMoney(selected.expense, widget.currency)}',
+                ? tr('Touch a bar to see its amounts.', 'Sentuh batang untuk melihat jumlahnya.')
+                : tr('${_longLabel(context, selected.bucket)}\nIncome ${formatMoney(selected.income, widget.currency)}\nExpense ${formatMoney(selected.expense, widget.currency)}', '${_longLabel(context, selected.bucket)}\nPemasukan ${formatMoney(selected.income, widget.currency)}\nPengeluaran ${formatMoney(selected.expense, widget.currency)}'),
             key: const Key('stats_trend_details'),
             style: textTheme.bodySmall,
           ),

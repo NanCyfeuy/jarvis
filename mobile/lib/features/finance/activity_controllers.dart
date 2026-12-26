@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/network/api_models.dart';
@@ -37,7 +38,7 @@ String _describe(Object error) =>
 
 Map<String, dynamic> _asObject(dynamic decoded) {
   if (decoded is! Map<String, dynamic>) {
-    throw const FormatException('Unexpected response from the server');
+    throw FormatException(tr('Unexpected response from the server', 'Jawaban server tidak bisa dibaca'));
   }
   return decoded;
 }
@@ -251,6 +252,80 @@ class TransactionsController extends _ActivityController {
         return;
       }
       _errorMessage = _describe(e);
+    }
+    _isLoading = false;
+    _safeNotify();
+  }
+}
+
+/// Totals and budgets of one month, and its newest transactions.
+class SummaryController extends _ActivityController {
+  SummaryController(super.finance) {
+    final now = DateTime.now();
+    _month = DateTime(now.year, now.month);
+    reload();
+  }
+
+  static const _newestCount = 5;
+
+  late DateTime _month;
+  DateTime? _loadedMonth;
+  FinanceSummaryItem? _data;
+  List<ActivityEntry> _newest = const <ActivityEntry>[];
+  bool _isLoading = false;
+  String? _errorMessage;
+  int _generation = 0;
+
+  DateTime get month => _month;
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+
+  /// Null while the figures of [month] are not loaded.
+  FinanceSummaryItem? get data => _loadedMonth == _month ? _data : null;
+  List<ActivityEntry> get newest => _newest;
+
+  void shiftMonth(int months) {
+    _month = DateTime(_month.year, _month.month + months);
+    reload();
+  }
+
+  @override
+  Future<void> reload() async {
+    final generation = ++_generation;
+    final month = _month;
+    _isLoading = true;
+    _errorMessage = null;
+    _safeNotify();
+    try {
+      final (summary, page) = await (
+        finance.read('/summary', {'month': monthParam(month)}),
+        finance.read('/transactions', {
+          'month': monthParam(month),
+          'limit': '$_newestCount',
+        }),
+      ).wait;
+      if (generation != _generation) {
+        return;
+      }
+      _data = FinanceSummaryItem.fromJson(_asObject(summary));
+      final items = _asObject(page)['items'];
+      _newest = [
+        if (items is List)
+          for (final item in items.whereType<Map>().take(_newestCount))
+            ActivityEntry.transaction(
+              FinanceTransactionItem.fromJson(
+                item.map((k, v) => MapEntry(k.toString(), v)),
+              ),
+            ),
+      ];
+      _loadedMonth = month;
+    } catch (e) {
+      if (generation != _generation) {
+        return;
+      }
+      _errorMessage = _describe(
+        e is ParallelWaitError ? (e.errors.$1 ?? e.errors.$2).error : e,
+      );
     }
     _isLoading = false;
     _safeNotify();

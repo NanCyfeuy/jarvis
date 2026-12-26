@@ -56,6 +56,7 @@ Times, dates and amounts use tabular figures.
 - A page has one main action: a floating button on a list, or a wide button at the end of a form.
 - **Tasks:** three tabs with an underline: Tasks, To-do, Reminders. Tasks are grouped by the chosen order; a row has the course in its own colour, the note, the deadline and the status. Filter pills open one sheet.
 - **To-dos** are written in the field at the top of their tab. Every other thing is added with the round button at the bottom.
+- **Money:** four tabs with an underline: Summary, Transactions, Statistics, Wallets. The menu holds budgets, goals, recurring entries, categories and the export. The colour a user gave to a category or a wallet appears as a light bubble (`ApiBubble`), and transactions are one card for each day.
 - **Circles** show and change a state: open, half (in progress), full (done). Finishing a task offers *Undo*.
 - **Notices** (`NoticeCard`) say in one line what is wrong and hold the one button that fixes it. A failed part keeps what it showed before and can be loaded again on its own.
 - **Approval cards** name the action and offer *Approve*, *Edit*, *Reject*.

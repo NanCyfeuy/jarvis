@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -44,20 +46,20 @@ class WalletsView extends StatelessWidget {
                     context,
                     (_) => ManageWalletsSheet(controller: controller),
                   ),
-                  icon: const Icon(Icons.tune, size: 18),
-                  label: const Text('Manage'),
+                  icon: const Icon(LucideIcons.slidersHorizontal, size: 18),
+                  label: Text(tr('Manage', 'Kelola')),
                 ),
                 FilledButton.icon(
                   key: const Key('wallets_add_btn'),
                   onPressed: () => _openForm(context),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add wallet'),
+                  icon: const Icon(LucideIcons.plus, size: 18),
+                  label: Text(tr('Add wallet', 'Tambah dompet')),
                 ),
               ],
             ),
             const SizedBox(height: JarvisSpacing.sectionGap),
             if (wallets.isEmpty)
-              const Text('No wallets yet.', textAlign: TextAlign.center),
+              Text(tr('No wallets yet.', 'Belum ada dompet.'), textAlign: TextAlign.center),
             for (var i = 0; i < wallets.length; i += 2)
               Padding(
                 padding: const EdgeInsets.only(
@@ -108,12 +110,11 @@ class _TotalsCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Total balance', style: textTheme.labelMedium),
+          Text(tr('Total balance', 'Total saldo'), style: textTheme.labelMedium),
           const SizedBox(height: 4),
           for (final total in totals)
             FittedBox(
@@ -143,14 +144,12 @@ class _WalletCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
-    final color = apiColor(wallet.color, tokens.brandAccent);
     return Material(
       key: Key('wallet_card_${wallet.id}'),
       color: tokens.bgSurface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        side: BorderSide(color: tokens.borderSubtle),
       ),
       child: InkWell(
         onTap: onTap,
@@ -159,25 +158,13 @@ class _WalletCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(JarvisRadii.button),
-                ),
-                child: Icon(
-                  walletIconData(wallet.icon),
-                  size: 20,
-                  color: onApiColor(color),
-                ),
-              ),
+              ApiBubble(walletIconData(wallet.icon), wallet.color),
               const SizedBox(height: JarvisSpacing.buttonGap),
               Text(
                 wallet.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: textTheme.titleSmall,
+                style: textTheme.bodyLarge,
               ),
               const SizedBox(height: 4),
               FittedBox(
@@ -206,7 +193,7 @@ class _WalletCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(JarvisRadii.badge),
                   ),
                   child: Text(
-                    'Default',
+                    tr('Default', 'Utama'),
                     style: textTheme.labelSmall?.copyWith(
                       color: tokens.brandOnAccentContainer,
                     ),

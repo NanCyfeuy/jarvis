@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../../core/utils/currency_formatter.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
@@ -70,7 +73,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
       if (decoded is! Map<String, dynamic>) {
         setState(() {
           _loading = false;
-          _loadError = 'Unexpected response from the server';
+          _loadError = tr('Unexpected response from the server', 'Jawaban server tidak bisa dibaca');
         });
         return;
       }
@@ -99,7 +102,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
 
   String _categoryName(String key) {
     if (key == 'overall') {
-      return 'Overall';
+      return tr('Overall', 'Semua pengeluaran');
     }
     return categoryFor(_controller.categories, key).name;
   }
@@ -117,17 +120,17 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: dialogContext.jarvis.bgSurface,
-        title: const Text('Delete budget'),
-        content: Text('Delete the monthly budget for "$name"?'),
+        title: Text(tr('Delete budget', 'Hapus anggaran')),
+        content: Text(tr('Delete the monthly budget for "$name"?', 'Hapus anggaran bulanan "$name"?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           FilledButton(
             key: const Key('budget_delete_confirm'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
+            child: Text(tr('Delete', 'Hapus')),
           ),
         ],
       ),
@@ -167,26 +170,10 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final category = isOverall
         ? null
         : categoryFor(_controller.categories, budget.category);
-    final name = isOverall ? 'Overall' : category!.name;
-    final icon = isOverall
-        ? Icons.account_balance_wallet_outlined
-        : categoryIconData(category!.icon);
-    final iconBg = isOverall
-        ? tokens.brandAccentContainer
-        : apiColor(category!.color, tokens.bgSurfaceRaised);
-    final iconFg = isOverall
-        ? tokens.brandOnAccentContainer
-        : onApiColor(iconBg);
+    final name = isOverall ? tr('Overall', 'Semua pengeluaran') : category!.name;
     final currency = budget.currency.isNotEmpty
         ? budget.currency
         : _controller.defaultCurrency;
-    final isWarning = !budget.isOverBudget && budget.percentUsed >= 80;
-    final barColor = budget.isOverBudget
-        ? tokens.semanticDanger
-        : isWarning
-        ? tokens.semanticWarning
-        : tokens.brandAccent;
-    final progress = (budget.percentUsed / 100.0).clamp(0.0, 1.0);
     final overAmount = budget.spent - budget.monthlyLimit;
 
     return Container(
@@ -196,22 +183,19 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(
-          color: budget.isOverBudget
-              ? tokens.semanticDangerBorder
-              : tokens.borderSubtle,
-        ),
+        border: budget.isOverBudget
+            ? Border.all(color: tokens.semanticDangerBorder)
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: iconBg,
-                child: Icon(icon, size: 18, color: iconFg),
-              ),
+              if (category == null)
+                const IconBubble(LucideIcons.wallet, JarvisHue.blue)
+              else
+                ApiBubble(categoryIconData(category.icon), category.color),
               const SizedBox(width: JarvisSpacing.sectionGap),
               Expanded(
                 child: Column(
@@ -221,7 +205,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                       name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall,
+                      style: textTheme.bodyLarge,
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -247,34 +231,26 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
               ),
               PopupMenuButton<_BudgetAction>(
                 key: Key('budget_menu_${budget.id}'),
-                tooltip: 'Budget options',
+                tooltip: tr('Budget options', 'Pilihan anggaran'),
                 enabled: !_busy,
                 onSelected: (action) => _onAction(budget, action),
                 itemBuilder: (_) => [
                   PopupMenuItem<_BudgetAction>(
                     key: Key('budget_edit_${budget.id}'),
                     value: _BudgetAction.edit,
-                    child: const Text('Edit'),
+                    child: Text(tr('Edit', 'Ubah')),
                   ),
                   PopupMenuItem<_BudgetAction>(
                     key: Key('budget_delete_${budget.id}'),
                     value: _BudgetAction.delete,
-                    child: const Text('Delete'),
+                    child: Text(tr('Delete', 'Hapus')),
                   ),
                 ],
               ),
             ],
           ),
           const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(JarvisRadii.pill),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 6,
-              backgroundColor: tokens.bgSurfaceRaised,
-              valueColor: AlwaysStoppedAnimation<Color>(barColor),
-            ),
-          ),
+          BudgetBar(budget: budget),
           if (budget.isOverBudget) ...[
             const SizedBox(height: 8),
             Container(
@@ -288,14 +264,14 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.warning_amber_rounded,
+                    LucideIcons.triangleAlert,
                     size: 16,
                     color: tokens.semanticDanger,
                   ),
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      'Over budget · ${formatMoney(overAmount, currency)} over',
+                      tr('Over budget · ${formatMoney(overAmount, currency)} over', 'Lewat anggaran · ${formatMoney(overAmount, currency)}'),
                       style: textTheme.labelSmall?.copyWith(
                         color: tokens.semanticDanger,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -319,14 +295,13 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final currency = _controller.defaultCurrency;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Budgets'),
+      appBar: SubPageBar(title: tr('Budgets', 'Anggaran'),
         actions: [
           TextButton.icon(
             key: const Key('budgets_add_btn'),
             onPressed: _busy ? null : () => _openForm(),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add'),
+            icon: const Icon(LucideIcons.plus, size: 18),
+            label: Text(tr('Add', 'Tambah')),
           ),
         ],
       ),
@@ -341,7 +316,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
           children: [
             if (_busy) const LinearProgressIndicator(minHeight: 2),
             Text(
-              'Current month · $currency',
+              tr('Current month · $currency', 'Bulan ini · $currency'),
               style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
             ),
             const SizedBox(height: JarvisSpacing.sectionGap),
@@ -364,7 +339,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
-                  'No monthly budgets set yet.',
+                  tr('No monthly budgets set yet.', 'Belum ada anggaran bulanan.'),
                   key: const Key('budgets_empty'),
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
@@ -438,13 +413,13 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
     if (amount == null || amount <= 0) {
       setState(
         () => _error =
-            'Enter a monthly limit above zero, for example 500000 or 250.50.',
+            tr('Enter a monthly limit above zero, for example 500000 or 250.50.', 'Isi batas per bulan lebih dari nol, misalnya 500.000.'),
       );
       return;
     }
     if (widget.controller.wallets.isEmpty) {
       setState(
-        () => _error = 'Wallets are not loaded yet. Try again in a moment.',
+        () => _error = tr('Wallets are not loaded yet. Try again in a moment.', 'Dompet belum dimuat. Coba sebentar lagi.'),
       );
       return;
     }
@@ -482,16 +457,16 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) => SheetBody(
-        title: isNew ? 'New budget' : 'Edit budget',
+        title: isNew ? tr('New budget', 'Anggaran baru') : tr('Edit budget', 'Ubah anggaran'),
         children: [
-          const FieldLabel('Category'),
+          FieldLabel(tr('Category', 'Kategori')),
           Wrap(
             spacing: JarvisSpacing.buttonGap,
             children: [
               OptionChip(
                 key: const Key('budget_form_category_overall'),
-                label: 'Overall',
-                icon: Icons.account_balance_wallet_outlined,
+                label: tr('Overall', 'Semua pengeluaran'),
+                icon: LucideIcons.wallet,
                 iconColor: tokens.brandAccent,
                 selected: _categoryKey == 'overall',
                 onSelected: () => setState(() => _categoryKey = 'overall'),
@@ -514,7 +489,7 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
             controller: _limit,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: 'Monthly limit ($currency)',
+              labelText: tr('Monthly limit ($currency)', 'Batas per bulan ($currency)'),
               hintText: '500000',
             ),
           ),
@@ -523,7 +498,7 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
           FilledButton(
             key: const Key('budget_form_save'),
             onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Saving…' : 'Save'),
+            child: Text(_saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan')),
           ),
         ],
       ),

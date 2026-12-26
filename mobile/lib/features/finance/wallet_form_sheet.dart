@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import 'finance_controller.dart';
@@ -67,12 +69,12 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
     final currency = _currency.text.trim().toUpperCase();
     String? invalid;
     if (name.isEmpty) {
-      invalid = 'Enter a wallet name.';
+      invalid = tr('Enter a wallet name.', 'Isi nama dompet.');
     } else if (balance == null) {
       invalid =
-          'Enter a valid starting balance, for example 150000 or -500.50.';
+          tr('Enter a valid starting balance, for example 150000 or -500.50.', 'Isi saldo awal yang benar, misalnya 150.000.');
     } else if (wallet == null && !RegExp(r'^[A-Z]{3}$').hasMatch(currency)) {
-      invalid = 'Enter a 3-letter currency code, for example IDR.';
+      invalid = tr('Enter a 3-letter currency code, for example IDR.', 'Isi kode mata uang 3 huruf, misalnya IDR.');
     }
     if (invalid != null) {
       setState(() => _error = invalid);
@@ -127,16 +129,16 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
     final tokens = context.jarvis;
     final isNew = widget.wallet == null;
     return SheetBody(
-      title: isNew ? 'New wallet' : 'Edit wallet',
+      title: isNew ? tr('New wallet', 'Dompet baru') : tr('Edit wallet', 'Ubah dompet'),
       children: [
         TextField(
           key: const Key('wallet_form_name'),
           controller: _name,
           inputFormatters: [LengthLimitingTextInputFormatter(60)],
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Name'),
+          decoration: InputDecoration(labelText: tr('Name', 'Nama')),
         ),
-        const FieldLabel('Type'),
+        FieldLabel(tr('Type', 'Jenis')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
@@ -157,12 +159,12 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
             decimal: true,
             signed: true,
           ),
-          decoration: const InputDecoration(
-            labelText: 'Starting balance',
+          decoration: InputDecoration(
+            labelText: tr('Starting balance', 'Saldo awal'),
             hintText: '0',
           ),
         ),
-        const FieldLabel('Icon'),
+        FieldLabel(tr('Icon', 'Ikon')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
@@ -184,13 +186,13 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
               ),
           ],
         ),
-        const FieldLabel('Color'),
+        FieldLabel(tr('Color', 'Warna')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
             for (var i = 0; i < walletColors.length; i++)
               _Swatch(
-                label: 'Color ${i + 1}',
+                label: tr('Color ${i + 1}', 'Warna ${i + 1}'),
                 color: apiColor(walletColors[i], tokens.brandAccent),
                 selected: _color.toUpperCase() == walletColors[i],
                 onTap: () => setState(() => _color = walletColors[i]),
@@ -203,7 +205,7 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
             controller: _currency,
             inputFormatters: [LengthLimitingTextInputFormatter(3)],
             textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(labelText: 'Currency'),
+            decoration: InputDecoration(labelText: tr('Currency', 'Mata uang')),
           ),
         ],
         ErrorText(_error),
@@ -211,7 +213,7 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
         FilledButton(
           key: const Key('wallet_form_save'),
           onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Saving…' : 'Save'),
+          child: Text(_saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan')),
         ),
       ],
     );
@@ -248,7 +250,7 @@ class _Swatch extends StatelessWidget {
               height: 32,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               child: selected
-                  ? Icon(Icons.check, size: 18, color: onApiColor(color))
+                  ? Icon(LucideIcons.check, size: 18, color: onApiColor(color))
                   : null,
             ),
           ),

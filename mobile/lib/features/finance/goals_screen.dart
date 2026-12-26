@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../../core/utils/currency_formatter.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
@@ -84,7 +87,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
             if (item is Map<String, dynamic>) FinanceGoalItem.fromJson(item),
         ];
       } else {
-        failure = 'Unexpected response from the server';
+        failure = tr('Unexpected response from the server', 'Jawaban server tidak bisa dibaca');
       }
     } on ApiException catch (e) {
       failure = e.message;
@@ -137,17 +140,17 @@ class _GoalsScreenState extends State<GoalsScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: dialogContext.jarvis.bgSurface,
-        title: const Text('Delete savings goal'),
-        content: Text('Delete the savings goal "${goal.name}"?'),
+        title: Text(tr('Delete savings goal', 'Hapus target tabungan')),
+        content: Text(tr('Delete the savings goal "${goal.name}"?', 'Hapus target tabungan "${goal.name}"?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           FilledButton(
             key: const Key('goal_delete_confirm'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
+            child: Text(tr('Delete', 'Hapus')),
           ),
         ],
       ),
@@ -199,20 +202,20 @@ class _GoalsScreenState extends State<GoalsScreen> {
     final badges = <Widget>[
       if (isCompleted)
         _StateBadge(
-          label: 'Completed',
-          icon: Icons.check_circle_outline,
+          label: tr('Completed', 'Tercapai'),
+          icon: LucideIcons.circleCheck,
           color: tokens.semanticSuccess,
         ),
       if (goal.status == 'paused')
         _StateBadge(
-          label: 'Paused',
-          icon: Icons.pause_circle_outline,
+          label: tr('Paused', 'Dijeda'),
+          icon: LucideIcons.circlePause,
           color: tokens.textSecondary,
         ),
       if (_isOverdue(goal))
         _StateBadge(
-          label: 'Overdue',
-          icon: Icons.warning_amber_rounded,
+          label: tr('Overdue', 'Lewat tanggal'),
+          icon: LucideIcons.triangleAlert,
           color: tokens.semanticWarning,
         ),
     ];
@@ -224,7 +227,6 @@ class _GoalsScreenState extends State<GoalsScreen> {
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -236,7 +238,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                   goal.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.titleSmall,
+                  style: textTheme.bodyLarge,
                 ),
               ),
               const SizedBox(width: JarvisSpacing.buttonGap),
@@ -250,16 +252,16 @@ class _GoalsScreenState extends State<GoalsScreen> {
               ),
               PopupMenuButton<_GoalAction>(
                 key: Key('goal_menu_${goal.id}'),
-                tooltip: 'Goal options',
+                tooltip: tr('Goal options', 'Pilihan target'),
                 enabled: !_busy,
                 onSelected: (action) => _onAction(goal, action),
                 itemBuilder: (_) => [
-                  _menuItem(goal, _GoalAction.edit, 'Edit'),
+                  _menuItem(goal, _GoalAction.edit, tr('Edit', 'Ubah')),
                   if (goal.status == 'active')
-                    _menuItem(goal, _GoalAction.pause, 'Pause'),
+                    _menuItem(goal, _GoalAction.pause, tr('Pause', 'Jeda')),
                   if (goal.status == 'paused')
-                    _menuItem(goal, _GoalAction.resume, 'Resume'),
-                  _menuItem(goal, _GoalAction.delete, 'Delete'),
+                    _menuItem(goal, _GoalAction.resume, tr('Resume', 'Lanjutkan')),
+                  _menuItem(goal, _GoalAction.delete, tr('Delete', 'Hapus')),
                 ],
               ),
             ],
@@ -273,7 +275,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
             const SizedBox(height: JarvisSpacing.buttonGap),
           ],
           Text(
-            '${formatMoney(goal.currentAmount, goal.currency)} of ${formatMoney(goal.targetAmount, goal.currency)}',
+            tr('${formatMoney(goal.currentAmount, goal.currency)} of ${formatMoney(goal.targetAmount, goal.currency)}', '${formatMoney(goal.currentAmount, goal.currency)} dari ${formatMoney(goal.targetAmount, goal.currency)}'),
             style: textTheme.bodyMedium?.copyWith(
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -281,14 +283,14 @@ class _GoalsScreenState extends State<GoalsScreen> {
           const SizedBox(height: 4),
           Text(
             remaining > 0
-                ? '${formatMoney(remaining, goal.currency)} remaining'
-                : 'Target reached',
+                ? tr('${formatMoney(remaining, goal.currency)} remaining', 'Kurang ${formatMoney(remaining, goal.currency)}')
+                : tr('Target reached', 'Target tercapai'),
             style: secondary,
           ),
           if (date != null) ...[
             const SizedBox(height: 4),
             Text(
-              'Target date: ${MaterialLocalizations.of(context).formatShortDate(date.toLocal())}',
+              tr('Target date: ${MaterialLocalizations.of(context).formatShortDate(date.toLocal())}', 'Tanggal target: ${MaterialLocalizations.of(context).formatShortDate(date.toLocal())}'),
               style: secondary,
             ),
           ],
@@ -311,8 +313,8 @@ class _GoalsScreenState extends State<GoalsScreen> {
               key: Key('goal_money_${goal.id}'),
               onPressed: _busy ? null : () => _openMoney(goal),
               style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-              icon: const Icon(Icons.savings_outlined, size: 18),
-              label: const Text('Add or withdraw'),
+              icon: const Icon(LucideIcons.piggyBank, size: 18),
+              label: Text(tr('Add or withdraw', 'Tambah atau ambil')),
             ),
           ),
         ],
@@ -331,14 +333,13 @@ class _GoalsScreenState extends State<GoalsScreen> {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Savings goals'),
+      appBar: SubPageBar(title: tr('Savings goals', 'Target tabungan'),
         actions: [
           TextButton.icon(
             key: const Key('goals_add_btn'),
             onPressed: _busy ? null : () => _openForm(),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add'),
+            icon: const Icon(LucideIcons.plus, size: 18),
+            label: Text(tr('Add', 'Tambah')),
           ),
         ],
       ),
@@ -371,7 +372,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
-                  'No savings goals yet.',
+                  tr('No savings goals yet.', 'Belum ada target tabungan.'),
                   key: const Key('goals_empty'),
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
@@ -497,14 +498,14 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
         : parseAmount(_current.text);
     String? invalid;
     if (name.isEmpty) {
-      invalid = 'Enter a name for the goal.';
+      invalid = tr('Enter a name for the goal.', 'Isi nama target.');
     } else if (target == null || target <= 0) {
       invalid =
-          'Enter a target amount above zero, for example 500000 or 250.50.';
+          tr('Enter a target amount above zero, for example 500000 or 250.50.', 'Isi target lebih dari nol, misalnya 500.000.');
     } else if (current == null || current < 0) {
-      invalid = 'Enter the amount saved so far as zero or more.';
+      invalid = tr('Enter the amount saved so far as zero or more.', 'Isi jumlah yang sudah terkumpul, nol atau lebih.');
     } else if (goal == null && widget.controller.wallets.isEmpty) {
-      invalid = 'Wallets are not loaded yet. Try again in a moment.';
+      invalid = tr('Wallets are not loaded yet. Try again in a moment.', 'Dompet belum dimuat. Coba sebentar lagi.');
     }
     if (invalid != null) {
       setState(() => _error = invalid);
@@ -574,14 +575,14 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
             _currency ??
             widget.controller.defaultCurrency;
         return SheetBody(
-          title: isNew ? 'New savings goal' : 'Edit savings goal',
+          title: isNew ? tr('New savings goal', 'Target tabungan baru') : tr('Edit savings goal', 'Ubah target tabungan'),
           children: [
             TextField(
               key: const Key('goal_form_name'),
               controller: _name,
               maxLength: 120,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: InputDecoration(labelText: tr('Name', 'Nama')),
             ),
             const SizedBox(height: JarvisSpacing.sectionGap),
             TextField(
@@ -591,7 +592,7 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
                 decimal: true,
               ),
               decoration: InputDecoration(
-                labelText: 'Target amount ($currency)',
+                labelText: tr('Target amount ($currency)', 'Jumlah target ($currency)'),
                 hintText: '500000',
               ),
             ),
@@ -604,12 +605,12 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
                   decimal: true,
                 ),
                 decoration: InputDecoration(
-                  labelText: 'Saved so far ($currency)',
+                  labelText: tr('Saved so far ($currency)', 'Sudah terkumpul ($currency)'),
                   hintText: '0',
                 ),
               ),
               if (currencies.length > 1) ...[
-                const FieldLabel('Currency'),
+                FieldLabel(tr('Currency', 'Mata uang')),
                 Wrap(
                   spacing: JarvisSpacing.buttonGap,
                   children: [
@@ -617,7 +618,7 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
                       OptionChip(
                         key: Key('goal_form_currency_$code'),
                         label: code,
-                        icon: code == currency ? Icons.check : null,
+                        icon: code == currency ? LucideIcons.check : null,
                         selected: code == currency,
                         onSelected: () => setState(() => _currency = code),
                       ),
@@ -625,7 +626,7 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
                 ),
               ],
             ],
-            const FieldLabel('Target date (optional)'),
+            FieldLabel(tr('Target date (optional)', 'Tanggal target (boleh kosong)')),
             Row(
               children: [
                 Expanded(
@@ -635,10 +636,10 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
-                    icon: const Icon(Icons.event_outlined, size: 18),
+                    icon: const Icon(LucideIcons.calendar, size: 18),
                     label: Text(
                       date == null
-                          ? 'Choose a date'
+                          ? tr('Choose a date', 'Pilih tanggal')
                           : MaterialLocalizations.of(
                               context,
                             ).formatShortDate(date),
@@ -648,11 +649,11 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
                 if (date != null)
                   IconButton(
                     key: const Key('goal_form_date_clear'),
-                    tooltip: 'Clear target date',
+                    tooltip: tr('Clear target date', 'Hapus tanggal target'),
                     onPressed: _saving
                         ? null
                         : () => setState(() => _date = null),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(LucideIcons.x),
                   ),
               ],
             ),
@@ -661,7 +662,7 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
             FilledButton(
               key: const Key('goal_form_save'),
               onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving…' : 'Save'),
+              child: Text(_saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan')),
             ),
           ],
         );
@@ -706,7 +707,7 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
     if (amount == null || amount <= 0) {
       setState(
         () => _error =
-            'Enter an amount above zero, for example 500000 or 250.50.',
+            tr('Enter an amount above zero, for example 500000 or 250.50.', 'Isi jumlah lebih dari nol, misalnya 500.000.'),
       );
       return;
     }
@@ -714,7 +715,7 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
         (amount * 100).round() > (goal.currentAmount * 100).round()) {
       setState(
         () => _error =
-            'You can withdraw at most ${formatMoney(goal.currentAmount, goal.currency)}.',
+            tr('You can withdraw at most ${formatMoney(goal.currentAmount, goal.currency)}.', 'Paling banyak ${formatMoney(goal.currentAmount, goal.currency)} yang bisa diambil.'),
       );
       return;
     }
@@ -747,7 +748,7 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
     return OptionChip(
       key: Key('goal_money_$id'),
       label: label,
-      icon: selected ? Icons.check : icon,
+      icon: selected ? LucideIcons.check : icon,
       selected: selected,
       onSelected: () => setState(() {
         _withdraw = withdraw;
@@ -768,15 +769,15 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
       title: goal.name,
       children: [
         Text(
-          'Saved: ${formatMoney(goal.currentAmount, goal.currency)}',
+          tr('Saved: ${formatMoney(goal.currentAmount, goal.currency)}', 'Terkumpul: ${formatMoney(goal.currentAmount, goal.currency)}'),
           style: secondary,
         ),
         const SizedBox(height: JarvisSpacing.sectionGap),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
           children: [
-            _modeChip('deposit', 'Add', Icons.add, false),
-            _modeChip('withdraw', 'Withdraw', Icons.remove, true),
+            _modeChip('deposit', tr('Add', 'Tambah'), LucideIcons.plus, false),
+            _modeChip('withdraw', tr('Withdraw', 'Ambil'), LucideIcons.minus, true),
           ],
         ),
         const SizedBox(height: JarvisSpacing.sectionGap),
@@ -785,13 +786,13 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
           controller: _amount,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
-            labelText: 'Amount (${goal.currency})',
+            labelText: tr('Amount (${goal.currency})', 'Jumlah (${goal.currency})'),
             hintText: '500000',
           ),
         ),
         const SizedBox(height: JarvisSpacing.buttonGap),
         Text(
-          'This only updates the goal. Wallet balances do not change.',
+          tr('This only updates the goal. Wallet balances do not change.', 'Ini hanya mengubah target. Saldo dompet tidak berubah.'),
           style: secondary,
         ),
         ErrorText(_error),
@@ -801,10 +802,10 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
           onPressed: _saving ? null : _save,
           child: Text(
             _saving
-                ? 'Saving…'
+                ? tr('Saving…', 'Menyimpan…')
                 : _withdraw
-                ? 'Withdraw money'
-                : 'Add money',
+                ? tr('Withdraw money', 'Ambil uang')
+                : tr('Add money', 'Tambah uang'),
           ),
         ),
       ],

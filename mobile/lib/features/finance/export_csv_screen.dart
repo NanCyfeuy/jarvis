@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
 import 'activity_controllers.dart';
@@ -98,7 +100,7 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
     }
     if (_period == _ExportPeriod.custom && _customEnd.isBefore(_customStart)) {
       setState(() {
-        _error = 'End date must be on or after the start date.';
+        _error = tr('End date must be on or after the start date.', 'Tanggal akhir tidak boleh sebelum tanggal mulai.');
         _status = null;
       });
       return;
@@ -128,8 +130,8 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
       setState(() {
         _exporting = false;
         _status = result.status == ShareResultStatus.dismissed
-            ? 'Share cancelled.'
-            : 'CSV ready ($filename).';
+            ? tr('Share cancelled.', 'Batal dibagikan.')
+            : tr('CSV ready ($filename).', 'CSV siap ($filename).');
       });
     } on ApiException catch (e) {
       if (!mounted) {
@@ -157,44 +159,44 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Export CSV')),
+      appBar: AppBar(title: Text(tr('Export CSV', 'Ekspor CSV'))),
       body: ListenableBuilder(
         listenable: widget.controller,
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(JarvisSpacing.screenHorizontal),
           children: [
             Text(
-              'Download your transactions as a UTF-8 CSV file and share or save it.',
+              tr('Download your transactions as a UTF-8 CSV file and share or save it.', 'Simpan atau bagikan transaksi Anda sebagai berkas CSV, yang bisa dibuka di Excel atau Google Sheets.'),
               style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
             ),
-            const FieldLabel('Period'),
+            FieldLabel(tr('Period', 'Periode')),
             Wrap(
               spacing: JarvisSpacing.buttonGap,
               children: [
                 OptionChip(
                   key: const Key('export_period_month'),
-                  label: 'This month',
+                  label: tr('This month', 'Bulan ini'),
                   selected: _period == _ExportPeriod.month,
                   onSelected: () =>
                       setState(() => _period = _ExportPeriod.month),
                 ),
                 OptionChip(
                   key: const Key('export_period_year'),
-                  label: 'This year',
+                  label: tr('This year', 'Tahun ini'),
                   selected: _period == _ExportPeriod.year,
                   onSelected: () =>
                       setState(() => _period = _ExportPeriod.year),
                 ),
                 OptionChip(
                   key: const Key('export_period_custom'),
-                  label: 'Custom',
+                  label: tr('Custom', 'Pilih tanggal'),
                   selected: _period == _ExportPeriod.custom,
                   onSelected: () =>
                       setState(() => _period = _ExportPeriod.custom),
                 ),
                 OptionChip(
                   key: const Key('export_period_all'),
-                  label: 'Everything',
+                  label: tr('Everything', 'Semua'),
                   selected: _period == _ExportPeriod.all,
                   onSelected: () =>
                       setState(() => _period = _ExportPeriod.all),
@@ -212,27 +214,27 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
                     onPressed: _exporting
                         ? null
                         : () => _pickCustomDate(isStart: true),
-                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text('From: ${dateParam(_customStart)}'),
+                    icon: const Icon(LucideIcons.calendar, size: 18),
+                    label: Text(tr('From: ${dateParam(_customStart)}', 'Dari: ${dateParam(_customStart)}')),
                   ),
                   OutlinedButton.icon(
                     key: const Key('export_end_date'),
                     onPressed: _exporting
                         ? null
                         : () => _pickCustomDate(isStart: false),
-                    icon: const Icon(Icons.event_outlined, size: 18),
-                    label: Text('To: ${dateParam(_customEnd)}'),
+                    icon: const Icon(LucideIcons.calendar, size: 18),
+                    label: Text(tr('To: ${dateParam(_customEnd)}', 'Sampai: ${dateParam(_customEnd)}')),
                   ),
                 ],
               ),
             ],
-            const FieldLabel('Wallet'),
+            FieldLabel(tr('Wallet', 'Dompet')),
             Wrap(
               spacing: JarvisSpacing.buttonGap,
               children: [
                 OptionChip(
                   key: const Key('export_wallet_all'),
-                  label: 'All wallets',
+                  label: tr('All wallets', 'Semua dompet'),
                   selected: _walletId == null,
                   onSelected: () => setState(() => _walletId = null),
                 ),
@@ -240,7 +242,7 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
                   OptionChip(
                     key: Key('export_wallet_${wallet.id}'),
                     label: wallet.isArchived
-                        ? '${wallet.name} (archived)'
+                        ? tr('${wallet.name} (archived)', '${wallet.name} (diarsipkan)')
                         : wallet.name,
                     icon: walletIconData(wallet.icon),
                     iconColor: apiColor(wallet.color, tokens.brandAccent),
@@ -254,13 +256,12 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
               decoration: BoxDecoration(
                 color: tokens.bgSurface,
                 borderRadius: BorderRadius.circular(JarvisRadii.card),
-                border: Border.all(color: tokens.borderSubtle),
-              ),
+                      ),
               child: SwitchListTile(
                 key: const Key('export_include_transfers'),
-                title: const Text('Include transfers'),
+                title: Text(tr('Include transfers', 'Sertakan transfer')),
                 subtitle: Text(
-                  'Include wallet-to-wallet transfers in the CSV.',
+                  tr('Include wallet-to-wallet transfers in the CSV.', 'Transfer antar dompet ikut di CSV.'),
                   style: textTheme.bodySmall?.copyWith(
                     color: tokens.textSecondary,
                   ),
@@ -299,8 +300,8 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
                         color: tokens.brandOnAccent,
                       ),
                     )
-                  : const Icon(Icons.download_outlined, size: 18),
-              label: Text(_exporting ? 'Exporting…' : 'Export CSV'),
+                  : const Icon(LucideIcons.download, size: 18),
+              label: Text(_exporting ? tr('Exporting…', 'Menyiapkan…') : tr('Export CSV', 'Ekspor CSV')),
             ),
           ],
         ),

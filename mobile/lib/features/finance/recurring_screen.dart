@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'activity_controllers.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
@@ -11,14 +14,14 @@ import 'finance_ui.dart';
 
 enum _RecurringAction { edit, pause, resume, delete }
 
-const _frequencies = <String, String>{
-  'daily': 'Daily',
-  'weekly': 'Weekly',
-  'monthly': 'Monthly',
-  'yearly': 'Yearly',
+Map<String, String> get _frequencies => <String, String>{
+  'daily': tr('Daily', 'Harian'),
+  'weekly': tr('Weekly', 'Mingguan'),
+  'monthly': tr('Monthly', 'Bulanan'),
+  'yearly': tr('Yearly', 'Tahunan'),
 };
 
-const _txTypes = <String, String>{'expense': 'Expense', 'income': 'Income'};
+Map<String, String> get _txTypes => <String, String>{'expense': tr('Expense', 'Pengeluaran'), 'income': tr('Income', 'Pemasukan')};
 
 /// Human-readable recurrence frequency, e.g. `Monthly` or `Every 2 weeks`.
 String formatRecurrence(String frequency, int interval) {
@@ -26,13 +29,13 @@ String formatRecurrence(String frequency, int interval) {
     return _frequencies[frequency] ?? frequency;
   }
   final unit = switch (frequency) {
-    'daily' => 'days',
-    'weekly' => 'weeks',
-    'monthly' => 'months',
-    'yearly' => 'years',
+    'daily' => tr('days', 'hari'),
+    'weekly' => tr('weeks', 'minggu'),
+    'monthly' => tr('months', 'bulan'),
+    'yearly' => tr('years', 'tahun'),
     _ => frequency,
   };
-  return 'Every $interval $unit';
+  return tr('Every $interval $unit', 'Setiap $interval $unit');
 }
 
 DateTime _parseLocalDate(String ymd) {
@@ -108,7 +111,7 @@ class _RecurringScreenState extends State<RecurringScreen> {
       if (decoded is! Map<String, dynamic>) {
         setState(() {
           _loading = false;
-          _loadError = 'Unexpected response from the server';
+          _loadError = tr('Unexpected response from the server', 'Jawaban server tidak bisa dibaca');
         });
         return;
       }
@@ -175,19 +178,19 @@ class _RecurringScreenState extends State<RecurringScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: dialogContext.jarvis.bgSurface,
-        title: const Text('Delete recurring rule'),
+        title: Text(tr('Delete recurring rule', 'Hapus transaksi rutin')),
         content: Text(
-          'Delete "${rule.description}"? Transactions already created will remain.',
+          tr('Delete "${rule.description}"? Transactions already created will remain.', 'Hapus "${rule.description}"? Transaksi yang sudah tercatat tetap ada.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           FilledButton(
             key: const Key('recurring_delete_confirm'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
+            child: Text(tr('Delete', 'Hapus')),
           ),
         ],
       ),
@@ -216,14 +219,13 @@ class _RecurringScreenState extends State<RecurringScreen> {
         return w.name;
       }
     }
-    return 'Unknown wallet';
+    return tr('Unknown wallet', 'Dompet tidak dikenal');
   }
 
   Widget _buildRuleCard(BuildContext context, RecurringRuleItem rule) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final category = categoryFor(_controller.categories, rule.category);
-    final bg = apiColor(category.color, tokens.bgSurfaceRaised);
     final isIncome = rule.txType == 'income';
     final amountText = signedMoney(
       isIncome ? rule.amount : -rule.amount,
@@ -238,20 +240,11 @@ class _RecurringScreenState extends State<RecurringScreen> {
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: bg,
-            child: Icon(
-              categoryIconData(category.icon),
-              size: 18,
-              color: onApiColor(bg),
-            ),
-          ),
+          ApiBubble(categoryIconData(category.icon), category.color),
           const SizedBox(width: JarvisSpacing.sectionGap),
           Expanded(
             child: Column(
@@ -261,7 +254,7 @@ class _RecurringScreenState extends State<RecurringScreen> {
                   rule.description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.titleSmall,
+                  style: textTheme.bodyLarge,
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -290,7 +283,7 @@ class _RecurringScreenState extends State<RecurringScreen> {
                     ),
                     if (rule.isActive && rule.nextDueDate != null)
                       Text(
-                        'Next: ${rule.nextDueDate}',
+                        tr('Next: ${rule.nextDueDate}', 'Berikutnya: ${rule.nextDueDate}'),
                         style: textTheme.labelSmall?.copyWith(
                           color: tokens.textSecondary,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -298,16 +291,16 @@ class _RecurringScreenState extends State<RecurringScreen> {
                       ),
                     if (rule.isPaused)
                       _StatePill(
-                        label: 'Paused',
-                        icon: Icons.pause_circle_outline,
+                        label: tr('Paused', 'Dijeda'),
+                        icon: LucideIcons.circlePause,
                         fg: tokens.semanticWarning,
                         bg: tokens.semanticWarningSurface,
                         border: tokens.semanticWarningBorder,
                       )
                     else if (rule.isEnded)
                       _StatePill(
-                        label: 'Ended',
-                        icon: Icons.event_busy_outlined,
+                        label: tr('Ended', 'Berakhir'),
+                        icon: LucideIcons.calendarX,
                         fg: tokens.textSecondary,
                         bg: tokens.bgSurfaceRaised,
                         border: tokens.borderStrong,
@@ -319,31 +312,31 @@ class _RecurringScreenState extends State<RecurringScreen> {
           ),
           PopupMenuButton<_RecurringAction>(
             key: Key('recurring_menu_${rule.id}'),
-            tooltip: 'Recurring rule options',
+            tooltip: tr('Recurring rule options', 'Pilihan transaksi rutin'),
             enabled: !_busy,
             onSelected: (action) => _onAction(rule, action),
             itemBuilder: (_) => [
               PopupMenuItem<_RecurringAction>(
                 key: Key('recurring_edit_${rule.id}'),
                 value: _RecurringAction.edit,
-                child: const Text('Edit'),
+                child: Text(tr('Edit', 'Ubah')),
               ),
               if (rule.isActive)
                 PopupMenuItem<_RecurringAction>(
                   key: Key('recurring_pause_${rule.id}'),
                   value: _RecurringAction.pause,
-                  child: const Text('Pause'),
+                  child: Text(tr('Pause', 'Jeda')),
                 )
               else if (rule.isPaused)
                 PopupMenuItem<_RecurringAction>(
                   key: Key('recurring_resume_${rule.id}'),
                   value: _RecurringAction.resume,
-                  child: const Text('Resume'),
+                  child: Text(tr('Resume', 'Lanjutkan')),
                 ),
               PopupMenuItem<_RecurringAction>(
                 key: Key('recurring_delete_${rule.id}'),
                 value: _RecurringAction.delete,
-                child: const Text('Delete'),
+                child: Text(tr('Delete', 'Hapus')),
               ),
             ],
           ),
@@ -359,14 +352,13 @@ class _RecurringScreenState extends State<RecurringScreen> {
     final rules = _rules;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Recurring'),
+      appBar: SubPageBar(title: tr('Recurring', 'Transaksi rutin'),
         actions: [
           TextButton.icon(
             key: const Key('recurring_add_btn'),
             onPressed: _busy ? null : () => _openForm(),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add'),
+            icon: const Icon(LucideIcons.plus, size: 18),
+            label: Text(tr('Add', 'Tambah')),
           ),
         ],
       ),
@@ -399,7 +391,7 @@ class _RecurringScreenState extends State<RecurringScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
-                  'No recurring rules yet.',
+                  tr('No recurring rules yet.', 'Belum ada transaksi rutin.'),
                   key: const Key('recurring_empty'),
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
@@ -584,7 +576,7 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
     setState(() {
       _saving = false;
       _pendingRunDue = true;
-      _error = 'Rule saved, but due transactions could not be created: $runError';
+      _error = tr('Rule saved, but due transactions could not be created: $runError', 'Aturan tersimpan, tetapi transaksi yang jatuh tempo belum tercatat: $runError');
     });
   }
 
@@ -608,24 +600,24 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
     final walletId = _walletId ?? _defaultWalletId;
     if (amount == null || amount <= 0) {
       setState(
-        () => _error = 'Enter an amount above zero, for example 350000.',
+        () => _error = tr('Enter an amount above zero, for example 350000.', 'Isi jumlah lebih dari nol, misalnya 350.000.'),
       );
       return;
     }
     if (description.isEmpty) {
-      setState(() => _error = 'Enter a description.');
+      setState(() => _error = tr('Enter a description.', 'Isi keterangannya.'));
       return;
     }
     if (interval == null || interval < 1 || interval > 365) {
-      setState(() => _error = 'Enter an interval between 1 and 365.');
+      setState(() => _error = tr('Enter an interval between 1 and 365.', 'Isi jarak antara 1 dan 365.'));
       return;
     }
     if (walletId == null) {
-      setState(() => _error = 'Choose a wallet.');
+      setState(() => _error = tr('Choose a wallet.', 'Pilih dompet.'));
       return;
     }
     if (_endDate != null && _endDate!.compareTo(_startDate) < 0) {
-      setState(() => _error = 'End date must be on or after the start date.');
+      setState(() => _error = tr('End date must be on or after the start date.', 'Tanggal akhir tidak boleh sebelum tanggal mulai.'));
       return;
     }
 
@@ -678,7 +670,7 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
     }
     if (error != null) {
       final friendly = widget.controller.lastErrorCode == 'TOO_MANY_PAST_DATES'
-          ? 'Too many past dates would be created. Choose a more recent start date.'
+          ? tr('Too many past dates would be created. Choose a more recent start date.', 'Terlalu banyak tanggal lampau yang akan dicatat. Pilih tanggal mulai yang lebih baru.')
           : error;
       setState(() {
         _saving = false;
@@ -704,7 +696,7 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) => SheetBody(
-        title: isNew ? 'New recurring rule' : 'Edit recurring rule',
+        title: isNew ? tr('New recurring rule', 'Transaksi rutin baru') : tr('Edit recurring rule', 'Ubah transaksi rutin'),
         children: [
           Wrap(
             spacing: JarvisSpacing.buttonGap,
@@ -730,16 +722,16 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
             key: const Key('recurring_form_amount'),
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Amount'),
+            decoration: InputDecoration(labelText: tr('Amount', 'Jumlah')),
           ),
           const SizedBox(height: JarvisSpacing.sectionGap),
           TextField(
             key: const Key('recurring_form_description'),
             controller: _description,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Description'),
+            decoration: InputDecoration(labelText: tr('Description', 'Keterangan')),
           ),
-          const FieldLabel('Wallet'),
+          FieldLabel(tr('Wallet', 'Dompet')),
           Wrap(
             spacing: JarvisSpacing.buttonGap,
             children: [
@@ -754,7 +746,7 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
                 ),
             ],
           ),
-          const FieldLabel('Category'),
+          FieldLabel(tr('Category', 'Kategori')),
           Wrap(
             spacing: JarvisSpacing.buttonGap,
             children: [
@@ -770,7 +762,7 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
                 ),
             ],
           ),
-          const FieldLabel('Frequency'),
+          FieldLabel(tr('Frequency', 'Seberapa sering')),
           Wrap(
             spacing: JarvisSpacing.buttonGap,
             children: [
@@ -789,12 +781,12 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
             controller: _interval,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(
-              labelText: 'Repeat every',
+            decoration: InputDecoration(
+              labelText: tr('Repeat every', 'Ulangi setiap'),
               hintText: '1',
             ),
           ),
-          const FieldLabel('Dates'),
+          FieldLabel(tr('Dates', 'Tanggal')),
           Wrap(
             spacing: JarvisSpacing.buttonGap,
             runSpacing: JarvisSpacing.buttonGap,
@@ -802,15 +794,15 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
               OutlinedButton.icon(
                 key: const Key('recurring_form_start_date'),
                 onPressed: _saving ? null : _pickStartDate,
-                icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                label: Text('Start: $_startDate'),
+                icon: const Icon(LucideIcons.calendar, size: 18),
+                label: Text(tr('Start: $_startDate', 'Mulai: $_startDate')),
               ),
               OutlinedButton.icon(
                 key: const Key('recurring_form_end_date'),
                 onPressed: _saving ? null : _pickEndDate,
-                icon: const Icon(Icons.event_outlined, size: 18),
+                icon: const Icon(LucideIcons.calendar, size: 18),
                 label: Text(
-                  _endDate == null ? 'End: None' : 'End: $_endDate',
+                  _endDate == null ? tr('End: None', 'Berakhir: tidak ada') : tr('End: $_endDate', 'Berakhir: $_endDate'),
                 ),
               ),
               if (_endDate != null)
@@ -819,8 +811,8 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
                   onPressed: _saving
                       ? null
                       : () => setState(() => _endDate = null),
-                  icon: const Icon(Icons.close, size: 18),
-                  label: const Text('Remove end date'),
+                  icon: const Icon(LucideIcons.x, size: 18),
+                  label: Text(tr('Remove end date', 'Hapus tanggal akhir')),
                 ),
             ],
           ),
@@ -829,7 +821,7 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
             key: const Key('recurring_form_notes'),
             controller: _notes,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Notes (optional)'),
+            decoration: InputDecoration(labelText: tr('Notes (optional)', 'Catatan (boleh kosong)')),
           ),
           ErrorText(_error),
           const SizedBox(height: JarvisSpacing.sectionGap),
@@ -838,10 +830,10 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
             onPressed: _saving ? null : _save,
             child: Text(
               _saving
-                  ? 'Saving…'
+                  ? tr('Saving…', 'Menyimpan…')
                   : _pendingRunDue
-                  ? 'Retry due transactions'
-                  : 'Save',
+                  ? tr('Retry due transactions', 'Catat ulang yang jatuh tempo')
+                  : tr('Save', 'Simpan'),
             ),
           ),
         ],
