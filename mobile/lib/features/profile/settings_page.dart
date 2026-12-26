@@ -160,6 +160,7 @@ Future<T?> showChoiceSheet<T extends Object>(
   required String title,
   required Map<T, String> options,
   required T? selected,
+  Widget Function(T value)? leadingOf,
 }) async {
   T? choice;
   await showProfileSheet(
@@ -180,6 +181,7 @@ Future<T?> showChoiceSheet<T extends Object>(
                 selected: value == selected,
                 child: AppRow(
                   key: Key('choice_${value is Enum ? value.name : value}'),
+                  leading: leadingOf?.call(value),
                   title: label,
                   keepsTrailing: true,
                   trailing: value == selected

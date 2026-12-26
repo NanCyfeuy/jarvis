@@ -487,6 +487,19 @@ void main() {
     expect(auth.themeMode, ThemeMode.light);
     expect(await storage.readThemeMode(), 'light');
 
+    await tester.tap(find.byKey(const Key('settings_accent')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('choice_green')));
+    await tester.pumpAndSettle();
+    expect(auth.accent, JarvisAccent.green);
+    expect(await storage.readAccent(), 'green');
+    expect(find.text('Green'), findsOneWidget);
+    final settings = tester.element(find.byKey(const Key('settings_accent')));
+    expect(
+      settings.jarvis.brandAccent,
+      JarvisAccent.green.tokens(Brightness.light).brandAccent,
+    );
+
     // Sign Out -> returns to AuthGateScreen
     await tester.tap(find.byKey(const Key('settings_account')));
     await tester.pumpAndSettle();

@@ -57,6 +57,32 @@ class SettingsScreen extends StatelessWidget {
     ThemeMode.dark: tr('Dark', 'Gelap'),
   };
 
+  static Map<JarvisAccent, String> get _accentNames => {
+    JarvisAccent.blue: tr('Blue', 'Biru'),
+    JarvisAccent.violet: tr('Violet', 'Ungu'),
+    JarvisAccent.teal: tr('Teal', 'Toska'),
+    JarvisAccent.green: tr('Green', 'Hijau'),
+    JarvisAccent.orange: tr('Orange', 'Oranye'),
+    JarvisAccent.pink: tr('Pink', 'Merah muda'),
+  };
+
+  Future<void> _chooseAccent(BuildContext context) async {
+    final brightness = Theme.of(context).brightness;
+    final accent = await showChoiceSheet(
+      context,
+      title: tr('Colour', 'Warna'),
+      options: _accentNames,
+      selected: authController.accent,
+      leadingOf: (accent) => CircleAvatar(
+        radius: 14,
+        backgroundColor: accent.tokens(brightness).brandAccent,
+      ),
+    );
+    if (accent != null) {
+      authController.setAccent(accent);
+    }
+  }
+
   Future<void> _chooseTheme(BuildContext context) async {
     final mode = await showChoiceSheet(
       context,
@@ -134,6 +160,13 @@ class SettingsScreen extends StatelessWidget {
                 label: tr('Appearance', 'Tampilan'),
                 value: _themeNames[auth.themeMode]!,
                 onTap: () => _chooseTheme(context),
+              ),
+              ValueRow(
+                key: const Key('settings_accent'),
+                icon: LucideIcons.palette,
+                label: tr('Colour', 'Warna'),
+                value: _accentNames[auth.accent]!,
+                onTap: () => _chooseAccent(context),
               ),
             ],
           ),

@@ -14,6 +14,7 @@ import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/notifications/routine_alerts.dart';
 import '../../core/on_device/on_device_server.dart';
 import '../../core/storage/token_storage.dart';
+import '../../core/theme.dart';
 
 enum AuthPhase { checking, unauthenticated, authenticated }
 
@@ -58,6 +59,7 @@ class AuthController extends ChangeNotifier {
   int _routineAlertTurn = 0;
   AuthFormMode _formMode = AuthFormMode.login;
   ThemeMode _themeMode;
+  JarvisAccent _accent = JarvisAccent.blue;
   String? _serverUrl;
   HealthStatus? _healthStatus;
   AuthStatus? _authStatus;
@@ -76,6 +78,7 @@ class AuthController extends ChangeNotifier {
   AuthPhase get phase => _phase;
   AuthFormMode get formMode => _formMode;
   ThemeMode get themeMode => _themeMode;
+  JarvisAccent get accent => _accent;
   String get defaultServerUrl => _defaultServerUrl;
   bool get hasPresetServerUrl => _defaultServerUrl.isNotEmpty;
   String? get serverUrl => _serverUrl;
@@ -143,6 +146,8 @@ class AuthController extends ChangeNotifier {
     } else if (storedTheme == 'system') {
       _themeMode = ThemeMode.system;
     }
+    _accent =
+        JarvisAccent.values.asNameMap()[await _storage.readAccent()] ?? _accent;
 
     _serverMode = await _storage.readServerMode();
     if (isOnDevice && canRunOnDevice) {
@@ -461,6 +466,15 @@ class AuthController extends ChangeNotifier {
       return;
     }
     _themeMode = mode;
+    _safeNotify();
+  }
+
+  void setAccent(JarvisAccent accent) {
+    unawaited(_storage.writeAccent(accent.name).catchError((_) {}));
+    if (_accent == accent) {
+      return;
+    }
+    _accent = accent;
     _safeNotify();
   }
 

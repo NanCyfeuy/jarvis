@@ -214,8 +214,8 @@ class _JarvisAppState extends State<JarvisApp> {
           navigatorKey: _navigator,
           navigatorObservers: [_keyboard],
           debugShowCheckedModeBanner: false,
-          theme: JarvisTheme.light(),
-          darkTheme: JarvisTheme.dark(),
+          theme: JarvisTheme.light(_controller.accent),
+          darkTheme: JarvisTheme.dark(_controller.accent),
           themeMode: effectiveThemeMode,
           locale: Locale(appLanguage.value.name),
           supportedLocales: [
