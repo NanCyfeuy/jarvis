@@ -1,25 +1,20 @@
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 
 /// Step types a routine can be built from, in the order they are offered.
-const List<(String, String)> routineStepOptions = <(String, String)>[
-  ('summarize_tasks', 'Summarize Tasks'),
-  ('check_calendar', 'Check Calendar'),
-  ('summarize_unread_emails', 'Unread Emails'),
-  ('finance_check', 'Finance Check'),
-  ('daily_briefing', 'Daily Briefing'),
-  ('propose_task', 'Propose Task'),
-  ('propose_reminder', 'Propose Reminder'),
+List<(String, String)> get routineStepOptions => <(String, String)>[
+  ('summarize_tasks', tr('Summarize Tasks', 'Ringkas tugas')),
+  ('check_calendar', tr('Check Calendar', 'Periksa kalender')),
+  ('summarize_unread_emails', tr('Unread Emails', 'Email belum dibaca')),
+  ('finance_check', tr('Finance Check', 'Periksa keuangan')),
+  ('daily_briefing', tr('Daily Briefing', 'Ringkasan hari ini')),
+  ('propose_task', tr('Propose Task', 'Usulkan tugas')),
+  ('propose_reminder', tr('Propose Reminder', 'Usulkan pengingat')),
 ];
 
 /// Short day names; the index is the day number, 0 = Monday.
-const List<String> routineDayNames = <String>[
-  'Mon',
-  'Tue',
-  'Wed',
-  'Thu',
-  'Fri',
-  'Sat',
-  'Sun',
+List<String> get routineDayNames => <String>[
+  for (var day = 1; day <= 7; day++) weekdayShort(day),
 ];
 
 String routineStepLabel(String stepType) {
@@ -43,16 +38,16 @@ String formatRoutineDays(List<int>? days) {
     days,
   ).where((day) => day >= 0 && day < routineDayNames.length).toList()..sort();
   return switch (sorted.join()) {
-    '0123456' => 'Every day',
-    '01234' => 'Weekdays',
-    '56' => 'Weekends',
+    '0123456' => tr('Every day', 'Setiap hari'),
+    '01234' => tr('Weekdays', 'Hari kerja'),
+    '56' => tr('Weekends', 'Akhir pekan'),
     _ => sorted.map((day) => routineDayNames[day]).join(', '),
   };
 }
 
 String formatRoutineSubtitle(RoutineItem routine) {
   final count = routine.steps.length;
-  final steps = count == 1 ? '1 step' : '$count steps';
+  final steps = count == 1 ? tr('1 step', '1 langkah') : tr('$count steps', '$count langkah');
   final time = routine.scheduleTime?.trim();
   if (routine.triggerType == 'schedule' && time != null && time.isNotEmpty) {
     return '${formatRoutineDays(routine.scheduleDays)} $time · $steps';

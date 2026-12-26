@@ -11,7 +11,7 @@ import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/auth/auth_gate_screen.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
-import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/profile/settings_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 
 void main() {
@@ -82,7 +82,7 @@ void main() {
   );
 
   testWidgets(
-    'ProfileScreen keeps daily controls visible and collapses technical settings under Advanced Settings by default',
+    'Settings show one row for each setting and keep the controls on pages',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -152,7 +152,7 @@ void main() {
           darkTheme: JarvisTheme.dark(),
           themeMode: ThemeMode.dark,
           home: Scaffold(
-            body: ProfileScreen(
+            body: SettingsScreen(
               controller: profileController,
               authController: auth,
             ),
@@ -161,29 +161,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Daily controls visible immediately
-      expect(find.byKey(const Key('profile_theme_toggle_button')), findsOneWidget);
-      expect(find.byKey(const Key('profile_add_memory_button')), findsOneWidget);
-      expect(find.byKey(const Key('profile_sign_out_button')), findsOneWidget);
-      expect(find.byKey(const Key('profile_advanced_settings_toggle')), findsOneWidget);
-
-      // Technical controls collapsed by default
+      for (final row in [
+        'language',
+        'time_zone',
+        'theme',
+        'ai_model',
+        'permissions',
+        'memory',
+        'suggestions',
+        'connections',
+        'history',
+      ]) {
+        expect(find.byKey(Key('settings_$row')), findsOneWidget, reason: row);
+      }
+      // The controls themselves are on pages of their own.
       expect(find.byKey(const Key('profile_edit_slot_smart')), findsNothing);
       expect(find.byKey(const Key('autonomy_rule_create_task')), findsNothing);
-      expect(find.byKey(const Key('profile_audit_log_button')), findsNothing);
-
-      // Expand Advanced Settings
-      await tester.ensureVisible(
-        find.byKey(const Key('profile_advanced_settings_toggle')),
-      );
-      await tester.tap(
-        find.byKey(const Key('profile_advanced_settings_toggle')),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('profile_edit_slot_smart')), findsOneWidget);
-      expect(find.byKey(const Key('autonomy_rule_create_task')), findsOneWidget);
-      expect(find.byKey(const Key('profile_audit_log_button')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

@@ -10,7 +10,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
-import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/profile/account_page.dart';
 
 const _stamp = '2026-12-01T08:00:00Z';
 
@@ -100,13 +100,11 @@ void main() {
     final auth = AuthController(apiClient: api, storage: storage);
     addTearDown(auth.dispose);
     await auth.bootstrap();
-    final profile = ProfileController(apiClient: api);
-    addTearDown(profile.dispose);
     await tester.pumpWidget(
       MaterialApp(
         theme: JarvisTheme.dark(),
         home: Scaffold(
-          body: ProfileScreen(controller: profile, authController: auth),
+          body: AccountPage(authController: auth),
         ),
       ),
     );
@@ -175,7 +173,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(ProfileScreen), findsOneWidget);
+      expect(find.byType(AccountPage), findsOneWidget);
       expect(find.byKey(const Key('account_save')), findsNothing);
       expect(find.text('captain'), findsOneWidget);
     });

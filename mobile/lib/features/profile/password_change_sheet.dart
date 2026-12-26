@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
 import '../auth/auth_controller.dart';
 import 'profile_sheet.dart';
 
-const String _unknownOutcome =
-    'No reply from the server. Your password may have changed. If you are '
-    'asked to sign in, use the new password.';
+final String _unknownOutcome =
+    tr('No reply from the server. Your password may have changed. If you are asked to sign in, use the new password.', 'Server tidak menjawab. Kata sandi mungkin sudah berubah. Bila diminta masuk, pakai kata sandi baru.');
 
 class PasswordChangeSheet extends StatefulWidget {
   const PasswordChangeSheet({super.key, required this.authController});
@@ -38,11 +38,11 @@ class _PasswordChangeSheetState extends State<PasswordChangeSheet> {
       return;
     }
     final problem = _current.text.isEmpty
-        ? 'Enter your current password.'
+        ? tr('Enter your current password.', 'Isi kata sandi saat ini.')
         : _next.text.runes.length < 8
-        ? 'New password must be at least 8 characters.'
+        ? tr('New password must be at least 8 characters.', 'Kata sandi baru minimal 8 karakter.')
         : _next.text != _confirm.text
-        ? 'New passwords do not match.'
+        ? tr('New passwords do not match.', 'Kedua kata sandi baru tidak sama.')
         : null;
     if (problem != null) {
       setState(() => _error = problem);
@@ -69,9 +69,9 @@ class _PasswordChangeSheetState extends State<PasswordChangeSheet> {
 
     if (failure == null) {
       messenger.showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Password changed. Other devices need to sign in again.',
+            tr('Password changed. Other devices need to sign in again.', 'Kata sandi diganti. Perangkat lain harus masuk lagi.'),
           ),
         ),
       );
@@ -117,22 +117,22 @@ class _PasswordChangeSheetState extends State<PasswordChangeSheet> {
   @override
   Widget build(BuildContext context) {
     return ProfileFormSheet(
-      title: 'Change Password',
+      title: tr('Change Password', 'Ganti kata sandi'),
       fields: [
         _field(
           keyName: 'password_current_field',
-          label: 'Current password',
+          label: tr('Current password', 'Kata sandi saat ini'),
           controller: _current,
         ),
         _field(
           keyName: 'password_new_field',
-          label: 'New password',
+          label: tr('New password', 'Kata sandi baru'),
           controller: _next,
-          helper: 'Use at least 8 characters.',
+          helper: tr('Use at least 8 characters.', 'Minimal 8 karakter.'),
         ),
         _field(
           keyName: 'password_confirm_field',
-          label: 'Confirm new password',
+          label: tr('Confirm new password', 'Ulangi kata sandi baru'),
           controller: _confirm,
           last: true,
         ),
@@ -142,7 +142,7 @@ class _PasswordChangeSheetState extends State<PasswordChangeSheet> {
       error: _error,
       errorKey: const Key('password_error'),
       saveKey: const Key('password_save'),
-      saveLabel: 'Change Password',
+      saveLabel: tr('Change Password', 'Ganti kata sandi'),
       saving: _saving,
       onSave: _save,
     );

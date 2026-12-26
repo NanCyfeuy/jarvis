@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
 import '../backup/backup_sheets.dart';
@@ -137,11 +138,11 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
         final authStatus = controller.authStatus;
         final subtitle = controller.hasPresetServerUrl
             ? (controller.formMode == AuthFormMode.setup
-                  ? 'Create your personal JARVIS account.'
-                  : 'Sign in to your personal JARVIS assistant.')
+                  ? tr('Create your personal JARVIS account.', 'Buat akun JARVIS Anda.')
+                  : tr('Sign in to your personal JARVIS assistant.', 'Masuk ke JARVIS Anda.'))
             : (controller.formMode == AuthFormMode.setup
-                  ? 'Connect to your self-hosted backend and create the initial owner account.'
-                  : 'Connect to your self-hosted backend and sign in to your workspace.');
+                  ? tr('Connect to your self-hosted backend and create the initial owner account.', 'Hubungkan ke server Anda dan buat akun pemilik pertama.')
+                  : tr('Connect to your self-hosted backend and sign in to your workspace.', 'Hubungkan ke server Anda, lalu masuk.'));
 
         return Scaffold(
           backgroundColor: tokens.bgCanvas,
@@ -174,7 +175,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                       onPressed: controller.isSubmitting
                           ? null
                           : controller.chooseServerAgain,
-                      child: const Text('Keep my data on this phone instead'),
+                      child: Text(tr('Keep my data on this phone instead', 'Simpan data di HP ini saja')),
                     ),
                   ],
                 ],
@@ -211,7 +212,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
               _buildHeader(
                 tokens,
                 textTheme,
-                'Your personal assistant for tasks, reminders and money.',
+                tr('Your personal assistant for tasks, reminders and money.', 'Asisten pribadi untuk tugas, pengingat, kebiasaan, dan keuangan.'),
               ),
               const SizedBox(height: 18),
               Container(
@@ -224,18 +225,17 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Use this phone', style: textTheme.titleMedium),
+                    Text(tr('Use this phone', 'Pakai HP ini'), style: textTheme.titleMedium),
                     const SizedBox(height: 6),
                     Text(
-                      'Your data stays on this phone and works offline. Chat '
-                      'and connected accounts need the internet.',
+                      tr('Your data stays on this phone and works offline. Chat and connected accounts need the internet.', 'Data Anda tetap di HP ini dan bisa dipakai tanpa internet. Percakapan dan akun yang terhubung butuh internet.'),
                       style: textTheme.bodySmall?.copyWith(
                         color: tokens.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 14),
                     _FieldLabel(
-                      label: 'Your name (optional)',
+                      label: tr('Your name (optional)', 'Nama Anda (boleh kosong)'),
                       tokens: tokens,
                       textTheme: textTheme,
                     ),
@@ -254,13 +254,13 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                     FilledButton(
                       key: const Key('on_device_start_button'),
                       onPressed: start,
-                      child: const Text('Start'),
+                      child: Text(tr('Start', 'Mulai')),
                     ),
                     const SizedBox(height: 4),
                     TextButton(
                       key: const Key('on_device_restore_button'),
                       onPressed: () => startRestore(context, controller),
-                      child: const Text('Restore a backup'),
+                      child: Text(tr('Restore a backup', 'Pulihkan cadangan')),
                     ),
                   ],
                 ),
@@ -269,11 +269,11 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
               OutlinedButton(
                 key: const Key('choose_remote_server_button'),
                 onPressed: controller.useRemoteServer,
-                child: const Text('Connect to a server'),
+                child: Text(tr('Connect to a server', 'Hubungkan ke server')),
               ),
               const SizedBox(height: 6),
               Text(
-                'For a JARVIS server that you run yourself.',
+                tr('For a JARVIS server that you run yourself.', 'Untuk server JARVIS yang Anda jalankan sendiri.'),
                 style: textTheme.bodySmall?.copyWith(
                   color: tokens.textSecondary,
                 ),
@@ -362,7 +362,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Connected to JARVIS',
+                  tr('Connected to JARVIS', 'Terhubung ke JARVIS'),
                   style: textTheme.labelLarge,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -383,7 +383,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           TextButton(
             key: const Key('auth_change_server_button'),
             onPressed: () => setState(() => _showServerEditor = true),
-            child: const Text('Change'),
+            child: Text(tr('Change', 'Ganti')),
           ),
         ],
       ),
@@ -408,17 +408,17 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
         children: [
           Row(
             children: [
-              Expanded(child: Text('Server URL', style: textTheme.titleSmall)),
+              Expanded(child: Text(tr('Server URL', 'Alamat server'), style: textTheme.titleSmall)),
               if (health != null && health.isOk)
                 _StatusPill(
-                  label: 'Healthy · ${_formatDbLabel(health.db)}',
+                  label: tr('Healthy · ${_formatDbLabel(health.db)}', 'Siap · ${_formatDbLabel(health.db)}'),
                   foreground: tokens.semanticSuccess,
                   background: tokens.semanticSuccessSurface,
                   border: tokens.semanticSuccessBorder,
                 )
               else if (controller.connectionError != null)
                 _StatusPill(
-                  label: 'Unreachable',
+                  label: tr('Unreachable', 'Tidak terjangkau'),
                   foreground: tokens.semanticDanger,
                   background: tokens.semanticDangerSurface,
                   border: tokens.semanticDangerBorder,
@@ -461,14 +461,14 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                           color: tokens.brandAccent,
                         ),
                       )
-                    : const Text('Check'),
+                    : Text(tr('Check', 'Periksa')),
               ),
             ],
           ),
           if (controller.isCheckingServer) ...[
             const SizedBox(height: 10),
             Text(
-              'Waking up server — first launch may take 30–60s on free tier.',
+              tr('Waking up server — first launch may take 30–60s on free tier.', 'Membangunkan server — pertama kali bisa perlu 30–60 detik.'),
               key: const Key('auth_waking_hint'),
               style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
             ),
@@ -499,10 +499,10 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Connect Your Server', style: textTheme.titleMedium),
+                Text(tr('Connect Your Server', 'Hubungkan server Anda'), style: textTheme.titleMedium),
                 const SizedBox(height: 6),
                 Text(
-                  'Enter your JARVIS server URL above and tap Check to verify connectivity and load sign-in options.',
+                  tr('Enter your JARVIS server URL above and tap Check to verify connectivity and load sign-in options.', 'Isi alamat server JARVIS di atas, lalu ketuk Periksa untuk melanjutkan.'),
                   style: textTheme.bodySmall?.copyWith(
                     color: tokens.textSecondary,
                   ),
@@ -525,18 +525,18 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
 
     switch (mode) {
       case AuthFormMode.setup:
-        heading = 'First-Run Owner Setup';
+        heading = tr('First-Run Owner Setup', 'Buat akun pemilik');
         caption =
-            'Registration locks automatically after owner creation (ALLOW_SIGNUP=false).';
-        submitLabel = 'Create Owner & Sign In';
+            tr('Registration locks automatically after owner creation (ALLOW_SIGNUP=false).', 'Pendaftaran terkunci otomatis setelah akun pemilik dibuat (ALLOW_SIGNUP=false).');
+        submitLabel = tr('Create Owner & Sign In', 'Buat akun & masuk');
       case AuthFormMode.login:
-        heading = 'Sign In';
+        heading = tr('Sign In', 'Masuk');
         caption = null;
-        submitLabel = 'Sign In';
+        submitLabel = tr('Sign In', 'Masuk');
       case AuthFormMode.register:
-        heading = 'Create Account';
-        caption = 'Create a user account on this JARVIS server.';
-        submitLabel = 'Create Account & Sign In';
+        heading = tr('Create Account', 'Buat akun');
+        caption = tr('Create a user account on this JARVIS server.', 'Buat akun di server JARVIS ini.');
+        submitLabel = tr('Create Account & Sign In', 'Buat akun & masuk');
     }
 
     return Column(
@@ -552,7 +552,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
         ],
         const SizedBox(height: 14),
         if (mode == AuthFormMode.setup || mode == AuthFormMode.register) ...[
-          _FieldLabel(label: 'Username', tokens: tokens, textTheme: textTheme),
+          _FieldLabel(label: tr('Username', 'Nama pengguna'), tokens: tokens, textTheme: textTheme),
           const SizedBox(height: 6),
           TextField(
             key: const Key('auth_username_field'),
@@ -562,7 +562,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
             decoration: const InputDecoration(hintText: 'alex'),
           ),
           const SizedBox(height: 12),
-          _FieldLabel(label: 'Email', tokens: tokens, textTheme: textTheme),
+          _FieldLabel(label: tr('Email', 'Email'), tokens: tokens, textTheme: textTheme),
           const SizedBox(height: 6),
           TextField(
             key: const Key('auth_email_field'),
@@ -575,7 +575,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           const SizedBox(height: 12),
         ] else ...[
           _FieldLabel(
-            label: 'Email or Username',
+            label: tr('Email or Username', 'Email atau nama pengguna'),
             tokens: tokens,
             textTheme: textTheme,
           ),
@@ -585,13 +585,13 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
             controller: _identifierController,
             textInputAction: TextInputAction.next,
             autocorrect: false,
-            decoration: const InputDecoration(
-              hintText: 'alex or alex@home.lan',
+            decoration: InputDecoration(
+              hintText: tr('alex or alex@home.lan', 'alex atau alex@home.lan'),
             ),
           ),
           const SizedBox(height: 12),
         ],
-        _FieldLabel(label: 'Password', tokens: tokens, textTheme: textTheme),
+        _FieldLabel(label: tr('Password', 'Kata sandi'), tokens: tokens, textTheme: textTheme),
         const SizedBox(height: 6),
         TextField(
           key: const Key('auth_password_field'),
@@ -600,14 +600,14 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _handleSubmit(),
           decoration: InputDecoration(
-            hintText: 'Enter password',
+            hintText: tr('Enter password', 'Isi kata sandi'),
             suffixIcon: IconButton(
               onPressed: () {
                 setState(() {
                   _obscurePassword = !_obscurePassword;
                 });
               },
-              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+              tooltip: _obscurePassword ? tr('Show password', 'Tampilkan kata sandi') : tr('Hide password', 'Sembunyikan kata sandi'),
               icon: Icon(
                 _obscurePassword
                     ? Icons.visibility_outlined
@@ -643,7 +643,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
             onPressed: controller.isSubmitting
                 ? null
                 : () => controller.setFormMode(AuthFormMode.register),
-            child: const Text('Create an account'),
+            child: Text(tr('Create an account', 'Buat akun')),
           ),
         ],
         if (mode == AuthFormMode.register) ...[
@@ -652,7 +652,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
             onPressed: controller.isSubmitting
                 ? null
                 : () => controller.setFormMode(AuthFormMode.login),
-            child: const Text('Back to Sign In'),
+            child: Text(tr('Back to Sign In', 'Kembali ke halaman masuk')),
           ),
         ],
       ],
@@ -673,7 +673,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'JWT tokens stay encrypted on-device in Android Keystore.',
+              tr('JWT tokens stay encrypted on-device in Android Keystore.', 'Kunci masuk tersimpan terenkripsi di HP ini.'),
               style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
             ),
           ),

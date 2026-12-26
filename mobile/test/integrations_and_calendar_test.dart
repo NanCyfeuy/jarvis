@@ -8,10 +8,9 @@ import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
-import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
-import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/profile/connections_page.dart';
 import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
 
 import 'support/today_page.dart';
@@ -146,7 +145,6 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final auth = AuthController(apiClient: api, storage: storage);
       final controller = ProfileController(
         apiClient: api,
         onWorkspaceMutated: () => workspaceMutatedCount += 1,
@@ -156,19 +154,12 @@ void main() {
         MaterialApp(
           theme: JarvisTheme.dark(),
           home: Scaffold(
-            body: ProfileScreen(controller: controller, authController: auth),
+            body: ConnectionsPage(controller: controller),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      final card = find.byKey(const Key('profile_connected_accounts_card'));
-      await tester.scrollUntilVisible(
-        card,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(card, findsOneWidget);
       expect(find.text('Google Calendar'), findsOneWidget);
 
       final directBtn = find.byKey(
@@ -235,16 +226,14 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final auth = AuthController(apiClient: api, storage: storage);
       final controller = ProfileController(apiClient: api);
 
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.dark(),
           home: Scaffold(
-            body: ProfileScreen(
+            body: ConnectionsPage(
               controller: controller,
-              authController: auth,
               onOpenExternalUrl: (uri) async {
                 launchedUri = uri;
                 return true;
@@ -324,7 +313,6 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final auth = AuthController(apiClient: api, storage: storage);
       final controller = ProfileController(
         apiClient: api,
         onWorkspaceMutated: () => mutated += 1,
@@ -334,7 +322,7 @@ void main() {
         MaterialApp(
           theme: JarvisTheme.dark(),
           home: Scaffold(
-            body: ProfileScreen(controller: controller, authController: auth),
+            body: ConnectionsPage(controller: controller),
           ),
         ),
       );
@@ -399,25 +387,18 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final auth = AuthController(apiClient: api, storage: storage);
       final controller = ProfileController(apiClient: api);
 
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.light(),
           home: Scaffold(
-            body: ProfileScreen(controller: controller, authController: auth),
+            body: ConnectionsPage(controller: controller),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      final card = find.byKey(const Key('profile_connected_accounts_card'));
-      await tester.scrollUntilVisible(
-        card,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
       expect(find.textContaining('Reconnect'), findsWidgets);
       expect(find.textContaining('Token revoked by provider'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -682,14 +663,13 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final auth = AuthController(apiClient: api, storage: storage);
       final controller = ProfileController(apiClient: api);
 
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.dark(),
           home: Scaffold(
-            body: ProfileScreen(controller: controller, authController: auth),
+            body: ConnectionsPage(controller: controller),
           ),
         ),
       );
@@ -770,16 +750,14 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final auth = AuthController(apiClient: api, storage: storage);
       final controller = ProfileController(apiClient: api);
 
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.dark(),
           home: Scaffold(
-            body: ProfileScreen(
+            body: ConnectionsPage(
               controller: controller,
-              authController: auth,
               onOpenExternalUrl: (_) async => false,
             ),
           ),

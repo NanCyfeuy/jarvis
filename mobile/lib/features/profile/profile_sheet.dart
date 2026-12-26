@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
 
 Future<void> showProfileSheet(BuildContext context, WidgetBuilder builder) {
@@ -30,8 +32,8 @@ class ProfileFormSheet extends StatelessWidget {
     super.key,
     required this.title,
     required this.fields,
-    required this.showSecrets,
-    required this.onToggleSecrets,
+    this.showSecrets = false,
+    this.onToggleSecrets,
     required this.error,
     required this.errorKey,
     required this.saveKey,
@@ -89,10 +91,10 @@ class ProfileFormSheet extends StatelessWidget {
                   minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
                 ),
                 icon: Icon(
-                  showSecrets ? Icons.visibility_off : Icons.visibility,
+                  showSecrets ? LucideIcons.eyeOff : LucideIcons.eye,
                   size: 20,
                 ),
-                label: Text(showSecrets ? 'Hide password' : 'Show password'),
+                label: Text(showSecrets ? tr('Hide password', 'Sembunyikan kata sandi') : tr('Show password', 'Tampilkan kata sandi')),
               ),
             ],
             if (error != null) ...[
@@ -104,7 +106,7 @@ class ProfileFormSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
-                      Icons.error_outline,
+                      LucideIcons.circleAlert,
                       size: 20,
                       color: tokens.semanticDanger,
                     ),
@@ -132,7 +134,7 @@ class ProfileFormSheet extends StatelessWidget {
                 ),
               ),
               child: saving
-                  ? const Row(
+                  ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         SizedBox.square(
@@ -140,7 +142,7 @@ class ProfileFormSheet extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                         SizedBox(width: JarvisSpacing.buttonGap),
-                        Flexible(child: Text('Saving...')),
+                        Flexible(child: Text(tr('Saving...', 'Menyimpan...'))),
                       ],
                     )
                   : Text(saveLabel),

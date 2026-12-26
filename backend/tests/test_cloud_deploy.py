@@ -107,7 +107,7 @@ def test_dockerfile_render_blueprint_and_free_deploy_docs_exist() -> None:
     assert "Neon" in doc_text
     assert "Render" in doc_text
     assert "JARVIS_DEFAULT_SERVER_URL" in doc_text
-    assert "Advanced Settings -> AI Models" in doc_text
+    assert "Settings -> AI model" in doc_text
     assert "Profile -> LLM Configs" not in doc_text
 
     readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")

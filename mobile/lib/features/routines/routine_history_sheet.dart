@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
@@ -61,7 +62,7 @@ class _RoutineHistorySheetState extends State<RoutineHistorySheet> {
       value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';
 
   static String _originLabel(String triggeredBy) => switch (triggeredBy) {
-    'schedule' => 'Scheduled',
+    'schedule' => tr('Scheduled', 'Terjadwal'),
     _ => _capitalize(triggeredBy),
   };
 
@@ -121,8 +122,8 @@ class _RoutineHistorySheetState extends State<RoutineHistorySheet> {
                         if (proposals > 0)
                           Text(
                             proposals == 1
-                                ? '1 proposal'
-                                : '$proposals proposals',
+                                ? tr('1 proposal', '1 usulan')
+                                : tr('$proposals proposals', '$proposals usulan'),
                             style: textTheme.bodySmall?.copyWith(
                               color: tokens.brandAccent,
                             ),
@@ -184,7 +185,7 @@ class _RoutineHistorySheetState extends State<RoutineHistorySheet> {
 
     return TasksSheetBody(
       children: [
-        Text('Run history', style: textTheme.titleMedium),
+        Text(tr('Run history', 'Riwayat'), style: textTheme.titleMedium),
         const SizedBox(height: 12),
         if (error != null) ...[
           Text(
@@ -198,7 +199,7 @@ class _RoutineHistorySheetState extends State<RoutineHistorySheet> {
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
             ),
-            child: const Text('Retry'),
+            child: Text(tr('Retry', 'Coba lagi')),
           ),
         ] else if (page == null)
           const Center(
@@ -209,7 +210,7 @@ class _RoutineHistorySheetState extends State<RoutineHistorySheet> {
           )
         else if (page.items.isEmpty)
           Text(
-            'No runs yet.',
+            tr('No runs yet.', 'Belum pernah dijalankan.'),
             style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
           )
         else ...[
@@ -218,7 +219,7 @@ class _RoutineHistorySheetState extends State<RoutineHistorySheet> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'Showing the latest ${page.items.length} of ${page.total} runs',
+                tr('Showing the latest ${page.items.length} of ${page.total} runs', 'Menampilkan ${page.items.length} terbaru dari ${page.total}'),
                 style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
               ),
             ),

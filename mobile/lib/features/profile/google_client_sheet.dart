@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import 'profile_controller.dart';
 import 'profile_sheet.dart';
@@ -34,9 +35,9 @@ class _GoogleClientSheetState extends State<GoogleClientSheet> {
       return;
     }
     final problem = !_id.text.trim().endsWith('.apps.googleusercontent.com')
-        ? 'The client ID ends with .apps.googleusercontent.com.'
+        ? tr('The client ID ends with .apps.googleusercontent.com.', 'Client ID berakhiran .apps.googleusercontent.com.')
         : _secret.text.trim().isEmpty
-        ? 'Enter the client secret.'
+        ? tr('Enter the client secret.', 'Isi client secret.')
         : null;
     setState(() {
       _error = problem;
@@ -66,10 +67,7 @@ class _GoogleClientSheetState extends State<GoogleClientSheet> {
     title: 'Google Client',
     fields: [
       Text(
-        'Google needs a client of your own. In the Google Cloud console, make '
-        'a project, turn on the Calendar, Gmail, and Drive APIs, and create '
-        'an OAuth client of the type "Desktop app". The same client works for '
-        'all three.',
+        tr('Google needs a client of your own. In the Google Cloud console, make a project, turn on the Calendar, Gmail, and Drive APIs, and create an OAuth client of the type "Desktop app". The same client works for all three.', 'Google meminta client milik Anda sendiri. Di Google Cloud Console, buat proyek, nyalakan API Calendar, Gmail, dan Drive, lalu buat OAuth client jenis "Desktop app". Satu client cukup untuk ketiganya.'),
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: context.jarvis.textSecondary),
@@ -101,7 +99,7 @@ class _GoogleClientSheetState extends State<GoogleClientSheet> {
     error: _error,
     errorKey: const Key('google_client_error'),
     saveKey: const Key('google_client_save'),
-    saveLabel: 'Save',
+    saveLabel: tr('Save', 'Simpan'),
     saving: _saving,
     onSave: _save,
   );

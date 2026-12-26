@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/l10n.dart';
+
 const int kMaxVisionImageBytes = 5 * 1024 * 1024;
 
 enum VisionImageSource { camera, gallery }
@@ -95,15 +97,15 @@ class DeviceVisionImagePicker implements VisionImagePicker {
         fileName: fileName,
       );
     } on MissingPluginException {
-      throw const VisionPickerException(
-        'Camera and photo gallery are unavailable on this device.',
+      throw VisionPickerException(
+        tr('Camera and photo gallery are unavailable on this device.', 'Kamera dan galeri tidak tersedia di perangkat ini.'),
       );
     } on PlatformException catch (e) {
       final details = e.message?.trim();
       throw VisionPickerException(
         details != null && details.isNotEmpty
             ? details
-            : 'Unable to access camera or photo gallery.',
+            : tr('Unable to access camera or photo gallery.', 'Kamera atau galeri tidak bisa dibuka.'),
       );
     }
   }

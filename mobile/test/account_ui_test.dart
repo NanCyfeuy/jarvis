@@ -10,7 +10,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
-import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/profile/settings_screen.dart';
 
 const _stamp = '2026-12-01T08:00:00Z';
 
@@ -135,6 +135,7 @@ void main() {
     _AccountServer server, {
     Size size = const Size(390, 844),
     double textScale = 1,
+    String? page = 'settings_account',
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -165,15 +166,16 @@ void main() {
           child: child!,
         ),
         home: Scaffold(
-          body: ProfileScreen(
-            controller: profile,
-            authController: auth,
-            initiallyShowAdvanced: true,
-          ),
+          body: SettingsScreen(controller: profile, authController: auth),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    if (page != null) {
+      await tester.ensureVisible(find.byKey(Key(page)));
+      await tester.tap(find.byKey(Key(page)));
+      await tester.pumpAndSettle();
+    }
     return (storage, auth);
   }
 
@@ -358,8 +360,7 @@ void main() {
 
   testWidgets('the audit log loads further pages', (tester) async {
     final server = _AccountServer(auditCount: 120);
-    await open(tester, server);
-    await tapKey(tester, 'profile_audit_log_button');
+    await open(tester, server, page: 'settings_history');
     final list = find.descendant(
       of: byKey('audit_list'),
       matching: find.byType(Scrollable),
@@ -374,11 +375,11 @@ void main() {
     await tapKey(tester, 'audit_load_more');
     expect(server.auditCalls.last.queryParameters['offset'], '50');
     await tester.scrollUntilVisible(
-      find.text('action_49'),
+      find.text('Action 49'),
       -300,
       scrollable: list,
     );
-    expect(find.text('action_49'), findsOneWidget);
+    expect(find.text('Action 49'), findsOneWidget);
 
     server.failAudit = true;
     await tester.scrollUntilVisible(
@@ -392,7 +393,7 @@ void main() {
     server.failAudit = false;
     await tapKey(tester, 'audit_load_more');
     await tester.scrollUntilVisible(
-      find.text('action_119'),
+      find.text('Action 119'),
       600,
       scrollable: list,
     );

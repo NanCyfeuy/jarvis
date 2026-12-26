@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/serious_python.dart';
 
+import '../../core/l10n.dart';
 import '../storage/token_storage.dart';
 import 'on_device_server.dart';
 
@@ -81,7 +82,7 @@ class PythonOnDeviceServer implements OnDeviceServer {
         });
       } catch (e) {
         throw OnDeviceStartException(
-          'JARVIS could not start on this phone.',
+          tr('JARVIS could not start on this phone.', 'JARVIS tidak bisa dijalankan di HP ini.'),
           details: 'launch: ${e.runtimeType}',
         );
       }
@@ -112,7 +113,7 @@ class PythonOnDeviceServer implements OnDeviceServer {
       }
     }
     throw OnDeviceStartException(
-      'JARVIS took too long to start.',
+      tr('JARVIS took too long to start.', 'JARVIS terlalu lama untuk mulai.'),
       details: 'no answer after ${timeout.inSeconds} s',
     );
   }
@@ -176,7 +177,7 @@ class PythonOnDeviceServer implements OnDeviceServer {
     final message = '${failure['message'] ?? ''}';
     final trace = failure['trace'];
     return OnDeviceStartException(
-      message.isEmpty ? 'JARVIS could not start on this phone.' : message,
+      message.isEmpty ? tr('JARVIS could not start on this phone.', 'JARVIS tidak bisa dijalankan di HP ini.') : message,
       details: [
         '${failure['type']}',
         if (trace is List) ...trace.map((line) => '$line'),

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
+import '../../core/network/server_messages.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/vision/vision_image_picker.dart';
@@ -830,8 +831,10 @@ class ChatController extends ChangeNotifier {
 
           case 'error':
             _errorCode = (event.data['code'] ?? 'STREAM_ERROR').toString();
-            _errorMessage =
-                (event.data['message'] ?? tr('Assistant stream error', 'Jawaban terputus')).toString();
+            _errorMessage = serverMessage(
+              _errorCode!,
+              (event.data['message'] ?? tr('Assistant stream error', 'Jawaban terputus')).toString(),
+            );
             _isStreaming = false;
             rollbackOrFinalizeFailedTurn();
             _safeNotify();

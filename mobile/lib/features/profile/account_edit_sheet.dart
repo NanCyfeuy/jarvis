@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
 import '../auth/auth_controller.dart';
 import 'profile_sheet.dart';
@@ -56,13 +57,13 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
       return;
     }
     final problem = username.isEmpty
-        ? (_nameOnly ? 'Enter a name.' : 'Username is required.')
+        ? (_nameOnly ? tr('Enter a name.', 'Isi nama.') : tr('Username is required.', 'Nama pengguna wajib diisi.'))
         : _nameOnly
         ? null
         : !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
-        ? 'Enter a valid email address.'
+        ? tr('Enter a valid email address.', 'Isi alamat email yang benar.')
         : _password.text.isEmpty
-        ? 'Enter your current password to save changes.'
+        ? tr('Enter your current password to save changes.', 'Isi kata sandi saat ini untuk menyimpan perubahan.')
         : null;
     if (problem != null) {
       setState(() => _error = problem);
@@ -93,7 +94,7 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
     if (!mounted) {
       if (failure != null) {
         messenger.showSnackBar(
-          SnackBar(content: Text('Account not updated: $failure')),
+          SnackBar(content: Text(tr('Account not updated: $failure', 'Akun belum diubah: $failure'))),
         );
       }
       return;
@@ -110,7 +111,7 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
   @override
   Widget build(BuildContext context) {
     return ProfileFormSheet(
-      title: _nameOnly ? 'Edit Name' : 'Edit Account',
+      title: _nameOnly ? tr('Edit Name', 'Ubah nama') : tr('Edit Account', 'Ubah akun'),
       fields: [
         TextField(
           key: const Key('account_username_field'),
@@ -125,7 +126,7 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
             if (_nameOnly) LengthLimitingTextInputFormatter(100),
           ],
           decoration: InputDecoration(
-            labelText: _nameOnly ? 'Name' : 'Username',
+            labelText: _nameOnly ? tr('Name', 'Nama') : tr('Username', 'Nama pengguna'),
           ),
         ),
         if (!_nameOnly)
@@ -136,7 +137,7 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
             enableSuggestions: false,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(labelText: 'Email'),
+            decoration: InputDecoration(labelText: tr('Email', 'Email')),
           ),
         if (!_nameOnly)
           TextField(
@@ -146,7 +147,7 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
             autocorrect: false,
             enableSuggestions: false,
             onSubmitted: (_) => _save(),
-            decoration: const InputDecoration(labelText: 'Current password'),
+            decoration: InputDecoration(labelText: tr('Current password', 'Kata sandi saat ini')),
           ),
       ],
       showSecrets: _showSecrets,
@@ -156,7 +157,7 @@ class _AccountEditSheetState extends State<AccountEditSheet> {
       error: _error,
       errorKey: const Key('account_error'),
       saveKey: const Key('account_save'),
-      saveLabel: 'Save Changes',
+      saveLabel: tr('Save Changes', 'Simpan perubahan'),
       saving: _saving,
       onSave: _save,
     );

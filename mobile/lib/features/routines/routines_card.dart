@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
+import '../../core/utils/action_labels.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../home/home_controller.dart';
@@ -28,15 +30,15 @@ class RoutinesCard extends StatelessWidget {
       builder: (dialogContext) => AlertDialog(
         key: const Key('delete_routine_dialog'),
         backgroundColor: tokens.bgSurface,
-        title: const Text('Delete Routine'),
+        title: Text(tr('Delete Routine', 'Hapus rutinitas')),
         content: Text(
-          'Delete "${routine.name}"? Its run history will also be removed.',
+          tr('Delete "${routine.name}"? Its run history will also be removed.', 'Hapus "${routine.name}"? Riwayatnya ikut terhapus.'),
         ),
         actions: [
           TextButton(
             key: const Key('delete_routine_cancel_btn'),
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           FilledButton(
             key: const Key('delete_routine_confirm_btn'),
@@ -45,7 +47,7 @@ class RoutinesCard extends StatelessWidget {
               backgroundColor: tokens.semanticDanger,
               foregroundColor: tokens.brandOnAccent,
             ),
-            child: const Text('Delete'),
+            child: Text(tr('Delete', 'Hapus')),
           ),
         ],
       ),
@@ -95,7 +97,7 @@ class RoutinesCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Routines',
+                  tr('Routines', 'Rutinitas'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.titleSmall,
@@ -114,7 +116,7 @@ class RoutinesCard extends StatelessWidget {
                   visualDensity: VisualDensity.standard,
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
-                child: const Text('+ New'),
+                child: Text(tr('+ New', 'Tambah')),
               ),
             ],
           ),
@@ -132,7 +134,7 @@ class RoutinesCard extends StatelessWidget {
           if (availablePresets.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(
-              'Quick Presets',
+              tr('Quick Presets', 'Contoh siap pakai'),
               style: textTheme.labelSmall?.copyWith(color: tokens.textMuted),
             ),
             const SizedBox(height: 6),
@@ -165,7 +167,7 @@ class RoutinesCard extends StatelessWidget {
               availablePresets.isEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              'No routines configured yet.',
+              tr('No routines configured yet.', 'Belum ada rutinitas.'),
               style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
             ),
           ],
@@ -250,13 +252,13 @@ class RoutinesCard extends StatelessWidget {
                   color: tokens.brandAccent,
                 ),
               )
-            : const Text('Run'),
+            : Text(tr('Run', 'Jalankan')),
       ),
       const SizedBox(width: 4),
       IconButton(
         key: Key('home_routine_delete_${routine.id}'),
         onPressed: isBusy ? null : () => _confirmDelete(context, routine),
-        tooltip: 'Delete routine',
+        tooltip: tr('Delete routine', 'Hapus rutinitas'),
         icon: Icon(Icons.delete_outline, size: 18, color: tokens.textMuted),
         constraints: const BoxConstraints(
           minWidth: JarvisSpacing.minTouchTarget,
@@ -335,7 +337,7 @@ class RoutinesCard extends StatelessWidget {
                   border: Border.all(color: fg),
                 ),
                 child: Text(
-                  normalizedStatus,
+                  statusName(run.status),
                   style: textTheme.labelSmall?.copyWith(color: fg),
                 ),
               ),
@@ -343,7 +345,7 @@ class RoutinesCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${run.proposalsCreated} proposal(s) created',
+                    tr('${run.proposalsCreated} proposal(s) created', '${run.proposalsCreated} usulan dibuat'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelSmall?.copyWith(

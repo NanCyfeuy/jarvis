@@ -52,6 +52,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_language')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('choice_id')));
+    await tester.pumpAndSettle();
     expect(find.text('Pengaturan'), findsOneWidget);
     expect(await storage.readAppLanguage(), 'id');
 

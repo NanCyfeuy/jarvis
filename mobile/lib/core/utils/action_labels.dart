@@ -1,0 +1,106 @@
+import '../l10n.dart';
+
+String _words(String key) {
+  final words = key.replaceAll(RegExp('[_.]+'), ' ').trim();
+  return words.isEmpty ? key : words[0].toUpperCase() + words.substring(1);
+}
+
+/// What an action does, in the words of the app.
+String actionName(String action) => switch (action) {
+  'create_task' => tr('Create a task', 'Membuat tugas'),
+  'update_task' => tr('Change a task', 'Mengubah tugas'),
+  'delete_task' => tr('Delete a task', 'Menghapus tugas'),
+  'propose_task_breakdown' => tr(
+    'Split a task into steps',
+    'Memecah tugas menjadi langkah',
+  ),
+  'create_reminder' => tr('Set a reminder', 'Membuat pengingat'),
+  'update_reminder' => tr('Change a reminder', 'Mengubah pengingat'),
+  'delete_reminder' => tr('Delete a reminder', 'Menghapus pengingat'),
+  'save_memory_explicit' => tr(
+    'Remember what you ask it to',
+    'Mengingat yang Anda minta',
+  ),
+  'save_memory_implicit' => tr(
+    'Remember things on its own',
+    'Mengingat atas inisiatif sendiri',
+  ),
+  'save_memory' ||
+  'create_memory' => tr('Remember something', 'Menyimpan ingatan'),
+  'update_memory' => tr('Change a memory', 'Mengubah ingatan'),
+  'delete_memory' => tr('Delete a memory', 'Menghapus ingatan'),
+  'record_transaction' => tr('Record a transaction', 'Mencatat transaksi'),
+  'update_transaction' => tr('Change a transaction', 'Mengubah transaksi'),
+  'delete_transaction' => tr('Delete a transaction', 'Menghapus transaksi'),
+  'transfer_between_wallets' => tr(
+    'Transfer between wallets',
+    'Memindahkan uang antar dompet',
+  ),
+  'update_transfer' => tr('Change a transfer', 'Mengubah transfer'),
+  'delete_transfer' => tr('Delete a transfer', 'Menghapus transfer'),
+  'set_budget' => tr('Set a budget', 'Mengatur anggaran'),
+  'delete_budget' => tr('Delete a budget', 'Menghapus anggaran'),
+  'create_wallet' => tr('Add a wallet', 'Menambah dompet'),
+  'update_wallet' => tr('Change a wallet', 'Mengubah dompet'),
+  'delete_wallet' => tr('Delete a wallet', 'Menghapus dompet'),
+  'reorder_wallets' => tr('Reorder the wallets', 'Mengurutkan dompet'),
+  'create_category' => tr('Add a category', 'Menambah kategori'),
+  'update_category' => tr('Change a category', 'Mengubah kategori'),
+  'delete_category' => tr('Delete a category', 'Menghapus kategori'),
+  'create_savings_goal' => tr('Add a savings goal', 'Menambah target tabungan'),
+  'update_savings_goal' => tr(
+    'Change a savings goal',
+    'Mengubah target tabungan',
+  ),
+  'delete_savings_goal' => tr(
+    'Delete a savings goal',
+    'Menghapus target tabungan',
+  ),
+  'create_recurring_transaction' => tr(
+    'Add a recurring transaction',
+    'Menambah transaksi berulang',
+  ),
+  'update_recurring_transaction' => tr(
+    'Change a recurring transaction',
+    'Mengubah transaksi berulang',
+  ),
+  'delete_recurring_transaction' => tr(
+    'Delete a recurring transaction',
+    'Menghapus transaksi berulang',
+  ),
+  'create_routine' => tr('Add a routine', 'Menambah rutinitas'),
+  'update_routine' => tr('Change a routine', 'Mengubah rutinitas'),
+  'delete_routine' => tr('Delete a routine', 'Menghapus rutinitas'),
+  'run_routine' => tr('Run a routine', 'Menjalankan rutinitas'),
+  'create_habit' => tr('Add a habit', 'Menambah kebiasaan'),
+  'update_habit' => tr('Change a habit', 'Mengubah kebiasaan'),
+  'delete_habit' => tr('Delete a habit', 'Menghapus kebiasaan'),
+  'update_account' => tr('Change the account', 'Mengubah akun'),
+  'change_password' => tr('Change the password', 'Mengganti kata sandi'),
+  'integration.connected' => tr('Connect an app', 'Menghubungkan aplikasi'),
+  'integration.disconnected' => tr('Disconnect an app', 'Memutus aplikasi'),
+  'send_email' => tr('Send an email', 'Mengirim email'),
+  'create_calendar_event' => tr('Add an event', 'Membuat acara'),
+  'update_calendar_event' => tr('Change an event', 'Mengubah acara'),
+  'delete_calendar_event' => tr('Delete an event', 'Menghapus acara'),
+  _ => _words(action),
+};
+
+/// How an action or a run ended.
+String statusName(String status) => switch (status.toLowerCase()) {
+  'success' ||
+  'completed' ||
+  'executed' ||
+  'approved_and_executed' => tr('Done', 'Selesai'),
+  'approved' => tr('Approved', 'Disetujui'),
+  'rejected' => tr('Rejected', 'Ditolak'),
+  'failed' => tr('Failed', 'Gagal'),
+  'partial' => tr('Partly done', 'Sebagian selesai'),
+  'undone' => tr('Undone', 'Dibatalkan'),
+  'skipped' => tr('Skipped', 'Dilewati'),
+  'pending' || 'proposed' => tr('Waiting', 'Menunggu'),
+  'connected' => tr('Connected', 'Terhubung'),
+  'disconnected' => tr('Disconnected', 'Diputus'),
+  'logged_out' => tr('Signed out', 'Keluar'),
+  _ => _words(status),
+};

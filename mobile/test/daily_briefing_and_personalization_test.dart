@@ -7,11 +7,11 @@ import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
-import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
 import 'package:jarvis_mobile/features/home/overview_screen.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
-import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/profile/suggestions_page.dart';
+import 'package:jarvis_mobile/features/profile/time_zone_page.dart';
 
 void main() {
   Future<void> setViewport(WidgetTester tester, Size size) async {
@@ -206,7 +206,7 @@ void main() {
   );
 
   testWidgets(
-    'ProfileScreen exposes Personalization card outside Advanced Settings and patches preferences',
+    'suggestions, quiet hours and the time zone are stored at once',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -274,7 +274,6 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final auth = AuthController(apiClient: api, storage: storage);
       final profileController = ProfileController(apiClient: api);
 
       await tester.pumpWidget(
@@ -282,65 +281,53 @@ void main() {
           theme: JarvisTheme.light(),
           darkTheme: JarvisTheme.dark(),
           themeMode: ThemeMode.dark,
-          home: Scaffold(
-            body: ProfileScreen(
-              controller: profileController,
-              authController: auth,
-            ),
-          ),
+          home: SuggestionsPage(controller: profileController),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Personalization card visible without expanding Advanced Settings
-      expect(
-        find.byKey(const Key('profile_personalization_card')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('profile_audit_log_button')), findsNothing);
+      Future<void> tap(String key) async {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
 
-      final tzField = find.byKey(const Key('pref_timezone_field'));
-      await tester.ensureVisible(tzField);
-      await tester.enterText(tzField, 'Asia/Jakarta');
-
-      final idChip = find.byKey(const Key('pref_language_id'));
-      await tester.ensureVisible(idChip);
-      await tester.tap(idChip);
-      await tester.pumpAndSettle();
-
-      final proChip = find.byKey(const Key('pref_proactivity_proactive'));
-      await tester.ensureVisible(proChip);
-      await tester.tap(proChip);
-      await tester.pumpAndSettle();
-
-      final qhSwitch = find.byKey(const Key('pref_quiet_hours_switch'));
-      await tester.ensureVisible(qhSwitch);
-      await tester.tap(qhSwitch);
-      await tester.pumpAndSettle();
-
-      final saveBtn = find.byKey(const Key('pref_save_personalization_button'));
-      await tester.ensureVisible(saveBtn);
-      await tester.tap(saveBtn);
-      await tester.pumpAndSettle();
-
-      expect(capturedPatch, isNotNull);
-      expect(capturedPatch!['timezone'], 'Asia/Jakarta');
-      expect(capturedPatch!['language'], 'id');
-      expect(capturedPatch!['proactivity_level'], 'proactive');
-      expect(capturedPatch!['quiet_hours'], isA<Map<String, dynamic>>());
-      final qh = capturedPatch!['quiet_hours'] as Map<String, dynamic>;
-      expect(qh['enabled'], isTrue);
-      expect(qh['start'], '22:00');
-      expect(qh['end'], '07:00');
-      expect(profileController.preferences?.timezone, 'Asia/Jakarta');
-      expect(profileController.preferences?.language, 'id');
+      await tap('pref_proactivity_proactive');
+      expect(capturedPatch, {'proactivity_level': 'proactive'});
       expect(profileController.preferences?.proactivityLevel, 'proactive');
+
+      await tap('pref_quiet_hours_switch');
+      expect(capturedPatch, {
+        'quiet_hours': {'enabled': true, 'start': '22:00', 'end': '07:00'},
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.light(),
+          home: TimeZonePage(
+            controller: profileController,
+            deviceTimeZone: () async => 'Asia/Makassar',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Zone of this phone'), findsOneWidget);
+      await tap('time_zone_Asia/Makassar');
+      expect(capturedPatch, {'timezone': 'Asia/Makassar'});
+
+      await tester.enterText(
+        find.byKey(const Key('pref_timezone_field')),
+        'Asia/Tokyo',
+      );
+      await tap('pref_timezone_save');
+      expect(profileController.preferences?.timezone, 'Asia/Tokyo');
+      expect(find.text('Tokyo'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'ProfileScreen treats omitted quiet_hours.enabled as ON, supports timezone quick-pick, inline error, and saved feedback',
+    'quiet hours without "enabled" are on, and a time can be changed',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -410,7 +397,6 @@ void main() {
       });
 
       final api = JarvisApiClient(storage: storage, httpClient: client);
-      final auth = AuthController(apiClient: api, storage: storage);
       final profileController = ProfileController(apiClient: api);
 
       await tester.pumpWidget(
@@ -418,12 +404,7 @@ void main() {
           theme: JarvisTheme.light(),
           darkTheme: JarvisTheme.dark(),
           themeMode: ThemeMode.dark,
-          home: Scaffold(
-            body: ProfileScreen(
-              controller: profileController,
-              authController: auth,
-            ),
-          ),
+          home: SuggestionsPage(controller: profileController),
         ),
       );
       await tester.pumpAndSettle();
@@ -434,40 +415,20 @@ void main() {
       );
       expect(qhSwitch.value, isTrue);
 
-      // Quick-pick timezone chip fills timezone field
-      final jktChip = find.byKey(const Key('pref_tz_chip_Asia/Jakarta'));
-      await tester.ensureVisible(jktChip);
-      await tester.tap(jktChip);
+      // A chosen time is stored at once and keeps the switch on.
+      await tester.tap(find.byKey(const Key('pref_quiet_end_field')));
       await tester.pumpAndSettle();
-
-      // Invalid HH:MM shows inline error inside Personalization card without calling PATCH
-      final startField = find.byKey(const Key('pref_quiet_start_field'));
-      await tester.ensureVisible(startField);
-      await tester.enterText(startField, '9:00');
-      final saveBtn = find.byKey(const Key('pref_save_personalization_button'));
-      await tester.ensureVisible(saveBtn);
-      await tester.tap(saveBtn);
+      await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-
-      expect(patchCalls, 0);
-      expect(find.byKey(const Key('pref_personalization_error')), findsOneWidget);
-
-      // Fix start time -> Save succeeds, preserves enabled: true, and shows Saved confirmation
-      await tester.ensureVisible(startField);
-      await tester.enterText(startField, '22:00');
-      await tester.ensureVisible(saveBtn);
-      await tester.tap(saveBtn);
-      await tester.pumpAndSettle();
-
       expect(patchCalls, 1);
-      expect(capturedPatch!['timezone'], 'Asia/Jakarta');
-      final qh = capturedPatch!['quiet_hours'] as Map<String, dynamic>;
-      expect(qh['enabled'], isTrue);
-      expect(find.byKey(const Key('pref_personalization_error')), findsNothing);
-      expect(
-        find.byKey(const Key('pref_personalization_saved_badge')),
-        findsOneWidget,
-      );
+      expect(capturedPatch, {
+        'quiet_hours': {'enabled': true, 'start': '22:00', 'end': '07:00'},
+      });
+
+      await tester.tap(find.byKey(const Key('pref_quiet_hours_switch')));
+      await tester.pumpAndSettle();
+      expect((capturedPatch!['quiet_hours'] as Map)['enabled'], isFalse);
+      expect(find.byKey(const Key('pref_quiet_end_field')), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

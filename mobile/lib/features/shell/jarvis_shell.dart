@@ -8,7 +8,6 @@ import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
-import '../../shared/widgets/app_ui.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
 import '../calendar/calendar_week_screen.dart';
@@ -21,8 +20,9 @@ import '../habits/habits_screen.dart';
 import '../home/home_controller.dart';
 import '../home/overview_screen.dart';
 import '../home/today_screen.dart';
+import '../profile/ai_model_page.dart';
 import '../profile/profile_controller.dart';
-import '../profile/profile_screen.dart';
+import '../profile/settings_screen.dart';
 import '../quick_voice/quick_voice_controller.dart';
 import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_detail_screen.dart';
@@ -342,20 +342,19 @@ class _JarvisShellState extends State<JarvisShell> {
     (_) => CalendarWeekScreen(apiClient: widget.authController.apiClient),
   );
 
-  void _openSettings({bool showsAdvanced = false}) => _openPage(
+  void _openSettings() => _openPage(
     _PageKind.settings,
-    (_) => Scaffold(
-      appBar: SubPageBar(title: tr('Settings', 'Pengaturan')),
-      body: ProfileScreen(
-        controller: _profile,
-        authController: widget.authController,
-        initiallyShowAdvanced: showsAdvanced,
-        onOpenOverview: _openOverview,
-      ),
+    (_) => SettingsScreen(
+      controller: _profile,
+      authController: widget.authController,
+      onOpenOverview: _openOverview,
     ),
   );
 
-  void _openAiSettings() => _openSettings(showsAdvanced: true);
+  void _openAiSettings() => _openPage(
+    _PageKind.aiModel,
+    (_) => AiModelPage(controller: _profile),
+  );
 
   void _openOverview() => _openPage(
     _PageKind.overview,
@@ -514,4 +513,4 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 }
 
-enum _PageKind { calendar, settings, overview }
+enum _PageKind { calendar, settings, aiModel, overview }

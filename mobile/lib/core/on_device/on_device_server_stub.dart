@@ -1,3 +1,4 @@
+import '../../core/l10n.dart';
 import '../storage/token_storage.dart';
 import 'on_device_server.dart';
 
@@ -11,8 +12,8 @@ class _UnsupportedServer implements OnDeviceServer {
   bool get isSupported => false;
 
   @override
-  Future<OnDeviceAddress> start() async => throw const OnDeviceStartException(
-    'JARVIS cannot run its server on this device.',
+  Future<OnDeviceAddress> start() async => throw OnDeviceStartException(
+    tr('JARVIS cannot run its server on this device.', 'JARVIS tidak bisa menjalankan servernya di perangkat ini.'),
   );
 
   @override

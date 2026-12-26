@@ -358,7 +358,7 @@ class AuthController extends ChangeNotifier {
       _bootstrapError = e.message;
       _bootstrapErrorDetails = '${e.statusCode} ${e.code}';
     } catch (e) {
-      _bootstrapError = 'JARVIS could not start on this phone.';
+      _bootstrapError = tr('JARVIS could not start on this phone.', 'JARVIS tidak bisa dijalankan di HP ini.');
       _bootstrapErrorDetails = '${e.runtimeType}';
     }
     _safeNotify();
@@ -387,7 +387,7 @@ class AuthController extends ChangeNotifier {
         throw ApiException(
           statusCode: 503,
           code: 'SERVER_UNHEALTHY',
-          message: 'Server health check returned status "${health.status}".',
+          message: tr('Server health check returned status "${health.status}".', 'Server menjawab dengan status "${health.status}".'),
         );
       }
       final status = await _apiClient.getAuthStatus(normalized);
@@ -491,7 +491,7 @@ class AuthController extends ChangeNotifier {
     _currentUser = null;
     _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
-    _authError = 'Session expired. Please sign in again.';
+    _authError = tr('Session expired. Please sign in again.', 'Sesi berakhir. Silakan masuk lagi.');
     _safeNotify();
   }
 
@@ -505,17 +505,17 @@ class AuthController extends ChangeNotifier {
     final activeServerUrl = _serverUrl;
 
     if (activeServerUrl == null || activeServerUrl.isEmpty) {
-      _authError = 'Check your server URL first.';
+      _authError = tr('Check your server URL first.', 'Periksa dulu alamat server.');
       _safeNotify();
       return false;
     }
     if (trimmedUsername.isEmpty || trimmedEmail.isEmpty) {
-      _authError = 'Username and email are required.';
+      _authError = tr('Username and email are required.', 'Nama pengguna dan email wajib diisi.');
       _safeNotify();
       return false;
     }
     if (password.length < 8) {
-      _authError = 'Password must be at least 8 characters.';
+      _authError = tr('Password must be at least 8 characters.', 'Kata sandi minimal 8 karakter.');
       _safeNotify();
       return false;
     }
@@ -559,12 +559,12 @@ class AuthController extends ChangeNotifier {
     final activeServerUrl = _serverUrl;
 
     if (activeServerUrl == null || activeServerUrl.isEmpty) {
-      _authError = 'Check your server URL first.';
+      _authError = tr('Check your server URL first.', 'Periksa dulu alamat server.');
       _safeNotify();
       return false;
     }
     if (trimmedIdentifier.isEmpty || password.isEmpty) {
-      _authError = 'Enter both your email/username and password.';
+      _authError = tr('Enter both your email/username and password.', 'Isi email atau nama pengguna, dan kata sandi.');
       _safeNotify();
       return false;
     }
@@ -608,17 +608,17 @@ class AuthController extends ChangeNotifier {
     final activeServerUrl = _serverUrl;
 
     if (activeServerUrl == null || activeServerUrl.isEmpty) {
-      _authError = 'Check your server URL first.';
+      _authError = tr('Check your server URL first.', 'Periksa dulu alamat server.');
       _safeNotify();
       return false;
     }
     if (trimmedUsername.isEmpty || trimmedEmail.isEmpty) {
-      _authError = 'Username and email are required.';
+      _authError = tr('Username and email are required.', 'Nama pengguna dan email wajib diisi.');
       _safeNotify();
       return false;
     }
     if (password.length < 8) {
-      _authError = 'Password must be at least 8 characters.';
+      _authError = tr('Password must be at least 8 characters.', 'Kata sandi minimal 8 karakter.');
       _safeNotify();
       return false;
     }
@@ -694,10 +694,10 @@ class AuthController extends ChangeNotifier {
       body: <String, dynamic>{...changes, 'current_password': currentPassword},
     );
     if (decoded is! Map<String, dynamic>) {
-      throw const ApiException(
+      throw ApiException(
         statusCode: 500,
         code: 'INVALID_RESPONSE',
-        message: 'Unexpected profile response format',
+        message: tr('Unexpected profile response format', 'Profil tidak bisa dibaca'),
       );
     }
     final updated = UserProfile.fromJson(decoded);
