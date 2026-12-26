@@ -64,7 +64,7 @@ There is no username or password in this mode. `POST /api/v1/auth/on-device`, av
 
 | Feature | While the app is closed |
 |---|---|
-| Reminders | Ring on time. They are already exact Android alarms that do not need the server. Up to 7 coming times are set per reminder; the background job and each app start add more. |
+| Reminders | Ring on time. They are Android alarm clocks, which do not need the server. Plain exact alarms are not enough: some phones hold them back while the app is frozen in the background. Up to 7 coming times are set per reminder; the background job and each app start add more. |
 | Recurring transactions | Recorded at the next background run or app start, with the right date. The server already catches up on missed dates. |
 | Scheduled routines | A notification at the time of the routine opens the app, which runs it. Otherwise they run at the next background run or app start. |
 

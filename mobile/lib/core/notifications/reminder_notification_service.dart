@@ -266,8 +266,10 @@ class LocalReminderNotificationService
     try {
       final exactAllowed =
           await androidPlugin.canScheduleExactNotifications() ?? false;
+      // Some phones freeze an app soon after the user leaves it and hold back
+      // its exact alarms until it is opened again, but not its alarm clocks.
       return exactAllowed
-          ? AndroidScheduleMode.exactAllowWhileIdle
+          ? AndroidScheduleMode.alarmClock
           : AndroidScheduleMode.inexactAllowWhileIdle;
     } catch (_) {
       return AndroidScheduleMode.inexactAllowWhileIdle;
