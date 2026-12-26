@@ -5,68 +5,68 @@ import 'package:jarvis_mobile/core/theme.dart';
 
 void main() {
   group('JarvisTheme dual-mode tokens', () {
-    test('dark theme binds Graphite Folio color tokens exactly', () {
+    test('dark theme binds color tokens exactly', () {
       final theme = JarvisTheme.dark();
       final tokens = theme.extension<JarvisTokens>();
 
       expect(tokens, isNotNull);
       expect(theme.brightness, Brightness.dark);
-      expect(theme.scaffoldBackgroundColor, const Color(0xFF121519));
-      expect(tokens!.bgCanvas, const Color(0xFF121519));
-      expect(tokens.bgSurface, const Color(0xFF1B2027));
-      expect(tokens.bgSurfaceRaised, const Color(0xFF232A34));
-      expect(tokens.bgNav, const Color(0xFF161A20));
-      expect(tokens.bgInput, const Color(0xFF171C22));
-      expect(tokens.borderSubtle, const Color(0xFF272F3A));
-      expect(tokens.borderStrong, const Color(0xFF384352));
-      expect(tokens.textPrimary, const Color(0xFFEDEBE4));
-      expect(tokens.textSecondary, const Color(0xFF9FA9B6));
-      expect(tokens.textMuted, const Color(0xFF7C8796));
-      expect(tokens.brandAccent, const Color(0xFFD4814A));
-      expect(tokens.brandOnAccent, const Color(0xFF121519));
-      expect(tokens.brandAccentContainer, const Color(0xFF33241B));
-      expect(tokens.brandOnAccentContainer, const Color(0xFFF1B48A));
-      expect(tokens.semanticSuccess, const Color(0xFF5BC2AA));
-      expect(tokens.semanticSuccessSurface, const Color(0xFF162622));
-      expect(tokens.semanticSuccessBorder, const Color(0xFF2A5247));
-      expect(tokens.semanticDanger, const Color(0xFFF06A6A));
-      expect(tokens.semanticDangerSurface, const Color(0xFF2B181B));
-      expect(tokens.semanticDangerBorder, const Color(0xFF632A2F));
-      expect(tokens.semanticWarning, const Color(0xFFE5A54B));
-      expect(tokens.semanticWarningSurface, const Color(0xFF292116));
-      expect(tokens.semanticWarningBorder, const Color(0xFF5C4422));
+      expect(theme.scaffoldBackgroundColor, const Color(0xFF101218));
+      expect(tokens!.bgCanvas, const Color(0xFF101218));
+      expect(tokens.bgSurface, const Color(0xFF1B1E27));
+      expect(tokens.bgSurfaceRaised, const Color(0xFF262A36));
+      expect(tokens.bgNav, const Color(0xFF171A22));
+      expect(tokens.bgInput, const Color(0xFF12151C));
+      expect(tokens.borderSubtle, const Color(0xFF2A2E3A));
+      expect(tokens.borderStrong, const Color(0xFF7F879A));
+      expect(tokens.textPrimary, const Color(0xFFE8EAF0));
+      expect(tokens.textSecondary, const Color(0xFFA7AEBF));
+      expect(tokens.textMuted, const Color(0xFFA7AEBF));
+      expect(tokens.brandAccent, const Color(0xFFA9C1FF));
+      expect(tokens.brandOnAccent, const Color(0xFF0F2560));
+      expect(tokens.brandAccentContainer, const Color(0xFF2A3A66));
+      expect(tokens.brandOnAccentContainer, const Color(0xFFD6E1FF));
+      expect(tokens.semanticSuccess, const Color(0xFF8FD8A6));
+      expect(tokens.semanticSuccessSurface, const Color(0xFF2B3839));
+      expect(tokens.semanticSuccessBorder, const Color(0xFF445F53));
+      expect(tokens.semanticDanger, const Color(0xFFFFB4AB));
+      expect(tokens.semanticDangerSurface, const Color(0xFF3B3339));
+      expect(tokens.semanticDangerBorder, const Color(0xFF6B5255));
+      expect(tokens.semanticWarning, const Color(0xFFFFB68A));
+      expect(tokens.semanticWarningSurface, const Color(0xFF3B3335));
+      expect(tokens.semanticWarningBorder, const Color(0xFF6B534A));
     });
 
-    test('light theme binds Pocket Field Ledger color tokens exactly', () {
+    test('light theme binds color tokens exactly', () {
       final theme = JarvisTheme.light();
       final tokens = theme.extension<JarvisTokens>();
 
       expect(tokens, isNotNull);
       expect(theme.brightness, Brightness.light);
-      expect(theme.scaffoldBackgroundColor, const Color(0xFFF6F4EF));
-      expect(tokens!.bgCanvas, const Color(0xFFF6F4EF));
+      expect(theme.scaffoldBackgroundColor, const Color(0xFFF3F5FA));
+      expect(tokens!.bgCanvas, const Color(0xFFF3F5FA));
       expect(tokens.bgSurface, const Color(0xFFFFFFFF));
-      expect(tokens.bgSurfaceRaised, const Color(0xFFEFECE4));
-      expect(tokens.bgNav, const Color(0xFFEFECE4));
-      expect(tokens.bgInput, const Color(0xFFFFFFFF));
-      expect(tokens.borderSubtle, const Color(0xFFDFDCD3));
-      expect(tokens.borderStrong, const Color(0xFFC7C2B4));
-      expect(tokens.textPrimary, const Color(0xFF191E24));
-      expect(tokens.textSecondary, const Color(0xFF535C66));
-      expect(tokens.textMuted, const Color(0xFF6B7480));
-      expect(tokens.brandAccent, const Color(0xFF256B52));
+      expect(tokens.bgSurfaceRaised, const Color(0xFFEDF0F7));
+      expect(tokens.bgNav, const Color(0xFFFFFFFF));
+      expect(tokens.bgInput, const Color(0xFFF3F5FA));
+      expect(tokens.borderSubtle, const Color(0xFFE8EBF2));
+      expect(tokens.borderStrong, const Color(0xFF7C8498));
+      expect(tokens.textPrimary, const Color(0xFF1B1E27));
+      expect(tokens.textSecondary, const Color(0xFF5C6373));
+      expect(tokens.textMuted, const Color(0xFF5C6373));
+      expect(tokens.brandAccent, const Color(0xFF2F62E0));
       expect(tokens.brandOnAccent, const Color(0xFFFFFFFF));
-      expect(tokens.brandAccentContainer, const Color(0xFFD7E8E0));
-      expect(tokens.brandOnAccentContainer, const Color(0xFF1A4D3B));
-      expect(tokens.semanticSuccess, const Color(0xFF1E5C46));
-      expect(tokens.semanticSuccessSurface, const Color(0xFFE8F3EE));
-      expect(tokens.semanticSuccessBorder, const Color(0xFFB4D7C7));
-      expect(tokens.semanticDanger, const Color(0xFFB83223));
-      expect(tokens.semanticDangerSurface, const Color(0xFFFDF1F0));
-      expect(tokens.semanticDangerBorder, const Color(0xFFE6B4AE));
-      expect(tokens.semanticWarning, const Color(0xFF9A5B0E));
-      expect(tokens.semanticWarningSurface, const Color(0xFFFAF1E1));
-      expect(tokens.semanticWarningBorder, const Color(0xFFE3C89A));
+      expect(tokens.brandAccentContainer, const Color(0xFFDFE8FD));
+      expect(tokens.brandOnAccentContainer, const Color(0xFF1D46AD));
+      expect(tokens.semanticSuccess, const Color(0xFF2B7A45));
+      expect(tokens.semanticSuccessSurface, const Color(0xFFEEF4F0));
+      expect(tokens.semanticSuccessBorder, const Color(0xFFBFD7C7));
+      expect(tokens.semanticDanger, const Color(0xFFB3261E));
+      expect(tokens.semanticDangerSurface, const Color(0xFFF9EEED));
+      expect(tokens.semanticDangerBorder, const Color(0xFFE8BEBC));
+      expect(tokens.semanticWarning, const Color(0xFFA84A0A));
+      expect(tokens.semanticWarningSurface, const Color(0xFFF8F1EB));
+      expect(tokens.semanticWarningBorder, const Color(0xFFE5C9B6));
     });
 
     test('JarvisTokens.lerp interpolates cleanly between dark and light', () {

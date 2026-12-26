@@ -80,6 +80,9 @@ class TaskItem {
     required this.parentTaskId,
     required this.createdAt,
     required this.updatedAt,
+    this.kind = 'task',
+    this.givenOn,
+    this.completedAt,
   });
 
   factory TaskItem.fromJson(Map<String, dynamic> json) {
@@ -94,6 +97,9 @@ class TaskItem {
       parentTaskId: json['parent_task_id']?.toString(),
       createdAt: _parseDateTime(json['created_at']),
       updatedAt: _parseDateTime(json['updated_at']),
+      kind: (json['kind'] ?? 'task').toString(),
+      givenOn: DateTime.tryParse('${json['given_on']}'),
+      completedAt: _parseNullableDateTime(json['completed_at']),
     );
   }
 
@@ -107,6 +113,14 @@ class TaskItem {
   final String? parentTaskId;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// `task` for work with a deadline, `todo` for a small thing, `someday` for
+  /// one without a day.
+  final String kind;
+
+  /// The local date on which the task was given.
+  final DateTime? givenOn;
+  final DateTime? completedAt;
 
   bool get isDone => status == 'done';
 
@@ -124,6 +138,8 @@ class TaskItem {
     String? parentTaskId,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? kind,
+    DateTime? completedAt,
   }) {
     return TaskItem(
       id: id ?? this.id,
@@ -136,6 +152,9 @@ class TaskItem {
       parentTaskId: parentTaskId ?? this.parentTaskId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      kind: kind ?? this.kind,
+      givenOn: givenOn,
+      completedAt: completedAt ?? this.completedAt,
     );
   }
 }

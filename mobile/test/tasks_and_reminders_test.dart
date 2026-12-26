@@ -497,7 +497,7 @@ void main() {
 
     expect(scheduler.syncedCount, 0);
 
-    await tester.tap(find.text('Chat'));
+    await tester.tap(find.byKey(const Key('nav_chat')));
     await tester.pumpAndSettle();
 
     await tester.enterText(

@@ -108,7 +108,7 @@ void main() {
     });
   }
 
-  testWidgets('First-Run Owner Setup connects, validates health, and enters 4-tab shell', (
+  testWidgets('First-Run Owner Setup connects, validates health, and enters the shell', (
     WidgetTester tester,
   ) async {
     await setViewport(tester, const Size(390, 844));
@@ -142,7 +142,7 @@ void main() {
     await tester.tap(find.byKey(const Key('auth_submit_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('JARVIS Command Center'), findsWidgets);
+    expect(find.byKey(const Key('nav_today')), findsOneWidget);
     expect(await storage.readAccessToken(), 'setup-access');
     expect(tester.takeException(), isNull);
   });

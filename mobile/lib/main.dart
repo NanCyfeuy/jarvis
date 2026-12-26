@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/background/proactive_sync_service.dart';
 import 'core/device/quick_voice_device.dart';
+import 'core/l10n.dart';
 import 'core/network/jarvis_api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme.dart';
@@ -15,8 +17,9 @@ import 'features/quick_voice/quick_voice_controller.dart';
 import 'features/quick_voice/quick_voice_sheet.dart';
 import 'features/shell/jarvis_shell.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadAppLanguage(SecureTokenStorage());
   unawaited(
     WorkmanagerBackgroundSyncScheduler().initialize().catchError((_) {}),
   );
@@ -60,6 +63,7 @@ class _JarvisAppState extends State<JarvisApp> {
       onHide: () => _controller.prepareForBackground(),
       onShow: () => _controller.clearRoutineAlerts(),
     );
+    appLanguage.addListener(_showLanguage);
     _initController();
     _controller.addListener(_checkQuickVoice);
     if (_controller.phase == AuthPhase.checking) {
@@ -178,8 +182,14 @@ class _JarvisAppState extends State<JarvisApp> {
     }
   }
 
+  void _showLanguage() {
+    setState(() {});
+    rebuildTexts(context);
+  }
+
   @override
   void dispose() {
+    appLanguage.removeListener(_showLanguage);
     _lifecycle.dispose();
     _quickVoiceDevice.stopListening();
     _controller.removeListener(_checkQuickVoice);
@@ -204,6 +214,11 @@ class _JarvisAppState extends State<JarvisApp> {
           theme: JarvisTheme.light(),
           darkTheme: JarvisTheme.dark(),
           themeMode: effectiveThemeMode,
+          locale: Locale(appLanguage.value.name),
+          supportedLocales: [
+            for (final language in AppLanguage.values) Locale(language.name),
+          ],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           home: switch (_controller.phase) {
             AuthPhase.checking => _BootstrapLoadingView(
               controller: _controller,
@@ -215,6 +230,7 @@ class _JarvisAppState extends State<JarvisApp> {
               authController: _controller,
               voiceService: _voice,
               onQuickVoiceHost: _setQuickVoiceHost,
+              onSpeak: _startQuickVoice,
             ),
           },
         );
@@ -274,15 +290,18 @@ class _BootstrapLoadingView extends StatelessWidget {
                     const SizedBox(height: 14),
                     Text(
                       onDevice
-                          ? 'Starting JARVIS...'
-                          : 'Connecting to JARVIS...',
+                          ? tr('Starting JARVIS...', 'Menyiapkan JARVIS...')
+                          : tr('Connecting to JARVIS...', 'Menghubungi JARVIS...'),
                       style: textTheme.titleSmall,
                       textAlign: TextAlign.center,
                     ),
                     if (!onDevice) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'Free-tier servers may take 30–60s to wake up.',
+                        tr(
+                          'Free-tier servers may take 30–60s to wake up.',
+                          'Server gratis bisa perlu 30–60 detik untuk bangun.',
+                        ),
                         key: const Key('bootstrap_waking_hint'),
                         style: textTheme.bodySmall?.copyWith(
                           color: tokens.textSecondary,
@@ -315,8 +334,8 @@ class _BootstrapLoadingView extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   onDevice
-                                      ? 'JARVIS did not start'
-                                      : 'Unable to reach server',
+                                      ? tr('JARVIS did not start', 'JARVIS gagal dimulai')
+                                      : tr('Unable to reach server', 'Server tidak bisa dihubungi'),
                                   style: textTheme.titleSmall,
                                 ),
                               ),
@@ -335,7 +354,7 @@ class _BootstrapLoadingView extends StatelessWidget {
                             onPressed: onDevice
                                 ? controller.restartApp
                                 : controller.bootstrap,
-                            child: Text(onDevice ? 'Restart' : 'Retry'),
+                            child: Text(onDevice ? tr('Restart', 'Mulai ulang') : tr('Retry', 'Coba lagi')),
                           ),
                           const SizedBox(height: 8),
                           if (onDevice)
@@ -349,12 +368,14 @@ class _BootstrapLoadingView extends StatelessWidget {
                                   ),
                                 );
                                 messenger.showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Details copied'),
+                                  SnackBar(
+                                    content: Text(
+                                      tr('Details copied', 'Rincian disalin'),
+                                    ),
                                   ),
                                 );
                               },
-                              child: const Text('Copy details'),
+                              child: Text(tr('Copy details', 'Salin rincian')),
                             )
                           else
                             OutlinedButton(
@@ -364,8 +385,8 @@ class _BootstrapLoadingView extends StatelessWidget {
                                   : controller.logout,
                               child: Text(
                                 controller.isSigningOut
-                                    ? 'Signing out...'
-                                    : 'Sign Out',
+                                    ? tr('Signing out...', 'Sedang keluar...')
+                                    : tr('Sign Out', 'Keluar'),
                               ),
                             ),
                         ],

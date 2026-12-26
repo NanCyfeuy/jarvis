@@ -11,7 +11,7 @@ import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/finance/finance_controller.dart';
 import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 
 Map<String, dynamic> _goal(
   String id,
@@ -141,7 +141,7 @@ void main() {
       MaterialApp(
         theme: JarvisTheme.dark(),
         home: Scaffold(
-          body: HomeScreen(controller: home, onOpenFinance: opened.add),
+          body: OverviewScreen(controller: home, onOpenFinance: opened.add),
         ),
       ),
     );

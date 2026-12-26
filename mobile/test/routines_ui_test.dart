@@ -9,7 +9,7 @@ import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 
 Future<MemoryTokenStorage> _seededStorage() async {
   final storage = MemoryTokenStorage();
@@ -87,7 +87,7 @@ Map<String, dynamic> _routineJson({
 };
 
 Widget _wrapHome(
-  HomeScreen screen, {
+  OverviewScreen screen, {
   ThemeData? theme,
   Size size = const Size(390, 844),
 }) {
@@ -102,7 +102,7 @@ Widget _wrapHome(
 
 void main() {
   testWidgets(
-    'HomeScreen renders Routines card with 1-tap preset install and refreshes list at 390x844 dark',
+    'OverviewScreen renders Routines card with 1-tap preset install and refreshes list at 390x844 dark',
     (WidgetTester tester) async {
       final storage = await _seededStorage();
       final installed = <Map<String, dynamic>>[];
@@ -152,7 +152,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_wrapHome(HomeScreen(controller: controller)));
+      await tester.pumpWidget(_wrapHome(OverviewScreen(controller: controller)));
       await tester.pumpAndSettle();
 
       final card = find.byKey(const Key('home_routines_card'));
@@ -181,7 +181,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen runs an installed routine and displays result summary banner with proposals count',
+    'OverviewScreen runs an installed routine and displays result summary banner with proposals count',
     (WidgetTester tester) async {
       final storage = await _seededStorage();
       var runCalled = false;
@@ -254,7 +254,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_wrapHome(HomeScreen(controller: controller)));
+      await tester.pumpWidget(_wrapHome(OverviewScreen(controller: controller)));
       await tester.pumpAndSettle();
 
       final runBtn = find.byKey(const Key('home_routine_run_r-eve-1'));
@@ -282,7 +282,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen toggles routine enabled switch via PATCH and disables Run button when off',
+    'OverviewScreen toggles routine enabled switch via PATCH and disables Run button when off',
     (WidgetTester tester) async {
       final storage = await _seededStorage();
       var enabled = true;
@@ -338,7 +338,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_wrapHome(HomeScreen(controller: controller)));
+      await tester.pumpWidget(_wrapHome(OverviewScreen(controller: controller)));
       await tester.pumpAndSettle();
 
       final toggle = find.byKey(const Key('home_routine_toggle_r-tog-1'));
@@ -360,7 +360,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen + New routine sheet validates input and creates custom routine at 360x800 light',
+    'OverviewScreen + New routine sheet validates input and creates custom routine at 360x800 light',
     (WidgetTester tester) async {
       final storage = await _seededStorage();
       Map<String, dynamic>? createdBody;
@@ -414,7 +414,7 @@ void main() {
 
       await tester.pumpWidget(
         _wrapHome(
-          HomeScreen(controller: controller),
+          OverviewScreen(controller: controller),
           theme: JarvisTheme.light(),
           size: const Size(360, 800),
         ),
@@ -457,7 +457,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen degrades gracefully when /api/v1/routines returns 503',
+    'OverviewScreen degrades gracefully when /api/v1/routines returns 503',
     (WidgetTester tester) async {
       final storage = await _seededStorage();
 
@@ -488,7 +488,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_wrapHome(HomeScreen(controller: controller)));
+      await tester.pumpWidget(_wrapHome(OverviewScreen(controller: controller)));
       await tester.pumpAndSettle();
 
       expect(controller.errorMessage, isNull);
@@ -543,7 +543,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_wrapHome(HomeScreen(controller: controller)));
+      await tester.pumpWidget(_wrapHome(OverviewScreen(controller: controller)));
       await tester.pumpAndSettle();
 
       final newBtn = find.byKey(const Key('home_routines_new_btn'));
@@ -668,17 +668,16 @@ void main() {
   );
 
   test(
-    'Hold-out: dryRun runRoutine sets lastRoutineRun without mutating workspace or reloading dashboard',
+    'Hold-out: dryRun runRoutine sets lastRoutineRun without mutating workspace or reloading',
     () async {
       final storage = await _seededStorage();
-      var dashboardFetches = 0;
+      var reloads = 0;
       var mutatedCount = 0;
 
       final mockClient = MockClient((http.Request request) async {
         final path = request.url.path;
-        if (path == '/api/v1/dashboard/summary') {
-          dashboardFetches++;
-          return http.Response(jsonEncode(_emptyDashboard()), 200);
+        if (path == '/api/v1/actions') {
+          reloads++;
         }
         if (path == '/api/v1/actions' ||
             path == '/api/v1/llm-configs' ||
@@ -713,18 +712,18 @@ void main() {
       );
       addTearDown(controller.dispose);
       await controller.load();
-      expect(dashboardFetches, 1);
+      expect(reloads, 1);
 
       final result = await controller.runRoutine('r-dry-1', dryRun: true);
       expect(result, isNotNull);
       expect(controller.lastRoutineRun?.summaryText, 'Dry preview summary');
       expect(mutatedCount, 0);
-      expect(dashboardFetches, 1);
+      expect(reloads, 1);
     },
   );
 
   testWidgets(
-    'HomeScreen delete routine dialog cancels safely and deletes on confirm at 360x800 light',
+    'OverviewScreen delete routine dialog cancels safely and deletes on confirm at 360x800 light',
     (WidgetTester tester) async {
       final storage = await _seededStorage();
       var deleteCalls = 0;
@@ -782,7 +781,7 @@ void main() {
 
       await tester.pumpWidget(
         _wrapHome(
-          HomeScreen(controller: controller),
+          OverviewScreen(controller: controller),
           theme: JarvisTheme.light(),
           size: const Size(360, 800),
         ),
@@ -878,7 +877,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_wrapHome(HomeScreen(controller: controller)));
+      await tester.pumpWidget(_wrapHome(OverviewScreen(controller: controller)));
       await tester.pumpAndSettle();
 
       final runBtn = find.byKey(const Key('home_routine_run_r-banner-1'));

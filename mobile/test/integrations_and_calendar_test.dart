@@ -10,10 +10,11 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_screen.dart';
 import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
+
+import 'support/today_page.dart';
 
 void main() {
   Future<void> setViewport(WidgetTester tester, Size size) async {
@@ -424,7 +425,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen renders Today Calendar card when connected and hides it when disconnected at 360x800 light',
+    'TodayScreen renders Today Calendar card when connected and hides it when disconnected at 360x800 light',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(360, 800));
       final storage = MemoryTokenStorage(
@@ -523,7 +524,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.light(),
-          home: Scaffold(body: HomeScreen(controller: home)),
+          home: TodayPage(api: api, home: home),
         ),
       );
       await tester.pumpAndSettle();
@@ -531,7 +532,6 @@ void main() {
       expect(find.byKey(const Key('home_calendar_card')), findsOneWidget);
       expect(find.text('Product Sync'), findsOneWidget);
       expect(find.textContaining('Google Meet'), findsOneWidget);
-      expect(find.textContaining('Read-only'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       calendarConnected = false;
@@ -543,7 +543,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen remains resilient when /api/v1/calendar/events fails',
+    'TodayScreen remains resilient when /api/v1/calendar/events fails',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -587,7 +587,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.dark(),
-          home: Scaffold(body: HomeScreen(controller: home)),
+          home: TodayPage(api: api, home: home),
         ),
       );
       await tester.pumpAndSettle();
@@ -815,7 +815,7 @@ void main() {
   );
 
   testWidgets(
-    'Hold-out: HomeScreen shows clean empty state when calendar connected with 0 events today',
+    'Hold-out: TodayScreen shows clean empty state when calendar connected with 0 events today',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(360, 800));
       final storage = MemoryTokenStorage(
@@ -867,13 +867,13 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: JarvisTheme.dark(),
-          home: Scaffold(body: HomeScreen(controller: home)),
+          home: TodayPage(api: api, home: home),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('home_calendar_card')), findsOneWidget);
-      expect(find.text('No events scheduled today'), findsOneWidget);
+      expect(find.text('No events today'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

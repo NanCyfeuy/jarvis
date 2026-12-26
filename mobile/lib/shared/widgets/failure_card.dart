@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
 
 /// Says what could not be done, why, and offers to try again.
@@ -30,7 +31,6 @@ class FailureCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: tokens.semanticDangerSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.banner),
-        border: Border.all(color: tokens.semanticDangerBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,10 +65,10 @@ class FailureCard extends StatelessWidget {
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: tokens.brandAccent,
-                        semanticsLabel: 'Retrying',
+                        semanticsLabel: tr('Retrying', 'Mencoba lagi'),
                       ),
                     )
-                  : const Text('Retry'),
+                  : Text(tr('Retry', 'Coba lagi')),
             ),
           ),
         ],

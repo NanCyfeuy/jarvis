@@ -11,11 +11,14 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
+
+import 'support/today_page.dart';
 
 const _stamp = '2026-12-01T00:00:00Z';
 const _sections = ['briefing', 'calendar', 'finance', 'routines'];
+const _overviewSections = ['briefing', 'finance', 'routines'];
 
 Map<String, dynamic> _briefing(String text, {int highlights = 2}) => {
   'id': 'b-1',
@@ -68,7 +71,6 @@ Map<String, dynamic> _routine(String name) => {
 
 class _Server {
   final Map<String, Object> bodies = {
-    '/dashboard/summary': _summary(),
     '/briefings/today': _briefing('Two meetings today'),
     '/calendar/events': _calendar('Product Sync'),
     '/finance/summary': _finance(50000),
@@ -87,17 +89,6 @@ class _Server {
         },
       ],
     },
-  };
-
-  static Map<String, dynamic> _summary({
-    List<Object> tasks = const [],
-    List<Object> reminders = const [],
-  }) => {
-    'today_tasks': tasks,
-    'overdue_count': tasks.length,
-    'upcoming_reminders': reminders,
-    'pending_approvals_count': 0,
-    'active_memories_count': 0,
   };
 
   /// Paths that answer with 503 and this message.
@@ -181,13 +172,22 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(390, 844),
     double scale = 1,
+    bool today = false,
   }) async {
     setView(tester, size, scale);
     final controller = newController();
     await tester.pumpWidget(
       MaterialApp(
         theme: JarvisTheme.dark(),
-        home: Scaffold(body: HomeScreen(controller: controller)),
+        home: today
+            ? TodayPage(
+                api: JarvisApiClient(
+                  storage: storage(),
+                  httpClient: MockClient(server.handle),
+                ),
+                home: controller,
+              )
+            : OverviewScreen(controller: controller, onScanReceipt: (_) {}),
       ),
     );
     await tester.pumpAndSettle();
@@ -238,7 +238,6 @@ void main() {
     final home = await openHome(tester);
 
     expect(inCard('briefing', 'Briefing is down'), findsOneWidget);
-    expect(inCard('calendar', 'Calendar is down'), findsOneWidget);
     expect(inCard('finance', 'Finance is down'), findsOneWidget);
     expect(inCard('routines', 'Routines are down'), findsOneWidget);
     expect(find.text('No routines configured yet.'), findsNothing);
@@ -248,12 +247,15 @@ void main() {
     server.failures.clear();
     server.failures['/calendar/events'] = 'Calendar is down';
     await openHome(tester);
-    expect(errorCard('calendar'), findsOneWidget);
     for (final section in ['briefing', 'finance', 'routines']) {
       expect(errorCard(section), findsNothing);
     }
     expect(find.text('Two meetings today'), findsOneWidget);
     expect(find.text('Morning Kickoff'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await openHome(tester, today: true);
+    expect(inCard('calendar', 'Calendar is down'), findsOneWidget);
   });
 
   testWidgets('a calendar that is not connected and no briefing are no errors', (
@@ -265,12 +267,14 @@ void main() {
       'total': 0,
     };
     server.bodies['/briefings/today'] = _briefing('');
-    await openHome(tester);
-
-    expect(find.byKey(const Key('home_calendar_card')), findsNothing);
-    expect(find.byKey(const Key('home_daily_briefing_card')), findsNothing);
-    for (final section in _sections) {
-      expect(errorCard(section), findsNothing);
+    for (final today in [true, false]) {
+      await tester.pumpWidget(const SizedBox());
+      await openHome(tester, today: today);
+      expect(find.byKey(const Key('home_calendar_card')), findsNothing);
+      expect(find.byKey(const Key('home_daily_briefing_card')), findsNothing);
+      for (final section in _sections) {
+        expect(errorCard(section), findsNothing);
+      }
     }
   });
 
@@ -287,14 +291,14 @@ void main() {
     });
     expect(errorCard('finance'), findsNothing);
     expect(find.byKey(const Key('home_finance_card')), findsOneWidget);
-    expect(errorCard('calendar'), findsOneWidget);
+    expect(errorCard('briefing'), findsOneWidget);
   });
 
   testWidgets('a retry that is running cannot be started again', (
     tester,
   ) async {
     server.failSections();
-    await openHome(tester);
+    await openHome(tester, today: true);
     server.calls.clear();
     final gate = server.gates['/calendar/events'] = Completer<void>();
     final retry = find.byKey(const Key('home_retry_calendar'));
@@ -318,36 +322,43 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Two meetings today'), findsOneWidget);
-    expect(find.text('Product Sync'), findsOneWidget);
     expect(find.byKey(const Key('home_finance_card')), findsOneWidget);
     expect(find.text('Morning Kickoff'), findsOneWidget);
-    for (final section in _sections) {
+    for (final section in _overviewSections) {
       expect(errorCard(section), findsOneWidget);
     }
 
     server.failures.clear();
     await home.load();
     await tester.pumpAndSettle();
-    for (final section in _sections) {
+    for (final section in _overviewSections) {
       expect(errorCard(section), findsNothing);
     }
   });
 
-  testWidgets('a failing summary does not empty the other parts', (
+  testWidgets('a failed reload keeps the events of today', (tester) async {
+    final home = await openHome(tester, today: true);
+    expect(find.text('Product Sync'), findsOneWidget);
+    server.failSections();
+    await home.load();
+    await tester.pumpAndSettle();
+    expect(find.text('Product Sync'), findsOneWidget);
+    expect(home.failureOf(HomePart.calendar), 'Calendar is down');
+  });
+
+  testWidgets('a failing list of approvals does not empty the other parts', (
     tester,
   ) async {
-    server.failures['/dashboard/summary'] = 'Summary is down';
+    server.failures['/actions'] = 'Actions are down';
     final home = await openHome(tester);
 
-    expect(home.errorMessage, 'Summary is down');
+    expect(home.errorMessage, 'Actions are down');
     expect(find.text('Two meetings today'), findsOneWidget);
-    expect(find.text('Product Sync'), findsOneWidget);
     expect(find.text('Morning Kickoff'), findsOneWidget);
   });
 
   testWidgets('the same failure everywhere is told once', (tester) async {
     for (final path in [
-      '/dashboard/summary',
       '/actions',
       '/briefings/today',
       '/calendar/events',
@@ -428,46 +439,6 @@ void main() {
     );
   });
 
-  testWidgets('reminders and overdue tasks name their day', (tester) async {
-    final now = DateTime.now();
-    String at(int days, int hour, int minute) => DateTime(
-      now.year,
-      now.month,
-      now.day + days,
-      hour,
-      minute,
-    ).toUtc().toIso8601String();
-    server.bodies['/dashboard/summary'] = _Server._summary(
-      tasks: [
-        {
-          'id': 't-1',
-          'title': 'Pay rent',
-          'status': 'todo',
-          'priority': 'high',
-          'due_at': at(-1, 14, 5),
-          'created_at': _stamp,
-          'updated_at': _stamp,
-        },
-      ],
-      reminders: [
-        {
-          'id': 'm-1',
-          'title': 'Call mom',
-          'remind_at': at(1, 8, 0),
-          'status': 'scheduled',
-          'next_occurrences': [at(1, 8, 0)],
-          'created_at': _stamp,
-          'updated_at': _stamp,
-        },
-      ],
-    );
-    await openHome(tester);
-
-    expect(find.textContaining('Tomorrow 08:00'), findsOneWidget);
-    expect(find.text('Overdue · Yesterday 14:05'), findsOneWidget);
-    expect(find.textContaining('Local Sync'), findsNothing);
-  });
-
   testWidgets('pulling Home down also reads the reminders for the alarms', (
     tester,
   ) async {
@@ -490,37 +461,24 @@ void main() {
     expect(alarms.scheduled, isEmpty);
     server.calls.clear();
     await tester.fling(
-      find.byKey(const Key('home_daily_briefing_card')),
+      find.byKey(const Key('home_calendar_card')),
       const Offset(0, 400),
       1000,
     );
     await tester.pumpAndSettle();
 
     expect(alarms.scheduled.keys, ['m-9']);
-    expect(server.count('GET /dashboard/summary'), 1);
+    expect(server.count('GET /actions'), 1);
     expect(server.count('GET /reminders'), 1);
   });
 
-  testWidgets('Home tells whether alarms can ring', (tester) async {
-    await openShell(tester);
-    expect(find.text('Alarms on'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox());
-    await openShell(tester, scheduler: _DeniedScheduler());
-    expect(find.text('Notifications off'), findsOneWidget);
-    expect(find.text('Alarms on'), findsNothing);
-  });
-
-  testWidgets('every button on Home is large enough to touch', (tester) async {
+  testWidgets('every button of the summary is large enough to touch', (tester) async {
     server.bodies['/briefings/today'] = _briefing('Busy day', highlights: 5);
-    server.failures['/calendar/events'] = 'Calendar is down';
-    await openShell(tester);
+    await openHome(tester);
 
     for (final key in [
-      'home_slot_status_pill',
       'home_briefing_refresh_button',
       'home_briefing_highlights_toggle',
-      'home_retry_calendar',
       'home_finance_budget_btn',
       'home_finance_add_btn',
       'home_finance_scan_btn',
@@ -542,13 +500,13 @@ void main() {
   ) async {
     final home = await openHome(tester, size: const Size(320, 640), scale: 2);
     server.failSections();
-    server.failures['/dashboard/summary'] =
+    server.failures['/actions'] =
         'The database did not answer in time. ' * 4;
     await home.load();
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    for (final section in _sections) {
+    for (final section in _overviewSections) {
       final retry = find.byKey(Key('home_retry_$section'));
       await tester.ensureVisible(retry);
       await tester.pumpAndSettle();
@@ -556,10 +514,4 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
-}
-
-class _DeniedScheduler extends InMemoryReminderNotificationScheduler {
-  @override
-  ReminderNotificationPermissionStatus get permissionStatus =>
-      ReminderNotificationPermissionStatus.denied;
 }

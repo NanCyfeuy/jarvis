@@ -22,9 +22,7 @@ enum HomePart {
 
 /// One request whose answer is applied on its own.
 enum _Source {
-  summary,
   pendingActions,
-  executedActions,
   smartSlot,
   briefing,
   calendar,
@@ -59,7 +57,6 @@ class HomeController extends ChangeNotifier {
   DateTime? _calendarDay;
   bool _hasRoutines = false;
 
-  DashboardSummary? _summary;
   DailyBriefingItem? _briefing;
   CalendarEventsSnapshot? _calendarEvents;
   FinanceSummaryItem? _financeSummary;
@@ -71,16 +68,13 @@ class HomeController extends ChangeNotifier {
   bool _isSubmittingRoutine = false;
   bool? _smartSlotConfigured;
   List<ActionProposalItem> _pendingProposals = const <ActionProposalItem>[];
-  List<ActionProposalItem> _recentExecuted = const <ActionProposalItem>[];
   bool _isLoading = false;
   bool _hasLoaded = false;
   String? _actionError;
   final Set<String> _busyProposalIds = <String>{};
-  final Set<String> _busyTaskIds = <String>{};
   final Set<String> _busyRoutineIds = <String>{};
   bool _disposed = false;
 
-  DashboardSummary? get summary => _summary;
   DailyBriefingItem? get briefing => _briefing;
   CalendarEventsSnapshot? get calendarEvents => _calendarEvents;
 
@@ -108,41 +102,14 @@ class HomeController extends ChangeNotifier {
   bool? get smartSlotConfigured => _smartSlotConfigured;
   List<ActionProposalItem> get pendingProposals =>
       List<ActionProposalItem>.unmodifiable(_pendingProposals);
-  List<ActionProposalItem> get recentExecuted =>
-      List<ActionProposalItem>.unmodifiable(_recentExecuted);
-
-  /// Shows the title the created task or reminder was saved with.
-  void renameCreatedItem(String proposalId, String title) {
-    if (!_recentExecuted.any((item) => item.id == proposalId)) {
-      return;
-    }
-    _recentExecuted = _recentExecuted
-        .map(
-          (item) => item.id == proposalId
-              ? item.copyWith(
-                  result: CreatedItem.renameResult(
-                    item.actionType,
-                    item.result,
-                    title,
-                  ),
-                )
-              : item,
-        )
-        .toList();
-    _markChanged(_Source.executedActions);
-    _safeNotify();
-  }
 
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
 
-  /// A failed action, summary or action list; a failed part has its own
+  /// A failed action or a failed list of approvals; a failed part has its own
   /// [failureOf].
   String? get errorMessage =>
-      _actionError ??
-      _failures[_Source.summary] ??
-      _failures[_Source.pendingActions] ??
-      _failures[_Source.executedActions];
+      _actionError ?? _failures[_Source.pendingActions];
 
   /// Why the last request for [part] failed, or null when it did not.
   String? failureOf(HomePart part) =>
@@ -161,7 +128,6 @@ class HomeController extends ChangeNotifier {
   /// False until the server sent the routines once.
   bool get hasRoutines => _hasRoutines;
   Set<String> get busyProposalIds => Set<String>.unmodifiable(_busyProposalIds);
-  Set<String> get busyTaskIds => Set<String>.unmodifiable(_busyTaskIds);
   Set<String> get busyRoutineIds => Set<String>.unmodifiable(_busyRoutineIds);
 
   void _safeNotify() {
@@ -239,13 +205,10 @@ class HomeController extends ChangeNotifier {
         .toList();
   }
 
-  Future<List<ActionProposalItem>> _fetchProposals(
-    String status,
-    String limit,
-  ) async {
+  Future<List<ActionProposalItem>> _fetchPendingProposals() async {
     final decoded = await _apiClient.getJson(
       '/api/v1/actions',
-      queryParameters: <String, String>{'status': status, 'limit': limit},
+      queryParameters: const <String, String>{'status': 'pending', 'limit': '20'},
     );
     return _parseProposalList(decoded);
   }
@@ -388,25 +351,10 @@ class HomeController extends ChangeNotifier {
   Future<void> _request(_Source source) {
     final today = _today();
     return switch (source) {
-      _Source.summary => _receive<DashboardSummary?>(
-        source,
-        () async {
-          final decoded = await _apiClient.getJson('/api/v1/dashboard/summary');
-          return decoded is Map<String, dynamic>
-              ? DashboardSummary.fromJson(decoded)
-              : null;
-        },
-        (summary) => _summary = summary ?? _summary,
-      ),
       _Source.pendingActions => _receive<List<ActionProposalItem>>(
         source,
-        () => _fetchProposals('pending', '20'),
+        _fetchPendingProposals,
         (items) => _pendingProposals = items,
-      ),
-      _Source.executedActions => _receive<List<ActionProposalItem>>(
-        source,
-        () => _fetchProposals('executed', '5'),
-        (items) => _recentExecuted = items,
       ),
       _Source.smartSlot => _receive<bool?>(
         source,
@@ -592,73 +540,6 @@ class HomeController extends ChangeNotifier {
       _actionError = e.toString();
     } finally {
       _busyProposalIds.remove(id);
-      _safeNotify();
-    }
-  }
-
-  Future<void> undoProposal(String id) async {
-    if (_busyProposalIds.contains(id)) {
-      return;
-    }
-    _busyProposalIds.add(id);
-    _clearError();
-    _safeNotify();
-
-    try {
-      await _apiClient.postJson('/api/v1/actions/$id/undo');
-      _recentExecuted = _recentExecuted
-          .map(
-            (item) => item.id == id
-                ? item.copyWith(status: 'undone', canUndo: false)
-                : item,
-          )
-          .toList();
-      _markChanged(_Source.executedActions);
-      _safeNotify();
-      await load();
-      _onWorkspaceMutated?.call();
-    } on ApiException catch (e) {
-      _actionError = e.message;
-    } catch (e) {
-      _actionError = e.toString();
-    } finally {
-      _busyProposalIds.remove(id);
-      _safeNotify();
-    }
-  }
-
-  Future<void> toggleTaskDone(TaskItem task) async {
-    if (_busyTaskIds.contains(task.id)) {
-      return;
-    }
-    _busyTaskIds.add(task.id);
-    _clearError();
-    _safeNotify();
-
-    try {
-      final nextStatus = task.isDone ? 'todo' : 'done';
-      final decoded = await _apiClient.patchJson(
-        '/api/v1/tasks/${task.id}',
-        body: <String, dynamic>{'status': nextStatus},
-      );
-      final updated = decoded is Map<String, dynamic>
-          ? TaskItem.fromJson(decoded)
-          : task.copyWith(status: nextStatus);
-      final currentSummary = _summary;
-      if (currentSummary != null) {
-        final updatedTasks = currentSummary.todayTasks
-            .map((item) => item.id == task.id ? updated : item)
-            .toList();
-        _summary = currentSummary.copyWith(todayTasks: updatedTasks);
-        _markChanged(_Source.summary);
-      }
-      _onWorkspaceMutated?.call();
-    } on ApiException catch (e) {
-      _actionError = e.message;
-    } catch (e) {
-      _actionError = e.toString();
-    } finally {
-      _busyTaskIds.remove(task.id);
       _safeNotify();
     }
   }

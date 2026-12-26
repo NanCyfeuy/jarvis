@@ -9,7 +9,7 @@ import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 
 Map<String, dynamic> _step(String type, [Map<String, dynamic>? config]) => {
   'step_type': type,
@@ -116,7 +116,7 @@ Future<HomeController> _open(
   await tester.pumpWidget(
     MaterialApp(
       theme: JarvisTheme.dark(),
-      home: Scaffold(body: HomeScreen(controller: controller)),
+      home: Scaffold(body: OverviewScreen(controller: controller)),
     ),
   );
   await tester.pumpAndSettle();

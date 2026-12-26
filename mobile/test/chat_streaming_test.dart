@@ -292,7 +292,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('JarvisShell routes Home quick-capture into Chat tab and streams response', (
+  testWidgets('JarvisShell routes a request from Today into Chat tab and streams response', (
     WidgetTester tester,
   ) async {
     await setViewport(tester, const Size(390, 844));
@@ -384,7 +384,8 @@ void main() {
       find.byKey(const Key('home_quick_chat_field')),
       'Plan my afternoon',
     );
-    await tester.tap(find.byKey(const Key('home_quick_chat_send_button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('home_quick_chat_send')));
     await tester.pumpAndSettle();
 
     expect(find.text('Captured from Home!'), findsOneWidget);

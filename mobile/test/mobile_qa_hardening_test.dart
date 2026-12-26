@@ -12,8 +12,6 @@ import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/auth/auth_gate_screen.dart';
 import 'package:jarvis_mobile/features/chat/chat_controller.dart';
 import 'package:jarvis_mobile/features/chat/chat_screen.dart';
-import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_screen.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
@@ -42,124 +40,6 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
   }
-
-  testWidgets(
-    'HomeScreen displays local timestamps and honest smart slot status pill',
-    (WidgetTester tester) async {
-      await setViewport(tester, const Size(390, 844));
-      final dueUtc = DateTime.utc(2026, 12, 10, 1, 15);
-      final remindUtc = DateTime.utc(2026, 12, 10, 2, 30);
-      var openedAiSettings = false;
-
-      final storage = MemoryTokenStorage(
-        initialServerUrl: 'https://jarvis.home.lan:8000',
-        initialAccessToken: 'tok-1',
-        initialRefreshToken: 'ref-1',
-      );
-      final client = MockClient((request) async {
-        if (request.url.path == '/api/v1/dashboard/summary') {
-          return http.Response(
-            jsonEncode({
-              'today_tasks': [
-                {
-                  'id': 't-local',
-                  'user_id': 'u-1',
-                  'title': 'Morning standup prep',
-                  'description': null,
-                  'status': 'todo',
-                  'priority': 'high',
-                  'due_at': dueUtc.toIso8601String(),
-                  'project_tag': 'ops',
-                  'parent_task_id': null,
-                  'created_at': '2026-12-05T08:00:00Z',
-                  'updated_at': '2026-12-05T08:00:00Z',
-                },
-              ],
-              'overdue_count': 0,
-              'upcoming_reminders': [
-                {
-                  'id': 'r-local',
-                  'user_id': 'u-1',
-                  'task_id': null,
-                  'title': 'Check server backup',
-                  'remind_at': remindUtc.toIso8601String(),
-                  'status': 'scheduled',
-                  'recurrence_rule': null,
-                  'created_at': '2026-12-05T08:00:00Z',
-                  'updated_at': '2026-12-05T08:00:00Z',
-                },
-              ],
-              'pending_approvals_count': 0,
-              'active_memories_count': 1,
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        if (request.url.path == '/api/v1/actions') {
-          return http.Response(
-            jsonEncode({'items': <dynamic>[], 'total': 0}),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        if (request.url.path == '/api/v1/llm-configs') {
-          return http.Response(
-            jsonEncode({
-              'items': [
-                {
-                  'slot': 'smart',
-                  'provider': 'unconfigured',
-                  'model_name': '',
-                  'base_url': null,
-                  'has_api_key': false,
-                  'source': 'unconfigured',
-                  'is_active': false,
-                },
-              ],
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        return http.Response('Not Found', 404);
-      });
-
-      final api = JarvisApiClient(storage: storage, httpClient: client);
-      final controller = HomeController(apiClient: api);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: JarvisTheme.light(),
-          darkTheme: JarvisTheme.dark(),
-          themeMode: ThemeMode.dark,
-          home: Scaffold(
-            body: HomeScreen(
-              controller: controller,
-              onOpenAiSettings: () => openedAiSettings = true,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining(_localClock(dueUtc)), findsOneWidget);
-      expect(find.textContaining(_localClock(remindUtc)), findsOneWidget);
-
-      if (dueUtc.toLocal().timeZoneOffset != Duration.zero) {
-        expect(find.textContaining('01:15'), findsNothing);
-      }
-
-      expect(find.byKey(const Key('home_slot_status_pill')), findsOneWidget);
-      expect(find.text('Setup AI'), findsOneWidget);
-      expect(find.text('AI Ready'), findsNothing);
-
-      await tester.tap(find.byKey(const Key('home_slot_status_pill')));
-      await tester.pumpAndSettle();
-      expect(openedAiSettings, isTrue);
-      expect(tester.takeException(), isNull);
-    },
-  );
 
   testWidgets(
     'TasksScreen and Profile Audit Log display timestamps in device local time',

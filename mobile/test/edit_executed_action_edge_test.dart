@@ -13,6 +13,7 @@ import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/core/voice/voice_service.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const _stamp = '2026-12-01T00:00:00Z';
 const _editKey = Key('action_edit_result_p-1');
@@ -39,7 +40,10 @@ const _executedAction = <String, dynamic>{
   'updated_at': _stamp,
 };
 
+const _conversation = {'id': 'c-1', 'title': 'Groceries'};
+
 class _Server {
+  bool hasConversation = true;
   bool taskExists = true;
   bool failSave = false;
   Completer<void>? readGate;
@@ -62,8 +66,7 @@ class _Server {
       return json({'today_tasks': <Object>[], 'upcoming_reminders': <Object>[]});
     }
     if (path == '/actions') {
-      final pending = request.url.queryParameters['status'] == 'pending';
-      return list(pending ? [] : [_executedAction]);
+      return list([]);
     }
     if (path == '/tasks/t-1') {
       if (request.method == 'PATCH') {
@@ -78,7 +81,23 @@ class _Server {
           ? json({..._task, 'subtasks': <Object>[], 'reminders': <Object>[]})
           : error(404, 'Task not found');
     }
-    if (path == '/tasks' || path == '/reminders' || path == '/conversations') {
+    if (path == '/conversations') {
+      return list(hasConversation ? [_conversation] : []);
+    }
+    if (path == '/conversations/c-1' && request.method == 'GET') {
+      return json({
+        ..._conversation,
+        'messages': [
+          {
+            'id': 'm-1',
+            'role': 'assistant',
+            'content': 'Done.',
+            'actions': [_executedAction],
+          },
+        ],
+      });
+    }
+    if (path == '/tasks' || path == '/reminders') {
       return list([]);
     }
     return error(404, 'Not found');
@@ -148,6 +167,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openChat(WidgetTester tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const Key('nav_chat')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> tapKey(WidgetTester tester, Key key) async {
     await tester.ensureVisible(find.byKey(key));
     await tester.pumpAndSettle();
@@ -158,7 +183,7 @@ void main() {
   testWidgets('signing out while the task is read opens no form', (
     tester,
   ) async {
-    await open(tester);
+    await openChat(tester);
     server.readGate = Completer<void>();
     await tester.ensureVisible(find.byKey(_editKey));
     await tester.pumpAndSettle();
@@ -171,17 +196,17 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('a task deleted elsewhere says so on Home', (tester) async {
+  testWidgets('a task deleted elsewhere says so', (tester) async {
     server.taskExists = false;
-    await open(tester);
+    await openChat(tester);
     await tapKey(tester, _editKey);
-    expect(find.text('This task no longer exists.'), findsOneWidget);
+    expect(find.text('This no longer exists.'), findsOneWidget);
     expect(find.byKey(_titleField), findsNothing);
   });
 
   testWidgets('a failed save keeps the old title on the strip', (tester) async {
     server.failSave = true;
-    await open(tester);
+    await openChat(tester);
     await tapKey(tester, _editKey);
     await tester.enterText(find.byKey(_titleField), 'Buy oat milk');
     await tapKey(tester, const Key('edit_task_submit_button'));
@@ -196,7 +221,7 @@ void main() {
     tester,
   ) async {
     server.saveGate = Completer<void>();
-    await open(tester);
+    await openChat(tester);
     await tapKey(tester, _editKey);
     await tester.enterText(find.byKey(_titleField), 'Buy oat milk');
     await tester.tap(find.byKey(const Key('edit_task_submit_button')));
@@ -210,7 +235,7 @@ void main() {
     expect(find.text('Added task "Buy oat milk"'), findsOneWidget);
   });
 
-  testWidgets('the executed action on Home fits a small screen with large text', (
+  testWidgets('an executed action fits a small screen with large text', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -218,7 +243,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await open(tester);
+    await openChat(tester);
     await tapKey(tester, _editKey);
     await tester.enterText(find.byKey(_titleField), 'Unbreakable' * 12);
     await tester.pumpAndSettle();
@@ -233,11 +258,12 @@ void main() {
     tester.view.physicalSize = const Size(844, 390);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    server.hasConversation = false;
     await open(tester);
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.byIcon(Icons.chat_bubble_outline),
+        matching: find.byIcon(LucideIcons.messageCircle),
       ),
     );
     await tester.pumpAndSettle();
@@ -260,11 +286,12 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    server.hasConversation = false;
     await open(tester);
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.byIcon(Icons.chat_bubble_outline),
+        matching: find.byIcon(LucideIcons.messageCircle),
       ),
     );
     await tester.pumpAndSettle();

@@ -19,9 +19,11 @@ import 'package:jarvis_mobile/features/finance/finance_controller.dart';
 import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/finance/recurring_screen.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
-import 'package:jarvis_mobile/features/home/home_screen.dart';
+import 'package:jarvis_mobile/features/home/overview_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:share_plus/share_plus.dart';
+
+import 'support/open_overview.dart';
 
 class _ManageFakeServer {
   _ManageFakeServer() {
@@ -1079,11 +1081,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('home_finance_card')),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await openOverview(tester);
+      await tester.ensureVisible(find.byKey(const Key('home_finance_card')));
       await tester.pumpAndSettle();
 
       // Category names resolved from /categories, plus Overall and title-cased fallback.
@@ -1214,7 +1213,7 @@ void main() {
           BudgetsScreen(controller: finance),
           RecurringScreen(controller: finance),
           ExportCsvScreen(controller: finance),
-          Scaffold(body: HomeScreen(controller: home)),
+          Scaffold(body: OverviewScreen(controller: home)),
         ]) {
           await tester.pumpWidget(
             MaterialApp(

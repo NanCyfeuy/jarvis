@@ -1,0 +1,101 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
+import 'package:jarvis_mobile/core/storage/token_storage.dart';
+
+String isoDay(DateTime day) =>
+    '${day.year}-${'${day.month}'.padLeft(2, '0')}-'
+    '${'${day.day}'.padLeft(2, '0')}';
+
+Map<String, dynamic> taskJson(
+  String id,
+  String title, {
+  String kind = 'task',
+  String status = 'todo',
+  DateTime? due,
+  DateTime? completed,
+  String? course,
+  String? note,
+  String? parent,
+}) => {
+  'id': id,
+  'title': title,
+  'kind': kind,
+  'status': status,
+  'priority': 'medium',
+  'due_at': due?.toUtc().toIso8601String(),
+  'completed_at': completed?.toUtc().toIso8601String(),
+  'project_tag': course,
+  'description': note,
+  'parent_task_id': parent,
+  'created_at': '2026-12-01T00:00:00Z',
+  'updated_at': '2026-12-01T00:00:00Z',
+};
+
+Map<String, dynamic> habitJson(
+  String id,
+  String name, {
+  List<int> weekdays = const [1, 2, 3, 4, 5, 6, 7],
+  List<DateTime> done = const [],
+  String? remind,
+  int current = 0,
+  int best = 0,
+  DateTime? start,
+}) => {
+  'id': id,
+  'name': name,
+  'icon': 'run',
+  'weekdays': weekdays,
+  'remind_time': remind,
+  'share_with_ai': false,
+  'start_date': isoDay(start ?? DateTime(2026, 12, 1)),
+  'current_streak': current,
+  'best_streak': best,
+  'done_days': done.map(isoDay).toList(),
+};
+
+/// Answers with [bodies] and keeps every request that changes something.
+class FakeServer {
+  final Map<String, Object> bodies = {};
+
+  /// Paths, with or without a method, that answer with 503 and this message.
+  final Map<String, String> failures = {};
+  final List<({String call, Object? body})> changes = [];
+
+  Future<http.Response> handle(http.Request request) async {
+    final path = request.url.path.replaceFirst('/api/v1', '');
+    final call = '${request.method} $path';
+    if (request.method != 'GET') {
+      changes.add((
+        call: call,
+        body: request.body.isEmpty ? null : jsonDecode(request.body),
+      ));
+    }
+    final failure = failures[call] ?? failures[path];
+    final status = request.url.queryParameters['status'];
+    final body = failure != null
+        ? {
+            'error': {'code': 'DOWN', 'message': failure, 'details': {}},
+          }
+        : bodies[call] ??
+              bodies['$path?$status'] ??
+              bodies[path] ??
+              {'items': <Object>[], 'total': 0};
+    return http.Response(
+      jsonEncode(body),
+      failure == null ? 200 : 503,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+  }
+
+  JarvisApiClient client() => JarvisApiClient(
+    storage: MemoryTokenStorage(
+      initialServerUrl: 'http://localhost:8000',
+      initialAccessToken: 'a',
+      initialRefreshToken: 'r',
+    ),
+    httpClient: MockClient(handle),
+  );
+}

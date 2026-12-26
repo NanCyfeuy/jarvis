@@ -189,7 +189,7 @@ void main() {
   );
 
   testWidgets(
-    'JarvisShell tapping Home Setup AI pill opens Profile with Advanced Settings expanded',
+    'JarvisShell tapping Set up on Today opens Settings with the AI models',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -274,8 +274,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Setup AI'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('home_slot_status_pill')));
+      expect(find.text('Connect an AI model'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('home_setup_ai')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('profile_edit_slot_smart')), findsOneWidget);
