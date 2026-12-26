@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../../core/l10n.dart';
 import '../storage/token_storage.dart';
 import 'api_models.dart';
+import 'server_messages.dart';
 import 'http_client_stub.dart'
     if (dart.library.io) 'http_client_io.dart';
 import 'sse_parser.dart';
@@ -28,10 +30,10 @@ String normalizeServerUrl(String rawUrl) {
   final validScheme = uri != null &&
       (uri.scheme == 'http' || uri.scheme == 'https');
   if (trimmed.isEmpty || !validScheme || uri.host.isEmpty) {
-    throw const ApiException(
+    throw ApiException(
       statusCode: 0,
       code: 'INVALID_URL',
-      message: 'Enter a valid http:// or https:// server URL',
+      message: tr('Enter a valid http:// or https:// server URL', 'Isi alamat server yang diawali http:// atau https://'),
     );
   }
   return trimmed;
@@ -39,10 +41,10 @@ String normalizeServerUrl(String rawUrl) {
 
 ApiException _networkError(Object error) {
   debugPrint('Request failed: $error');
-  return const ApiException(
+  return ApiException(
     statusCode: 0,
     code: 'NETWORK_ERROR',
-    message: 'No connection to the server. Check your network and try again.',
+    message: tr('No connection to the server. Check your network and try again.', 'Tidak ada sambungan ke server. Periksa jaringan lalu coba lagi.'),
   );
 }
 
@@ -431,10 +433,10 @@ class JarvisApiClient {
       try {
         return await _httpClient.send(request).timeout(_requestTimeout);
       } on TimeoutException {
-        throw const ApiException(
+        throw ApiException(
           statusCode: 0,
           code: 'REQUEST_TIMEOUT',
-          message: 'Request timed out',
+          message: tr('Request timed out', 'Server terlalu lama menjawab'),
         );
       } catch (e) {
         throw _networkError(e);
@@ -479,10 +481,10 @@ class JarvisApiClient {
   Future<String> _requireStoredServerUrl() async {
     final stored = await _storage.readServerUrl();
     if (stored == null || stored.trim().isEmpty) {
-      throw const ApiException(
+      throw ApiException(
         statusCode: 0,
         code: 'NO_SERVER_URL',
-        message: 'Server URL is not configured',
+        message: tr('Server URL is not configured', 'Alamat server belum diatur'),
       );
     }
     return normalizeServerUrl(stored);
@@ -604,10 +606,10 @@ class JarvisApiClient {
     } on ApiException {
       rethrow;
     } on TimeoutException {
-      throw const ApiException(
+      throw ApiException(
         statusCode: 0,
         code: 'REQUEST_TIMEOUT',
-        message: 'Request timed out',
+        message: tr('Request timed out', 'Server terlalu lama menjawab'),
       );
     } catch (e) {
       throw _networkError(e);
@@ -708,11 +710,19 @@ class JarvisApiClient {
       final errorObj = decoded['error'];
       if (errorObj is Map<String, dynamic>) {
         final rawDetails = errorObj['details'];
+        final code = (errorObj['code'] ?? 'HTTP_$statusCode').toString();
         return ApiException(
           statusCode: statusCode,
-          code: (errorObj['code'] ?? 'HTTP_$statusCode').toString(),
-          message: (errorObj['message'] ?? 'Request failed ($statusCode)')
-              .toString(),
+          code: code,
+          message: serverMessage(
+            code,
+            (errorObj['message'] ??
+                    tr(
+                      'Request failed ($statusCode)',
+                      'Permintaan gagal ($statusCode)',
+                    ))
+                .toString(),
+          ),
           details: rawDetails is Map<String, dynamic>
               ? rawDetails
               : const <String, dynamic>{},
@@ -729,7 +739,7 @@ class JarvisApiClient {
     }
     final fallbackMessage = body.trim().isNotEmpty
         ? body.trim()
-        : 'Request failed with status $statusCode';
+        : tr('Request failed with status $statusCode', 'Permintaan gagal ($statusCode)');
     return ApiException(
       statusCode: statusCode,
       code: 'HTTP_$statusCode',

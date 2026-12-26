@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
@@ -330,7 +331,7 @@ class ProfileController extends ChangeNotifier {
   }) async {
     final trimmed = content.trim();
     if (trimmed.isEmpty) {
-      _errorMessage = 'Memory content cannot be empty.';
+      _errorMessage = tr('Memory content cannot be empty.', 'Isi ingatan tidak boleh kosong.');
       _safeNotify();
       return false;
     }
@@ -391,7 +392,7 @@ class ProfileController extends ChangeNotifier {
       if (content != null) {
         final trimmed = content.trim();
         if (trimmed.isEmpty) {
-          _errorMessage = 'Memory content cannot be empty.';
+          _errorMessage = tr('Memory content cannot be empty.', 'Isi ingatan tidak boleh kosong.');
           return false;
         }
         body['content'] = trimmed;
@@ -481,7 +482,7 @@ class ProfileController extends ChangeNotifier {
   }) async {
     final trimmedModel = modelName.trim();
     if (trimmedModel.isEmpty) {
-      _errorMessage = 'Model name is required.';
+      _errorMessage = tr('Model name is required.', 'Nama model wajib diisi.');
       _safeNotify();
       return false;
     }
@@ -580,54 +581,22 @@ class ProfileController extends ChangeNotifier {
     }
   }
 
-  Future<bool> updatePersonalization({
-    required String timezone,
-    required String language,
-    required String proactivityLevel,
-    required bool quietHoursEnabled,
-    String quietStart = '22:00',
-    String quietEnd = '07:00',
-  }) async {
+  /// Stores only the given [changes], named as in the API.
+  Future<bool> updatePreferences(Map<String, dynamic> changes) async {
     if (_isSavingPreferences) {
       return false;
     }
-    final trimmedTimezone = timezone.trim();
-    if (trimmedTimezone.isEmpty) {
-      _errorMessage = 'Timezone is required.';
-      _safeNotify();
-      return false;
-    }
-
     _isSavingPreferences = true;
     _errorMessage = null;
     _safeNotify();
 
     try {
-      final start = quietStart.trim().isEmpty ? '22:00' : quietStart.trim();
-      final end = quietEnd.trim().isEmpty ? '07:00' : quietEnd.trim();
-      final quietHoursPayload = <String, dynamic>{
-        'enabled': quietHoursEnabled,
-        'start': start,
-        'end': end,
-      };
       final decoded = await _apiClient.patchJson(
         '/api/v1/preferences',
-        body: <String, dynamic>{
-          'timezone': trimmedTimezone,
-          'language': language,
-          'proactivity_level': proactivityLevel,
-          'quiet_hours': quietHoursPayload,
-        },
+        body: changes,
       );
       if (decoded is Map<String, dynamic>) {
         _preferences = UserPreferences.fromJson(decoded);
-      } else if (_preferences != null) {
-        _preferences = _preferences!.copyWith(
-          timezone: trimmedTimezone,
-          language: language,
-          proactivityLevel: proactivityLevel,
-          quietHours: quietHoursPayload,
-        );
       }
       _onWorkspaceMutated?.call();
       return true;
@@ -722,7 +691,7 @@ class ProfileController extends ChangeNotifier {
         return;
       }
       if (decoded is! Map<String, dynamic> || decoded['items'] is! List) {
-        _auditError = 'Unexpected audit log response.';
+        _auditError = tr('Unexpected audit log response.', 'Riwayat aktivitas tidak bisa dibaca.');
         return;
       }
       final page = _parseAuditLogs(decoded['items'] as List);
@@ -766,7 +735,7 @@ class ProfileController extends ChangeNotifier {
       if (decoded is Map<String, dynamic>) {
         return OAuthAuthorizeInfo.fromJson(decoded);
       }
-      _errorMessage = 'Invalid authorization response.';
+      _errorMessage = tr('Invalid authorization response.', 'Jawaban izin tidak bisa dibaca.');
       return null;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -812,7 +781,7 @@ class ProfileController extends ChangeNotifier {
     }
     final trimmedCredential = credential.trim();
     if (trimmedCredential.isEmpty) {
-      _errorMessage = 'Credential is required.';
+      _errorMessage = tr('Credential is required.', 'Kunci akses wajib diisi.');
       _safeNotify();
       return false;
     }

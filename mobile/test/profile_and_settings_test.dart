@@ -9,7 +9,8 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
-import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/profile/memory_page.dart';
+import 'package:jarvis_mobile/features/profile/settings_screen.dart';
 import 'package:jarvis_mobile/main.dart';
 
 void main() {
@@ -139,7 +140,6 @@ void main() {
     });
 
     final api = JarvisApiClient(storage: storage, httpClient: client);
-    final auth = AuthController(apiClient: api, storage: storage);
     final profileController = ProfileController(apiClient: api);
 
     await tester.pumpWidget(
@@ -148,17 +148,12 @@ void main() {
         darkTheme: JarvisTheme.dark(),
         themeMode: ThemeMode.dark,
         home: Scaffold(
-          body: ProfileScreen(
-            controller: profileController,
-            authController: auth,
-            initiallyShowAdvanced: true,
-          ),
+          body: MemoryPage(controller: profileController),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Profile & Controls'), findsOneWidget);
     expect(find.text('Prefers concise bullet replies in ID/EN'), findsOneWidget);
     expect(find.text('Old laptop benchmark notes'), findsOneWidget);
 
@@ -178,9 +173,14 @@ void main() {
     expect(toggledActive, isFalse);
 
     // Delete m-2
-    await tester.ensureVisible(find.byKey(const Key('profile_memory_delete_m-2')));
-    await tester.tap(find.byKey(const Key('profile_memory_delete_m-2')));
+    await tester.tap(find.byKey(const Key('profile_memory_m-2')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('memory_delete_button')));
+    await tester.pumpAndSettle();
+    expect(deletedMemoryId, isEmpty);
+    await tester.tap(find.byKey(const Key('confirm_delete_button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('memory_content_field')), findsNothing);
     expect(deletedMemoryId, 'm-2');
 
     // Add memory via + Add modal
@@ -348,16 +348,22 @@ void main() {
         darkTheme: JarvisTheme.dark(),
         themeMode: ThemeMode.light,
         home: Scaffold(
-          body: ProfileScreen(
+          body: SettingsScreen(
             controller: profileController,
             authController: auth,
-            initiallyShowAdvanced: true,
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
+    Future<void> open(String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await open('settings_ai_model');
     expect(find.textContaining('gemini-2.5-flash'), findsOneWidget);
     expect(find.textContaining('****8899'), findsOneWidget);
 
@@ -377,19 +383,22 @@ void main() {
     await tester.tap(find.byKey(const Key('profile_test_smart_button')));
     await tester.pumpAndSettle();
     expect(testedSlot, 'smart');
-    expect(find.textContaining('142ms'), findsOneWidget);
+    expect(find.textContaining('142 ms'), findsOneWidget);
 
     // Toggle autonomy rule create_task from 4 -> 3
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await open('settings_permissions');
     await tester.ensureVisible(find.byKey(const Key('autonomy_rule_create_task')));
     await tester.tap(find.byKey(const Key('autonomy_rule_create_task')));
     await tester.pumpAndSettle();
     expect(autonomyRules['create_task'], 3);
 
-    // Open Audit Log sheet
-    await tester.ensureVisible(find.byKey(const Key('profile_audit_log_button')));
-    await tester.tap(find.byKey(const Key('profile_audit_log_button')));
+    // Open the history
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.textContaining('create_task'), findsWidgets);
+    await open('settings_history');
+    expect(find.text('Create a task'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -471,12 +480,16 @@ void main() {
     await tester.pumpAndSettle();
 
     // Toggle Dark -> Light
-    await tester.tap(find.byKey(const Key('profile_theme_toggle_button')));
+    await tester.tap(find.byKey(const Key('settings_theme')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('choice_light')));
     await tester.pumpAndSettle();
     expect(auth.themeMode, ThemeMode.light);
     expect(await storage.readThemeMode(), 'light');
 
     // Sign Out -> returns to AuthGateScreen
+    await tester.tap(find.byKey(const Key('settings_account')));
+    await tester.pumpAndSettle();
     final signOutBtn = find.byKey(const Key('profile_sign_out_button'));
     await tester.ensureVisible(signOutBtn);
     await tester.pumpAndSettle();

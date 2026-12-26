@@ -9,7 +9,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
-import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/profile/connections_page.dart';
 
 void main() {
   testWidgets('Google sign-in is offered once the client is saved', (
@@ -59,7 +59,7 @@ void main() {
       MaterialApp(
         theme: JarvisTheme.light(),
         home: Scaffold(
-          body: ProfileScreen(controller: profile, authController: auth),
+          body: ConnectionsPage(controller: profile),
         ),
       ),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/network/api_models.dart';
@@ -653,7 +654,7 @@ class HomeController extends ChangeNotifier {
     );
     final rawItems = decoded is Map<String, dynamic> ? decoded['items'] : null;
     if (decoded is! Map<String, dynamic> || rawItems is! List) {
-      throw const FormatException('Unexpected run history response.');
+      throw FormatException(tr('Unexpected run history response.', 'Riwayat rutinitas tidak bisa dibaca.'));
     }
     final items = rawItems
         .whereType<Map>()

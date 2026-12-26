@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import 'calendar_labels.dart';
@@ -57,7 +58,7 @@ class _EventSheetState extends State<_EventSheet> {
     try {
       opened = await widget.openUrl(uri);
     } catch (e) {
-      debugPrint('Calendar link could not be opened: $e');
+      debugPrint(tr('Calendar link could not be opened: $e', 'Tautan kalender tidak bisa dibuka: $e'));
     }
     if (mounted && !opened) {
       setState(() => _openFailed = true);
@@ -118,13 +119,13 @@ class _EventSheetState extends State<_EventSheet> {
                   minimumSize: const Size.square(JarvisSpacing.minTouchTarget),
                 ),
                 icon: const Icon(Icons.open_in_new, size: 18),
-                label: const Text('Open in calendar'),
+                label: Text(tr('Open in calendar', 'Buka di kalender')),
               ),
             ],
             if (_openFailed) ...[
               const SizedBox(height: 8),
               Text(
-                'Could not open the calendar link',
+                tr('Could not open the calendar link', 'Tautan kalender tidak bisa dibuka'),
                 style: textTheme.bodySmall?.copyWith(
                   color: tokens.semanticDanger,
                 ),

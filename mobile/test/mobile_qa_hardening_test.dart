@@ -7,30 +7,17 @@ import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
+import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/auth/auth_gate_screen.dart';
 import 'package:jarvis_mobile/features/chat/chat_controller.dart';
 import 'package:jarvis_mobile/features/chat/chat_screen.dart';
 import 'package:jarvis_mobile/features/profile/profile_controller.dart';
-import 'package:jarvis_mobile/features/profile/profile_screen.dart';
+import 'package:jarvis_mobile/features/profile/audit_log_page.dart';
 import 'package:jarvis_mobile/features/tasks/task_labels.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
-
-String _localClock(DateTime utcDt) {
-  final local = utcDt.toLocal();
-  final hh = local.hour.toString().padLeft(2, '0');
-  final mm = local.minute.toString().padLeft(2, '0');
-  return '$hh:$mm';
-}
-
-String _localDateTime(DateTime utcDt) {
-  final local = utcDt.toLocal();
-  final month = local.month.toString().padLeft(2, '0');
-  final day = local.day.toString().padLeft(2, '0');
-  return '${local.year}-$month-$day ${_localClock(utcDt)}';
-}
 
 void main() {
   Future<void> setViewport(WidgetTester tester, Size size) async {
@@ -160,7 +147,6 @@ void main() {
         expect(find.textContaining('2028-03-15 01:45'), findsNothing);
       }
 
-      final authController = AuthController(apiClient: api, storage: storage);
       final profileController = ProfileController(apiClient: api);
 
       await tester.pumpWidget(
@@ -169,25 +155,15 @@ void main() {
           darkTheme: JarvisTheme.dark(),
           themeMode: ThemeMode.dark,
           home: Scaffold(
-            body: ProfileScreen(
-              controller: profileController,
-              authController: authController,
-              initiallyShowAdvanced: true,
-            ),
+            body: AuditLogPage(controller: profileController),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(
-        find.byKey(const Key('profile_audit_log_button')),
-      );
-      await tester.tap(find.byKey(const Key('profile_audit_log_button')));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining(_localDateTime(auditUtc)), findsOneWidget);
+      expect(find.textContaining(formatTime(auditUtc)), findsOneWidget);
       if (auditUtc.toLocal().timeZoneOffset != Duration.zero) {
-        expect(find.textContaining('2026-12-05 01:20'), findsNothing);
+        expect(find.textContaining('01:20'), findsNothing);
       }
       expect(tester.takeException(), isNull);
     },

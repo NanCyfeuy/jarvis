@@ -11,8 +11,7 @@ All notable changes to JARVIS are documented in this file.
 - **Habits API:** habits with their days of the week, a reminder time, a mark per day, and the current and best streak. A habit is part of requests to an AI provider only when it is shared (`share_with_ai`).
 - **Tasks API:** the kinds `task`, `todo` and `someday`, the date on which a task was given, and the time at which it was finished. `someday` items are left out of what the assistant is told by default.
 - **Habits in the app:** a list for each day of the week, a month calendar in which earlier days can be marked, the current and best streak, chosen weekdays, and a reminder that stays quiet once the habit is done.
-- **Indonesian:** the app is in Indonesian, with English as an option in Settings. The new pages follow the choice; the others are translated step by step.
-
+- **Indonesian:** the app is in Indonesian, with English as an option in Settings. Every page, message and notification follows the choice, and JARVIS answers in it too.
 - **To-dos in the app:** a tab of its own for small things, written in one line, for today or for *Someday*. Finished ones leave the list the next day and stay in the history.
 - **Task filters:** status, course, date given, and three orders. The app remembers the last choice. Search also finds finished tasks.
 - **A page for each task** with its course, date given, deadline, priority, reminder, note and steps.
@@ -25,6 +24,8 @@ All notable changes to JARVIS are documented in this file.
 - **Today** replaces Home: ask or speak to JARVIS, what waits for permission, the schedule, the nearest tasks, to-dos and habits.
 - **Menu:** Today, Tasks, JARVIS, Habits and Money. Settings open from the round button on Today; the daily summary, the money of the month and the routines are found there under *Summary and routines*.
 - **Money:** a summary first, with the spending of the month, what is left of the budget, the budgets that need attention and the newest entries. Transactions, statistics and wallets are tabs below the title; budgets, goals, recurring entries, categories and the export are in the menu. Amounts are written the way the chosen language writes them.
+- **Settings:** one row with its value for each setting, and a page of its own behind it: account, language, time zone, appearance, AI model, permissions, memory, suggestions, quick voice, backup, connected apps and activity. A change is stored at once, without a save button.
+- **Permissions** are switches: on means that JARVIS asks first.
 - **Chat:** larger plain replies, one field with a photo button and a microphone that turns into the send button, and calm cards that say in plain words what JARVIS did or asks permission for. Chat and quick voice are in Indonesian too.
 - Actions that JARVIS carried out are undone or edited in the chat, no longer on the first page.
 

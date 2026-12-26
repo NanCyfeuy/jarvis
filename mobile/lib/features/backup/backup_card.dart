@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_sheet.dart';
+import '../profile/settings_page.dart';
 import 'backup_sheets.dart';
 
 void showBackupSheet(BuildContext context, AuthController auth) =>
@@ -16,56 +20,44 @@ class BackupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
     final due = authController.backupDue;
-    final buttonStyle = OutlinedButton.styleFrom(
-      foregroundColor: tokens.textPrimary,
-      side: BorderSide(color: tokens.borderStrong),
-      minimumSize: const Size(double.infinity, JarvisSpacing.minTouchTarget),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-    );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Backup', style: textTheme.titleMedium),
-          const SizedBox(height: 6),
-          Text(
-            [
-              'Your data is only on this phone. A backup file brings it back '
-                  'if the phone is lost.',
-              if (authController.isBackupOverdue)
-                'A new backup is due.'
-              else if (due != null)
-                'Next backup by '
-                    '${MaterialLocalizations.of(context).formatShortDate(due.toLocal())}.',
-            ].join(' '),
-            style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(
+          children: [
+            ValueRow(
+              key: const Key('profile_backup_button'),
+              icon: LucideIcons.hardDriveDownload,
+              label: tr('Back up data', 'Buat cadangan'),
+              value: authController.isBackupOverdue
+                  ? tr('Due now', 'Perlu dibuat')
+                  : due == null
+                  ? ''
+                  : tr(
+                      'by ${formatShortDay(due.toLocal())}',
+                      'sebelum ${formatShortDay(due.toLocal())}',
+                    ),
+              onTap: () => showBackupSheet(context, authController),
+            ),
+            ValueRow(
+              key: const Key('profile_restore_button'),
+              icon: LucideIcons.rotateCcw,
+              label: tr('Restore a backup', 'Pulihkan cadangan'),
+              onTap: () => startRestore(context, authController),
+            ),
+          ],
+        ),
+        const SizedBox(height: JarvisSpacing.sectionGap),
+        SettingsNote(
+          tr(
+            'Your data is only on this phone. A backup file brings it back if '
+                'the phone is lost.',
+            'Data Anda hanya ada di HP ini. Berkas cadangan mengembalikannya '
+                'bila HP hilang.',
           ),
-          const SizedBox(height: JarvisSpacing.sectionGap),
-          OutlinedButton(
-            key: const Key('profile_backup_button'),
-            onPressed: () => showBackupSheet(context, authController),
-            style: buttonStyle,
-            child: const Text('Back Up Data'),
-          ),
-          const SizedBox(height: JarvisSpacing.buttonGap),
-          OutlinedButton(
-            key: const Key('profile_restore_button'),
-            onPressed: () => startRestore(context, authController),
-            style: buttonStyle,
-            child: const Text('Restore Backup'),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -82,8 +74,8 @@ class BackupNotice extends StatelessWidget {
     builder: (context, _) => authController.isBackupOverdue
         ? MaterialBanner(
             key: const Key('backup_notice'),
-            content: const Text(
-              'Your data has no backup from the last 30 days.',
+            content: Text(
+              tr('Your data has no backup from the last 30 days.', 'Data Anda belum dicadangkan dalam 30 hari terakhir.'),
             ),
             actions: [
               TextButton(
@@ -91,12 +83,12 @@ class BackupNotice extends StatelessWidget {
                 onPressed: () => authController.planNextBackup(
                   after: const Duration(days: 7),
                 ),
-                child: const Text('Later'),
+                child: Text(tr('Later', 'Nanti')),
               ),
               TextButton(
                 key: const Key('backup_notice_start'),
                 onPressed: () => showBackupSheet(context, authController),
-                child: const Text('Back Up'),
+                child: Text(tr('Back Up', 'Cadangkan')),
               ),
             ],
           )

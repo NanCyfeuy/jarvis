@@ -19,7 +19,7 @@ Deploy JARVIS backend on free cloud tiers without managing a VPS:
 2. Default models configured in JARVIS:
    - Smart slot: `gemini-3.5-flash-lite`
    - Fast slot: `gemini-3.5-flash-lite`
-3. You can supply the key via environment variables at deploy time or override/manage provider keys later inside the JARVIS mobile app (**Profile -> Advanced Settings -> AI Models**).
+3. You can supply the key via environment variables at deploy time or override/manage provider keys later inside the JARVIS mobile app (**Settings -> AI model**).
 
 ## 3. Deploy the Backend
 

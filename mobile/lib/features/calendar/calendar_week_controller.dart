@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
@@ -134,12 +135,12 @@ class CalendarWeekController extends ChangeNotifier {
       }
       if (decoded is! Map<String, dynamic> ||
           !decoded.containsKey('connected')) {
-        throw const FormatException('Unexpected calendar response.');
+        throw FormatException(tr('Unexpected calendar response.', 'Jawaban kalender tidak bisa dibaca.'));
       }
       _events = CalendarEventsSnapshot.fromJson(decoded);
       _eventsError = null;
     } catch (e) {
-      debugPrint('Calendar events could not be loaded: $e');
+      debugPrint(tr('Calendar events could not be loaded: $e', 'Acara tidak bisa dimuat: $e'));
       if (ticket != _eventsTicket) {
         return;
       }
@@ -165,7 +166,7 @@ class CalendarWeekController extends ChangeNotifier {
           ? decoded['conflicts']
           : null;
       if (items is! List) {
-        throw const FormatException('Unexpected overlap response.');
+        throw FormatException(tr('Unexpected overlap response.', 'Data acara bentrok tidak bisa dibaca.'));
       }
       _conflicts = items
           .whereType<Map>()
@@ -177,7 +178,7 @@ class CalendarWeekController extends ChangeNotifier {
           .toList();
       _conflictsError = null;
     } catch (e) {
-      debugPrint('Calendar overlaps could not be checked: $e');
+      debugPrint(tr('Calendar overlaps could not be checked: $e', 'Acara bentrok tidak bisa diperiksa: $e'));
       if (ticket != _conflictsTicket) {
         return;
       }

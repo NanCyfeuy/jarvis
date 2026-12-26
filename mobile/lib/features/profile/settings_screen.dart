@@ -1,0 +1,261 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/l10n.dart';
+import '../../core/models/domain_models.dart';
+import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
+import '../auth/auth_controller.dart';
+import '../backup/backup_card.dart';
+import '../quick_voice/quick_voice_card.dart';
+import 'account_page.dart';
+import 'ai_model_page.dart';
+import 'audit_log_page.dart';
+import 'connections_page.dart';
+import 'memory_page.dart';
+import 'permissions_page.dart';
+import 'profile_controller.dart';
+import 'settings_page.dart';
+import 'suggestions_page.dart';
+import 'time_zone_page.dart';
+
+/// Every setting as one row with its value. A row opens its own page.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({
+    super.key,
+    required this.controller,
+    required this.authController,
+    this.onOpenOverview,
+  });
+
+  final ProfileController controller;
+  final AuthController authController;
+
+  /// Opens the summary of the day with the routines.
+  final VoidCallback? onOpenOverview;
+
+  Future<void> _chooseLanguage(BuildContext context) async {
+    final language = await showChoiceSheet(
+      context,
+      title: tr('Language', 'Bahasa'),
+      options: {for (final item in AppLanguage.values) item: item.label},
+      selected: appLanguage.value,
+    );
+    if (language != null) {
+      authController.setAppLanguage(language);
+      // JARVIS answers in this language too.
+      await controller.updatePreferences({'language': language.name});
+    }
+  }
+
+  static Map<ThemeMode, String> get _themeNames => {
+    ThemeMode.system: tr('Same as the phone', 'Ikuti HP'),
+    ThemeMode.light: tr('Light', 'Terang'),
+    ThemeMode.dark: tr('Dark', 'Gelap'),
+  };
+
+  Future<void> _chooseTheme(BuildContext context) async {
+    final mode = await showChoiceSheet(
+      context,
+      title: tr('Appearance', 'Tampilan'),
+      options: _themeNames,
+      selected: authController.themeMode,
+    );
+    if (mode != null) {
+      authController.setThemeMode(mode);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: authController,
+    builder: (context, _) => SettingsPage(
+      title: tr('Settings', 'Pengaturan'),
+      controller: controller,
+      // What the phone itself knows needs no server.
+      isReady: () => true,
+      builder: (context) {
+        final auth = authController;
+        final user = auth.currentUser;
+        final preferences = controller.preferences;
+        void open(Widget page) => unawaited(openSettingsPage(context, page));
+        return [
+          if (user != null)
+            AppCard(
+              children: [
+                AppRow(
+                  key: const Key('settings_account'),
+                  minHeight: 72,
+                  leading: const IconBubble(
+                    LucideIcons.user,
+                    JarvisHue.blue,
+                    size: 44,
+                  ),
+                  title: user.username,
+                  subtitle: auth.isOnDevice
+                      ? tr(
+                          'Data is kept on this phone',
+                          'Data tersimpan di HP ini',
+                        )
+                      : user.email,
+                  keepsTrailing: true,
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    size: 18,
+                    color: context.jarvis.textSecondary,
+                  ),
+                  onTap: () => open(AccountPage(authController: auth)),
+                ),
+              ],
+            ),
+          AppCard(
+            title: tr('General', 'Umum'),
+            children: [
+              ValueRow(
+                key: const Key('settings_language'),
+                icon: LucideIcons.globe,
+                label: tr('Language', 'Bahasa'),
+                value: appLanguage.value.label,
+                onTap: () => _chooseLanguage(context),
+              ),
+              ValueRow(
+                key: const Key('settings_time_zone'),
+                icon: LucideIcons.clock,
+                label: tr('Time zone', 'Zona waktu'),
+                value: timeZoneName(preferences?.timezone ?? ''),
+                onTap: () => open(TimeZonePage(controller: controller)),
+              ),
+              ValueRow(
+                key: const Key('settings_theme'),
+                icon: LucideIcons.sunMoon,
+                label: tr('Appearance', 'Tampilan'),
+                value: _themeNames[auth.themeMode]!,
+                onTap: () => _chooseTheme(context),
+              ),
+            ],
+          ),
+          AppCard(
+            title: 'JARVIS',
+            children: [
+              ValueRow(
+                key: const Key('settings_ai_model'),
+                icon: LucideIcons.cpu,
+                label: tr('AI model', 'Model AI'),
+                value: _modelValue(),
+                onTap: () => open(AiModelPage(controller: controller)),
+              ),
+              ValueRow(
+                key: const Key('settings_permissions'),
+                icon: LucideIcons.shieldCheck,
+                label: tr('Permissions', 'Izin tindakan'),
+                value: permissionsSummary(preferences),
+                onTap: () => open(PermissionsPage(controller: controller)),
+              ),
+              ValueRow(
+                key: const Key('settings_memory'),
+                icon: LucideIcons.brain,
+                label: tr('Memory', 'Ingatan'),
+                value: controller.hasLoaded
+                    ? '${controller.activeMemoriesCount}'
+                    : '',
+                onTap: () => open(MemoryPage(controller: controller)),
+              ),
+              ValueRow(
+                key: const Key('settings_suggestions'),
+                icon: LucideIcons.lightbulb,
+                label: tr('Suggestions', 'Saran'),
+                value: preferences == null
+                    ? ''
+                    : proactivityName(preferences.proactivityLevel),
+                onTap: () => open(SuggestionsPage(controller: controller)),
+              ),
+              if (onOpenOverview != null)
+                ValueRow(
+                  key: const Key('settings_overview'),
+                  icon: LucideIcons.sunrise,
+                  label: tr('Summary and routines', 'Ringkasan dan rutinitas'),
+                  onTap: onOpenOverview,
+                ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ValueRow(
+                  key: const Key('settings_quick_voice'),
+                  icon: LucideIcons.audioLines,
+                  label: tr('Quick voice', 'Suara cepat'),
+                  onTap: () => open(
+                    SubPage(
+                      title: tr('Quick voice', 'Suara cepat'),
+                      children: const [QuickVoiceCard()],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          AppCard(
+            title: 'Data',
+            children: [
+              if (auth.isOnDevice)
+                ValueRow(
+                  key: const Key('settings_backup'),
+                  icon: LucideIcons.hardDriveDownload,
+                  label: tr('Backup', 'Cadangan'),
+                  value: auth.isBackupOverdue
+                      ? tr('Due now', 'Perlu dibuat')
+                      : '',
+                  onTap: () => open(
+                    SubPage(
+                      title: tr('Backup', 'Cadangan'),
+                      children: [
+                        ListenableBuilder(
+                          listenable: auth,
+                          builder: (_, _) => BackupCard(authController: auth),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ValueRow(
+                key: const Key('settings_connections'),
+                icon: LucideIcons.plug,
+                label: tr('Connected apps', 'Aplikasi terhubung'),
+                value: _connectionsValue(),
+                onTap: () => open(ConnectionsPage(controller: controller)),
+              ),
+              ValueRow(
+                key: const Key('settings_history'),
+                icon: LucideIcons.history,
+                label: tr('Activity', 'Riwayat aktivitas'),
+                onTap: () => open(AuditLogPage(controller: controller)),
+              ),
+            ],
+          ),
+        ];
+      },
+    ),
+  );
+
+  String _modelValue() {
+    if (!controller.hasLoaded) {
+      return '';
+    }
+    final main = controller.llmSlots.where((slot) => slot.slot == 'smart');
+    return main.any(isModelReady)
+        ? tr('Ready', 'Siap')
+        : tr('Not set up', 'Belum diatur');
+  }
+
+  String _connectionsValue() {
+    final connected = [
+      for (final IntegrationCatalogItem(:connection, :displayName)
+          in controller.integrations)
+        if (connection?.isConnected ?? false) displayName,
+    ];
+    return switch (connected) {
+      [] => controller.hasLoaded ? tr('None', 'Belum ada') : '',
+      [final only] => only,
+      _ => '${connected.length}',
+    };
+  }
+}

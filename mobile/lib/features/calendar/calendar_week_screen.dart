@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/theme.dart';
@@ -49,7 +50,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     final tokens = context.jarvis;
     return Scaffold(
       backgroundColor: tokens.bgCanvas,
-      appBar: AppBar(title: const Text('Calendar')),
+      appBar: AppBar(title: Text(tr('Calendar', 'Kalender'))),
       body: SafeArea(
         top: false,
         child: ListenableBuilder(
@@ -84,7 +85,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
           children: [
             _weekButton(
               'calendar_week_previous',
-              'Previous week',
+              tr('Previous week', 'Minggu sebelumnya'),
               Icons.chevron_left,
               _controller.previousWeek,
             ),
@@ -97,7 +98,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
             ),
             _weekButton(
               'calendar_week_next',
-              'Next week',
+              tr('Next week', 'Minggu berikutnya'),
               Icons.chevron_right,
               _controller.nextWeek,
             ),
@@ -112,7 +113,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
               tapTargetSize: MaterialTapTargetSize.padded,
               visualDensity: VisualDensity.standard,
             ),
-            child: const Text('Today'),
+            child: Text(tr('Today', 'Hari ini')),
           ),
       ],
     );
@@ -156,8 +157,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
         gap,
         FailureCard(
           title:
-              'Could not ${events?.connected ?? false ? 'refresh' : 'load'} '
-              'calendar',
+              tr('Could not ${events?.connected ?? false ? 'refresh' : 'load'} calendar', 'Kalender belum bisa ${events?.connected ?? false ? 'diperbarui' : 'dimuat'}'),
           message: eventsError,
           retryKey: const Key('calendar_events_retry'),
           isRetrying: _controller.isLoadingEvents,
@@ -169,7 +169,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
           conflictsError != eventsError) ...[
         gap,
         FailureCard(
-          title: 'Could not check for overlaps',
+          title: tr('Could not check for overlaps', 'Acara bentrok belum bisa diperiksa'),
           message: conflictsError,
           retryKey: const Key('calendar_conflicts_retry'),
           isRetrying: _controller.isLoadingConflicts,
@@ -179,20 +179,20 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
       if (events == null) ...[
         if (eventsError == null) ...[
           const SizedBox(height: 48),
-          const Center(
-            child: CircularProgressIndicator(semanticsLabel: 'Loading'),
+          Center(
+            child: CircularProgressIndicator(semanticsLabel: tr('Loading', 'Memuat')),
           ),
         ],
       ] else if (!events.connected) ...[
         const SizedBox(height: 32),
         Text(
-          'No calendar connected',
+          tr('No calendar connected', 'Belum ada kalender yang terhubung'),
           textAlign: TextAlign.center,
           style: textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
         Text(
-          'Add your calendar under Connected Accounts in Profile.',
+          tr('Add your calendar under Connected Accounts in Profile.', 'Hubungkan kalender Anda di Pengaturan, bagian Aplikasi terhubung.'),
           textAlign: TextAlign.center,
           style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
         ),
@@ -203,7 +203,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
         ],
         if (events.items.length >= calendarEventLimit) ...[
           gap,
-          note('Only the first $calendarEventLimit events are shown'),
+          note(tr('Only the first $calendarEventLimit events are shown', 'Hanya $calendarEventLimit acara pertama yang ditampilkan')),
         ],
         for (final day in weekDays(_controller.weekStart))
           _day(context, day, events.items),
@@ -245,7 +245,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
           const SizedBox(height: 6),
           if (events.isEmpty)
             Text(
-              'No events',
+              tr('No events', 'Tidak ada acara'),
               style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
             ),
           for (final event in events) _event(context, day, event),
@@ -275,7 +275,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
       } else {
         continue;
       }
-      lines.add('Overlaps with $title, ${conflict.overlapMinutes} min');
+      lines.add(tr('Overlaps with $title, ${conflict.overlapMinutes} min', 'Bentrok dengan $title, ${conflict.overlapMinutes} menit'));
     }
     return lines;
   }
@@ -342,7 +342,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
                   for (final line in [
                     ...overlaps.take(_overlapLineLimit),
                     if (overlaps.length > _overlapLineLimit)
-                      '+${overlaps.length - _overlapLineLimit} more',
+                      tr('+${overlaps.length - _overlapLineLimit} more', '+${overlaps.length - _overlapLineLimit} lagi'),
                   ]) ...[
                     const SizedBox(height: 4),
                     Text(

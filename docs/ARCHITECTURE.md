@@ -170,9 +170,9 @@ JARVIS enforces five autonomy levels across all tool invocations:
 5. **Ollama / LM Studio / Local OpenAI-compatible** (custom `base_url`, API key optional)
 
 ### Hybrid Key Resolution Order
-1. Active encrypted user configuration in `llm_configs` (configured via mobile Profile -> AI Settings).
+1. Active encrypted user configuration in `llm_configs` (configured via mobile Settings -> AI model).
 2. Fallback to server `.env` variables (`JARVIS_LLM_SMART_*`, `JARVIS_LLM_FAST_*`).
-3. If neither is configured, the API returns a structured `LLM_NOT_CONFIGURED` error prompting setup in Profile settings.
+3. If neither is configured, the API returns a structured `LLM_NOT_CONFIGURED` error prompting setup in Settings.
 
 ---
 

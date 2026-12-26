@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart' hide XFile;
 
+import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
 import '../../core/on_device/on_device_server.dart';
 import '../../core/theme.dart';
@@ -54,14 +55,14 @@ Future<void> startRestore(
     }
     if (await file.length() > _maxBackupBytes) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('This file is too large for a backup.')),
+        SnackBar(content: Text(tr('This file is too large for a backup.', 'Berkas ini terlalu besar untuk cadangan.'))),
       );
       return;
     }
     content = await file.readAsBytes();
   } catch (_) {
     messenger.showSnackBar(
-      const SnackBar(content: Text('The file could not be read.')),
+      SnackBar(content: Text(tr('The file could not be read.', 'Berkas tidak bisa dibaca.'))),
     );
     return;
   }
@@ -133,9 +134,9 @@ class _BackupSheetState extends State<BackupSheet> {
       return;
     }
     final problem = _password.text.runes.length < 8
-        ? 'The password must be at least 8 characters.'
+        ? tr('The password must be at least 8 characters.', 'Kata sandi minimal 8 karakter.')
         : _password.text != _confirm.text
-        ? 'The passwords do not match.'
+        ? tr('The passwords do not match.', 'Kedua kata sandi tidak sama.')
         : null;
     setState(() {
       _error = problem;
@@ -157,7 +158,7 @@ class _BackupSheetState extends State<BackupSheet> {
     } on ApiException catch (e) {
       failure = e.message;
     } catch (_) {
-      failure = 'The backup could not be saved.';
+      failure = tr('The backup could not be saved.', 'Cadangan belum tersimpan.');
     }
     if (!mounted) {
       return;
@@ -169,8 +170,8 @@ class _BackupSheetState extends State<BackupSheet> {
     if (exported && failure == null) {
       closeProfileSheet(context);
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Backup made. Keep a copy outside this phone.'),
+        SnackBar(
+          content: Text(tr('Backup made. Keep a copy outside this phone.', 'Cadangan dibuat. Simpan salinannya di luar HP ini.')),
         ),
       );
     }
@@ -178,26 +179,24 @@ class _BackupSheetState extends State<BackupSheet> {
 
   @override
   Widget build(BuildContext context) => ProfileFormSheet(
-    title: 'Back Up Data',
+    title: tr('Back Up Data', 'Buat cadangan'),
     fields: [
       Text(
-        'Makes one encrypted file with everything on this phone. Without the '
-        'password nobody can open it, and a forgotten password cannot be '
-        'recovered.',
+        tr('Makes one encrypted file with everything on this phone. Without the password nobody can open it, and a forgotten password cannot be recovered.', 'Membuat satu berkas terenkripsi berisi semua data di HP ini. Tanpa kata sandinya tidak ada yang bisa membukanya, dan kata sandi yang lupa tidak bisa dipulihkan.'),
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: context.jarvis.textSecondary),
       ),
       _passwordField(
         key: const Key('backup_password_field'),
-        label: 'Password for this file',
+        label: tr('Password for this file', 'Kata sandi untuk berkas ini'),
         controller: _password,
         visible: _visible,
-        helper: 'Use at least 8 characters.',
+        helper: tr('Use at least 8 characters.', 'Minimal 8 karakter.'),
       ),
       _passwordField(
         key: const Key('backup_confirm_field'),
-        label: 'Confirm password',
+        label: tr('Confirm password', 'Ulangi kata sandi'),
         controller: _confirm,
         visible: _visible,
         onDone: _saveBackup,
@@ -208,7 +207,7 @@ class _BackupSheetState extends State<BackupSheet> {
     error: _error,
     errorKey: const Key('backup_error'),
     saveKey: const Key('backup_save'),
-    saveLabel: 'Save Backup',
+    saveLabel: tr('Save Backup', 'Simpan cadangan'),
     saving: _saving,
     onSave: _saveBackup,
     secondaryAction: TextButton(
@@ -217,7 +216,7 @@ class _BackupSheetState extends State<BackupSheet> {
       style: TextButton.styleFrom(
         minimumSize: const Size(double.infinity, JarvisSpacing.minTouchTarget),
       ),
-      child: const Text('Share Instead'),
+      child: Text(tr('Share Instead', 'Bagikan saja')),
     ),
   );
 }
@@ -254,7 +253,7 @@ class _RestoreSheetState extends State<RestoreSheet> {
       return;
     }
     if (_password.text.isEmpty) {
-      setState(() => _error = 'Enter the password of this backup.');
+      setState(() => _error = tr('Enter the password of this backup.', 'Isi kata sandi cadangan ini.'));
       return;
     }
     setState(() {
@@ -269,7 +268,7 @@ class _RestoreSheetState extends State<RestoreSheet> {
     } on OnDeviceStartException catch (e) {
       failure = e.message;
     } catch (_) {
-      failure = 'Close JARVIS and open it again to finish.';
+      failure = tr('Close JARVIS and open it again to finish.', 'Tutup JARVIS lalu buka lagi untuk menyelesaikan.');
     }
     if (mounted) {
       setState(() {
@@ -281,20 +280,19 @@ class _RestoreSheetState extends State<RestoreSheet> {
 
   @override
   Widget build(BuildContext context) => ProfileFormSheet(
-    title: 'Restore Backup',
+    title: tr('Restore Backup', 'Pulihkan cadangan'),
     fields: [
       Text(
         widget.authController.currentUser == null
-            ? 'JARVIS starts again with the data in this file.'
-            : 'The data in this file replaces everything in JARVIS on this '
-                  'phone. Then JARVIS starts again.',
+            ? tr('JARVIS starts again with the data in this file.', 'JARVIS dimulai ulang dengan data di berkas ini.')
+            : tr('The data in this file replaces everything in JARVIS on this phone. Then JARVIS starts again.', 'Data di berkas ini menggantikan semua isi JARVIS di HP ini. Setelah itu JARVIS dimulai ulang.'),
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: context.jarvis.textSecondary),
       ),
       _passwordField(
         key: const Key('restore_password_field'),
-        label: 'Password of the backup',
+        label: tr('Password of the backup', 'Kata sandi cadangan'),
         controller: _password,
         visible: _visible,
         onDone: _save,
@@ -305,7 +303,7 @@ class _RestoreSheetState extends State<RestoreSheet> {
     error: _error,
     errorKey: const Key('restore_error'),
     saveKey: const Key('restore_save'),
-    saveLabel: 'Restore',
+    saveLabel: tr('Restore', 'Pulihkan'),
     saving: _saving,
     onSave: _save,
   );

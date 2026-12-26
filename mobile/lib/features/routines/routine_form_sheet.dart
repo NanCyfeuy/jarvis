@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
@@ -27,10 +28,10 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
     r'^([01]\d|2[0-3]):[0-5]\d$',
   );
 
-  static const List<(String, String, String)> _titleFields =
+  static List<(String, String, String)> get _titleFields =>
       <(String, String, String)>[
-        ('propose_task', 'task_title_field', 'Task title'),
-        ('propose_reminder', 'reminder_title_field', 'Reminder title'),
+        ('propose_task', 'task_title_field', tr('Task title', 'Judul tugas')),
+        ('propose_reminder', 'reminder_title_field', tr('Reminder title', 'Judul pengingat')),
       ];
 
   late final TextEditingController _nameController;
@@ -167,13 +168,13 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
     final (steps, stepsChanged) = _buildSteps();
 
     setState(() {
-      _nameError = name.isEmpty ? 'Routine name is required.' : null;
-      _stepsError = steps.isEmpty ? 'Select at least one step.' : null;
+      _nameError = name.isEmpty ? tr('Routine name is required.', 'Nama rutinitas wajib diisi.') : null;
+      _stepsError = steps.isEmpty ? tr('Select at least one step.', 'Pilih minimal satu langkah.') : null;
       _timeError = isScheduled && !_scheduleTimePattern.hasMatch(time)
-          ? 'Enter time as HH:MM (00:00–23:59).'
+          ? tr('Enter time as HH:MM (00:00–23:59).', 'Isi jam sebagai JJ:MM (00:00–23:59).')
           : null;
       _daysError = isScheduled && _days.isEmpty
-          ? 'Select at least one day.'
+          ? tr('Select at least one day.', 'Pilih minimal satu hari.')
           : null;
       _saveError = null;
     });
@@ -225,7 +226,7 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
           scheduleDays: isScheduled ? days : null,
         );
         if (!started) {
-          _showFailure('Another routine is still being saved.', messenger);
+          _showFailure(tr('Another routine is still being saved.', 'Rutinitas lain masih disimpan.'), messenger);
           return;
         }
       } else {
@@ -237,7 +238,7 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
     } on ApiException catch (e) {
       final gone = routine != null && e.statusCode == 404;
       _showFailure(
-        gone ? 'This routine no longer exists.' : e.message,
+        gone ? tr('This routine no longer exists.', 'Rutinitas ini sudah tidak ada.') : e.message,
         messenger,
         routineGone: gone,
       );
@@ -328,7 +329,7 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
                     color: tokens.brandOnAccent,
                   ),
                 )
-              : Text(_isEditing ? 'Save Changes' : 'Create Routine'),
+              : Text(_isEditing ? tr('Save Changes', 'Simpan perubahan') : tr('Create Routine', 'Buat rutinitas')),
         ),
       ],
     );
@@ -343,7 +344,7 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
       footer: _buildFooter(),
       children: [
         Text(
-          _isEditing ? 'Edit Routine' : 'New Routine',
+          _isEditing ? tr('Edit Routine', 'Ubah rutinitas') : tr('New Routine', 'Rutinitas baru'),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (routine != null)
@@ -364,7 +365,7 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
                 minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
               ),
               icon: const Icon(Icons.history, size: 18),
-              label: const Text('Run history'),
+              label: Text(tr('Run history', 'Riwayat')),
             ),
           ),
         const SizedBox(height: 12),
@@ -375,8 +376,8 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
             controller: _nameController,
             inputFormatters: [LengthLimitingTextInputFormatter(120)],
             decoration: InputDecoration(
-              labelText: 'Routine Name',
-              hintText: 'e.g. Friday Pulse',
+              labelText: tr('Routine Name', 'Nama rutinitas'),
+              hintText: tr('e.g. Friday Pulse', 'mis. Rangkuman Jumat'),
               errorText: _nameError,
               errorMaxLines: 3,
             ),
@@ -387,7 +388,7 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
             },
           ),
         ),
-        const SheetSectionLabel('Steps'),
+        SheetSectionLabel(tr('Steps', 'Langkah')),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -422,18 +423,18 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
                 enabled: !_submitting,
                 decoration: InputDecoration(
                   labelText: label,
-                  hintText: 'Default title',
+                  hintText: tr('Default title', 'Judul bawaan'),
                 ),
               ),
             ),
-        const SheetSectionLabel('Trigger'),
+        SheetSectionLabel(tr('Trigger', 'Dijalankan')),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final (value, key, label) in const [
-              ('manual', 'trigger_manual', 'Manual'),
-              ('schedule', 'trigger_schedule', 'Scheduled'),
+            for (final (value, key, label) in [
+              ('manual', 'trigger_manual', tr('Manual', 'Manual')),
+              ('schedule', 'trigger_schedule', tr('Scheduled', 'Terjadwal')),
             ])
               ChoiceChip(
                 key: Key('$_prefix$key'),
@@ -457,8 +458,8 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
               key: Key('${_prefix}schedule_time_field'),
               controller: _timeController,
               decoration: InputDecoration(
-                labelText: 'Schedule Time (HH:MM)',
-                hintText: '24-hour clock',
+                labelText: tr('Schedule Time (HH:MM)', 'Jam (JJ:MM)'),
+                hintText: tr('24-hour clock', 'Format 24 jam'),
                 errorText: _timeError,
                 errorMaxLines: 3,
               ),
@@ -469,7 +470,7 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
               },
             ),
           ),
-          const SheetSectionLabel('Days'),
+          SheetSectionLabel(tr('Days', 'Hari')),
           Wrap(
             spacing: 6,
             runSpacing: 6,
