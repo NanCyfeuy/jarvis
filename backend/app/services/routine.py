@@ -92,6 +92,31 @@ ROUTINE_PRESETS: tuple[RoutinePresetOut, ...] = (
     ),
 )
 
+_PRESETS_ID: dict[str, dict[str, str]] = {
+    "morning_kickoff": {
+        "name": "Awal pagi",
+        "description": (
+            "Meringkas tugas yang belum selesai, melihat kalender hari ini dan jadwal yang "
+            "bentrok, membaca email baru, dan memeriksa keuangan."
+        ),
+    },
+    "evening_wrapup": {
+        "name": "Penutup hari",
+        "description": (
+            "Melihat tugas yang tersisa dan pengeluaran terakhir, lalu mengusulkan tugas "
+            "lanjutan untuk prioritas besok."
+        ),
+        "task_title": "Tinjau 3 prioritas utama besok",
+    },
+    "weekly_review": {
+        "name": "Tinjauan mingguan keuangan dan tugas",
+        "description": (
+            "Melihat tugas yang belum selesai dan keuangan minggu ini, lalu membuat "
+            "ringkasan hari ini."
+        ),
+    },
+}
+
 _PRESETS_BY_SLUG: dict[str, RoutinePresetOut] = {p.slug: p for p in ROUTINE_PRESETS}
 
 
@@ -155,8 +180,28 @@ def to_routine_run_out(
     )
 
 
-def list_presets() -> RoutinePresetListResponse:
-    return RoutinePresetListResponse(items=list(ROUTINE_PRESETS))
+def _is_indonesian(language: str | None) -> bool:
+    return (language or "en").strip().lower().startswith("id")
+
+
+def _localized_preset(preset: RoutinePresetOut, is_id: bool) -> RoutinePresetOut:
+    texts = _PRESETS_ID.get(preset.slug)
+    if not is_id or texts is None:
+        return preset
+    steps = [
+        RoutineStep(step_type=step.step_type, config={**step.config, "title": texts["task_title"]})
+        if step.step_type == "propose_task" and "task_title" in texts
+        else step
+        for step in preset.steps
+    ]
+    return preset.model_copy(
+        update={"name": texts["name"], "description": texts["description"], "steps": steps}
+    )
+
+
+async def list_presets(db: AsyncSession, user_id: str) -> RoutinePresetListResponse:
+    is_id = _is_indonesian((await get_or_create_preference(db, user_id)).language)
+    return RoutinePresetListResponse(items=[_localized_preset(p, is_id) for p in ROUTINE_PRESETS])
 
 
 async def _get_owned_routine(db: AsyncSession, user_id: str, routine_id: str) -> Routine:
@@ -319,6 +364,8 @@ async def install_preset_routine(
     if existing is not None:
         return to_routine_out(existing)
 
+    is_id = _is_indonesian((await get_or_create_preference(db, user_id)).language)
+    preset = _localized_preset(preset, is_id)
     routine = Routine(
         user_id=user_id,
         name=preset.name,
@@ -467,11 +514,15 @@ async def _run_single_step(
     cfg: dict[str, Any],
     *,
     dry_run: bool,
+    is_id: bool,
     conversation_id: str | None,
     day_start_utc: datetime,
     day_end_utc: datetime,
     proposals: list[ActionProposalOut],
 ) -> RoutineRunStepResult:
+    def say(en: str, indonesian: str) -> str:
+        return indonesian if is_id else en
+
     try:
         if step_type == "summarize_tasks":
             limit = _safe_positive_int(cfg.get("limit"), default=10, maximum=100)
@@ -485,12 +536,16 @@ async def _run_single_step(
             open_tasks = [t for t in res.items if t.status not in ("done", "archived")]
             top_titles = [t.title for t in open_tasks[:3]]
             if top_titles:
-                summary = (
-                    f"{len(open_tasks)} open task(s) (total matched: {res.total}). "
-                    f"Top: {', '.join(top_titles)}."
+                titles = ", ".join(top_titles)
+                summary = say(
+                    f"{len(open_tasks)} open task(s) (total matched: {res.total}). Top: {titles}.",
+                    f"{len(open_tasks)} tugas belum selesai. Teratas: {titles}.",
                 )
             else:
-                summary = f"No open tasks found (total matched: {res.total})."
+                summary = say(
+                    f"No open tasks found (total matched: {res.total}).",
+                    "Tidak ada tugas yang belum selesai.",
+                )
             return RoutineRunStepResult(
                 step_type=step_type,
                 status="completed",
@@ -515,13 +570,16 @@ async def _run_single_step(
                 return RoutineRunStepResult(
                     step_type=step_type,
                     status="skipped",
-                    summary="Google Calendar is not connected.",
+                    summary=say(
+                        "Google Calendar is not connected.",
+                        "Google Calendar belum terhubung.",
+                    ),
                     data={"connected": False},
                 )
             conflicts = detect_calendar_conflicts(cal_res.items)
-            summary = (
-                f"{cal_res.total} calendar event(s) today, "
-                f"{len(conflicts)} conflict(s) detected."
+            summary = say(
+                f"{cal_res.total} calendar event(s) today, {len(conflicts)} conflict(s) detected.",
+                f"{cal_res.total} acara hari ini, {len(conflicts)} bentrok.",
             )
             return RoutineRunStepResult(
                 step_type=step_type,
@@ -548,13 +606,16 @@ async def _run_single_step(
                 return RoutineRunStepResult(
                     step_type=step_type,
                     status="skipped",
-                    summary="Gmail is not connected.",
+                    summary=say("Gmail is not connected.", "Gmail belum terhubung."),
                     data={"connected": False},
                 )
             summary = (
                 mail_res.summary_text.strip()
                 if mail_res.summary_text and mail_res.summary_text.strip()
-                else f"Summarized {mail_res.message_count} email(s)."
+                else say(
+                    f"Summarized {mail_res.message_count} email(s).",
+                    f"{mail_res.message_count} email diringkas.",
+                )
             )
             return RoutineRunStepResult(
                 step_type=step_type,
@@ -577,10 +638,14 @@ async def _run_single_step(
             warning_count = sum(
                 1 for b in fin_res.budgets if not b.is_over_budget and b.percent_used >= 80.0
             )
-            summary = (
+            summary = say(
                 f"Expense: {fin_res.total_expense:.2f} {fin_res.currency}, "
                 f"Net cashflow: {fin_res.net_cashflow:.2f} {fin_res.currency}, "
-                f"Over-budget categories: {over_budget_count}, warnings: {warning_count}."
+                f"Over-budget categories: {over_budget_count}, warnings: {warning_count}.",
+                f"Pengeluaran: {fin_res.total_expense:.2f} {fin_res.currency}, "
+                f"selisih: {fin_res.net_cashflow:.2f} {fin_res.currency}, "
+                f"kategori melewati anggaran: {over_budget_count}, "
+                f"hampir habis: {warning_count}.",
             )
             return RoutineRunStepResult(
                 step_type=step_type,
@@ -610,9 +675,8 @@ async def _run_single_step(
             )
 
         if step_type == "propose_task":
-            title = str(cfg.get("title") or "Routine follow-up task").strip()
-            if not title:
-                title = "Routine follow-up task"
+            fallback = say("Routine follow-up task", "Tugas lanjutan rutinitas")
+            title = str(cfg.get("title") or "").strip() or fallback
             priority = str(cfg.get("priority") or "medium")
             auto_execute = cfg.get("auto_execute") is True
 
@@ -620,7 +684,10 @@ async def _run_single_step(
                 return RoutineRunStepResult(
                     step_type=step_type,
                     status="completed",
-                    summary=f"[Dry run] Would propose task: {title}",
+                    summary=say(
+                        f"[Dry run] Would propose task: {title}",
+                        f"[Uji coba] Akan mengusulkan tugas: {title}",
+                    ),
                     data={
                         "dry_run": True,
                         "title": title,
@@ -645,11 +712,14 @@ async def _run_single_step(
                 require_approval=not auto_execute,
             )
             proposals.append(proposal)
-            verb = "Executed" if proposal.status == "executed" else "Proposed"
+            is_done = proposal.status == "executed"
             return RoutineRunStepResult(
                 step_type=step_type,
                 status="completed",
-                summary=f"{verb} task: {title}",
+                summary=say(
+                    f"{'Executed' if is_done else 'Proposed'} task: {title}",
+                    f"Tugas {'dibuat' if is_done else 'diusulkan'}: {title}",
+                ),
                 data={
                     "proposal_id": proposal.id,
                     "proposal_status": proposal.status,
@@ -658,9 +728,8 @@ async def _run_single_step(
             )
 
         if step_type == "propose_reminder":
-            title = str(cfg.get("title") or "Routine reminder").strip()
-            if not title:
-                title = "Routine reminder"
+            fallback = say("Routine reminder", "Pengingat rutinitas")
+            title = str(cfg.get("title") or "").strip() or fallback
             in_minutes = _safe_positive_int(
                 cfg.get("in_minutes"),
                 default=60,
@@ -674,7 +743,10 @@ async def _run_single_step(
                 return RoutineRunStepResult(
                     step_type=step_type,
                     status="completed",
-                    summary=f"[Dry run] Would propose reminder: {title}",
+                    summary=say(
+                        f"[Dry run] Would propose reminder: {title}",
+                        f"[Uji coba] Akan mengusulkan pengingat: {title}",
+                    ),
                     data={
                         "dry_run": True,
                         "title": title,
@@ -693,11 +765,14 @@ async def _run_single_step(
                 require_approval=not auto_execute,
             )
             proposals.append(proposal)
-            verb = "Executed" if proposal.status == "executed" else "Proposed"
+            is_done = proposal.status == "executed"
             return RoutineRunStepResult(
                 step_type=step_type,
                 status="completed",
-                summary=f"{verb} reminder: {title}",
+                summary=say(
+                    f"{'Executed' if is_done else 'Proposed'} reminder: {title}",
+                    f"Pengingat {'dibuat' if is_done else 'diusulkan'}: {title}",
+                ),
                 data={
                     "proposal_id": proposal.id,
                     "proposal_status": proposal.status,
@@ -716,7 +791,7 @@ async def _run_single_step(
         return RoutineRunStepResult(
             step_type=step_type,
             status="failed",
-            summary=f"Step failed: {exc}",
+            summary=say(f"Step failed: {exc}", f"Langkah gagal: {exc}"),
             data={"error": str(exc)},
         )
 
@@ -764,6 +839,7 @@ async def execute_routine(
 
     effective_now = ensure_utc(run_at_utc) or utcnow()
     pref = await get_or_create_preference(db, user_id)
+    is_id = _is_indonesian(pref.language)
     zone, _ = resolve_timezone(pref.timezone)
     now_local = effective_now.astimezone(zone)
     local_day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -783,6 +859,7 @@ async def execute_routine(
             step.step_type,
             step.config,
             dry_run=dry_run,
+            is_id=is_id,
             conversation_id=conversation_id,
             day_start_utc=day_start_utc,
             day_end_utc=day_end_utc,
@@ -797,8 +874,12 @@ async def execute_routine(
     else:
         run_status = "completed"
 
-    summary_lines = [f"{r.step_type}: {r.summary}" for r in step_results]
-    summary_text = "\n".join(summary_lines) if summary_lines else "Routine completed with no steps."
+    # The Indonesian lines name their subject; the English ones carry the type of the step.
+    summary_lines = [r.summary if is_id else f"{r.step_type}: {r.summary}" for r in step_results]
+    no_steps = (
+        "Rutinitas ini tidak punya langkah." if is_id else "Routine completed with no steps."
+    )
+    summary_text = "\n".join(summary_lines) if summary_lines else no_steps
 
     if dry_run:
         return RoutineRunOut(

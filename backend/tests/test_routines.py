@@ -90,6 +90,36 @@ async def test_alembic_0005_routines_upgrade_check_downgrade_reversible(tmp_path
 
 
 @pytest.mark.anyio
+async def test_routine_presets_and_results_follow_the_language(tmp_path: Path) -> None:
+    async for client, _app, _cfg in _make_app_client(tmp_path / "language.db"):
+        headers, _uid = await _setup_owner(client)
+
+        english = await client.get("/api/v1/routines/presets", headers=headers)
+        assert "Evening Wrap-Up" in [preset["name"] for preset in english.json()["items"]]
+        changed = await client.patch(
+            "/api/v1/preferences", headers=headers, json={"language": "id"}
+        )
+        assert changed.status_code == 200, changed.text
+        presets = await client.get("/api/v1/routines/presets", headers=headers)
+        assert "Penutup hari" in [preset["name"] for preset in presets.json()["items"]]
+
+        routine = (
+            await client.post("/api/v1/routines/presets/evening_wrapup/install", headers=headers)
+        ).json()
+        assert routine["name"] == "Penutup hari"
+        run = await client.post(
+            f"/api/v1/routines/{routine['id']}/run", headers=headers, json={"dry_run": True}
+        )
+        summaries = [step["summary"] for step in run.json()["step_results"]]
+        assert run.json()["summary_text"] == "\n".join(summaries)
+        assert summaries[0] == "Tidak ada tugas yang belum selesai."
+        assert summaries[1].startswith("Pengeluaran: 0.00 ")
+        assert summaries[2] == (
+            "[Uji coba] Akan mengusulkan tugas: Tinjau 3 prioritas utama besok"
+        )
+
+
+@pytest.mark.anyio
 async def test_routines_presets_list_and_idempotent_install(tmp_path: Path) -> None:
     async for client, _app, _cfg in _make_app_client(tmp_path / "presets.db"):
         headers, _uid = await _setup_owner(client)

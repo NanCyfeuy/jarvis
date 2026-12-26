@@ -48,9 +48,10 @@ async def post_routine(
 
 @router.get("/presets", response_model=RoutinePresetListResponse)
 async def get_routine_presets(
-    _current_user: CurrentUserDep,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
 ) -> RoutinePresetListResponse:
-    return list_presets()
+    return await list_presets(db, current_user.id)
 
 
 @router.post("/presets/{slug}/install", response_model=RoutineOut)
