@@ -67,6 +67,7 @@ async def test_habit_life_cycle(tmp_path: Path) -> None:
         assert (cleared.json()["remind_time"], cleared.json()["name"]) == (None, "Read")
 
         listed = (await client.get("/api/v1/habits", headers=headers)).json()
+        assert listed["timezone"] == "UTC"
         today = date.fromisoformat(listed["today"])
         yesterday = today - timedelta(days=1)
         for day in (yesterday, today, today):  # A second mark changes nothing.

@@ -120,7 +120,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `GET` | `/api/v1/reminders/{id}` | Gets a single reminder, shaped like a list item including `next_occurrences`. `404 REMINDER_NOT_FOUND` when it is missing or belongs to another user. |
 | `PATCH` | `/api/v1/reminders/{id}` | Updates time, title, repeat rule, or status (`dismissed`/`completed`). |
 | `DELETE` | `/api/v1/reminders/{id}` | Deletes reminder. |
-| `GET` | `/api/v1/habits` | Lists habits with `current_streak`, `best_streak` and the done days from `start` to `end` (this week by default). |
+| `GET` | `/api/v1/habits` | Lists habits with `current_streak`, `best_streak` and the done days from `start` to `end` (this week by default), and the `today` and `timezone` they refer to. |
 | `POST` | `/api/v1/habits` | Creates a habit (`name`, `icon`, `weekdays` 1–7 from Monday, `remind_time` `HH:MM` local, `share_with_ai`). |
 | `PATCH` | `/api/v1/habits/{id}` | Updates a habit. |
 | `DELETE` | `/api/v1/habits/{id}` | Deletes a habit with its marks. |

@@ -76,6 +76,8 @@ class HabitOut(BaseModel):
 
 class HabitListResponse(BaseModel):
     today: date
+    # Name of the zone in which days and reminder times are meant.
+    timezone: str
     items: list[HabitOut]
 
 

@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy import delete, select
@@ -19,7 +19,7 @@ def _error(code: str, message: str, status_code: int) -> HTTPException:
 
 
 async def today_for(db: AsyncSession, user_id: str) -> date:
-    return datetime.now(UTC).astimezone(await get_user_zone(db, user_id)).date()
+    return datetime.now(await get_user_zone(db, user_id)).date()
 
 
 def streaks(done: set[date], weekdays: list[int], today: date) -> tuple[int, int]:
@@ -95,7 +95,8 @@ async def list_habits(
     shared_only: bool = False,
 ) -> HabitListResponse:
     """All habits with their done days from start to end, which is this week without them."""
-    today = await today_for(db, user_id)
+    zone = await get_user_zone(db, user_id)
+    today = datetime.now(zone).date()
     start = start or today - timedelta(days=today.weekday())
     end = end or today
     query = select(Habit).where(Habit.user_id == user_id)
@@ -105,6 +106,7 @@ async def list_habits(
     done = await _done_days(db, [habit.id for habit in habits])
     return HabitListResponse(
         today=today,
+        timezone=str(zone),
         items=[_to_out(habit, done[habit.id], today, start, end) for habit in habits],
     )
 
