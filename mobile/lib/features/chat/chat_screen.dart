@@ -158,6 +158,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final text = _inputController.text;
     if (text.trim().isEmpty ||
         widget.controller.isStreaming ||
+        widget.controller.isLoadingMessages ||
         widget.controller.isAnalyzingImage) {
       return;
     }
@@ -883,7 +884,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       height: 44,
                       child: FilledButton(
                         key: const Key('chat_send_button'),
-                        onPressed: isComposerBusy ? null : _sendMessage,
+                        onPressed: isComposerBusy || widget.controller.isLoadingMessages ? null : _sendMessage,
                         style: FilledButton.styleFrom(
                           padding: EdgeInsets.zero,
                           shape: RoundedRectangleBorder(

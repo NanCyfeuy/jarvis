@@ -49,6 +49,9 @@ class QuickVoiceController extends ChangeNotifier {
   String _transcript = '';
   String? _error;
   int _turn = 0;
+
+  /// The last message before the request, which is not its reply.
+  String? _lastMessageBefore;
   bool _disposed = false;
 
   QuickVoiceHost? get host => _host;
@@ -62,7 +65,9 @@ class QuickVoiceController extends ChangeNotifier {
       return null;
     }
     final last = _host?.chat.messages.lastOrNull;
-    return last?.role == 'assistant' ? last : null;
+    return last?.role == 'assistant' && last?.id != _lastMessageBefore
+        ? last
+        : null;
   }
 
   /// Listens for a new request. A request that is being sent goes on.
@@ -175,6 +180,7 @@ class QuickVoiceController extends ChangeNotifier {
 
   Future<void> _send(ChatController chat) async {
     _phase = QuickVoicePhase.sending;
+    _lastMessageBefore = chat.messages.lastOrNull?.id;
     final sent = await chat.sendMessage(_transcript);
     if (_disposed) {
       return;

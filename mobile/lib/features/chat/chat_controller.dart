@@ -330,6 +330,9 @@ class ChatController extends ChangeNotifier {
         _activeConversation = _conversations.first;
         _isLoadingConversations = false;
         _hasLoadedConversations = true;
+        // Its messages follow. A message sent before they arrive would be
+        // replaced by them.
+        _isLoadingMessages = true;
         _safeNotify();
         await selectConversation(_conversations.first.id);
         return;
