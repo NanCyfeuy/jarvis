@@ -22,6 +22,7 @@ from app.services.gmail import (
     list_gmail_messages,
     summarize_gmail_messages,
 )
+from app.services.habit import list_habits
 from app.services.memory import list_memories, search_memories
 from app.services.notion import read_notion_page, search_notion_pages
 from app.services.reminder import list_reminders
@@ -55,6 +56,11 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Filter by project tag",
                 },
+                "kind": {
+                    "type": "string",
+                    "enum": ["task", "todo", "someday"],
+                    "description": "Filter by kind",
+                },
                 "overdue_only": {
                     "type": "boolean",
                     "description": "If true, only return overdue tasks",
@@ -86,7 +92,20 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                         "(e.g. 2026-12-18T09:00:00+07:00) for due date"
                     ),
                 },
-                "project_tag": {"type": "string", "description": "Project tag"},
+                "project_tag": {"type": "string", "description": "Course or project name"},
+                "kind": {
+                    "type": "string",
+                    "enum": ["task", "todo", "someday"],
+                    "description": (
+                        "task: study or work with a deadline or several steps. "
+                        "todo: a small thing to do soon, such as buying milk. "
+                        "someday: a small thing without a day"
+                    ),
+                },
+                "given_on": {
+                    "type": "string",
+                    "description": "Date (YYYY-MM-DD) on which the task was given, if not today",
+                },
             },
             "required": ["title"],
         },
@@ -117,7 +136,21 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                         "(e.g. 2026-12-18T09:00:00+07:00)"
                     ),
                 },
-                "project_tag": {"type": "string", "description": "New project tag"},
+                "project_tag": {"type": "string", "description": "New course or project name"},
+                "kind": {
+                    "type": "string",
+                    "enum": ["task", "todo", "someday"],
+                    "description": (
+                        "New kind. "
+                        "task: study or work with a deadline or several steps. "
+                        "todo: a small thing to do soon, such as buying milk. "
+                        "someday: a small thing without a day"
+                    ),
+                },
+                "given_on": {
+                    "type": "string",
+                    "description": "Date (YYYY-MM-DD) on which the task was given, if not today",
+                },
             },
             "required": ["task_id"],
         },
@@ -163,6 +196,27 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["project_title", "tasks"],
+        },
+    },
+    {
+        "name": "list_habits",
+        "description": (
+            "List the habits the user shares with the assistant, with their streaks and the days "
+            "done this week. Other habits exist only in the app."
+        ),
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "mark_habit",
+        "description": "Mark a habit from list_habits as done or not done on a day.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "habit_id": {"type": "string", "description": "ID of the habit"},
+                "day": {"type": "string", "description": "Date (YYYY-MM-DD), today if left out"},
+                "done": {"type": "boolean", "description": "False to take the mark away"},
+            },
+            "required": ["habit_id"],
         },
     },
     {
@@ -870,6 +924,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "update_task",
         "delete_task",
         "propose_task_breakdown",
+        "mark_habit",
         "create_reminder",
         "delete_reminder",
         "save_memory",
@@ -939,6 +994,7 @@ async def dispatch_tool_call(
                 status_filter=clean_args.get("status"),
                 priority=clean_args.get("priority"),
                 project_tag=clean_args.get("project_tag"),
+                kind=clean_args.get("kind"),
                 overdue_only=bool(clean_args.get("overdue_only", False)),
                 limit=_parse_optional_limit(clean_args.get("limit"), 100),
             )
@@ -948,6 +1004,16 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Found {res.total} task(s)",
                 output={"tasks": items, "total": res.total},
+                proposal=None,
+            )
+
+        elif tool_name == "list_habits":
+            habits = await list_habits(db, user_id, shared_only=True)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {len(habits.items)} habit(s)",
+                output=habits.model_dump(mode="json"),
                 proposal=None,
             )
 

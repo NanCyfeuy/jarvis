@@ -35,6 +35,8 @@ EXPECTED_CORE_TABLES = {
     "reminders",
     "action_proposals",
     "audit_logs",
+    "habits",
+    "habit_checks",
 }
 
 

@@ -11,6 +11,7 @@ from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.drive import router as drive_router
 from app.api.v1.finance import router as finance_router
 from app.api.v1.gmail import router as gmail_router
+from app.api.v1.habits import router as habits_router
 from app.api.v1.integrations import router as integrations_router
 from app.api.v1.llm_configs import router as llm_configs_router
 from app.api.v1.memories import router as memories_router
@@ -39,6 +40,7 @@ api_v1_router.include_router(auth_router)
 api_v1_router.include_router(llm_configs_router)
 api_v1_router.include_router(tasks_router)
 api_v1_router.include_router(reminders_router)
+api_v1_router.include_router(habits_router)
 api_v1_router.include_router(memories_router)
 api_v1_router.include_router(preferences_router)
 api_v1_router.include_router(dashboard_router)

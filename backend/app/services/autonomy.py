@@ -33,6 +33,7 @@ from app.schemas.finance import (
     TransactionCreate,
     TransferCreate,
 )
+from app.schemas.habit import MarkHabitPayload
 from app.schemas.memory import MemoryCreate
 from app.schemas.preference import EXTERNAL_WRITE_ACTIONS
 from app.schemas.reminder import ReminderCreate, ReminderOut
@@ -66,6 +67,7 @@ from app.services.finance_wallets import (
     resolve_wallet_for_transaction,
 )
 from app.services.gmail import execute_create_email_draft, execute_send_email
+from app.services.habit import find_habit, set_habit_day, today_for
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
 from app.services.preference import get_user_preferences
@@ -78,6 +80,7 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "create_reminder": "low",
     "save_memory": "low",
     "save_memory_explicit": "low",
+    "mark_habit": "low",
     "propose_task_breakdown": "medium",
     "save_memory_implicit": "medium",
     "delete_task": "high",
@@ -201,6 +204,8 @@ def _validate_reminder_not_in_past(raw_remind_at: Any) -> None:
 def _infer_target_type(action_type: str) -> str:
     if "task" in action_type:
         return "task"
+    if "habit" in action_type:
+        return "habit"
     if "reminder" in action_type:
         return "reminder"
     if "memory" in action_type:
@@ -377,6 +382,27 @@ async def _execute_action_inner(
         result = {"created_task_ids": created_ids}
         undo = {"undo_action": "delete_tasks", "task_ids": created_ids}
         return result, undo, "task", None
+
+    if action_type == "mark_habit":
+        mark = MarkHabitPayload.model_validate(payload)
+        day = mark.day or await today_for(db, user_id)
+        was_done = await set_habit_day(
+            db, user_id, mark.habit_id, day, mark.done, shared_only=True, commit=False
+        )
+        habit = await find_habit(db, user_id, mark.habit_id)
+        result = {
+            "habit_id": habit.id,
+            "name": habit.name,
+            "day": day.isoformat(),
+            "done": mark.done,
+        }
+        undo = {
+            "undo_action": "restore_habit_day",
+            "habit_id": habit.id,
+            "day": day.isoformat(),
+            "done": was_done,
+        }
+        return result, undo, "habit", habit.id
 
     if action_type == "create_reminder":
         req = ReminderCreate.model_validate(payload)
@@ -617,6 +643,10 @@ async def _execute_action_inner(
     )
 
 
+def _parse_day(value: str | None) -> date | None:
+    return date.fromisoformat(value) if value else None
+
+
 async def _perform_undo(
     db: AsyncSession,
     user_id: str,
@@ -656,6 +686,12 @@ async def _perform_undo(
                     existing.project_tag = prev["project_tag"]
                 if "parent_task_id" in prev:
                     existing.parent_task_id = prev["parent_task_id"]
+                if "kind" in prev:
+                    existing.kind = prev["kind"]
+                if "given_on" in prev:
+                    existing.given_on = _parse_day(prev["given_on"])
+                if prev.get("completed_at"):
+                    existing.completed_at = datetime.fromisoformat(prev["completed_at"])
         return "task", task_id
 
     if undo_action == "recreate_task":
@@ -675,7 +711,11 @@ async def _perform_undo(
                 due_at=due_dt,
                 project_tag=snap.get("project_tag"),
                 parent_task_id=snap.get("parent_task_id"),
+                kind=snap.get("kind", "task"),
+                given_on=_parse_day(snap.get("given_on")),
             )
+            if snap.get("completed_at"):
+                new_task.completed_at = datetime.fromisoformat(snap["completed_at"])
             db.add(new_task)
             await db.flush()
         subtask_ids = undo_payload.get("subtask_ids") or []
@@ -701,6 +741,22 @@ async def _perform_undo(
                 .values(task_id=t_id)
             )
         return "task", t_id
+
+    if undo_action == "restore_habit_day":
+        habit_id = undo_payload["habit_id"]
+        try:
+            await set_habit_day(
+                db,
+                user_id,
+                habit_id,
+                date.fromisoformat(undo_payload["day"]),
+                undo_payload["done"],
+                commit=False,
+            )
+        except HTTPException as error:
+            if error.status_code != status.HTTP_404_NOT_FOUND:
+                raise
+        return "habit", habit_id
 
     if undo_action == "delete_tasks":
         task_ids = undo_payload.get("task_ids", [])

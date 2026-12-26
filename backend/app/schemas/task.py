@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -7,6 +7,7 @@ from app.schemas.reminder import ReminderOut
 
 TaskStatus = Literal["todo", "in_progress", "done", "archived"]
 TaskPriority = Literal["low", "medium", "high", "urgent"]
+TaskKind = Literal["task", "todo", "someday"]
 
 
 class TaskCreate(BaseModel):
@@ -17,6 +18,9 @@ class TaskCreate(BaseModel):
     due_at: datetime | None = None
     project_tag: str | None = Field(default=None, max_length=100)
     parent_task_id: str | None = None
+    kind: TaskKind = "task"
+    # Left out, it is the day on which the task is written down.
+    given_on: date | None = None
 
     @field_validator("title")
     @classmethod
@@ -35,6 +39,8 @@ class TaskUpdate(BaseModel):
     due_at: datetime | None = None
     project_tag: str | None = Field(default=None, max_length=100)
     parent_task_id: str | None = None
+    kind: TaskKind | None = None
+    given_on: date | None = None
 
     @field_validator("title")
     @classmethod
@@ -59,6 +65,9 @@ class TaskOut(BaseModel):
     due_at: datetime | None
     project_tag: str | None
     parent_task_id: str | None
+    kind: TaskKind
+    given_on: date | None
+    completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
