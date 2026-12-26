@@ -7,6 +7,7 @@ from app.api.v1.backup import router as backup_router
 from app.api.v1.briefings import router as briefings_router
 from app.api.v1.calendar import router as calendar_router
 from app.api.v1.classes import router as classes_router
+from app.api.v1.classes import semesters_router
 from app.api.v1.conversations import router as conversations_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.drive import router as drive_router
@@ -44,6 +45,7 @@ api_v1_router.include_router(tasks_router)
 api_v1_router.include_router(reminders_router)
 api_v1_router.include_router(habits_router)
 api_v1_router.include_router(classes_router)
+api_v1_router.include_router(semesters_router)
 api_v1_router.include_router(workouts_router)
 api_v1_router.include_router(memories_router)
 api_v1_router.include_router(preferences_router)

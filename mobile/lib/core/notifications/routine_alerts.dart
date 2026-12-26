@@ -156,10 +156,14 @@ List<RepeatingAlert> planClassAlerts(
         formatClock(item.start ~/ 60, item.start % 60) +
         (place.isEmpty ? '' : ' · $place');
     // The day of the class: its alarm can ring on the evening before.
+    final since = item.since;
+    final first = since != null && item.isComing(start)
+        ? since
+        : DateTime(start.year, start.month, start.day);
     var day = DateTime(
-      start.year,
-      start.month,
-      start.day + (item.weekday - start.weekday) % 7,
+      first.year,
+      first.month,
+      first.day + (item.weekday - first.weekday) % 7,
     );
     var planned = 0;
     while (planned < (repeats ? 1 : kMaxDatedClassAlerts) &&

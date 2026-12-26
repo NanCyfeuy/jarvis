@@ -11,7 +11,10 @@ class ClassItem {
     this.place,
     this.note,
     this.remindMinutes,
+    this.since,
     this.until,
+    this.semesterId,
+    this.followsSemester = false,
   });
 
   factory ClassItem.fromJson(Map<String, dynamic> json) => ClassItem(
@@ -25,7 +28,10 @@ class ClassItem {
     remindMinutes: json['remind_minutes'] is int
         ? json['remind_minutes']
         : null,
+    since: DateTime.tryParse('${json['since']}'),
     until: DateTime.tryParse('${json['until']}'),
+    semesterId: json['semester_id']?.toString(),
+    followsSemester: json['follows_semester'] == true,
   );
 
   static int _minutes(Object? time) {
@@ -50,10 +56,19 @@ class ClassItem {
   /// The reminder rings this long before [start]. Null means none.
   final int? remindMinutes;
 
-  /// The last day on which it can take place.
+  /// The first and the last day on which it can take place.
+  final DateTime? since;
   final DateTime? until;
+  final String? semesterId;
 
-  bool isOn(DateTime day) => day.weekday == weekday && !isEnded(day);
+  /// Whether [remindMinutes] is that of the semester.
+  final bool followsSemester;
+
+  bool isOn(DateTime day) =>
+      day.weekday == weekday && !isComing(day) && !isEnded(day);
+
+  /// Whether the term starts after [day].
+  bool isComing(DateTime day) => since?.isAfter(dayOf(day)) ?? false;
 
   /// Whether the term was over before [day].
   bool isEnded(DateTime day) => until?.isBefore(dayOf(day)) ?? false;

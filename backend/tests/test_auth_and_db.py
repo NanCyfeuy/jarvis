@@ -38,6 +38,7 @@ EXPECTED_CORE_TABLES = {
     "habits",
     "habit_checks",
     "classes",
+    "semesters",
     "exercises",
     "workouts",
     "workout_exercises",

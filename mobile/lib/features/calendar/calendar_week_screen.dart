@@ -380,7 +380,11 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     return _entry(
       context,
       time: formatClassTime(lesson),
-      onTap: () => openClassForm(context, widget.classesController!, lesson),
+      onTap: () => openClassForm(
+        context,
+        widget.classesController!,
+        item: lesson,
+      ),
       children: [
         HueTag(lesson.course, courseHue(lesson.course)),
         if (place.isNotEmpty) ..._place(context, place),

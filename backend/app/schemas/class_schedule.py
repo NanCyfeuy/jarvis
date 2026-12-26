@@ -1,7 +1,7 @@
 import re
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -24,6 +24,7 @@ class _OptionalFields(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
     remind_minutes: int | None = Field(default=None, ge=0, le=180)
     until: date | None = None
+    semester_id: str | None = Field(default=None, max_length=36)
 
     @field_validator("place", "note")
     @classmethod
@@ -37,6 +38,8 @@ class ClassCreate(_OptionalFields):
     weekdays: list[int] = Field(min_length=1, max_length=7)
     start_time: str
     end_time: str
+    # Whether the reminder of the semester counts instead of remind_minutes.
+    follows_semester: bool = False
 
     _course = field_validator("course")(_clean_course)
     _times = field_validator("start_time", "end_time")(_check_time)
@@ -55,6 +58,7 @@ class ClassUpdate(_OptionalFields):
     weekday: int | None = Field(default=None, ge=1, le=7)
     start_time: str | None = None
     end_time: str | None = None
+    follows_semester: bool | None = None
 
     @field_validator("course")
     @classmethod
@@ -77,11 +81,50 @@ class ClassOut(BaseModel):
     end_time: str
     place: str | None
     note: str | None
+    # These count: a semester sets the days, and the reminder if it is followed.
     remind_minutes: int | None
+    since: date | None
     until: date | None
+    semester_id: str | None
+    follows_semester: bool
+
+
+class SemesterFields(BaseModel):
+    """A semester is always stored as a whole."""
+
+    name: str = Field(min_length=1, max_length=60)
+    start_day: date
+    end_day: date
+    remind_minutes: int | None = Field(default=None, ge=0, le=180)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Name must not be blank")
+        return cleaned
+
+    @model_validator(mode="after")
+    def check_days(self) -> "SemesterFields":
+        if self.end_day <= self.start_day:
+            raise ValueError("The semester must end after it starts")
+        return self
+
+
+class SemesterOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    start_day: date
+    end_day: date
+    remind_minutes: int | None
 
 
 class ClassListResponse(BaseModel):
     # Name of the zone in which days and times are meant.
     timezone: str
+    # The latest first.
+    semesters: list[SemesterOut]
     items: list[ClassOut]

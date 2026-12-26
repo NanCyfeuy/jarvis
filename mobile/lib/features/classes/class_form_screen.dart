@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/class_item.dart';
+import '../../core/models/semester.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/option_sheet.dart';
@@ -14,13 +15,22 @@ import '../tasks/course_sheet.dart';
 import '../tasks/task_labels.dart';
 import 'class_labels.dart';
 import 'classes_controller.dart';
+import 'semesters_screen.dart';
 
 /// Adds a class on one or more days, or changes [item].
 class ClassFormScreen extends StatefulWidget {
-  const ClassFormScreen({super.key, required this.controller, this.item});
+  const ClassFormScreen({
+    super.key,
+    required this.controller,
+    this.item,
+    this.semesterId,
+  });
 
   final ClassesController controller;
   final ClassItem? item;
+
+  /// Where a new class goes at first.
+  final String? semesterId;
 
   @override
   State<ClassFormScreen> createState() => _ClassFormScreenState();
@@ -34,11 +44,20 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
   /// Stands for no reminder in the list of choices.
   static const _noReminder = -1;
 
+  /// Stands for the reminder of the semester in the list of choices.
+  static const _ofSemester = -2;
+
   late final ClassItem? _item = widget.item;
 
-  /// Most classes of a term share the reminder and the last day, so a new one
-  /// starts with those of another.
-  late final ClassItem? _model = _item ?? _controller.current.firstOrNull;
+  /// Without a semester, a new class starts with the reminder and the last day
+  /// of another one.
+  late final ClassItem? _model =
+      _item ??
+      (_semesterId == null
+          ? _controller.current
+                .where((item) => item.semesterId == null)
+                .firstOrNull
+          : null);
 
   late final TextEditingController _place = TextEditingController(
     text: _item?.place,
@@ -50,8 +69,12 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
   late final Set<int> _weekdays = {?_item?.weekday};
   late int _start = _item?.start ?? _firstStart;
   late int _end = _item?.end ?? _firstStart + _firstLength;
+  late String? _semesterId = _item == null
+      ? widget.semesterId
+      : _item.semesterId;
+  late bool _followsSemester = _item?.followsSemester ?? _semesterId != null;
   late int? _remindMinutes = _model?.remindMinutes;
-  late DateTime? _until = _model?.until;
+  late DateTime? _until = _model?.semesterId == null ? _model?.until : null;
   String? _problem;
 
   ClassesController get _controller => widget.controller;
@@ -79,9 +102,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
       context: context,
       initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
     );
-    return picked == null || !mounted
-        ? null
-        : picked.hour * 60 + picked.minute;
+    return picked == null || !mounted ? null : picked.hour * 60 + picked.minute;
   }
 
   Future<void> _pickStart() async {
@@ -103,14 +124,45 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
     }
   }
 
+  Semester? get _semester => _controller.semester(_semesterId);
+
+  bool get _usesSemesterReminder => _followsSemester && _semester != null;
+
+  String get _semesterReminder => tr(
+    'As the semester: ${formatClassReminder(_semester?.remindMinutes)}',
+    'Ikut semester: ${formatClassReminder(_semester?.remindMinutes)}',
+  );
+
   Future<void> _pickReminder() async {
-    final present = _remindMinutes ?? _noReminder;
+    final own = _remindMinutes ?? _noReminder;
     final picked = await pickOption(context, {
-      for (final minutes in {_noReminder, 0, 10, 15, 30, 60, present})
+      if (_semester != null) _ofSemester: _semesterReminder,
+      for (final minutes in {_noReminder, 0, 10, 15, 30, 60, own})
         minutes: formatClassReminder(minutes == _noReminder ? null : minutes),
-    }, present);
+    }, _usesSemesterReminder ? _ofSemester : own);
     if (picked != null && mounted) {
-      setState(() => _remindMinutes = picked == _noReminder ? null : picked);
+      setState(() {
+        _followsSemester = picked == _ofSemester;
+        if (!_followsSemester) {
+          _remindMinutes = picked == _noReminder ? null : picked;
+        }
+      });
+    }
+  }
+
+  Future<void> _pickSemester() async {
+    final picked = await pickOption(context, {
+      for (final semester in _controller.semesters) semester.id: semester.name,
+      kNoSemester: tr('Without a semester', 'Tanpa semester'),
+    }, _semesterId ?? kNoSemester);
+    if (picked != null && mounted) {
+      setState(() {
+        final hadNone = _semesterId == null;
+        _semesterId = picked == kNoSemester ? null : picked;
+        if (hadNone && _semesterId != null && _remindMinutes == null) {
+          _followsSemester = true;
+        }
+      });
     }
   }
 
@@ -158,7 +210,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
       return;
     }
     final item = _item;
-    final until = _until;
+    final until = _semesterId == null ? _until : null;
     final isSaved = await _controller.save({
       'course': _course,
       if (item == null)
@@ -171,6 +223,8 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
       'note': _note.text.trim(),
       'remind_minutes': _remindMinutes,
       'until': until == null ? null : dateOnly(until),
+      'semester_id': _semesterId,
+      'follows_semester': _usesSemesterReminder,
     }, id: item?.id);
     _finish(isSaved);
   }
@@ -206,6 +260,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
       _weekdays,
       _start,
       _end,
+      semesterId: _semesterId,
       exceptId: item?.id,
     );
     return SubPage(
@@ -333,19 +388,30 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
           key: const Key('class_reminder'),
           icon: LucideIcons.bell,
           label: tr('Reminder', 'Pengingat'),
-          value: formatClassReminder(_remindMinutes),
+          value: _usesSemesterReminder
+              ? tr('As the semester', 'Ikut semester')
+              : formatClassReminder(_remindMinutes),
           onTap: _pickReminder,
         ),
-        ValueRow(
-          key: const Key('class_until'),
-          icon: LucideIcons.calendarDays,
-          label: tr('Last day', 'Berlaku sampai'),
-          value: until == null
-              ? tr('No end', 'Tanpa batas')
-              : formatShortDay(until, now: _controller.today),
-          onTap: _pickUntil,
-          onClear: until == null ? null : () => setState(() => _until = null),
-        ),
+        if (_controller.semesters.isNotEmpty)
+          ValueRow(
+            key: const Key('class_semester'),
+            icon: LucideIcons.calendarRange,
+            label: tr('Semester', 'Semester'),
+            value: _semester?.name ?? tr('None', 'Tidak ada'),
+            onTap: _pickSemester,
+          ),
+        if (_semesterId == null)
+          ValueRow(
+            key: const Key('class_until'),
+            icon: LucideIcons.calendarDays,
+            label: tr('Last day', 'Berlaku sampai'),
+            value: until == null
+                ? tr('No end', 'Tanpa batas')
+                : formatShortDay(until, now: _controller.today),
+            onTap: _pickUntil,
+            onClear: until == null ? null : () => setState(() => _until = null),
+          ),
       ],
     );
   }

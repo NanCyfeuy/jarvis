@@ -64,7 +64,10 @@ Map<String, dynamic> classJson(
   String end = '09:40',
   String? place,
   int? remind,
+  DateTime? since,
   DateTime? until,
+  String? semester,
+  bool follows = false,
 }) => {
   'id': id,
   'course': course,
@@ -74,7 +77,24 @@ Map<String, dynamic> classJson(
   'place': place,
   'note': null,
   'remind_minutes': remind,
+  'since': since == null ? null : isoDay(since),
   'until': until == null ? null : isoDay(until),
+  'semester_id': semester,
+  'follows_semester': follows,
+};
+
+Map<String, dynamic> semesterJson(
+  String id,
+  String name,
+  DateTime start,
+  DateTime end, {
+  int? remind,
+}) => {
+  'id': id,
+  'name': name,
+  'start_day': isoDay(start),
+  'end_day': isoDay(end),
+  'remind_minutes': remind,
 };
 
 Map<String, dynamic> exerciseJson(
