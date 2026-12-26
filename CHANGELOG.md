@@ -6,6 +6,7 @@ All notable changes to JARVIS are documented in this file.
 
 ### Added
 - **Reminder notifications:** *Done* and *Snooze 10 min* buttons that work without opening the app, also while it is closed.
+- **Quick voice:** a button on the home screen and in the quick settings that opens JARVIS listening. It shows the reply with its approval cards, and can keep the words as a task when no language model can be reached. Add the buttons in Profile, or hold the app icon.
 
 ### Fixed
 - Reminders and routine notifications did not ring on phones that freeze apps in the background, such as Infinix, until JARVIS was opened again. They are now set as alarm clocks, so Android shows its alarm icon while one is set.

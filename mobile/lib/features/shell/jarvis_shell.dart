@@ -17,6 +17,7 @@ import '../home/home_controller.dart';
 import '../home/home_screen.dart';
 import '../profile/profile_controller.dart';
 import '../profile/profile_screen.dart';
+import '../quick_voice/quick_voice_controller.dart';
 import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_form_sheet.dart';
 import '../tasks/tasks_controller.dart';
@@ -30,12 +31,16 @@ class JarvisShell extends StatefulWidget {
     this.notificationScheduler,
     this.voiceService,
     this.visionPicker,
+    this.onQuickVoiceHost,
   });
 
   final AuthController? authController;
   final ReminderNotificationScheduler? notificationScheduler;
   final VoiceInteractionService? voiceService;
   final VisionImagePicker? visionPicker;
+
+  /// Receives what answers spoken requests, and null when it goes away.
+  final ValueChanged<QuickVoiceHost?>? onQuickVoiceHost;
 
   @override
   State<JarvisShell> createState() => _JarvisShellState();
@@ -51,6 +56,7 @@ class _JarvisShellState extends State<JarvisShell> {
   Route<void>? _financeRoute;
   Route<void>? _calendarRoute;
   bool _editingCreated = false;
+  String? _savedLanguage;
 
   // Position of the Finance entry in the main menu. It opens a route instead of
   // a tab, so menu positions after it are one higher than the tab index.
@@ -132,9 +138,47 @@ class _JarvisShellState extends State<JarvisShell> {
     _chatController = chat;
     _tasksController = tasks;
     _profileController = profile;
+    profile.addListener(_rememberLanguage);
+    widget.onQuickVoiceHost?.call(
+      QuickVoiceHost(
+        chat: chat,
+        saveTask: (text) async {
+          final fits = text.length <= _maxTaskTitle;
+          final task = await tasks.createTask(
+            title: fits ? text : '${text.substring(0, _maxTaskTitle - 1)}…',
+            description: fits ? null : text,
+          );
+          return task == null
+              ? tasks.errorMessage ?? 'The task was not saved.'
+              : null;
+        },
+        openChat: _openChat,
+      ),
+    );
+  }
+
+  static const _maxTaskTitle = 255;
+
+  /// The next spoken request may come before the server has answered.
+  void _rememberLanguage() {
+    final language = _profileController?.preferences?.language;
+    if (language == null || language == _savedLanguage) {
+      return;
+    }
+    _savedLanguage = language;
+    widget.authController?.apiClient.storage
+        .writeLanguage(language)
+        .ignore();
+  }
+
+  void _openChat() {
+    _removeFinanceRoute();
+    _removeCalendarRoute();
+    setState(() => _selectedIndex = 1);
   }
 
   void _disposeTabControllers() {
+    widget.onQuickVoiceHost?.call(null);
     _removeFinanceRoute();
     _removeCalendarRoute();
     _homeController?.dispose();

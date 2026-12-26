@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_voice"
+        android:enabled="true"
+        android:icon="@drawable/ic_quick_voice"
+        android:shortcutShortLabel="@string/quick_voice"
+        android:shortcutLongLabel="@string/quick_voice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.nancyfeuy.jarvis"
+            android:targetClass="io.github.nancyfeuy.jarvis.QuickVoiceActivity" />
+    </shortcut>
+</shortcuts>
