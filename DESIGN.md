@@ -26,6 +26,8 @@ Calm, simple and in order: one surface colour on a quiet canvas, one blue for wh
 | `semanticSuccess` | `#8FD8A6` | `#2B7A45` | Something was carried out |
 | `semanticWarning` | `#FFB68A` | `#A84A0A` | Needs attention, not urgent |
 
+`JarvisAccent` holds the main colours a user can choose in Settings: blue (default, shown above), violet, teal, green, orange and pink. Only the four `brand…` tokens change with it. Every pair has a contrast of at least 4.5; a test checks it.
+
 `JarvisHue` (orange, blue, cyan, violet, green, grey, red) colours icons and labels by meaning, always as a strong foreground on a pale tint of itself. A course keeps its colour, because the colour comes from its name. Colour never carries a meaning alone: a label, a mark or a word says the same.
 
 ## Type

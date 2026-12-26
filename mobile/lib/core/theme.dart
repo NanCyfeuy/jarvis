@@ -263,6 +263,52 @@ extension JarvisThemeContext on BuildContext {
   }
 }
 
+/// The main colour of the app, chosen by the user. Every pair of colours has a
+/// contrast of at least 4.5, also on the canvas and on raised surfaces.
+enum JarvisAccent {
+  blue(
+    (Color(0xFF2F62E0), Color(0xFFFFFFFF), Color(0xFFDFE8FD), Color(0xFF1D46AD)),
+    (Color(0xFFA9C1FF), Color(0xFF0F2560), Color(0xFF2A3A66), Color(0xFFD6E1FF)),
+  ),
+  violet(
+    (Color(0xFF7048C6), Color(0xFFFFFFFF), Color(0xFFEBE3FB), Color(0xFF52309C)),
+    (Color(0xFFCDB6FF), Color(0xFF2E1665), Color(0xFF413365), Color(0xFFE9DEFF)),
+  ),
+  teal(
+    (Color(0xFF0B7285), Color(0xFFFFFFFF), Color(0xFFD8EFF4), Color(0xFF095566)),
+    (Color(0xFF7FD6EA), Color(0xFF06333D), Color(0xFF1F4650), Color(0xFFCDF1F9)),
+  ),
+  green(
+    (Color(0xFF2B7A45), Color(0xFFFFFFFF), Color(0xFFDDF0E3), Color(0xFF1C5A31)),
+    (Color(0xFF8FD8A6), Color(0xFF0C3419), Color(0xFF284A35), Color(0xFFD0F2DA)),
+  ),
+  orange(
+    (Color(0xFFB04E0B), Color(0xFFFFFFFF), Color(0xFFFBE6D8), Color(0xFF853A06)),
+    (Color(0xFFFFB68A), Color(0xFF4A2106), Color(0xFF5A3A27), Color(0xFFFFE1CF)),
+  ),
+  pink(
+    (Color(0xFFB8357A), Color(0xFFFFFFFF), Color(0xFFFBE1EE), Color(0xFF8C2259)),
+    (Color(0xFFFFB0D3), Color(0xFF551036), Color(0xFF5E3049), Color(0xFFFFDCEB)),
+  );
+
+  const JarvisAccent(this._light, this._dark);
+
+  /// Accent, text on it, its container, and text on the container.
+  final (Color, Color, Color, Color) _light;
+  final (Color, Color, Color, Color) _dark;
+
+  JarvisTokens tokens(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final (accent, onAccent, container, onContainer) = isDark ? _dark : _light;
+    return (isDark ? JarvisTokens.dark : JarvisTokens.light).copyWith(
+      brandAccent: accent,
+      brandOnAccent: onAccent,
+      brandAccentContainer: container,
+      brandOnAccentContainer: onContainer,
+    );
+  }
+}
+
 /// Colours that tell things apart, such as courses and habits. They never carry
 /// a state.
 enum JarvisHue {
@@ -296,9 +342,11 @@ enum JarvisHue {
 class JarvisTheme {
   const JarvisTheme._();
 
-  static ThemeData light() => _buildTheme(Brightness.light, JarvisTokens.light);
+  static ThemeData light([JarvisAccent accent = JarvisAccent.blue]) =>
+      _buildTheme(Brightness.light, accent.tokens(Brightness.light));
 
-  static ThemeData dark() => _buildTheme(Brightness.dark, JarvisTokens.dark);
+  static ThemeData dark([JarvisAccent accent = JarvisAccent.blue]) =>
+      _buildTheme(Brightness.dark, accent.tokens(Brightness.dark));
 
   static ThemeData _buildTheme(Brightness brightness, JarvisTokens tokens) {
     final colorScheme = ColorScheme(

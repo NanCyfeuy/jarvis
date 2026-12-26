@@ -53,6 +53,10 @@ abstract class TokenStorage {
 
   Future<void> writeThemeMode(String mode);
 
+  Future<String?> readAccent();
+
+  Future<void> writeAccent(String accent);
+
   Future<String?> readLastBriefingNotifiedDate();
 
   Future<void> writeLastBriefingNotifiedDate(String dateIso);
@@ -95,6 +99,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _accessTokenKey = 'jarvis_access_token';
   static const String _refreshTokenKey = 'jarvis_refresh_token';
   static const String _themeModeKey = 'jarvis_theme_mode';
+  static const String _accentKey = 'jarvis_accent';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
 
@@ -190,6 +195,7 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _accessTokenKey);
     await _storage.delete(key: _refreshTokenKey);
     await _storage.delete(key: _themeModeKey);
+    await _storage.delete(key: _accentKey);
     await _storage.delete(key: _lastBriefingNotifiedDateKey);
   }
 
@@ -199,6 +205,13 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeThemeMode(String mode) =>
       _storage.write(key: _themeModeKey, value: mode);
+
+  @override
+  Future<String?> readAccent() => _storage.read(key: _accentKey);
+
+  @override
+  Future<void> writeAccent(String accent) =>
+      _storage.write(key: _accentKey, value: accent);
 
   @override
   Future<String?> readLastBriefingNotifiedDate() =>
@@ -276,6 +289,7 @@ class MemoryTokenStorage implements TokenStorage {
   String? _accessToken;
   String? _refreshToken;
   String? _themeMode;
+  String? _accent;
   String? _lastBriefingNotifiedDate;
 
   @override
@@ -343,6 +357,7 @@ class MemoryTokenStorage implements TokenStorage {
     _accessToken = null;
     _refreshToken = null;
     _themeMode = null;
+    _accent = null;
     _lastBriefingNotifiedDate = null;
   }
 
@@ -352,6 +367,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeThemeMode(String mode) async {
     _themeMode = mode;
+  }
+
+  @override
+  Future<String?> readAccent() async => _accent;
+
+  @override
+  Future<void> writeAccent(String accent) async {
+    _accent = accent;
   }
 
   @override

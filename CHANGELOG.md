@@ -25,6 +25,7 @@ All notable changes to JARVIS are documented in this file.
 - **Menu:** Today, Tasks, JARVIS, Habits and Money. Settings open from the round button on Today; the daily summary, the money of the month and the routines are found there under *Summary and routines*.
 - **Money:** a summary first, with the spending of the month, what is left of the budget, the budgets that need attention and the newest entries. Transactions, statistics and wallets are tabs below the title; budgets, goals, recurring entries, categories and the export are in the menu. Amounts are written the way the chosen language writes them.
 - **Settings:** one row with its value for each setting, and a page of its own behind it: account, language, time zone, appearance, AI model, permissions, memory, suggestions, quick voice, backup, connected apps and activity. A change is stored at once, without a save button.
+- **Colour:** the main colour of the app can be blue, violet, teal, green, orange or pink, in Settings.
 - **Permissions** are switches: on means that JARVIS asks first.
 - **Chat:** larger plain replies, one field with a photo button and a microphone that turns into the send button, and calm cards that say in plain words what JARVIS did or asks permission for. Chat and quick voice are in Indonesian too.
 - Actions that JARVIS carried out are undone or edited in the chat, no longer on the first page.
