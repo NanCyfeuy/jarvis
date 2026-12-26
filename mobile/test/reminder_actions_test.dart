@@ -14,7 +14,8 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 
 const _channel = MethodChannel('dexterous.com/flutter/local_notifications');
-final _now = DateTime.utc(2026, 12, 26, 8);
+// Far ahead: the plugin compares alarms with the real clock.
+final _now = DateTime.utc(2099, 12, 26, 8);
 
 ReminderItem _reminder(String id, DateTime at, {String status = 'scheduled'}) =>
     ReminderItem(
@@ -117,7 +118,7 @@ void main() {
 
       final alarm = alarms[reminderSnoozeId('r1')]!;
       expect(alarm['body'], 'Pay\nrent');
-      expect(alarm['scheduledDateTime'], '2026-12-26T08:10:00');
+      expect(alarm['scheduledDateTime'], '2099-12-26T08:10:00');
       expect(await store.readFinishedReminders(), isEmpty);
 
       // The button of the second notification works like the first.
@@ -128,7 +129,7 @@ void main() {
         _now.add(const Duration(minutes: 10)),
       );
       expect(alarms.keys, [reminderSnoozeId('r1')]);
-      expect(alarms.values.single['scheduledDateTime'], '2026-12-26T08:20:00');
+      expect(alarms.values.single['scheduledDateTime'], '2099-12-26T08:20:00');
     });
 
     test('a sync keeps a snoozed reminder that is still open', () async {
