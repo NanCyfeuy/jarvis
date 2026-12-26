@@ -480,6 +480,11 @@ void main() {
 
       expect(find.byKey(const Key('chat_camera_button')), findsOneWidget);
       expect(find.byKey(const Key('chat_mic_button')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('chat_input_field')),
+        'What is on this receipt?',
+      );
+      await tester.pump();
       expect(find.byKey(const Key('chat_send_button')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

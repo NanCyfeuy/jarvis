@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../../core/l10n.dart';
+
 String sanitizeTextForSpeech(String raw) {
   if (raw.trim().isEmpty) {
     return '';
@@ -114,7 +116,7 @@ class DeviceVoiceInteractionService implements VoiceInteractionService {
       );
     } on MissingPluginException {
       onStatusChanged?.call(false);
-      onError?.call('Voice input is not supported on this device.');
+      onError?.call(tr('Voice input is not supported on this device.', 'HP ini tidak mendukung input suara.'));
     } catch (e) {
       onStatusChanged?.call(false);
       onError?.call(e.toString());

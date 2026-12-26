@@ -614,7 +614,6 @@ void main() {
                 proposalId: 'prop-cal-1',
                 actionType: 'create_calendar_event',
                 title: 'Schedule Calendar Event',
-                riskLevel: 'medium',
                 payload: const {
                   'summary': 'Sprint Planning',
                   'start': '2026-12-23T09:00:00+08:00',

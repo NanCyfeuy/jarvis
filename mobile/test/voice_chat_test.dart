@@ -451,6 +451,7 @@ void main() {
         find.byKey(const Key('chat_input_field')),
         'Ingatkan telepon Budi',
       );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('chat_send_button')));
       await tester.pumpAndSettle();
 

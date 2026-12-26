@@ -277,6 +277,7 @@ void main() {
   Future<void> chat(WidgetTester tester) async {
     await openTab(tester, LucideIcons.messageCircle);
     await tester.enterText(find.byKey(const Key('chat_input_field')), 'Go');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('chat_send_button')));
     await tester.pumpAndSettle();
   }
@@ -457,7 +458,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
-        tester.getRect(find.byKey(const Key('chat_send_button'))).bottom,
+        tester.getRect(find.byKey(const Key('chat_mic_button'))).bottom,
         lessThanOrEqualTo(380),
       );
     });
@@ -470,6 +471,11 @@ void main() {
       await chat(tester);
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('chat_error_banner')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('chat_input_field')),
+        'Again',
+      );
+      await tester.pump();
       expect(
         find.byKey(const Key('chat_send_button')).hitTestable(),
         findsOneWidget,

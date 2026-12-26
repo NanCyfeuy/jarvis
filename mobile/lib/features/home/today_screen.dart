@@ -631,7 +631,6 @@ class _ApprovalsSheetState extends State<_ApprovalsSheet> {
               proposalId: proposal.id,
               actionType: proposal.actionType,
               title: proposal.displayTitle,
-              riskLevel: proposal.riskLevel,
               payload: proposal.payload,
               status: proposal.status,
               timestampLabel: formatTime(proposal.createdAt),

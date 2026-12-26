@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/device/quick_voice_device.dart';
 import '../../core/theme.dart';
 
@@ -45,26 +46,25 @@ class QuickVoiceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Quick Voice', style: textTheme.titleMedium),
+          Text(tr('Quick Voice', 'Suara cepat'), style: textTheme.titleMedium),
           const SizedBox(height: 6),
           Text(
-            'One tap outside the app, then say what JARVIS should do.',
+            tr('One tap outside the app, then say what JARVIS should do.', 'Satu sentuhan dari luar aplikasi, lalu ucapkan apa yang harus dikerjakan JARVIS.'),
             style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
           ),
           const SizedBox(height: JarvisSpacing.sectionGap),
           button(
             'quick_voice_add_home',
-            'Add to Home Screen',
+            tr('Add to Home Screen', 'Tambah ke layar utama'),
             device.addToHomeScreen,
-            'Hold the JARVIS icon on your home screen, then drag Quick voice '
-                'out.',
+            tr('Hold the JARVIS icon on your home screen, then drag Quick voice out.', 'Tahan ikon JARVIS di layar utama, lalu seret Suara cepat ke luar.'),
           ),
           const SizedBox(height: JarvisSpacing.buttonGap),
           button(
             'quick_voice_add_tile',
-            'Add to Quick Settings',
+            tr('Add to Quick Settings', 'Tambah ke setelan cepat'),
             device.addToQuickSettings,
-            'Edit the quick settings of your phone and add Quick voice.',
+            tr('Edit the quick settings of your phone and add Quick voice.', 'Ubah setelan cepat HP Anda, lalu tambahkan Suara cepat.'),
           ),
         ],
       ),
