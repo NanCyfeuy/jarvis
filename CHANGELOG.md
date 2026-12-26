@@ -4,8 +4,12 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Reminder notifications:** *Done* and *Snooze 10 min* buttons that work without opening the app, also while it is closed.
+
 ### Fixed
 - Reminders and routine notifications did not ring on phones that freeze apps in the background, such as Infinix, until JARVIS was opened again. They are now set as alarm clocks, so Android shows its alarm icon while one is set.
+- Opening the app, or a sync in the background, removed the notification of a reminder that had just rung and was still open.
 
 ## [0.7.0] - 2026-12-26
 

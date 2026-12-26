@@ -193,13 +193,15 @@ void main() {
       expect(pending, hasLength(4));
 
       await service.setRoutineAlerts(plan([_routine('b')]));
-      expect(pending.values.map((alarm) => alarm['payload']).toSet(), {
+      expect(pending.values
+          .map((alarm) => '${alarm['payload']}'.split('\n').first)
+          .toSet(), {
         'routine:b',
         'r1',
       });
       unawaited(service.setRoutineAlerts(plan([_routine('a')])));
       await service.setRoutineAlerts(const []);
-      expect(pending.values.single['payload'], 'r1');
+      expect(pending.values.single['payload'], startsWith('r1\n'));
 
       await service.setRoutineAlerts(plan([_routine('b')]));
       await service.cancelAllReminders();
