@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
+import 'confirm_delete_dialog.dart';
+import 'reminder_row.dart';
 import 'tasks_controller.dart';
 import 'tasks_format.dart';
 
@@ -45,11 +49,11 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
   String? _error;
   bool _submitting = false;
 
-  static const List<(String?, String, String)> _repeatOptions = [
-    (null, 'none', 'Does not repeat'),
-    ('FREQ=DAILY', 'daily', 'Daily'),
-    ('FREQ=WEEKLY', 'weekly', 'Weekly'),
-    ('FREQ=MONTHLY', 'monthly', 'Monthly'),
+  static const List<(String?, String)> _repeatOptions = [
+    (null, 'none'),
+    ('FREQ=DAILY', 'daily'),
+    ('FREQ=WEEKLY', 'weekly'),
+    ('FREQ=MONTHLY', 'monthly'),
   ];
 
   /// A plain daily, weekly, or monthly rule selects its chip, whatever day of
@@ -110,11 +114,14 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     }
     final title = _title.text.trim();
     if (title.isEmpty) {
-      setState(() => _titleError = 'Title is required');
+      setState(() => _titleError = tr('Write a title', 'Tulis judulnya'));
       return;
     }
     if (_preset == _TimePreset.custom && _customTime == null) {
-      setState(() => _error = 'Please choose a custom date and time');
+      setState(() => _error = tr(
+          'Choose a date and time',
+          'Pilih tanggal dan jam',
+        ));
       return;
     }
 
@@ -126,7 +133,10 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
       remindAt = null;
     }
     if (remindAt != null && !remindAt.isAfter(DateTime.now().toUtc())) {
-      setState(() => _error = 'Choose a time in the future');
+      setState(() => _error = tr(
+          'Choose a time in the future',
+          'Pilih waktu yang akan datang',
+        ));
       return;
     }
 
@@ -170,36 +180,33 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
       _error =
           widget.controller.errorMessage ??
           (reminder == null
-              ? 'Unable to create reminder'
-              : 'Unable to save reminder');
+              ? tr('Unable to create reminder', 'Pengingat gagal dibuat')
+              : tr('Unable to save reminder', 'Pengingat gagal disimpan'));
     });
   }
 
   Widget _presetChip(_TimePreset preset, String key, String label) {
-    return ChoiceChip(
+    final isSelected = _preset == preset;
+    return ChoicePill(
       key: Key('${_keyPrefix}_$key'),
-      label: Text(label),
-      selected: _preset == preset,
-      onSelected: _submitting
+      label: label,
+      isSelected: isSelected,
+      onTap: _submitting
           ? null
-          : (selected) => setState(() {
-              // When editing, deselecting returns to the current time.
-              _preset = !selected && _editing ? null : preset;
+          : () => setState(() {
+              // When editing, a second touch returns to the current time.
+              _preset = isSelected && _editing ? null : preset;
               _error = null;
             }),
     );
   }
 
-  Widget _repeatChip(String? rule, String key, String label) {
-    return ChoiceChip(
-      key: Key('${_keyPrefix}_repeat_$key'),
-      label: Text(label),
-      selected: _repeat == rule,
-      onSelected: _submitting
-          ? null
-          : (_) => setState(() => _repeat = rule),
-    );
-  }
+  Widget _repeatChip(String? rule, String key, String label) => ChoicePill(
+    key: Key('${_keyPrefix}_repeat_$key'),
+    label: label,
+    isSelected: _repeat == rule,
+    onTap: _submitting ? null : () => setState(() => _repeat = rule),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -211,8 +218,10 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     return TasksSheetBody(
       children: [
         Text(
-          _editing ? 'Edit Reminder' : 'New Reminder',
-          style: textTheme.titleMedium,
+          _editing
+              ? tr('Edit reminder', 'Ubah pengingat')
+              : tr('New reminder', 'Pengingat baru'),
+          style: textTheme.titleLarge,
         ),
         const SizedBox(height: 14),
         TextField(
@@ -221,8 +230,8 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
           textInputAction: TextInputAction.done,
           inputFormatters: [LengthLimitingTextInputFormatter(255)],
           decoration: InputDecoration(
-            labelText: 'Title',
-            hintText: 'What should JARVIS remind you about?',
+            labelText: tr('Title', 'Judul'),
+            hintText: tr('Call home', 'Telepon rumah'),
             errorText: _titleError,
           ),
           onChanged: (_) {
@@ -231,17 +240,19 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
             }
           },
         ),
-        const SheetSectionLabel('Remind At'),
+        SheetSectionLabel(tr('When', 'Kapan')),
         if (reminder != null) ...[
           Text(
-            'Current: ${formatLocalDateTime(reminder.nextTime)}',
+            '${tr('Now', 'Sekarang')}: '
+            '${formatRelativeDateTime(reminder.nextTime)}',
             style: textTheme.bodyMedium?.copyWith(
               fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
             ),
           ),
           if (reminder.isMissed)
             Text(
-              'Due since ${formatRelativeDateTime(reminder.remindAt)}',
+              '${tr('Due since', 'Berbunyi')} '
+              '${formatRelativeDateTime(reminder.remindAt)}',
               style: textTheme.bodyMedium?.copyWith(
                 color: tokens.semanticWarning,
               ),
@@ -250,32 +261,36 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
         ],
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
-            _presetChip(_TimePreset.in15m, 'preset_15m', 'In 15m'),
-            _presetChip(_TimePreset.in1h, 'preset_1h', 'In 1h'),
+            _presetChip(_TimePreset.in15m, 'preset_15m', tr('In 15 min', '15 menit lagi')),
+            _presetChip(_TimePreset.in1h, 'preset_1h', tr('In 1 hour', '1 jam lagi')),
             _presetChip(
               _TimePreset.tomorrowMorning,
               'preset_tomorrow',
-              'Tomorrow 09:00',
+              tr('Tomorrow 09:00', 'Besok 09.00'),
             ),
-            ChoiceChip(
+            ChoicePill(
               key: Key('${_keyPrefix}_custom_chip'),
-              label: Text(
-                _customTime == null
-                    ? 'Custom'
-                    : 'Custom · ${formatLocalDateTime(_customTime!)}',
-              ),
-              selected: _preset == _TimePreset.custom,
-              onSelected: _submitting ? null : (_) => _pickCustomTime(),
+              label: _customTime == null
+                  ? tr('Choose', 'Pilih waktu')
+                  : formatRelativeDateTime(_customTime!),
+              isSelected: _preset == _TimePreset.custom,
+              onTap: _submitting ? null : _pickCustomTime,
             ),
           ],
         ),
-        const SheetSectionLabel('Repeat'),
+        SheetSectionLabel(tr('Repeat', 'Ulangi')),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
-            for (final (rule, key, label) in _repeatOptions)
-              _repeatChip(rule, key, label),
+            for (final (rule, key) in _repeatOptions)
+              _repeatChip(
+                rule,
+                key,
+                rule == null ? tr('Once', 'Sekali') : formatRepeat(rule),
+              ),
             if (initialRepeat != null &&
                 _repeatOptions.every((option) => option.$1 != initialRepeat))
               _repeatChip(
@@ -298,16 +313,72 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
           ),
         ],
         const SizedBox(height: 18),
-        FilledButton(
+        MainButton(
           key: Key('${_keyPrefix}_submit_button'),
-          onPressed: _submitting ? null : _submit,
-          child: Text(
-            _editing
-                ? (_submitting ? 'Saving...' : 'Save')
-                : (_submitting ? 'Scheduling...' : 'Create Reminder'),
-          ),
+          label: tr('Save', 'Simpan'),
+          isBusy: _submitting,
+          onPressed: _submit,
         ),
+        if (reminder != null) _buildActions(reminder),
       ],
     );
+  }
+
+  Widget _buildActions(ReminderItem reminder) {
+    final controller = widget.controller;
+    // The sheet closes first, so that the message is not behind it.
+    void close({bool isSkipped = false}) {
+      final page = Navigator.of(context).context;
+      Navigator.of(context).pop();
+      closeReminder(page, controller, reminder, isSkipped: isSkipped);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        alignment: WrapAlignment.spaceEvenly,
+        children: [
+          if (reminder.status == 'scheduled')
+            if (reminder.isRepeating && !reminder.isMissed)
+              TextButton(
+                key: Key('reminder_skip_${reminder.id}'),
+                onPressed: _submitting ? null : () => close(isSkipped: true),
+                child: Text(tr('Skip next', 'Lewati sekali')),
+              )
+            else
+              TextButton(
+                key: Key('reminder_finish_${reminder.id}'),
+                onPressed: _submitting ? null : close,
+                child: Text(tr('Mark as done', 'Tandai selesai')),
+              ),
+          TextButton(
+            key: Key('reminder_delete_${reminder.id}'),
+            onPressed: _submitting ? null : () => _delete(reminder),
+            style: TextButton.styleFrom(
+              foregroundColor: context.jarvis.semanticDanger,
+            ),
+            child: Text(tr('Delete', 'Hapus')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _delete(ReminderItem reminder) async {
+    final isSure = await confirmDelete(
+      context,
+      kind: tr('reminder', 'pengingat'),
+      name: reminder.title,
+    );
+    if (!isSure || !mounted) {
+      return;
+    }
+    if (await widget.controller.deleteReminder(reminder.id)) {
+      if (mounted) {
+        closeSheet(context);
+      }
+    } else if (mounted) {
+      setState(() => _error = widget.controller.errorMessage);
+    }
   }
 }

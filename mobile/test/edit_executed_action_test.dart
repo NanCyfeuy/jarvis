@@ -301,13 +301,16 @@ void main() {
 
     server.tasks['t-1']!['title'] = 'Buy milk today';
     await tapKey(tester, editKey);
-    const field = Key('edit_task_title_field');
+    const field = Key('task_title');
     expect(
-      tester.widget<TextField>(find.byKey(field)).controller!.text,
-      'Buy milk today',
+      find.descendant(
+        of: find.byKey(field),
+        matching: find.text('Buy milk today'),
+      ),
+      findsOneWidget,
     );
     await tester.enterText(find.byKey(field), 'Buy oat milk');
-    await tapKey(tester, const Key('edit_task_submit_button'));
+    await tapKey(tester, const Key('task_save'));
 
     expect(server.bodies('PATCH', '/tasks/t-1'), [
       {'title': 'Buy oat milk'},
@@ -366,7 +369,7 @@ void main() {
     server.tasks.clear();
     await tapKey(tester, editKey);
     expect(find.text('This no longer exists.'), findsOneWidget);
-    expect(find.byKey(const Key('edit_task_title_field')), findsNothing);
+    expect(find.byKey(const Key('task_title')), findsNothing);
   });
 
   testWidgets('a failed read shows the reason and can be tried again', (
@@ -380,7 +383,7 @@ void main() {
     expect(find.text('Database is locked'), findsOneWidget);
     server.readError = null;
     await tapKey(tester, editKey);
-    expect(find.byKey(const Key('edit_task_title_field')), findsOneWidget);
+    expect(find.byKey(const Key('task_title')), findsOneWidget);
   });
 
   testWidgets('tapping twice while loading opens one form', (tester) async {
@@ -395,11 +398,11 @@ void main() {
     server.readGate!.complete();
     server.readGate = null;
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('edit_task_title_field')), findsOneWidget);
+    expect(find.byKey(const Key('task_title')), findsOneWidget);
     expect(server.bodies('GET', '/tasks/t-1'), isNotEmpty);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('edit_task_title_field')), findsNothing);
+    expect(find.byKey(const Key('task_title')), findsNothing);
   });
 
   for (final (name, event) in [
@@ -438,7 +441,7 @@ void main() {
     expect(find.byKey(editKey), findsNothing);
     await tapKey(tester, const Key('action_approve_p-1'));
     await tapKey(tester, editKey);
-    expect(find.byKey(const Key('edit_task_title_field')), findsOneWidget);
+    expect(find.byKey(const Key('task_title')), findsOneWidget);
   });
 
   group('at 320x640 with text scale 2.0', () {

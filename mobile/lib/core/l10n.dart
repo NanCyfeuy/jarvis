@@ -101,6 +101,9 @@ String monthShort(int month) => monthName(month).substring(0, 3);
 
 DateTime dayOf(DateTime time) => DateTime(time.year, time.month, time.day);
 
+/// `YYYY-MM-DD`, as the server reads a date.
+String dateOnly(DateTime day) => day.toIso8601String().substring(0, 10);
+
 /// Whole days from [from] to [to], also across a change of the clock.
 int daysBetween(DateTime from, DateTime to) => DateTime.utc(
   to.year,
@@ -112,11 +115,12 @@ int daysBetween(DateTime from, DateTime to) => DateTime.utc(
 String formatLongDay(DateTime day) =>
     '${weekdayName(day.weekday)}, ${day.day} ${monthName(day.month)}';
 
-/// Such as `28 Dec`, with the year when it is not the current one.
+/// Such as `28 Dec`, with the year when the day is not near.
 String formatShortDay(DateTime day, {DateTime? now}) {
-  final year = (now ?? DateTime.now()).year;
-  return '${day.day} ${monthShort(day.month)}'
-      '${day.year == year ? '' : ' ${day.year}'}';
+  final today = now ?? DateTime.now();
+  final isNear =
+      day.year == today.year || daysBetween(today, day).abs() <= 180;
+  return '${day.day} ${monthShort(day.month)}${isNear ? '' : ' ${day.year}'}';
 }
 
 /// Such as `Today` or `Mon 28 Dec`.

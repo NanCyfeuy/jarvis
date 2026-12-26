@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme.dart';
 
 /// Asks before deleting; [kind] is what the item is, [name] its title.
@@ -11,9 +12,12 @@ Future<bool> confirmDelete(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text('Delete $kind?'),
+      title: Text(tr('Delete $kind?', 'Hapus $kind?')),
       content: Text(
-        '"$name" will be deleted. This cannot be undone.',
+        tr(
+          '“$name” will be deleted. This cannot be undone.',
+          '“$name” akan dihapus dan tidak bisa dikembalikan.',
+        ),
         maxLines: 5,
         overflow: TextOverflow.ellipsis,
       ),
@@ -21,7 +25,7 @@ Future<bool> confirmDelete(
         TextButton(
           key: const Key('confirm_delete_cancel'),
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel', 'Batal')),
         ),
         TextButton(
           key: const Key('confirm_delete_button'),
@@ -29,7 +33,7 @@ Future<bool> confirmDelete(
           style: TextButton.styleFrom(
             foregroundColor: dialogContext.jarvis.semanticDanger,
           ),
-          child: const Text('Delete'),
+          child: Text(tr('Delete', 'Hapus')),
         ),
       ],
     ),

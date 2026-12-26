@@ -13,6 +13,15 @@ String taskStatusLabel(String status) => switch (status) {
   _ => tr('Not started', 'Belum mulai'),
 };
 
+const taskPriorities = ['low', 'medium', 'high', 'urgent'];
+
+String taskPriorityLabel(String priority) => switch (priority) {
+  'low' => tr('Low', 'Rendah'),
+  'high' => tr('High', 'Tinggi'),
+  'urgent' => tr('Urgent', 'Mendesak'),
+  _ => tr('Normal', 'Biasa'),
+};
+
 CircleFill taskStatusFill(String status) => switch (status) {
   'in_progress' => CircleFill.half,
   'done' => CircleFill.full,

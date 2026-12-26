@@ -13,7 +13,14 @@ All notable changes to JARVIS are documented in this file.
 - **Habits in the app:** a list for each day of the week, a month calendar in which earlier days can be marked, the current and best streak, chosen weekdays, and a reminder that stays quiet once the habit is done.
 - **Indonesian:** the app is in Indonesian, with English as an option in Settings. The new pages follow the choice; the others are translated step by step.
 
+- **To-dos in the app:** a tab of its own for small things, written in one line, for today or for *Someday*. Finished ones leave the list the next day and stay in the history.
+- **Task filters:** status, course, date given, and three orders. The app remembers the last choice. Search also finds finished tasks.
+- **A page for each task** with its course, date given, deadline, priority, reminder, note and steps.
+
 ### Changed
+- **Tasks:** three states in one touch of the circle, coloured courses, and groups by deadline, with the tasks without a deadline last.
+- **Reminders:** grouped by the day on which they ring; those that already rang come first, older ones are in the history. The reminders of habits are listed too.
+- Finishing a task also finishes its reminder; reopening the task sets it again.
 - **New look:** calmer colours with blue as the main colour, larger text, and the same cards and rows on every new page, in light and dark.
 - **Today** replaces Home: ask or speak to JARVIS, what waits for permission, the schedule, the nearest tasks, to-dos and habits.
 - **Menu:** Today, Tasks, JARVIS, Habits and Money. Settings open from the round button on Today; the daily summary, the money of the month and the routines are found there under *Summary and routines*.

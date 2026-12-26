@@ -187,20 +187,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('tasks_segment_reminders')));
+    await tester.tap(find.byKey(const Key('tasks_tab_reminders')));
     await tester.pumpAndSettle();
   }
 
   final blockedBanner = find.byKey(const Key('reminder_permission_banner'));
   final enableButton = find.byKey(const Key('reminder_permission_enable_button'));
-  final syncedText = find.textContaining('synced to Android local alarms');
+  final incomplete = find.text('Not every reminder is set');
 
   testWidgets('blocked notifications show a warning that can be resolved in place', (tester) async {
     android.enabled = false;
     await pumpTasks(tester);
 
     expect(blockedBanner, findsOneWidget);
-    expect(syncedText, findsNothing);
+    expect(incomplete, findsNothing);
 
     android.grantOnRequest = true;
     await tester.ensureVisible(enableButton);
@@ -208,7 +208,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(blockedBanner, findsNothing);
-    expect(find.textContaining('1 scheduled reminder'), findsOneWidget);
+    expect(incomplete, findsNothing);
     expect(android.alarms, hasLength(1));
     expect(tester.takeException(), isNull);
   });
@@ -253,14 +253,14 @@ void main() {
     android.failingIds.add(reminderNotificationId('a'));
     await pumpTasks(tester);
 
-    expect(syncedText, findsNothing);
-    expect(find.textContaining('Only 0 of 1 upcoming reminders'), findsOneWidget);
+    expect(incomplete, findsOneWidget);
+    expect(find.textContaining('0 of 1 reminders'), findsOneWidget);
   });
 
-  testWidgets('granted notifications show the synced banner without a warning', (tester) async {
+  testWidgets('granted notifications show no warning', (tester) async {
     await pumpTasks(tester);
 
     expect(blockedBanner, findsNothing);
-    expect(syncedText, findsOneWidget);
+    expect(incomplete, findsNothing);
   });
 }

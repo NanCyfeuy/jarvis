@@ -1,1212 +1,590 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
-import '../../core/notifications/reminder_notification_service.dart';
+import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
-import 'confirm_delete_dialog.dart';
+import '../../shared/widgets/app_ui.dart';
+import '../habits/habit_detail_screen.dart';
+import '../habits/habit_labels.dart';
+import '../habits/habits_controller.dart';
 import 'reminder_form_sheet.dart';
+import 'reminder_row.dart';
+import 'task_detail_screen.dart';
 import 'task_filter_sheet.dart';
-import 'task_form_sheet.dart';
+import 'task_filters.dart';
+import 'task_form_screen.dart';
+import 'task_history_screen.dart';
+import 'task_labels.dart';
+import 'task_row.dart';
 import 'tasks_controller.dart';
 import 'tasks_format.dart';
 
+/// Tasks, to-dos and reminders, each in a tab of its own.
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key, required this.controller});
+  const TasksScreen({
+    super.key,
+    required this.controller,
+    this.habitsController,
+  });
 
   final TasksController controller;
+
+  /// Its reminders are listed with the repeating ones.
+  final HabitsController? habitsController;
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
 }
 
 class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
-  static const List<FontFeature> _tabularFigures = <FontFeature>[
-    FontFeature.tabularFigures(),
-  ];
+  final TextEditingController _search = TextEditingController();
+  final TextEditingController _newTodo = TextEditingController();
+  bool _isSearching = false;
+  bool _isAdding = false;
+
+  TasksController get _controller => widget.controller;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (!widget.controller.hasLoaded && !widget.controller.isLoading) {
-      widget.controller.load();
+    _loadOnce();
+  }
+
+  @override
+  void didUpdateWidget(covariant TasksScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _loadOnce();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _search.dispose();
+    _newTodo.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      widget.controller.refreshNotificationSync();
+      _controller.refreshNotificationSync();
     }
   }
 
-  @override
-  void didUpdateWidget(covariant TasksScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller &&
-        !widget.controller.hasLoaded &&
-        !widget.controller.isLoading) {
-      widget.controller.load();
+  void _loadOnce() {
+    if (!_controller.hasLoaded && !_controller.isLoading) {
+      _controller.load();
     }
   }
 
-  String _formatTaskSubtitle(TaskItem task) {
-    final parts = <String>[];
-    final parentId = task.parentTaskId;
-    if (parentId != null) {
-      parts.add(widget.controller.taskById(parentId)?.title ?? 'Subtask');
-    }
-    final tag = task.projectTag?.trim();
-    if (tag != null && tag.isNotEmpty) {
-      parts.add(tag);
-    }
-    if (task.isDone) {
-      parts.add('Completed');
-    } else if (task.status == 'archived') {
-      parts.add('Archived');
-    } else {
-      if (task.status == 'in_progress') {
-        parts.add('In progress');
-      }
-      if (task.dueAt != null) {
-        parts.add(formatRelativeDateTime(task.dueAt!));
-      } else if (task.status != 'in_progress') {
-        parts.add(task.status.replaceAll('_', ' '));
-      }
-    }
-    return parts.join(' · ');
+  void _open(Widget page) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  void _openTask(TaskItem task) =>
+      _open(TaskDetailScreen(controller: _controller, task: task));
+
+  void _openFilters() =>
+      showTasksSheet(context, TaskFilterSheet(controller: _controller));
+
+  void _add() => _controller.tab == TasksTab.reminders
+      ? showTasksSheet(context, ReminderFormSheet(controller: _controller))
+      : _open(TaskFormScreen(controller: _controller));
+
+  void _setSearching(bool isSearching) {
+    _search.clear();
+    setState(() => _isSearching = isSearching);
   }
 
-  Future<void> _openCreateModal() {
-    final controller = widget.controller;
-    return showTasksSheet(
-      context,
-      controller.segment == TasksTabSegment.tasks
-          ? TaskFormSheet(controller: controller)
-          : ReminderFormSheet(controller: controller),
-    );
-  }
-
-  Future<void> _deleteTask(TaskItem task) async {
-    if (await confirmDelete(context, kind: 'task', name: task.title)) {
-      await widget.controller.deleteTask(task.id);
-    }
-  }
-
-  Future<void> _deleteReminder(ReminderItem reminder) async {
-    if (await confirmDelete(context, kind: 'reminder', name: reminder.title)) {
-      await widget.controller.deleteReminder(reminder.id);
-    }
-  }
-
-  /// Completes or skips a reminder and, when it repeats, says when it is next.
-  Future<void> _closeOccurrence(
-    Future<ReminderItem?> Function() send,
-    String done,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final updated = await send();
-    if (!mounted ||
-        updated == null ||
-        updated.status != 'scheduled' ||
-        !updated.isRepeating) {
+  Future<void> _addTodo() async {
+    final title = _newTodo.text.trim();
+    if (_isAdding || title.isEmpty) {
       return;
     }
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '$done. Next: ${formatRelativeDateTime(updated.nextTime)}',
-        ),
-      ),
-    );
+    _isAdding = true;
+    final created = await _controller.createTask(title: title, kind: 'todo');
+    _isAdding = false;
+    if (created != null && mounted) {
+      _newTodo.clear();
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
-        final controller = widget.controller;
-        final reminders = controller.reminders;
-
-        return SafeArea(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([_controller, widget.habitsController]),
+    builder: (context, _) {
+      final tab = _controller.tab;
+      final isSearching = _isSearching && tab == TasksTab.tasks;
+      return Scaffold(
+        floatingActionButton: tab == TasksTab.todos || isSearching
+            ? null
+            : FloatingActionButton(
+                key: const Key('tasks_add'),
+                heroTag: null,
+                tooltip: tab == TasksTab.tasks
+                    ? tr('New task', 'Tugas baru')
+                    : tr('New reminder', 'Pengingat baru'),
+                onPressed: _add,
+                child: const Icon(LucideIcons.plus),
+              ),
+        body: SafeArea(
           bottom: false,
           child: RefreshIndicator(
-            color: tokens.brandAccent,
-            onRefresh: controller.load,
-            child: SingleChildScrollView(
+            onRefresh: _controller.load,
+            child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                JarvisSpacing.screenHorizontal,
-                12,
-                JarvisSpacing.screenHorizontal,
-                20,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildHeader(context, tokens, textTheme),
-                  const SizedBox(height: 14),
-                  _buildSegmentedSwitcher(
-                    tokens: tokens,
-                    textTheme: textTheme,
-                    segment: controller.segment,
-                    tasksCount: controller.unarchivedCount,
-                    remindersCount: reminders.length,
-                  ),
-                  if (controller.errorMessage != null) ...[
-                    const SizedBox(height: JarvisSpacing.sectionGap),
-                    _buildErrorBanner(
-                      tokens: tokens,
-                      textTheme: textTheme,
-                      message: controller.errorMessage!,
-                    ),
-                  ],
-                  if (controller.isLoading && !controller.hasLoaded) ...[
-                    const SizedBox(height: 24),
-                    Center(
-                      child: CircularProgressIndicator(
-                        color: tokens.brandAccent,
+              padding: const EdgeInsets.only(bottom: 96),
+              children: [
+                if (isSearching) _buildSearch() else _buildTitle(tab),
+                if (!isSearching) ...[
+                  PageTabs(
+                    tabs: [
+                      (
+                        key: const Key('tasks_tab_tasks'),
+                        label: tr('Tasks', 'Tugas'),
                       ),
-                    ),
-                  ] else if (controller.segment == TasksTabSegment.tasks) ...[
-                    const SizedBox(height: JarvisSpacing.sectionGap),
-                    _buildFilterRow(
-                      tokens: tokens,
-                      textTheme: textTheme,
-                      selected: controller.taskFilter,
-                      overdueCount: controller.overdueCount,
-                    ),
-                    if (controller.activePropertyFilterCount > 0)
-                      _buildActiveFilterNote(tokens, textTheme, controller),
-                    const SizedBox(height: 14),
-                    _buildTasksContent(
-                      tokens: tokens,
-                      textTheme: textTheme,
-                      controller: controller,
-                    ),
-                    if (controller.taskTotal > controller.tasks.length)
-                      _buildTruncatedNote(
-                        const Key('tasks_truncated_note'),
-                        'Showing ${controller.tasks.length} of '
-                        '${controller.taskTotal} tasks.',
-                      ),
-                  ] else ...[
-                    const SizedBox(height: 14),
-                    _buildRemindersContent(
-                      tokens: tokens,
-                      textTheme: textTheme,
-                      controller: controller,
-                    ),
-                    if (controller.reminderTotal > reminders.length)
-                      _buildTruncatedNote(
-                        const Key('reminders_truncated_note'),
-                        'Showing ${reminders.length} of '
-                        '${controller.reminderTotal} reminders.',
-                      ),
-                  ],
-                  if (controller.showNotificationPermissionWarning) ...[
-                    const SizedBox(height: 14),
-                    _buildPermissionWarningBanner(
-                      tokens: tokens,
-                      textTheme: textTheme,
-                      onEnable: controller.requestNotificationPermission,
-                    ),
-                  ] else if (controller.notificationPermissionStatus ==
-                      ReminderNotificationPermissionStatus.granted) ...[
-                    const SizedBox(height: 14),
-                    _buildLocalSyncBanner(
-                      tokens: tokens,
-                      textTheme: textTheme,
-                      syncedCount: controller.syncedAlarmsCount,
-                      upcomingCount: controller.upcomingRemindersCount,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildHeader(
-    BuildContext context,
-    JarvisTokens tokens,
-    TextTheme textTheme,
-  ) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            'Tasks & Reminders',
-            style: textTheme.titleLarge,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const SizedBox(width: 12),
-        FilledButton(
-          key: const Key('tasks_new_button'),
-          onPressed: _openCreateModal,
-          style: FilledButton.styleFrom(
-            backgroundColor: tokens.brandAccent,
-            foregroundColor: tokens.brandOnAccent,
-            minimumSize: const Size(0, 42),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(JarvisRadii.pill),
-            ),
-          ),
-          child: const Text('+ New'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSegmentedSwitcher({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required TasksTabSegment segment,
-    required int tasksCount,
-    required int remindersCount,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: tokens.bgSurfaceRaised,
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _SegmentButton(
-              buttonKey: const Key('tasks_segment_tasks'),
-              label: 'Tasks ($tasksCount)',
-              selected: segment == TasksTabSegment.tasks,
-              tokens: tokens,
-              textTheme: textTheme,
-              onTap: () => widget.controller.setSegment(TasksTabSegment.tasks),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: _SegmentButton(
-              buttonKey: const Key('tasks_segment_reminders'),
-              label: 'Reminders ($remindersCount)',
-              selected: segment == TasksTabSegment.reminders,
-              tokens: tokens,
-              textTheme: textTheme,
-              onTap: () =>
-                  widget.controller.setSegment(TasksTabSegment.reminders),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterRow({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required TaskFilter selected,
-    required int overdueCount,
-  }) {
-    final controller = widget.controller;
-    final activeCount = controller.activePropertyFilterCount;
-    final pills = <(TaskFilter, String, String)>[
-      (TaskFilter.all, 'all', 'All'),
-      (TaskFilter.todo, 'todo', 'Todo'),
-      (TaskFilter.inProgress, 'in_progress', 'In progress'),
-      (TaskFilter.overdue, 'overdue', 'Overdue ($overdueCount)'),
-      (TaskFilter.done, 'done', 'Done'),
-      if (controller.hasArchivedTasks)
-        (TaskFilter.archived, 'archived', 'Archived'),
-    ];
-
-    // Wraps instead of scrolling, so that no filter is hidden off screen.
-    return Wrap(
-      spacing: 6,
-      children: [
-        for (final (filter, key, label) in pills)
-          _FilterPill(
-            buttonKey: Key('tasks_filter_$key'),
-            label: label,
-            selected: selected == filter,
-            isDangerAccent: filter == TaskFilter.overdue && overdueCount > 0,
-            tokens: tokens,
-            textTheme: textTheme,
-            onTap: () => controller.setTaskFilter(filter),
-          ),
-        _FilterPill(
-          buttonKey: const Key('tasks_filter_more'),
-          label: activeCount == 0 ? 'Filter' : 'Filter ($activeCount)',
-          icon: activeCount == 0 ? Icons.tune : Icons.filter_alt,
-          selected: activeCount > 0,
-          tokens: tokens,
-          textTheme: textTheme,
-          onTap: () =>
-              showTasksSheet(context, TaskFilterSheet(controller: controller)),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildActiveFilterNote(
-    JarvisTokens tokens,
-    TextTheme textTheme,
-    TasksController controller,
-  ) {
-    final priority = controller.priorityFilter;
-    final project = controller.projectFilter;
-    final parts = <String>[
-      if (priority != null) 'priority ${priority.toUpperCase()}',
-      if (project != null) 'project $project',
-    ];
-    final isStale =
-        project != null && !controller.projectTags.contains(project);
-
-    return Row(
-      key: const Key('tasks_active_filter_note'),
-      children: [
-        Expanded(
-          child: Text(
-            isStale
-                ? 'No task uses project $project anymore.'
-                : 'Filtered by ${parts.join(', ')}',
-            style: textTheme.bodySmall?.copyWith(
-              color: isStale ? tokens.semanticWarning : tokens.textSecondary,
-            ),
-          ),
-        ),
-        TextButton(
-          key: const Key('tasks_filter_reset'),
-          onPressed: () => controller.setPropertyFilters(),
-          child: const Text('Clear'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTruncatedNote(Key key, String message) {
-    return Padding(
-      padding: const EdgeInsets.only(top: JarvisSpacing.sectionGap),
-      child: Text(
-        message,
-        key: key,
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-    );
-  }
-
-  Widget _buildTasksContent({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required TasksController controller,
-  }) {
-    final visible = controller.filteredTasks;
-    final isUnfiltered =
-        controller.taskFilter == TaskFilter.all &&
-        controller.activePropertyFilterCount == 0;
-    if (visible.isEmpty) {
-      return _buildEmptyCard(
-        tokens: tokens,
-        textTheme: textTheme,
-        icon: Icons.check_circle_outline,
-        title: isUnfiltered ? 'No tasks yet' : 'No matching tasks',
-        subtitle: isUnfiltered
-            ? 'Tap + New to add a task or create one in Chat.'
-            : 'Try another filter or add a new task.',
-      );
-    }
-
-    if (controller.taskFilter == TaskFilter.all) {
-      final overdueTasks = visible.where(isTaskOverdue).toList(growable: false);
-      final activeUpcoming = visible
-          .where((task) => !isTaskOverdue(task))
-          .toList(growable: false);
-
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (overdueTasks.isNotEmpty) ...[
-            Text(
-              'Overdue',
-              style: textTheme.titleSmall?.copyWith(
-                color: tokens.semanticDanger,
-              ),
-            ),
-            const SizedBox(height: 8),
-            _buildTaskGroupCard(
-              tokens: tokens,
-              textTheme: textTheme,
-              tasks: overdueTasks,
-              borderColor: tokens.semanticDangerBorder,
-              controller: controller,
-            ),
-            if (activeUpcoming.isNotEmpty) const SizedBox(height: 16),
-          ],
-          if (activeUpcoming.isNotEmpty) ...[
-            Text(
-              'Active & Upcoming',
-              style: textTheme.titleSmall?.copyWith(
-                color: tokens.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            _buildTaskGroupCard(
-              tokens: tokens,
-              textTheme: textTheme,
-              tasks: activeUpcoming,
-              borderColor: tokens.borderSubtle,
-              controller: controller,
-            ),
-          ],
-        ],
-      );
-    }
-
-    final borderColor = controller.taskFilter == TaskFilter.overdue
-        ? tokens.semanticDangerBorder
-        : tokens.borderSubtle;
-    return _buildTaskGroupCard(
-      tokens: tokens,
-      textTheme: textTheme,
-      tasks: visible,
-      borderColor: borderColor,
-      controller: controller,
-    );
-  }
-
-  Widget _buildTaskGroupCard({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required List<TaskItem> tasks,
-    required Color borderColor,
-    required TasksController controller,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        children: [
-          for (var i = 0; i < tasks.length; i++) ...[
-            _buildTaskRow(
-              tokens: tokens,
-              textTheme: textTheme,
-              task: tasks[i],
-              isBusy: controller.busyTaskIds.contains(tasks[i].id),
-              onToggle: () => controller.toggleTaskDone(tasks[i]),
-              onDelete: () => _deleteTask(tasks[i]),
-              onOpen: () => showTasksSheet(
-                context,
-                TaskFormSheet(controller: controller, task: tasks[i]),
-              ),
-            ),
-            if (i < tasks.length - 1)
-              Divider(height: 1, thickness: 1, color: tokens.borderSubtle),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTaskRow({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required TaskItem task,
-    required bool isBusy,
-    required VoidCallback onToggle,
-    required VoidCallback onDelete,
-    required VoidCallback onOpen,
-  }) {
-    final isDone = task.isDone;
-    final isOverdue = isTaskOverdue(task);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: JarvisSpacing.minTouchTarget,
-            height: JarvisSpacing.minTouchTarget,
-            child: InkWell(
-              key: Key('tasks_checkbox_${task.id}'),
-              borderRadius: BorderRadius.circular(JarvisRadii.button),
-              onTap: isBusy ? null : onToggle,
-              child: Center(
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: isDone ? tokens.semanticSuccess : Colors.transparent,
-                    borderRadius: BorderRadius.circular(JarvisRadii.checkbox),
-                    border: Border.all(
-                      color: isDone
-                          ? tokens.semanticSuccess
-                          : isOverdue
-                          ? tokens.semanticDanger
-                          : tokens.borderStrong,
-                      width: 1.6,
-                    ),
-                  ),
-                  child: isDone
-                      ? Icon(Icons.check, size: 16, color: tokens.brandOnAccent)
-                      : null,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Semantics(
-              button: true,
-              hint: 'Opens the task editor',
-              child: InkWell(
-                key: Key('tasks_row_${task.id}'),
-                borderRadius: BorderRadius.circular(JarvisRadii.button),
-                onTap: onOpen,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: JarvisSpacing.minTouchTarget,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              task.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodyLarge?.copyWith(
-                                color: isDone
-                                    ? tokens.textMuted
-                                    : tokens.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _formatTaskSubtitle(task),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodySmall?.copyWith(
-                                color: isOverdue
-                                    ? tokens.semanticDanger
-                                    : isDone
-                                    ? tokens.textMuted
-                                    : tokens.textSecondary,
-                                fontFeatures: _tabularFigures,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _buildPriorityTag(
-                        tokens: tokens,
-                        textTheme: textTheme,
-                        task: task,
+                      (key: const Key('tasks_tab_todos'), label: 'To-do'),
+                      (
+                        key: const Key('tasks_tab_reminders'),
+                        label: tr('Reminders', 'Pengingat'),
                       ),
                     ],
+                    selected: tab.index,
+                    onSelect: (index) =>
+                        _controller.setTab(TasksTab.values[index]),
                   ),
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            key: Key('tasks_delete_${task.id}'),
-            onPressed: isBusy ? null : onDelete,
-            tooltip: 'Delete task',
-            constraints: const BoxConstraints(
-              minWidth: JarvisSpacing.minTouchTarget,
-              minHeight: JarvisSpacing.minTouchTarget,
-            ),
-            icon: Icon(Icons.delete_outline, size: 18, color: tokens.textMuted),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPriorityTag({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required TaskItem task,
-  }) {
-    if (task.isDone) {
-      return Text(
-        'DONE',
-        style: textTheme.labelSmall?.copyWith(color: tokens.semanticSuccess),
-      );
-    }
-
-    final normalized = task.priority.toLowerCase();
-    if (normalized == 'urgent') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: tokens.semanticDangerSurface,
-          borderRadius: BorderRadius.circular(JarvisRadii.badge),
-          border: Border.all(color: tokens.semanticDangerBorder),
-        ),
-        child: Text(
-          'URGENT',
-          style: textTheme.labelSmall?.copyWith(color: tokens.semanticDanger),
-        ),
-      );
-    }
-
-    final (label, color) = switch (normalized) {
-      'high' => ('HIGH', tokens.semanticWarning),
-      'medium' => ('MED', tokens.textSecondary),
-      _ => ('LOW', tokens.textMuted),
-    };
-    return Text(label, style: textTheme.labelSmall?.copyWith(color: color));
-  }
-
-  Widget _buildRemindersContent({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required TasksController controller,
-  }) {
-    final reminders = controller.reminders;
-    if (reminders.isEmpty) {
-      return _buildEmptyCard(
-        tokens: tokens,
-        textTheme: textTheme,
-        icon: Icons.notifications_none_outlined,
-        title: 'No reminders yet',
-        subtitle: 'Tap + New to schedule a local Android alarm.',
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < reminders.length; i++) ...[
-          _buildReminderCard(
-            tokens: tokens,
-            textTheme: textTheme,
-            reminder: reminders[i],
-            isBusy: controller.busyReminderIds.contains(reminders[i].id),
-            onDismiss: () => _closeOccurrence(
-              () => controller.dismissReminder(reminders[i]),
-              'Skipped',
-            ),
-            onComplete: () => _closeOccurrence(
-              () => controller.completeReminder(reminders[i]),
-              'Completed',
-            ),
-            onDelete: () => _deleteReminder(reminders[i]),
-            onOpen: () => showTasksSheet(
-              context,
-              ReminderFormSheet(controller: controller, reminder: reminders[i]),
-            ),
-          ),
-          if (i < reminders.length - 1) const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildReminderCard({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required ReminderItem reminder,
-    required bool isBusy,
-    required VoidCallback onDismiss,
-    required VoidCallback onComplete,
-    required VoidCallback onDelete,
-    required VoidCallback onOpen,
-  }) {
-    final isScheduled = reminder.status == 'scheduled';
-    final isRepeating = isScheduled && reminder.isRepeating;
-    final isMissed = reminder.isMissed;
-    final actions = <(String, String, VoidCallback)>[
-      if (!isRepeating) ...[
-        ('reminder_complete', 'Complete', onComplete),
-        ('reminder_dismiss', 'Dismiss', onDismiss),
-      ] else if (isMissed)
-        ('reminder_complete', 'Complete', onComplete)
-      else
-        ('reminder_skip', 'Skip next', onDismiss),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  hint: 'Opens the reminder editor',
-                  child: InkWell(
-                    key: Key('reminder_row_${reminder.id}'),
-                    borderRadius: BorderRadius.circular(JarvisRadii.button),
-                    onTap: onOpen,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minHeight: JarvisSpacing.minTouchTarget,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: isScheduled
-                                  ? tokens.brandAccentContainer
-                                  : tokens.bgSurfaceRaised,
-                              borderRadius: BorderRadius.circular(
-                                JarvisRadii.button,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.notifications_none_outlined,
-                              size: 20,
-                              color: isScheduled
-                                  ? tokens.brandOnAccentContainer
-                                  : tokens.textMuted,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  reminder.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.bodyLarge?.copyWith(
-                                    color: isScheduled
-                                        ? tokens.textPrimary
-                                        : tokens.textMuted,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${formatRelativeDateTime(reminder.nextTime)} · '
-                                  '${isRepeating ? formatRepeat(reminder.recurrenceRule!) : reminder.status}',
-                                  maxLines: isRepeating ? 2 : 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: tokens.textSecondary,
-                                    fontFeatures: _tabularFigures,
-                                  ),
-                                ),
-                                if (isMissed)
-                                  Text(
-                                    'Due since ${formatRelativeDateTime(reminder.remindAt)}',
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: tokens.semanticWarning,
-                                      fontFeatures: _tabularFigures,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                key: Key('reminder_delete_${reminder.id}'),
-                onPressed: isBusy ? null : onDelete,
-                tooltip: 'Delete reminder',
-                constraints: const BoxConstraints(
-                  minWidth: 44,
-                  minHeight: JarvisSpacing.minTouchTarget,
-                ),
-                icon: Icon(
-                  Icons.delete_outline,
-                  size: 20,
-                  color: tokens.textMuted,
-                ),
-              ),
-            ],
-          ),
-          if (isScheduled) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: JarvisSpacing.buttonGap,
-              children: [
-                for (final (key, label, onPressed) in actions)
-                  OutlinedButton(
-                    key: Key('${key}_${reminder.id}'),
-                    onPressed: isBusy ? null : onPressed,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                    ),
-                    child: Text(label),
+                  if (tab == TasksTab.tasks)
+                    _buildFilters()
+                  else
+                    const SizedBox(height: 12),
+                ],
+                for (final card in _buildCards(tab, isSearching))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: card,
                   ),
               ],
             ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _buildTitle(TasksTab tab) => PageTitle(
+    tr('Tasks', 'Tugas'),
+    actions: [
+      if (tab == TasksTab.tasks)
+        IconButton(
+          key: const Key('tasks_search'),
+          tooltip: tr('Search', 'Cari'),
+          onPressed: () => _setSearching(true),
+          icon: const Icon(LucideIcons.search),
+        )
+      else
+        IconButton(
+          key: const Key('tasks_history'),
+          tooltip: tr('History', 'Riwayat'),
+          onPressed: () => _open(
+            TaskHistoryScreen(
+              controller: _controller,
+              showsReminders: tab == TasksTab.reminders,
+            ),
+          ),
+          icon: const Icon(LucideIcons.history),
+        ),
+    ],
+  );
+
+  Widget _buildSearch() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+    child: TextField(
+      key: const Key('tasks_search_field'),
+      controller: _search,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: tr('Search all tasks', 'Cari di semua tugas'),
+        prefixIcon: const Icon(LucideIcons.search, size: 20),
+        suffixIcon: IconButton(
+          key: const Key('tasks_search_close'),
+          tooltip: tr('Close', 'Tutup'),
+          onPressed: () => _setSearching(false),
+          icon: const Icon(LucideIcons.x),
+        ),
+      ),
+      onChanged: (_) => setState(() {}),
+    ),
+  );
+
+  Widget _buildFilters() {
+    final filters = _controller.filters;
+    final courses = filters.courses;
+    final pills = [
+      (
+        key: 'status',
+        label: filters.showsEveryStatus
+            ? tr('Every status', 'Semua status')
+            : filters.showsOpenOnly
+            ? tr('Unfinished', 'Belum selesai')
+            : taskStatuses
+                  .where(filters.statuses.contains)
+                  .map(taskStatusLabel)
+                  .join(', '),
+        isActive: !filters.showsEveryStatus,
+      ),
+      if (courses.isNotEmpty || _controller.courses.isNotEmpty)
+        (
+          key: 'course',
+          label: switch (courses.length) {
+            0 => tr('Course', 'Mata kuliah'),
+            1 => courses.single,
+            final count => tr('$count courses', '$count mata kuliah'),
+          },
+          isActive: courses.isNotEmpty,
+        ),
+      (
+        key: 'given',
+        label: filters.given == GivenRange.any
+            ? tr('Given', 'Diberikan')
+            : givenRangeLabel(filters),
+        isActive: filters.given != GivenRange.any,
+      ),
+      (
+        key: 'sort',
+        label: switch (filters.sort) {
+          TaskSort.due => tr('Sort: deadline', 'Urut: tenggat'),
+          TaskSort.given => tr('Sort: date given', 'Urut: diberikan'),
+          TaskSort.course => tr('Sort: course', 'Urut: mata kuliah'),
+        },
+        isActive: false,
+      ),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      child: Row(
+        children: [
+          for (final (index, pill) in pills.indexed) ...[
+            if (index > 0) const SizedBox(width: 8),
+            MenuPill(
+              key: Key('tasks_filter_${pill.key}'),
+              label: pill.label,
+              isActive: pill.isActive,
+              onTap: _openFilters,
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildPermissionWarningBanner({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required VoidCallback onEnable,
-  }) {
-    return Container(
-      key: const Key('reminder_permission_banner'),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: tokens.semanticWarningSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.banner),
-        border: Border.all(color: tokens.semanticWarningBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  List<Widget> _buildCards(TasksTab tab, bool isSearching) {
+    final error = _controller.errorMessage;
+    final hasData =
+        _controller.tasks.isNotEmpty || _controller.reminders.isNotEmpty;
+    return [
+      if (error != null)
+        NoticeCard(
+          icon: LucideIcons.circleAlert,
+          hue: JarvisHue.red,
+          title: tr('Something went wrong', 'Ada yang gagal'),
+          subtitle: error,
+          action: tr('Try again', 'Coba lagi'),
+          actionKey: const Key('tasks_retry'),
+          onAction: _controller.load,
+        ),
+      if (!_controller.hasLoaded)
+        const Padding(
+          padding: EdgeInsets.all(32),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (error == null || hasData)
+        ...switch (tab) {
+          _ when isSearching => _buildResults(),
+          TasksTab.tasks => _buildTasks(),
+          TasksTab.todos => _buildTodos(),
+          TasksTab.reminders => _buildReminders(),
+        },
+    ];
+  }
+
+  TaskRow _buildTask(TaskItem task) => TaskRow(
+    key: Key('task_${task.id}'),
+    controller: _controller,
+    task: task,
+    onTap: () => _openTask(task),
+  );
+
+  List<Widget> _buildResults() {
+    final text = _search.text.trim();
+    if (text.isEmpty) {
+      return [
+        EmptyText(
+          tr(
+            'Finds titles, notes and courses, also of finished tasks.',
+            'Mencari judul, catatan, dan mata kuliah, juga pada tugas yang '
+                'sudah selesai.',
+          ),
+        ),
+      ];
+    }
+    final found = _controller.searchTasks(text);
+    return [
+      if (found.isEmpty)
+        EmptyText(
+          tr('No task with “$text”.', 'Tidak ada tugas dengan “$text”.'),
+        )
+      else
+        AppCard(
+          dividerIndent: 41,
+          children: [for (final task in found) _buildTask(task)],
+        ),
+    ];
+  }
+
+  List<Widget> _buildTasks() {
+    final groups = _controller.taskGroups;
+    final loaded = _controller.tasks.length;
+    final filters = _controller.filters;
+    final isFiltered =
+        !filters.showsOpenOnly ||
+        filters.courses.isNotEmpty ||
+        filters.given != GivenRange.any;
+    return [
+      for (final group in groups)
+        AppCard(
+          title: group.title,
+          trailing: MutedText('${group.tasks.length}'),
+          dividerIndent: 41,
+          children: [for (final task in group.tasks) _buildTask(task)],
+        ),
+      if (groups.isEmpty)
+        if (isFiltered)
+          NoticeCard(
+            icon: LucideIcons.listFilter,
+            hue: JarvisHue.blue,
+            title: tr('No task fits the filter', 'Tidak ada yang cocok'),
+            action: tr('Reset', 'Atur ulang'),
+            actionKey: const Key('tasks_filter_reset'),
+            onAction: () => _controller.setFilters(const TaskFilters()),
+          )
+        else
+          AppCard(
+            title: tr('No open task', 'Tidak ada tugas'),
             children: [
-              Icon(
-                Icons.notifications_off_outlined,
-                size: 20,
-                color: tokens.semanticWarning,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Notifications are turned off',
-                      style: textTheme.titleSmall?.copyWith(
-                        color: tokens.semanticWarning,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Enable notification permission so scheduled reminders can alert you on this device.',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textPrimary,
-                      ),
-                    ),
-                  ],
+              EmptyText(
+                tr(
+                  'Write down a task with the plus button.',
+                  'Catat tugas dengan tombol tambah.',
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton(
-              key: const Key('reminder_permission_enable_button'),
-              onPressed: onEnable,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: tokens.semanticWarning,
-                side: BorderSide(color: tokens.semanticWarningBorder),
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-              ),
-              child: const Text('Enable notifications'),
-            ),
+      if (_controller.taskTotal > loaded)
+        Text(
+          tr(
+            'Showing $loaded of ${_controller.taskTotal} tasks.',
+            'Menampilkan $loaded dari ${_controller.taskTotal} tugas.',
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLocalSyncBanner({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required int syncedCount,
-    required int upcomingCount,
-  }) {
-    final hasFailures = syncedCount < upcomingCount;
-    final reminderWord = syncedCount == 1 ? 'reminder' : 'reminders';
-    final message = hasFailures
-        ? 'Only $syncedCount of $upcomingCount upcoming reminders could be scheduled on this device.'
-        : '$syncedCount scheduled $reminderWord synced to Android local alarms.';
-    final foreground = hasFailures
-        ? tokens.semanticWarning
-        : tokens.semanticSuccess;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: hasFailures
-            ? tokens.semanticWarningSurface
-            : tokens.semanticSuccessSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.banner),
-        border: Border.all(
-          color: hasFailures
-              ? tokens.semanticWarningBorder
-              : tokens.semanticSuccessBorder,
+          key: const Key('tasks_truncated_note'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
         ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            hasFailures
-                ? Icons.notifications_off_outlined
-                : Icons.notifications_none_outlined,
-            size: 20,
-            color: foreground,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: textTheme.bodySmall?.copyWith(
-                color: foreground,
-                fontWeight: FontWeight.w500,
-                fontFeatures: _tabularFigures,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    ];
   }
 
-  Widget _buildErrorBanner({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required String message,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: tokens.semanticDangerSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.banner),
-        border: Border.all(color: tokens.semanticDangerBorder),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline, size: 18, color: tokens.semanticDanger),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: textTheme.bodySmall?.copyWith(
-                color: tokens.semanticDanger,
-              ),
-            ),
+  Widget _buildTodoCard(
+    String title,
+    List<TaskItem> todos, {
+    required Widget? trailing,
+    required String empty,
+  }) => AppCard(
+    title: title,
+    trailing: trailing,
+    dividerIndent: 41,
+    children: [
+      if (todos.isEmpty)
+        EmptyText(empty)
+      else
+        for (final todo in todos)
+          TodoRow(
+            key: Key('todo_${todo.id}'),
+            controller: _controller,
+            task: todo,
+            onTap: () =>
+                _open(TaskFormScreen(controller: _controller, task: todo)),
           ),
-          TextButton(
-            onPressed: widget.controller.load,
-            child: const Text('Retry'),
-          ),
-        ],
-      ),
-    );
-  }
+    ],
+  );
 
-  Widget _buildEmptyCard({
-    required JarvisTokens tokens,
-    required TextTheme textTheme,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 28, color: tokens.textMuted),
-          const SizedBox(height: 10),
-          Text(title, style: textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    required this.buttonKey,
-    required this.label,
-    required this.selected,
-    required this.tokens,
-    required this.textTheme,
-    required this.onTap,
-  });
-
-  final Key buttonKey;
-  final String label;
-  final bool selected;
-  final JarvisTokens tokens;
-  final TextTheme textTheme;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      key: buttonKey,
-      borderRadius: BorderRadius.circular(JarvisRadii.button),
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? tokens.bgSurface : Colors.transparent,
-          borderRadius: BorderRadius.circular(JarvisRadii.button),
-          border: selected ? Border.all(color: tokens.borderStrong) : null,
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.labelLarge?.copyWith(
-            color: selected ? tokens.textPrimary : tokens.textSecondary,
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+  List<Widget> _buildTodos() {
+    final today = _controller.todosOf('todo');
+    final someday = _controller.todosOf('someday');
+    final done = today.where((todo) => todo.isDone).length;
+    return [
+      Material(
+        color: context.jarvis.bgSurface,
+        borderRadius: BorderRadius.circular(26),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: AddField(
+            fieldKey: const Key('todo_new_field'),
+            buttonKey: const Key('todo_add'),
+            controller: _newTodo,
+            hint: tr('Write a to-do', 'Tulis to-do'),
+            onAdd: _addTodo,
+            isFilled: true,
           ),
         ),
       ),
-    );
+      _buildTodoCard(
+        tr('Today', 'Hari ini'),
+        today,
+        trailing: today.isEmpty
+            ? null
+            : MutedText(formatDone(done, today.length)),
+        empty: tr('Nothing left for today.', 'Tidak ada lagi untuk hari ini.'),
+      ),
+      _buildTodoCard(
+        tr('Someday', 'Lain kali'),
+        someday,
+        trailing: someday.isEmpty ? null : MutedText('${someday.length}'),
+        empty: tr(
+          'Open a to-do to move it here.',
+          'Buka sebuah to-do untuk memindahkannya ke sini.',
+        ),
+      ),
+    ];
   }
-}
 
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
-    required this.buttonKey,
-    required this.label,
-    required this.selected,
-    required this.tokens,
-    required this.textTheme,
-    required this.onTap,
-    this.isDangerAccent = false,
-    this.icon,
-  });
-
-  final Key buttonKey;
-  final String label;
-  final bool selected;
-  final bool isDangerAccent;
-  final IconData? icon;
-  final JarvisTokens tokens;
-  final TextTheme textTheme;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color backgroundColor;
-    final Color borderColor;
-    final Color textColor;
-
-    if (selected && isDangerAccent) {
-      backgroundColor = tokens.semanticDangerSurface;
-      borderColor = tokens.semanticDanger;
-      textColor = tokens.semanticDanger;
-    } else if (selected) {
-      backgroundColor = tokens.brandAccentContainer;
-      borderColor = tokens.brandAccent;
-      textColor = tokens.brandOnAccentContainer;
-    } else if (isDangerAccent) {
-      backgroundColor = tokens.semanticDangerSurface;
-      borderColor = tokens.semanticDangerBorder;
-      textColor = tokens.semanticDanger;
-    } else {
-      backgroundColor = tokens.bgSurface;
-      borderColor = tokens.borderSubtle;
-      textColor = tokens.textSecondary;
+  List<Widget> _buildReminders() {
+    final now = DateTime.now();
+    final rung = <ReminderItem>[];
+    final today = <ReminderItem>[];
+    final tomorrow = <ReminderItem>[];
+    final later = <ReminderItem>[];
+    final repeating = <ReminderItem>[];
+    for (final reminder in _controller.currentReminders) {
+      final days = daysBetween(now, reminder.nextTime.toLocal());
+      final group = reminder.isRepeating
+          ? repeating
+          : !reminder.remindAt.isAfter(now)
+          ? rung
+          : days == 0
+          ? today
+          : days == 1
+          ? tomorrow
+          : later;
+      group.add(reminder);
     }
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: InkWell(
-        key: buttonKey,
-        borderRadius: BorderRadius.circular(JarvisRadii.button),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minWidth: JarvisSpacing.minTouchTarget,
-            minHeight: JarvisSpacing.minTouchTarget,
+    final habits = [
+      for (final habit in widget.habitsController?.habits ?? <HabitItem>[])
+        if (habit.remindTime != null) habit,
+    ];
+    final groups = [
+      (tr('Already rang', 'Sudah berbunyi'), rung),
+      (tr('Today', 'Hari ini'), today),
+      (tr('Tomorrow', 'Besok'), tomorrow),
+      (tr('Later', 'Nanti'), later),
+    ];
+    final synced = _controller.syncedAlarmsCount;
+    final upcoming = _controller.upcomingRemindersCount;
+    final loaded = _controller.reminders.length;
+    return [
+      if (_controller.showNotificationPermissionWarning)
+        NoticeCard(
+          key: const Key('reminder_permission_banner'),
+          icon: LucideIcons.bellOff,
+          hue: JarvisHue.orange,
+          title: tr('Notifications are off', 'Notifikasi belum diizinkan'),
+          subtitle: tr(
+            'Reminders cannot ring yet',
+            'Pengingat belum bisa berbunyi',
           ),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 36),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: backgroundColor,
-                borderRadius: BorderRadius.circular(JarvisRadii.button),
-                border: Border.all(color: borderColor),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 16, color: textColor),
-                    const SizedBox(width: 4),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.labelMedium?.copyWith(
-                        color: textColor,
-                        fontFeatures: const <FontFeature>[
-                          FontFeature.tabularFigures(),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+          action: tr('Allow', 'Izinkan'),
+          actionKey: const Key('reminder_permission_enable_button'),
+          onAction: _controller.requestNotificationPermission,
+        )
+      else if (synced < upcoming)
+        NoticeCard(
+          icon: LucideIcons.bellOff,
+          hue: JarvisHue.orange,
+          title: tr('Not every reminder is set', 'Belum semua terpasang'),
+          subtitle: tr(
+            '$synced of $upcoming reminders are set on this phone',
+            '$synced dari $upcoming pengingat terpasang di HP ini',
+          ),
+        ),
+      for (final (title, reminders) in groups)
+        if (reminders.isNotEmpty)
+          AppCard(
+            title: title,
+            dividerIndent: 54,
+            children: [
+              for (final reminder in reminders)
+                ReminderRow(
+                  controller: _controller,
+                  reminder: reminder,
+                  showsDay: reminders != tomorrow,
+                ),
+            ],
+          ),
+      if (repeating.isNotEmpty || habits.isNotEmpty)
+        AppCard(
+          title: tr('Repeating', 'Berulang'),
+          dividerIndent: 54,
+          children: [
+            for (final reminder in repeating)
+              ReminderRow(controller: _controller, reminder: reminder),
+            for (final habit in habits) _buildHabit(habit),
+          ],
+        ),
+      if (_controller.currentReminders.isEmpty && habits.isEmpty)
+        AppCard(
+          title: tr('No reminders', 'Tidak ada pengingat'),
+          children: [
+            EmptyText(
+              tr(
+                'Set one with the plus button, or ask JARVIS.',
+                'Buat dengan tombol tambah, atau minta ke JARVIS.',
               ),
             ),
+          ],
+        ),
+      if (_controller.reminderTotal > loaded)
+        Text(
+          tr(
+            'Showing $loaded of ${_controller.reminderTotal} reminders.',
+            'Menampilkan $loaded dari ${_controller.reminderTotal} pengingat.',
           ),
+          key: const Key('reminders_truncated_note'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+    ];
+  }
+
+  Widget _buildHabit(HabitItem habit) {
+    final icon = habitIconOf(habit.icon);
+    return AppRow(
+      key: Key('reminder_habit_${habit.id}'),
+      minHeight: 60,
+      leading: IconBubble(icon.icon, icon.hue),
+      title: habit.name,
+      subtitle:
+          '${tr('Habit', 'Kebiasaan')}, '
+          '${habit.weekdays.length == 7 ? tr('every day', 'setiap hari') : formatWeekdays(habit.weekdays)}',
+      trailing: MutedText(formatRemindTime(habit.remindTime!)),
+      onTap: () => _open(
+        HabitDetailScreen(
+          controller: widget.habitsController!,
+          habitId: habit.id,
         ),
       ),
     );

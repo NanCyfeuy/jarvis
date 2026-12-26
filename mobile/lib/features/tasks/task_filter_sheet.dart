@@ -1,10 +1,34 @@
 import 'package:flutter/material.dart';
 
-import 'task_form_sheet.dart';
+import '../../core/l10n.dart';
+import '../../shared/widgets/app_ui.dart';
+import 'task_filters.dart';
+import 'task_labels.dart';
 import 'tasks_controller.dart';
 import 'tasks_format.dart';
 
-/// Chooses the priority and project filters that combine with the pills.
+String taskSortLabel(TaskSort sort) => switch (sort) {
+  TaskSort.due => tr('Nearest deadline', 'Tenggat terdekat'),
+  TaskSort.given => tr('Newest given', 'Baru diberikan'),
+  TaskSort.course => tr('Course', 'Mata kuliah'),
+};
+
+String givenRangeLabel(TaskFilters filters) {
+  final from = filters.from;
+  final to = filters.to;
+  return switch (filters.given) {
+    GivenRange.any => tr('Any time', 'Kapan saja'),
+    GivenRange.last30Days => tr('Last 30 days', '30 hari terakhir'),
+    GivenRange.semester => tr('This semester', 'Semester ini'),
+    GivenRange.custom when from != null && to != null =>
+      from == to
+          ? formatShortDay(from)
+          : '${formatShortDay(from)} – ${formatShortDay(to)}',
+    GivenRange.custom => tr('Choose dates', 'Pilih tanggal'),
+  };
+}
+
+/// Chooses which tasks the list shows, and in which order.
 class TaskFilterSheet extends StatefulWidget {
   const TaskFilterSheet({super.key, required this.controller});
 
@@ -15,68 +39,126 @@ class TaskFilterSheet extends StatefulWidget {
 }
 
 class _TaskFilterSheetState extends State<TaskFilterSheet> {
-  late String? _priority = widget.controller.priorityFilter;
-  late String? _project = widget.controller.projectFilter;
+  late TaskFilters _filters = widget.controller.filters;
+
+  void _set(TaskFilters filters) => setState(() => _filters = filters);
+
+  Set<String> _toggled(Set<String> names, String name) =>
+      names.contains(name) ? names.difference({name}) : {...names, name};
+
+  Future<void> _pickGiven() async {
+    final now = DateTime.now();
+    final from = _filters.from;
+    final to = _filters.to;
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 10),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      initialDateRange: from == null || to == null
+          ? null
+          : DateTimeRange(start: from, end: to),
+    );
+    if (picked != null && mounted) {
+      _set(
+        _filters.withGiven(
+          GivenRange.custom,
+          from: picked.start,
+          to: picked.end,
+        ),
+      );
+    }
+  }
+
+  void _apply() {
+    widget.controller.setFilters(_filters);
+    Navigator.of(context).pop();
+  }
+
+  Widget _buildPills(List<Widget> pills) =>
+      Wrap(spacing: 8, runSpacing: 8, children: pills);
 
   @override
   Widget build(BuildContext context) {
-    // A selected tag stays listed after its last task is gone, to deselect it.
-    final tags = <String>{...widget.controller.projectTags, ?_project};
-
+    // A chosen course stays in reach when no task uses it any more.
+    final courses = {...widget.controller.courses, ..._filters.courses};
     return TasksSheetBody(
+      footer: Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: MainButton(
+          key: const Key('filter_apply'),
+          label: tr('Apply', 'Terapkan'),
+          onPressed: _apply,
+        ),
+      ),
       children: [
-        Text('Filter Tasks', style: Theme.of(context).textTheme.titleMedium),
-        const SheetSectionLabel('Priority'),
+        // Very large text moves the button to its own line.
         Wrap(
-          spacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            for (final priority in kTaskPriorities)
-              FilterChip(
-                key: Key('tasks_filter_priority_$priority'),
-                label: Text(priority.toUpperCase()),
-                selected: _priority == priority,
-                onSelected: (selected) =>
-                    setState(() => _priority = selected ? priority : null),
-              ),
+            Text(
+              tr('Filter tasks', 'Filter tugas'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            TextButton(
+              key: const Key('filter_reset'),
+              onPressed: () => _set(const TaskFilters()),
+              child: Text(tr('Reset', 'Atur ulang')),
+            ),
           ],
         ),
-        if (tags.isNotEmpty) ...[
-          const SheetSectionLabel('Project'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final tag in tags)
-                FilterChip(
-                  key: Key('tasks_filter_project_$tag'),
-                  label: Text(tag, overflow: TextOverflow.ellipsis),
-                  selected: _project == tag,
-                  onSelected: (selected) =>
-                      setState(() => _project = selected ? tag : null),
+        SheetSectionLabel(tr('Status', 'Status')),
+        _buildPills([
+          for (final status in taskStatuses)
+            ChoicePill(
+              key: Key('filter_status_$status'),
+              label: taskStatusLabel(status),
+              isSelected: _filters.statuses.contains(status),
+              onTap: () => _set(
+                _filters.copyWith(statuses: _toggled(_filters.statuses, status)),
+              ),
+            ),
+        ]),
+        if (courses.isNotEmpty) ...[
+          SheetSectionLabel(tr('Course', 'Mata kuliah')),
+          _buildPills([
+            for (final course in courses)
+              ChoicePill(
+                key: Key('filter_course_$course'),
+                label: course,
+                isSelected: _filters.courses.contains(course),
+                onTap: () => _set(
+                  _filters.copyWith(courses: _toggled(_filters.courses, course)),
                 ),
-            ],
-          ),
+              ),
+          ]),
         ],
-        const SizedBox(height: 18),
-        FilledButton(
-          key: const Key('tasks_filter_apply'),
-          onPressed: () {
-            widget.controller.setPropertyFilters(
-              priority: _priority,
-              projectTag: _project,
-            );
-            closeSheet(context);
-          },
-          child: const Text('Apply'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          key: const Key('tasks_filter_clear'),
-          onPressed: () {
-            widget.controller.setPropertyFilters();
-            closeSheet(context);
-          },
-          child: const Text('Clear filters'),
-        ),
+        SheetSectionLabel(tr('Date given', 'Tanggal diberikan')),
+        _buildPills([
+          for (final range in GivenRange.values)
+            ChoicePill(
+              key: Key('filter_given_${range.name}'),
+              label: givenRangeLabel(
+                range == _filters.given
+                    ? _filters
+                    : const TaskFilters().withGiven(range),
+              ),
+              isSelected: range == _filters.given,
+              onTap: range == GivenRange.custom
+                  ? _pickGiven
+                  : () => _set(_filters.withGiven(range)),
+            ),
+        ]),
+        SheetSectionLabel(tr('Sort by', 'Urutkan')),
+        _buildPills([
+          for (final sort in TaskSort.values)
+            ChoicePill(
+              key: Key('filter_sort_${sort.name}'),
+              label: taskSortLabel(sort),
+              isSelected: sort == _filters.sort,
+              onTap: () => _set(_filters.copyWith(sort: sort)),
+            ),
+        ]),
       ],
     );
   }

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
-import '../finance/recurring_screen.dart' show formatRecurrence;
 
 String formatLocalDateTime(DateTime dt) {
   final local = dt.toLocal();
@@ -13,41 +13,41 @@ String formatLocalDateTime(DateTime dt) {
   return '${local.year}-$month-$day $hh:$mm';
 }
 
-/// Like [formatLocalDateTime], with the near days spelled out.
-String formatRelativeDateTime(DateTime dt) {
-  final local = dt.toLocal();
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final targetDay = DateTime(local.year, local.month, local.day);
-  final diffDays = targetDay.difference(today).inDays;
-  final time = formatLocalDateTime(local).substring(11);
-  return switch (diffDays) {
-    0 => 'Today $time',
-    1 => 'Tomorrow $time',
-    -1 => 'Yesterday $time',
-    _ => formatLocalDateTime(local),
-  };
-}
+/// Such as `Today 16:30` or `Mon 28 Dec 09:00`.
+String formatRelativeDateTime(DateTime dt) =>
+    '${formatDay(dt.toLocal())} ${formatTime(dt)}';
 
-/// Label of a reminder rule, e.g. `Weekly` or `Every 3 days`.
+/// Label of a reminder rule, e.g. `Every week` or `Every 3 days`.
 String formatRepeat(String rule) {
   final repeat = ReminderItem.parseRepeat(rule);
-  return repeat == null
-      ? rule
-      : formatRecurrence(repeat.frequency, repeat.interval);
+  if (repeat == null) {
+    return rule;
+  }
+  final (:frequency, :interval) = repeat;
+  final unit = switch (frequency) {
+    'daily' => tr('day', 'hari'),
+    'weekly' => tr('week', 'minggu'),
+    _ => tr('month', 'bulan'),
+  };
+  return interval == 1
+      ? tr('Every $unit', 'Setiap $unit')
+      : tr('Every $interval ${unit}s', 'Setiap $interval $unit');
 }
 
-/// Date picker followed by time picker; null when either one is cancelled.
+/// Date picker followed by time picker; null when either one is cancelled. They
+/// start at [current], else at [proposed], else an hour from now.
 Future<DateTime?> pickLocalDateTime(
   BuildContext context, {
   required DateTime? current,
   required Duration pastRange,
+  DateTime? proposed,
 }) async {
   final now = DateTime.now();
   final firstDate = now.subtract(pastRange);
   final lastDate = now.add(const Duration(days: 365 * 5));
   // An hour from now can be tomorrow, so date and time come from one value.
-  final wanted = current?.toLocal() ?? now.add(const Duration(hours: 1));
+  final wanted =
+      current?.toLocal() ?? proposed ?? now.add(const Duration(hours: 1));
   final initialDate = wanted.isBefore(firstDate)
       ? firstDate
       : (wanted.isAfter(lastDate) ? lastDate : wanted);
@@ -71,17 +71,16 @@ Future<DateTime?> pickLocalDateTime(
   return DateTime(date.year, date.month, date.day, time.hour, time.minute);
 }
 
+/// A short screen, such as a phone on its side, has no room for the handle.
+bool _hasHandle(BuildContext context) =>
+    MediaQuery.sizeOf(context).height >= 480;
+
 Future<void> showTasksSheet(BuildContext context, Widget child) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: context.jarvis.bgSurface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(JarvisRadii.card),
-      ),
-    ),
+    showDragHandle: _hasHandle(context),
     builder: (_) => child,
   );
 }
@@ -113,9 +112,9 @@ class TasksSheetBody extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        JarvisSpacing.topBarHorizontal,
-        20,
-        JarvisSpacing.topBarHorizontal,
+        16,
+        _hasHandle(context) ? 0 : 16,
+        16,
         MediaQuery.of(context).viewInsets.bottom + 20,
       ),
       child: footer == null

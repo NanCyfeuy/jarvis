@@ -167,6 +167,21 @@ async def get_task_detail(db: AsyncSession, user_id: str, task_id: str) -> TaskD
     return detail
 
 
+async def _move_reminders(db: AsyncSession, task: Task) -> None:
+    """Finish the coming reminders of a finished task, and set them again when it reopens."""
+    is_done = task.status == "done"
+    before, after = ("scheduled", "completed") if is_done else ("completed", "scheduled")
+    conditions = [
+        Reminder.task_id == task.id,
+        Reminder.user_id == task.user_id,
+        Reminder.recurrence_rule.is_(None),
+        Reminder.status == before,
+    ]
+    if not is_done:
+        conditions.append(Reminder.remind_at > datetime.now(UTC))
+    await db.execute(update(Reminder).where(*conditions).values(status=after))
+
+
 async def update_task(
     db: AsyncSession,
     user_id: str,
@@ -213,6 +228,7 @@ async def update_task(
                     },
                 )
 
+    was_done = task.status == "done"
     non_nullable = {"title", "status", "priority", "kind"}
     for field_name in fields_to_set:
         val = getattr(req, field_name)
@@ -221,6 +237,8 @@ async def update_task(
         if field_name == "due_at":
             val = ensure_utc(val)
         setattr(task, field_name, val)
+    if was_done != (task.status == "done"):
+        await _move_reminders(db, task)
 
     if record_audit:
         await record_audit_log(

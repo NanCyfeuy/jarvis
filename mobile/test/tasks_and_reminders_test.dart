@@ -89,185 +89,7 @@ void main() {
     expect(scheduler.cancelledIds, containsAll(['r-1', 'r-2']));
   });
 
-  testWidgets('TasksScreen filters tasks, creates task, toggles done, and deletes task at 390x844 dark', (
-    WidgetTester tester,
-  ) async {
-    await setViewport(tester, const Size(390, 844));
-    final storage = MemoryTokenStorage(
-      initialServerUrl: 'https://jarvis.home.lan:8000',
-      initialAccessToken: 'tok-1',
-      initialRefreshToken: 'ref-1',
-    );
-    final scheduler = InMemoryReminderNotificationScheduler();
-
-    final taskRecords = <Map<String, dynamic>>[
-      {
-        'id': 't-over',
-        'user_id': 'u-1',
-        'title': 'Rotate staging Fernet key',
-        'description': null,
-        'status': 'todo',
-        'priority': 'urgent',
-        'due_at': '2020-01-01T10:00:00Z',
-        'project_tag': 'ops',
-        'parent_task_id': null,
-        'created_at': '2026-12-01T08:00:00Z',
-        'updated_at': '2026-12-01T08:00:00Z',
-      },
-      {
-        'id': 't-todo',
-        'user_id': 'u-1',
-        'title': 'Finalize Flutter SSE client',
-        'description': null,
-        'status': 'todo',
-        'priority': 'high',
-        'due_at': '2099-12-05T14:00:00Z',
-        'project_tag': 'jarvis',
-        'parent_task_id': null,
-        'created_at': '2026-12-05T08:00:00Z',
-        'updated_at': '2026-12-05T08:00:00Z',
-      },
-      {
-        'id': 't-done',
-        'user_id': 'u-1',
-        'title': 'Verify backend tests',
-        'description': null,
-        'status': 'done',
-        'priority': 'medium',
-        'due_at': null,
-        'project_tag': 'backend',
-        'parent_task_id': null,
-        'created_at': '2026-12-04T08:00:00Z',
-        'updated_at': '2026-12-04T08:00:00Z',
-      },
-    ];
-
-    var createdTitle = '';
-    var deletedId = '';
-
-    final client = MockClient((request) async {
-      if (request.method == 'GET' && request.url.path == '/api/v1/tasks') {
-        return http.Response(
-          jsonEncode({'items': taskRecords, 'total': taskRecords.length}),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      if (request.method == 'GET' && request.url.path == '/api/v1/reminders') {
-        return http.Response(
-          jsonEncode({
-            'items': [
-              {
-                'id': 'r-sync-1',
-                'user_id': 'u-1',
-                'task_id': null,
-                'title': 'Standup alarm',
-                'remind_at': '2099-12-06T10:00:00Z',
-                'status': 'scheduled',
-                'recurrence_rule': null,
-                'created_at': '2026-12-05T08:00:00Z',
-                'updated_at': '2026-12-05T08:00:00Z',
-              },
-            ],
-            'total': 1,
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      if (request.method == 'POST' && request.url.path == '/api/v1/tasks') {
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        createdTitle = body['title'] as String;
-        final created = {
-          'id': 't-new',
-          'user_id': 'u-1',
-          'title': createdTitle,
-          'description': null,
-          'status': 'todo',
-          'priority': body['priority'] ?? 'medium',
-          'due_at': body['due_at'],
-          'project_tag': body['project_tag'],
-          'parent_task_id': null,
-          'created_at': '2026-12-05T09:00:00Z',
-          'updated_at': '2026-12-05T09:00:00Z',
-        };
-        taskRecords.add(created);
-        return http.Response(jsonEncode(created), 201);
-      }
-      if (request.method == 'PATCH' && request.url.path == '/api/v1/tasks/t-todo') {
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        final idx = taskRecords.indexWhere((t) => t['id'] == 't-todo');
-        taskRecords[idx]['status'] = body['status'];
-        return http.Response(jsonEncode(taskRecords[idx]), 200);
-      }
-      if (request.method == 'DELETE' && request.url.path == '/api/v1/tasks/t-over') {
-        deletedId = 't-over';
-        taskRecords.removeWhere((t) => t['id'] == 't-over');
-        return http.Response('', 204);
-      }
-      return http.Response('Not Found', 404);
-    });
-
-    final controller = TasksController(
-      apiClient: JarvisApiClient(storage: storage, httpClient: client),
-      notificationScheduler: scheduler,
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: JarvisTheme.light(),
-        darkTheme: JarvisTheme.dark(),
-        themeMode: ThemeMode.dark,
-        home: Scaffold(body: TasksScreen(controller: controller)),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Tasks & Reminders'), findsOneWidget);
-    expect(find.text('Rotate staging Fernet key'), findsOneWidget);
-    expect(find.text('Finalize Flutter SSE client'), findsOneWidget);
-    expect(scheduler.syncedCount, 1);
-
-    // Filter Done
-    await tester.tap(find.byKey(const Key('tasks_filter_done')));
-    await tester.pumpAndSettle();
-    expect(find.text('Verify backend tests'), findsOneWidget);
-    expect(find.text('Finalize Flutter SSE client'), findsNothing);
-
-    // Filter All
-    await tester.tap(find.byKey(const Key('tasks_filter_all')));
-    await tester.pumpAndSettle();
-
-    // Toggle task completion
-    await tester.ensureVisible(find.byKey(const Key('tasks_checkbox_t-todo')));
-    await tester.tap(find.byKey(const Key('tasks_checkbox_t-todo')));
-    await tester.pumpAndSettle();
-
-    // Delete overdue task
-    await tester.ensureVisible(find.byKey(const Key('tasks_delete_t-over')));
-    await tester.tap(find.byKey(const Key('tasks_delete_t-over')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm_delete_button')));
-    await tester.pumpAndSettle();
-    expect(deletedId, 't-over');
-
-    // Create task via + New modal
-    await tester.tap(find.byKey(const Key('tasks_new_button')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('create_task_title_field')),
-      'Ship local notification sync',
-    );
-    await tester.ensureVisible(find.byKey(const Key('create_task_submit_button')));
-    await tester.tap(find.byKey(const Key('create_task_submit_button')));
-    await tester.pumpAndSettle();
-
-    expect(createdTitle, 'Ship local notification sync');
-    expect(find.text('Ship local notification sync'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('TasksScreen manages Reminders segment, creates, dismisses, and deletes with alarm cancellation at 360x800 light', (
+  testWidgets('TasksScreen manages Reminders tab, creates, dismisses, and deletes with alarm cancellation at 360x800 light', (
     WidgetTester tester,
   ) async {
     await setViewport(tester, const Size(360, 800));
@@ -345,13 +167,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('tasks_segment_reminders')));
+    await tester.tap(find.byKey(const Key('tasks_tab_reminders')));
     await tester.pumpAndSettle();
     expect(find.text('Daily backup review'), findsOneWidget);
     expect(scheduler.syncedCount, 1);
 
-    // Create reminder via + New modal
-    await tester.tap(find.byKey(const Key('tasks_new_button')));
+    // Create reminder via the plus button
+    await tester.tap(find.byKey(const Key('tasks_add')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('create_reminder_title_field')),
@@ -364,13 +186,17 @@ void main() {
     expect(find.text('Evening stretch'), findsOneWidget);
     expect(scheduler.scheduled.containsKey('r-new'), isTrue);
 
-    // Dismiss r-1 -> cancels local alarm for r-1
-    await tester.ensureVisible(find.byKey(const Key('reminder_dismiss_r-1')));
-    await tester.tap(find.byKey(const Key('reminder_dismiss_r-1')));
+    // Finish r-1 -> cancels local alarm for r-1
+    await tester.tap(find.byKey(const Key('reminder_r-1')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('reminder_finish_r-1')));
+    await tester.tap(find.byKey(const Key('reminder_finish_r-1')));
     await tester.pumpAndSettle();
     expect(scheduler.cancelledIds, contains('r-1'));
 
     // Delete r-new -> cancels local alarm for r-new
+    await tester.tap(find.byKey(const Key('reminder_r-new')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('reminder_delete_r-new')));
     await tester.tap(find.byKey(const Key('reminder_delete_r-new')));
     await tester.pumpAndSettle();

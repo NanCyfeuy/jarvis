@@ -94,3 +94,41 @@ async def test_assistant_writes_kinds_and_is_not_shown_someday_items(tmp_path: P
         system = messages[0]["content"]
         assert "Buy milk" in system
         assert "Find a hobby" not in system
+
+
+async def _remind(client: AsyncClient, headers: dict[str, str], **fields: object) -> str:
+    body = {"title": "x", "remind_at": "2099-01-01T08:00:00Z", **fields}
+    resp = await client.post("/api/v1/reminders", json=body, headers=headers)
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+async def _reminder_statuses(client: AsyncClient, headers: dict[str, str]) -> dict[str, str]:
+    resp = await client.get("/api/v1/reminders", headers=headers)
+    return {item["id"]: item["status"] for item in resp.json()["items"]}
+
+
+async def test_reminders_follow_the_status_of_their_task(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "follow.db"):
+        headers, _ = await _setup_owner(client)
+        task = await _create(client, headers, kind="todo")
+
+        once = await _remind(client, headers, task_id=task["id"])
+        past = await _remind(client, headers, task_id=task["id"], remind_at="2020-01-01T08:00:00Z")
+        repeating = await _remind(client, headers, task_id=task["id"], recurrence_rule="FREQ=DAILY")
+        other = await _remind(client, headers)
+
+        await _patch(client, headers, task["id"], title="y")
+        assert set((await _reminder_statuses(client, headers)).values()) == {"scheduled"}
+
+        await _patch(client, headers, task["id"], status="done")
+        done = await _reminder_statuses(client, headers)
+        assert done == {
+            once: "completed",
+            past: "completed",
+            repeating: "scheduled",
+            other: "scheduled",
+        }
+
+        await _patch(client, headers, task["id"], status="todo")
+        assert await _reminder_statuses(client, headers) == {**done, once: "scheduled"}

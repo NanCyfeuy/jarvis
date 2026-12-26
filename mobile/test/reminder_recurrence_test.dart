@@ -11,6 +11,7 @@ import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/shared/widgets/app_ui.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_format.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
@@ -234,7 +235,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('tasks_segment_reminders')));
+      await tester.tap(find.byKey(const Key('tasks_tab_reminders')));
       await tester.pumpAndSettle();
     }
 
@@ -251,7 +252,7 @@ void main() {
 
     testWidgets('a new reminder can repeat', (tester) async {
       await open(tester);
-      await tapKey(tester, 'tasks_new_button');
+      await tapKey(tester, 'tasks_add');
       await tester.enterText(
         find.byKey(const Key('create_reminder_title_field')),
         'Stretch',
@@ -274,8 +275,8 @@ void main() {
       );
       await open(tester);
       expect(find.textContaining('Every 2 weeks'), findsOneWidget);
-      await tapKey(tester, 'reminder_row_a');
-      expect(find.widgetWithText(ChoiceChip, 'Every 2 weeks'), findsOneWidget);
+      await tapKey(tester, 'reminder_a');
+      expect(find.widgetWithText(ChoicePill, 'Every 2 weeks'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('edit_reminder_title_field')),
         'Water plants',
@@ -294,8 +295,8 @@ void main() {
         ),
       );
       await open(tester);
-      expect(find.textContaining('Monthly'), findsOneWidget);
-      await tapKey(tester, 'reminder_row_a');
+      expect(find.textContaining('Every month'), findsOneWidget);
+      await tapKey(tester, 'reminder_a');
       await tapKey(tester, 'edit_reminder_repeat_none');
       await tapKey(tester, 'edit_reminder_submit_button');
       expect(server.writes.single.$2, {'recurrence_rule': null});
@@ -314,28 +315,35 @@ void main() {
         rule: 'FREQ=DAILY',
       );
       await open(tester);
-      expect(find.textContaining('Due since'), findsOneWidget);
-      expect(find.textContaining(formatLocalDateTime(ahead)), findsOneWidget);
+      expect(find.textContaining('due since'), findsOneWidget);
+      await tapKey(tester, 'reminder_a');
+      expect(
+        find.textContaining(formatRelativeDateTime(ahead)),
+        findsOneWidget,
+      );
       expect(find.text('Skip next'), findsNothing);
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Complete'));
+      await tester.tapAt(const Offset(10, 60));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reminder_complete_a')));
       await tester.pumpAndSettle();
       expect(server.writes.single.$2, {'status': 'completed'});
-      expect(find.textContaining('Due since'), findsNothing);
+      expect(find.textContaining('due since'), findsNothing);
       expect(
         find.descendant(
           of: find.byType(SnackBar),
-          matching: find.textContaining(formatLocalDateTime(ahead)),
+          matching: find.textContaining(formatRelativeDateTime(ahead)),
         ),
         findsOneWidget,
       );
+      await tapKey(tester, 'reminder_a');
       expect(find.text('Skip next'), findsOneWidget);
     });
 
-    testWidgets('a single reminder keeps its two buttons', (tester) async {
+    testWidgets('a single reminder can be marked as done', (tester) async {
       server.reminders.add(_json('a', remindAt: ahead, next: [ahead]));
       await open(tester);
-      expect(find.byKey(const Key('reminder_complete_a')), findsOneWidget);
-      expect(find.byKey(const Key('reminder_dismiss_a')), findsOneWidget);
+      await tapKey(tester, 'reminder_a');
+      expect(find.byKey(const Key('reminder_finish_a')), findsOneWidget);
       expect(find.text('Skip next'), findsNothing);
     });
   });

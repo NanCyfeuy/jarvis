@@ -113,7 +113,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `GET` | `/api/v1/tasks` | Lists tasks with filters: `status`, `priority`, `project_tag`, `kind`, `due_before`, `overdue_only`. |
 | `POST` | `/api/v1/tasks` | Creates a task. `kind` is `task` (default), `todo` for a small thing, or `someday` for one without a day. `given_on` is the current day unless it is sent; `completed_at` follows `status`. |
 | `GET` | `/api/v1/tasks/{id}` | Gets single task with subtasks and linked reminders. |
-| `PATCH` | `/api/v1/tasks/{id}` | Updates fields or transitions status. |
+| `PATCH` | `/api/v1/tasks/{id}` | Updates fields or transitions status. Finishing a task completes its reminders that do not repeat; reopening it sets those that are still to come again. |
 | `DELETE` | `/api/v1/tasks/{id}` | Deletes task (and unlinks/deletes child reminders). |
 | `GET` | `/api/v1/reminders` | Lists reminders filterable by `status`, time range, and `upcoming_hours`. |
 | `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id`, optional `recurrence_rule`). |

@@ -21,12 +21,14 @@ Unlike closed SaaS assistants or raw chat wrappers, JARVIS runs on a self-hosted
 - **Offline reminder reliability:** Scheduled reminders reconcile into local Android alarms (`flutter_local_notifications`) so alerts still fire without continuous internet connectivity or Firebase/FCM setup.
 
 ## Capabilities and Constraints
-- **Phase 1 strict scope (4-Tab Navigation + Auth Gate):**
+- **Navigation:** five tabs, with Settings behind the round button on Today.
   - Connection & Auth Gate (Server URL validation, First-Run Owner Setup, Login, optional Register when `ALLOW_SIGNUP=true`).
-  - Tab 1 — **Home (Command Center):** Greeting, quick chat entry, pending approval cards (direct Approve/Reject), today's tasks & overdue indicator, upcoming 48h reminders.
-  - Tab 2 — **Chat:** Conversation drawer + new chat, live SSE streaming responses (`message_start`, `tool_status`, `token`, `action_executed`, `action_proposal`, `done`, `error`), inline Action Executed Cards (`Undo`) and Approval Cards (`Approve`, `Edit`, `Reject`).
-  - Tab 3 — **Tasks:** Segmented switch between Tasks and Reminders, filter chips (`All`, `Todo`, `Overdue`, `Done`), manual creation modal, completion toggle, delete, and Android local notification sync.
-  - Tab 4 — **Profile:** Personal Memory Manager (browse by category, search, active toggle, CRUD), BYOK AI Model Settings (`smart`/`fast` provider, model, custom `base_url`, masked API key, Test Connection), Autonomy Settings (per-action Level 3/4 toggle), Server URL, Audit Log Viewer, and Logout.
+  - **Today:** ask or speak, approvals, schedule, nearest tasks, to-dos of the day, habits of the day.
+  - **Tasks:** three parts. Tasks (three states, course, date given, deadline, note, steps, remembered filters), To-do (today and someday), Reminders (synced to Android alarms).
+  - **JARVIS (chat):** Conversation drawer + new chat, live SSE streaming responses (`message_start`, `tool_status`, `token`, `action_executed`, `action_proposal`, `done`, `error`), inline Action Executed Cards (`Undo`) and Approval Cards (`Approve`, `Edit`, `Reject`).
+  - **Habits:** list per day of the week, month calendar, streaks, reminders.
+  - **Money:** transactions, wallets, budgets, statistics.
+  - **Settings:** Personal Memory Manager (browse by category, search, active toggle, CRUD), BYOK AI Model Settings (`smart`/`fast` provider, model, custom `base_url`, masked API key, Test Connection), Autonomy Settings (per-action Level 3/4 toggle), Server URL, Audit Log Viewer, and Logout.
 - **Explicit Phase 1 exclusions:** No voice STT/TTS (Phase 2), no semantic vector search UI (Phase 2), no push/WorkManager briefings (Phase 2), no Google Calendar/Gmail/Notion integrations (Phase 3).
 - **Language:** Indonesian UI by default with English as an option in Settings; user chat, tasks, reminders, and memories support free-form Indonesian and English content.
 - **Technical stack:** Flutter (Dart) mobile client (`mobile/`) communicating via REST + SSE with Python 3.12 FastAPI backend (`backend/`). Target Android viewports: `390x844` and `360x800`.
