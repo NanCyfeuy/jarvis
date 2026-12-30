@@ -18,7 +18,9 @@ import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
 import '../calendar/calendar_week_screen.dart';
+import '../cards/card_form_screen.dart';
 import '../cards/cards_controller.dart';
+import '../cards/deck_screen.dart';
 import '../cards/decks_screen.dart';
 import '../cards/suggested_cards_screen.dart';
 import '../chat/chat_controller.dart';
@@ -501,6 +503,11 @@ class _JarvisShellState extends State<JarvisShell> {
     kind: kind,
     onOpenTask: _openFoundTask,
     onOpenNote: _openNote,
+    onOpenDeck: (deck) => _push(
+      DeckScreen(controller: _cards, courses: _courseChoices, deck: deck),
+    ),
+    onOpenCard: (card, deckId) =>
+        _push(CardFormScreen(controller: _cards, deckId: deckId, card: card)),
     onOpenClass: (item) => openClassForm(context, _classes, item: item),
     onOpenGrade: _openGrade,
     onOpenTransaction: _openTransaction,

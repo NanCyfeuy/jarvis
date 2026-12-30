@@ -140,7 +140,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/notes/{id}/photos` | Adds a photo (`image_base64`, `mime_type`: JPEG, PNG or WebP). At most 2 MB each, 20 for a note and 50 MB for a user. |
 | `GET` / `DELETE` | `/api/v1/notes/{id}/photos/{photo_id}` | Returns the picture itself, or deletes it. |
 | `POST` | `/api/v1/notes/{id}/summary` | Summarizes the text with the `fast` slot, or `smart` without one. Nothing is stored. `503 LLM_NOT_CONFIGURED` without a model. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions and habits that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, habits, `decks` (by name and course) and `cards` (by question and answer) that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 | `GET` | `/api/v1/cards/decks` | Lists the decks of flash cards with the number of `cards` in each and of those `due` today, the `remind_time`, and in `days` how many cards wait on each of the next seven days if none is answered. |
 | `POST` | `/api/v1/cards/decks` | Creates a deck: `name` and `course?`. |
 | `GET` / `PATCH` / `DELETE` | `/api/v1/cards/decks/{id}` | Reads a deck with its cards, changes it, or deletes it with its cards. |

@@ -30,7 +30,7 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 ### Personal Digital Control Center
 - **Focus & Grades:** Focus sessions with breaks and study time by course, and grades with the weighted average, a target and a simulation of the final exam.
 - **Habits, Workouts & Classes:** Habits with streaks and quiet reminders, workout plans with the progress of each exercise, a weekly class schedule by semester, and a page that looks back at the week.
-- **Notes & Search:** Notes with lines to tick, photos, a course and a reminder, an AI summary on request, and one search over tasks, notes, classes, grades, transactions and habits.
+- **Notes & Search:** Notes with lines to tick, photos, a course and a reminder, an AI summary on request, and one search over tasks, notes, flash cards, classes, grades, transactions and habits.
 - **Flash Cards:** Decks with questions and answers, written by hand or made from a note by the AI model and corrected before they are stored, reviewed on the FSRS schedule without a connection.
 - **Achievements:** A level and badges for what was really done, computed from the data; undone work gives its points back, a break costs nothing, and the page can be hidden.
 - **Personal Finance:** Decimal-accurate (`Numeric(14, 2)`) expense/income tracking, deterministic auto-categorization, multiple wallets with transfers, custom categories, recurring transactions, statistics and a calendar, CSV export, monthly budgets with Daily Briefing alerts, savings goals, assistant tools, and a Home `Finance Snapshot` card.

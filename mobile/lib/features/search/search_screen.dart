@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
+import '../../core/models/card_item.dart';
 import '../../core/models/class_item.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/habit_item.dart';
@@ -12,6 +13,7 @@ import '../../core/network/jarvis_api_client.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../cards/card_labels.dart';
 import '../classes/class_labels.dart';
 import '../finance/activity_widgets.dart';
 import '../habits/habit_labels.dart';
@@ -23,6 +25,8 @@ import '../tasks/task_labels.dart';
 enum SearchKind {
   tasks,
   notes,
+  decks,
+  cards,
   classes,
   grades,
   transactions,
@@ -31,6 +35,8 @@ enum SearchKind {
   String get label => switch (this) {
     tasks => tr('Tasks', 'Tugas'),
     notes => tr('Notes', 'Catatan'),
+    decks => tr('Decks', 'Dek'),
+    cards => tr('Flash cards', 'Kartu hafalan'),
     classes => tr('Classes', 'Jadwal'),
     grades => tr('Grades', 'Nilai'),
     transactions => tr('Money', 'Uang'),
@@ -51,13 +57,16 @@ typedef _Hit = ({
 
 typedef _Group = ({List<_Hit> hits, int total});
 
-/// One field that finds tasks, notes, classes, grades, transactions and habits.
+/// One field that finds tasks, notes, flash cards, classes, grades, transactions
+/// and habits.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
     super.key,
     required this.apiClient,
     required this.onOpenTask,
     required this.onOpenNote,
+    required this.onOpenDeck,
+    required this.onOpenCard,
     required this.onOpenClass,
     required this.onOpenGrade,
     required this.onOpenTransaction,
@@ -70,6 +79,8 @@ class SearchScreen extends StatefulWidget {
   /// Each ends when the user is back.
   final Future<void> Function(TaskItem task) onOpenTask;
   final Future<void> Function(NoteItem note) onOpenNote;
+  final Future<void> Function(CardDeck deck) onOpenDeck;
+  final Future<void> Function(FlashCard card, String deckId) onOpenCard;
   final Future<void> Function(ClassItem item) onOpenClass;
   final Future<void> Function(String gradeId) onOpenGrade;
   final Future<void> Function(FinanceTransactionItem transaction)
@@ -229,6 +240,30 @@ class _SearchScreenState extends State<SearchScreen> {
           ], note.preview),
           amount: null,
           open: () => widget.onOpenNote(note),
+        );
+      case SearchKind.decks:
+        final deck = CardDeck.fromJson(json);
+        return (
+          id: deck.id,
+          icon: LucideIcons.layers,
+          hue: JarvisHue.violet,
+          title: deck.name,
+          subtitle: [?deck.course, countCards(deck.cards)].join(' · '),
+          amount: null,
+          open: () => widget.onOpenDeck(deck),
+        );
+      case SearchKind.cards:
+        final card = FlashCard.fromJson(json);
+        return (
+          id: card.id,
+          icon: LucideIcons.layers,
+          hue: JarvisHue.violet,
+          title: card.question,
+          subtitle: describe(card.question, [
+            '${json['deck'] ?? ''}',
+          ], '${json['preview'] ?? card.answer}'),
+          amount: null,
+          open: () => widget.onOpenCard(card, '${json['deck_id']}'),
         );
       case SearchKind.classes:
         final item = ClassItem.fromJson(json);
@@ -396,10 +431,10 @@ class _SearchScreenState extends State<SearchScreen> {
                     'Menemukan kata di semua catatan Anda.',
                   )
                 : tr(
-                    'Finds tasks, notes, classes, grades, transactions and '
-                        'habits.',
-                    'Menemukan tugas, catatan, jadwal, nilai, transaksi, dan '
-                        'kebiasaan.',
+                    'Finds tasks, notes, flash cards, classes, grades, '
+                        'transactions and habits.',
+                    'Menemukan tugas, catatan, kartu hafalan, jadwal, nilai, '
+                        'transaksi, dan kebiasaan.',
                   ),
           )
         else if (shown.isEmpty)

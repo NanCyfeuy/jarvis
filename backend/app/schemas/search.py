@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 
+from app.schemas.card import CardOut, DeckOut
 from app.schemas.class_schedule import ClassOut
 from app.schemas.finance import TransactionOut
 from app.schemas.grade import Letter
@@ -32,6 +33,13 @@ class TransactionHit(TransactionOut):
     wallet_name: str
 
 
+class CardHit(CardOut):
+    # The name of its deck.
+    deck: str
+    # The part of the answer around the words.
+    preview: str
+
+
 class SearchResponse(BaseModel):
     tasks: SearchGroup[TaskOut]
     notes: SearchGroup[NoteSummary]
@@ -39,3 +47,5 @@ class SearchResponse(BaseModel):
     grades: SearchGroup[GradeHit]
     transactions: SearchGroup[TransactionHit]
     habits: SearchGroup[HabitHit]
+    decks: SearchGroup[DeckOut]
+    cards: SearchGroup[CardHit]
