@@ -72,6 +72,13 @@ const _indonesian = <String, String>{
       'Model AI belum diatur. Buka Pengaturan, lalu Model AI.',
   'LLM_PROVIDER_ERROR': 'Model AI tidak bisa menjawab. Coba lagi nanti.',
   'MEMORY_NOT_FOUND': 'Ingatan ini sudah tidak ada.',
+  'NOTE_NOT_FOUND': 'Catatan ini sudah tidak ada.',
+  'NOTE_PHOTO_LIMIT': 'Satu catatan memuat paling banyak 20 foto.',
+  'NOTE_PHOTO_NOT_FOUND': 'Foto ini sudah tidak ada.',
+  'NOTE_PHOTOS_FULL':
+      'Tempat untuk foto catatan sudah penuh. Hapus foto yang tidak dipakai lagi.',
+  'NOTE_TOO_LONG': 'Catatan ini terlalu panjang.',
+  'NOTE_WITHOUT_TEXT': 'Catatan ini belum punya teks untuk diringkas.',
   'NOTION_PAGE_NOT_FOUND': 'Halaman Notion ini tidak ditemukan.',
   'OAUTH_NOT_CONFIGURED': 'Siapkan Google client dulu.',
   'OAUTH_TOKEN_EXCHANGE_FAILED': 'Google menolak sambungan ini. Coba lagi.',

@@ -61,6 +61,10 @@ def normalize_async_database_url(url: str) -> tuple[str, dict[str, Any]]:
     return normalized, {}
 
 
+def _lower(value: object) -> object:
+    return value.lower() if isinstance(value, str) else value
+
+
 def build_engine(settings: Settings | None = None, *, create_dir: bool = True) -> AsyncEngine:
     cfg = settings or get_settings()
     if create_dir:
@@ -80,6 +84,10 @@ def build_engine(settings: Settings | None = None, *, create_dir: bool = True) -
             cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
+            # The one of SQLite changes only A to Z, so a search would miss "É" for "é".
+            dbapi_connection.create_function(  # type: ignore[attr-defined]
+                "lower", 1, _lower, deterministic=True
+            )
 
     return engine
 

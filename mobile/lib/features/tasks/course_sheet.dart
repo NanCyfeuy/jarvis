@@ -6,24 +6,32 @@ import '../../shared/widgets/app_ui.dart';
 import 'tasks_format.dart';
 
 /// Lets the user choose one of [courses] or write a new one. Null when the
-/// sheet was closed without a choice.
+/// sheet was closed without a choice. [none] names the choice of no course,
+/// which gives an empty text.
 Future<String?> pickCourse(
   BuildContext context,
   List<String> courses,
-  String? selected,
-) => showModalBottomSheet<String>(
+  String? selected, {
+  String? none,
+}) => showModalBottomSheet<String>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) => _CourseSheet(courses: courses, selected: selected),
+  builder: (_) =>
+      _CourseSheet(courses: courses, selected: selected, none: none),
 );
 
 class _CourseSheet extends StatefulWidget {
-  const _CourseSheet({required this.courses, required this.selected});
+  const _CourseSheet({
+    required this.courses,
+    required this.selected,
+    required this.none,
+  });
 
   final List<String> courses;
   final String? selected;
+  final String? none;
 
   @override
   State<_CourseSheet> createState() => _CourseSheetState();
@@ -62,6 +70,13 @@ class _CourseSheetState extends State<_CourseSheet> {
         spacing: 8,
         runSpacing: 8,
         children: [
+          if (widget.none case final none?)
+            ChoicePill(
+              key: const Key('course_none'),
+              label: none,
+              isSelected: widget.selected == null,
+              onTap: () => Navigator.of(context).pop(''),
+            ),
           for (final course in widget.courses)
             ChoicePill(
               key: Key('course_$course'),

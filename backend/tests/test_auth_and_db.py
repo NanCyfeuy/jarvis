@@ -49,6 +49,8 @@ EXPECTED_CORE_TABLES = {
     "course_grades",
     "earlier_semesters",
     "grade_settings",
+    "notes",
+    "note_photos",
 }
 
 

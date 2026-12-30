@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
@@ -67,6 +68,56 @@ class AllFeaturesScreen extends StatelessWidget {
           ),
     ],
   );
+}
+
+/// Looks like the field of the search and leads to it.
+class SearchBox extends StatelessWidget {
+  const SearchBox({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    return Material(
+      color: tokens.bgSurface,
+      borderRadius: BorderRadius.circular(JarvisRadii.button),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          key: const Key('features_search'),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: JarvisSpacing.minTouchTarget,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Icon(
+                    LucideIcons.search,
+                    size: 20,
+                    color: tokens.textSecondary,
+                  ),
+                  Expanded(
+                    child: Text(
+                      tr('Search everything', 'Cari apa saja'),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Tiles extends StatelessWidget {

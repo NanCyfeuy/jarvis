@@ -1,0 +1,936 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:jarvis_mobile/core/l10n.dart';
+import 'package:jarvis_mobile/core/models/domain_models.dart';
+import 'package:jarvis_mobile/core/models/note_item.dart';
+import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
+import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
+import 'package:jarvis_mobile/core/storage/token_storage.dart';
+import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/vision/vision_image_picker.dart';
+import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/notes/note_screen.dart';
+import 'package:jarvis_mobile/features/notes/note_text.dart';
+import 'package:jarvis_mobile/features/notes/notes_controller.dart';
+import 'package:jarvis_mobile/features/notes/notes_screen.dart';
+import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
+import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
+import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
+
+import 'support/fake_server.dart';
+
+final _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9'
+  'awAAAABJRU5ErkJggg==',
+);
+
+/// Keeps notes the way the real server does.
+class NoteServer {
+  final Map<String, Map<String, dynamic>> notes = {};
+  final List<Map<String, dynamic>> reminders = [];
+  final List<(String, Map<String, dynamic>?)> writes = [];
+
+  /// Answers to these calls, as status and code.
+  final Map<String, (int, String)> failures = {};
+  Completer<void>? gate;
+  int _next = 1;
+
+  Map<String, dynamic> add(
+    String id, {
+    String title = '',
+    String body = '',
+    String? course,
+    bool pinned = false,
+    List<String> photos = const [],
+  }) => notes[id] = {
+    'id': id,
+    'title': title,
+    'body': body,
+    'course': course,
+    'is_pinned': pinned,
+    'photo_ids': [...photos],
+    'created_at': '2026-12-28T04:00:00Z',
+    'updated_at': '2026-12-28T04:00:00Z',
+  };
+
+  Map<String, dynamic> _shown(Map<String, dynamic> note) {
+    final ticks = splitNote(
+      '${note['body']}',
+    ).where((part) => part.kind.isTick);
+    final title = '${note['title']}';
+    return {
+      ...note,
+      'name': title.isEmpty ? '${note['body']}'.split('\n').first : title,
+      'preview': note['body'],
+      'ticks_done': ticks.where((part) => part.kind == NoteLine.done).length,
+      'ticks_total': ticks.length,
+    };
+  }
+
+  Future<http.Response> handle(http.Request request) async {
+    final path = request.url.path.replaceFirst('/api/v1', '');
+    final parts = path.split('/').skip(1).toList();
+    http.Response json(Object body, [int status = 200]) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+    final body = request.body.isEmpty
+        ? null
+        : jsonDecode(request.body) as Map<String, dynamic>;
+    final call = '${request.method} $path';
+    if (request.method != 'GET') {
+      writes.add((call, body));
+      await gate?.future;
+    }
+    if (failures[call] case (final status, final code)) {
+      return json({
+        'error': {'code': code, 'message': code, 'details': {}},
+      }, status);
+    }
+    if (parts.first == 'reminders') {
+      if (request.method == 'POST') {
+        final reminder = {
+          'id': 'r${_next++}',
+          'status': 'scheduled',
+          'next_occurrences': [body!['remind_at']],
+          ...body,
+        };
+        reminders.add(reminder);
+        return json(reminder, 201);
+      }
+      return json({'items': reminders, 'total': reminders.length});
+    }
+    if (parts.first == 'grades') {
+      return json(
+        gradesJson(grades: [gradeJson('g', 'Machine Learning', letter: 'A')]),
+      );
+    }
+    if (parts.first != 'notes') {
+      return json({'items': <Object>[], 'total': 0});
+    }
+    if (parts.length == 1) {
+      if (request.method == 'POST') {
+        final id = 'new${_next++}';
+        return json(_shown(add(id)..addAll(body!)), 201);
+      }
+      return json({
+        'items': [
+          for (final note in notes.values) {..._shown(note)}..remove('body'),
+        ],
+        'total': notes.length,
+      });
+    }
+    final note = notes[parts[1]];
+    if (note == null) {
+      return json({
+        'error': {'code': 'NOTE_NOT_FOUND', 'message': 'gone', 'details': {}},
+      }, 404);
+    }
+    final photos = note['photo_ids'] as List;
+    switch ((request.method, parts.length)) {
+      case ('GET', 4):
+        return http.Response.bytes(_png, 200);
+      case ('DELETE', 4):
+        photos.remove(parts[3]);
+        return http.Response('', 204);
+      case ('POST', 3) when parts[2] == 'photos':
+        final id = 'p${_next++}';
+        photos.add(id);
+        return json({'id': id}, 201);
+      case ('POST', 3):
+        return json({'summary': '• Short', 'provider': 'x', 'model_name': 'y'});
+      case ('DELETE', 2):
+        notes.remove(parts[1]);
+        reminders.removeWhere((item) => item['note_id'] == parts[1]);
+        return http.Response('', 204);
+      case ('PATCH', 2):
+        note.addAll(body!);
+    }
+    return json(_shown(note));
+  }
+
+  JarvisApiClient client() => JarvisApiClient(
+    storage: MemoryTokenStorage(
+      initialServerUrl: 'http://localhost:8000',
+      initialAccessToken: 'a',
+      initialRefreshToken: 'r',
+    ),
+    httpClient: MockClient(handle),
+  );
+}
+
+class _Picker implements VisionImagePicker {
+  _Picker([this.failure]);
+
+  final String? failure;
+  final List<VisionImageSource> asked = [];
+
+  @override
+  Future<PickedVisionImage?> pickImage(VisionImageSource source) async {
+    asked.add(source);
+    if (failure case final failure?) {
+      throw VisionPickerException(failure);
+    }
+    return source == VisionImageSource.gallery
+        ? null
+        : PickedVisionImage(
+            bytes: _png,
+            mimeType: 'image/png',
+            fileName: 'a.png',
+          );
+  }
+}
+
+void main() {
+  late NoteServer server;
+  late InMemoryReminderNotificationScheduler alarms;
+  late NotesController notes;
+  late TasksController tasks;
+  late List<String> opened;
+
+  setUp(() {
+    server = NoteServer();
+    alarms = InMemoryReminderNotificationScheduler();
+    opened = [];
+    notes = NotesController(apiClient: server.client());
+    tasks = TasksController(
+      apiClient: server.client(),
+      notificationScheduler: alarms,
+    );
+    addTearDown(notes.dispose);
+    addTearDown(tasks.dispose);
+  });
+
+  void setView(WidgetTester tester, Size size, double scale) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  }
+
+  /// A page with a button to the note, so that it can be left.
+  Future<void> openNote(
+    WidgetTester tester, {
+    String? id,
+    String? course,
+    VisionImagePicker? picker,
+    Size size = const Size(390, 844),
+    double scale = 1,
+  }) async {
+    setView(tester, size, scale);
+    await tasks.load();
+    await notes.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.dark(),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => NoteScreen(
+                  controller: notes,
+                  tasksController: tasks,
+                  courses: () => ['Ethics', ...tasks.courseChoices],
+                  onOpenAiSettings: () => opened.add('ai'),
+                  note: notes.notes.where((note) => note.id == id).firstOrNull,
+                  course: course,
+                  picker: picker ?? _Picker(),
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  Finder key(String name) => find.byKey(Key(name));
+
+  Future<void> tap(WidgetTester tester, String name) async {
+    await tester.ensureVisible(key(name));
+    await tester.pumpAndSettle();
+    await tester.tap(key(name));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> leave(WidgetTester tester) async {
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+
+  String textOf(WidgetTester tester, String name) =>
+      tester.widget<TextField>(key(name)).controller!.text;
+
+  Iterable<Map<String, dynamic>?> sent(String call) =>
+      server.writes.where((write) => write.$1 == call).map((write) => write.$2);
+
+  group('text', () {
+    test('is split into lines to tick and the text between them', () {
+      const body = 'a\n\nb\n- [ ] one\n- [x] two\n\nend\n# Part\nlast';
+      expect(splitNote(body), [
+        (text: 'a\n\nb', kind: NoteLine.text),
+        (text: 'one', kind: NoteLine.open),
+        (text: 'two', kind: NoteLine.done),
+        (text: '\nend', kind: NoteLine.text),
+        (text: 'Part', kind: NoteLine.heading),
+        (text: 'last', kind: NoteLine.text),
+      ]);
+      expect(joinNote(splitNote(body)), body);
+    });
+
+    test('stays the same when nothing is changed', () {
+      for (final body in [
+        '',
+        '\n',
+        'a\n',
+        '- [ ] ',
+        '- [ ] a',
+        'x\n\n\n- [x] a\n\n- [ ] b',
+        '- not a tick\n-[ ] neither',
+        '#no heading\n## nor this\n # nor this\n#',
+        '# ',
+        '# a\n# b\n\n- [ ] # c',
+      ]) {
+        expect(joinNote(splitNote(body)), body, reason: jsonEncode(body));
+        expect(
+          hasSigns(body),
+          splitNote(body).any((part) => part.kind != NoteLine.text),
+          reason: jsonEncode(body),
+        );
+      }
+      expect(splitNote(''), [(text: '', kind: NoteLine.text)]);
+      expect(joinNote(splitNote('* [X] a\n- [ ]')), '- [x] a\n- [ ] ');
+    });
+
+    test('has a name also without a title', () {
+      appLanguage.value = AppLanguage.id;
+      addTearDown(() => appLanguage.value = AppLanguage.en);
+      expect(noteName(NoteItem.fromJson(const {'id': 'n'})), 'Tanpa judul');
+      expect(noteCourse(null), 'Pribadi');
+    });
+  });
+
+  group('list', () {
+    Future<void> openList(
+      WidgetTester tester, {
+      Size size = const Size(390, 844),
+      double scale = 1,
+    }) async {
+      setView(tester, size, scale);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.dark(),
+          home: NotesScreen(
+            controller: notes,
+            onOpenNote: (note, {course}) =>
+                opened.add('${note?.id} for $course'),
+            onSearch: () => opened.add('search'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows the notes of all courses or of one', (tester) async {
+      server
+        ..add('a', title: 'Anova', course: 'Statistics', pinned: true)
+        ..add('b', title: 'Joins', course: 'Databases')
+        ..add('c', body: '- [x] Eggs\n- [ ] Milk');
+      await openList(tester);
+      expect(find.text('Anova'), findsOneWidget);
+      expect(find.text('1 of 2 done'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Pinned')), findsOneWidget);
+
+      await tap(tester, 'notes_filter_Databases');
+      expect(find.text('Joins'), findsOneWidget);
+      expect(find.text('Anova'), findsNothing);
+      await tap(tester, 'notes_add');
+      await tap(tester, 'notes_filter_null');
+      expect(key('note_c'), findsOneWidget);
+      expect(find.text('Joins'), findsNothing);
+      await tap(tester, 'note_c');
+      await tap(tester, 'notes_search');
+      expect(opened, ['null for Databases', 'c for null', 'search']);
+    });
+
+    testWidgets('is empty, and says what went wrong', (tester) async {
+      await openList(tester);
+      expect(find.textContaining('Nothing written yet'), findsOneWidget);
+      expect(key('notes_filter_all'), findsNothing);
+
+      server.failures['GET /notes'] = (503, 'DOWN');
+      await notes.load();
+      await tester.pumpAndSettle();
+      expect(find.text('DOWN'), findsOneWidget);
+      server.failures.clear();
+      server.add('a', title: 'Back');
+      await tap(tester, 'notes_retry');
+      expect(find.text('Back'), findsOneWidget);
+    });
+
+    testWidgets('fits a small screen with very large text', (tester) async {
+      server
+        ..add('a', title: 'Statistics of variance ' * 5, course: 'Course ' * 9)
+        ..add('b', body: 'word ' * 90, photos: ['p']);
+      await openList(tester, size: const Size(320, 640), scale: 2);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(key('note_a')).width,
+        greaterThan(280),
+        reason: 'one column',
+      );
+    });
+
+    testWidgets('builds many notes only as they are reached', (tester) async {
+      for (var i = 0; i < 300; i++) {
+        server.add('n$i', title: 'Note $i', photos: ['p$i']);
+      }
+      await openList(tester);
+      expect(key('note_n0'), findsOneWidget);
+      expect(key('note_n299'), findsNothing);
+    });
+  });
+
+  group('writing', () {
+    testWidgets('a new note is stored on its own and on leaving', (
+      tester,
+    ) async {
+      await openNote(tester, course: 'Statistics');
+      await tester.enterText(key('note_title'), 'Anova');
+      expect(server.writes, isEmpty);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(sent('POST /notes'), [
+        {'title': 'Anova', 'course': 'Statistics'},
+      ]);
+
+      await tester.enterText(key('note_part_0'), 'SST = SSB + SSW');
+      await leave(tester);
+      expect(find.text('open'), findsOneWidget);
+      expect(sent('PATCH /notes/new1'), [
+        {'body': 'SST = SSB + SSW'},
+      ]);
+      // The list has it, with what was written last.
+      expect(notes.notes.single.preview, 'SST = SSB + SSW');
+    });
+
+    testWidgets('nothing is stored when nothing is written', (tester) async {
+      server.add('a', title: 'A', body: '- [ ] x');
+      await openNote(tester);
+      await leave(tester);
+      expect(find.text('open'), findsOneWidget);
+      await openNote(tester, id: 'a');
+      expect(textOf(tester, 'note_part_0'), 'x');
+      await leave(tester);
+      expect(server.writes, isEmpty);
+    });
+
+    testWidgets('a new note that was emptied again goes away', (tester) async {
+      await openNote(tester);
+      await tester.enterText(key('note_part_0'), 'oops');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.enterText(key('note_part_0'), ' ');
+      await leave(tester);
+      expect(server.notes, isEmpty);
+    });
+
+    testWidgets('what is written is stored when the app goes away', (
+      tester,
+    ) async {
+      server.add('a', title: 'A');
+      await openNote(tester, id: 'a');
+      await tester.enterText(key('note_part_0'), 'saved');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(server.notes['a']!['body'], 'saved');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('words written during a request come after it', (tester) async {
+      await openNote(tester);
+      server.gate = Completer<void>();
+      await tester.enterText(key('note_title'), 'One');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.enterText(key('note_title'), 'One two');
+      await tester.pump(const Duration(seconds: 2));
+      // The second request waits, or it would make a second note.
+      expect(server.writes, hasLength(1));
+      server.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(server.writes.map((write) => write.$1), [
+        'POST /notes',
+        'PATCH /notes/new1',
+      ]);
+      expect(server.notes['new1']!['title'], 'One two');
+    });
+
+    testWidgets('a failure is shown and asks before words are lost', (
+      tester,
+    ) async {
+      server.add('a', title: 'A');
+      await openNote(tester, id: 'a');
+      server.failures['PATCH /notes/a'] = (503, 'DOWN');
+      await tester.enterText(key('note_title'), 'B');
+      await leave(tester);
+      expect(find.text('Not saved'), findsOneWidget);
+      await tester.tap(find.text('Stay'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('DOWN'), findsOneWidget);
+
+      server.failures.clear();
+      await tap(tester, 'note_save_again');
+      expect(find.textContaining('DOWN'), findsNothing);
+      expect(server.notes['a']!['title'], 'B');
+
+      server.failures['PATCH /notes/a'] = (503, 'DOWN');
+      await tester.enterText(key('note_title'), 'C');
+      await leave(tester);
+      await tap(tester, 'note_leave');
+      expect(find.text('open'), findsOneWidget);
+      server.failures.clear();
+      await tester.pumpAndSettle();
+      expect(server.notes['a']!['title'], 'B');
+    });
+
+    testWidgets('a note that is too long is not sent', (tester) async {
+      server.add('a', title: 'A');
+      await openNote(tester, id: 'a');
+      await tester.enterText(key('note_part_0'), 'word ' * 20001);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('too long'), findsOneWidget);
+      expect(server.writes, isEmpty);
+      await tester.enterText(key('note_part_0'), 'short');
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'short');
+    });
+
+    testWidgets('a note that is gone can not be opened', (tester) async {
+      server.add('a', title: 'A');
+      server.failures['GET /notes/a'] = (404, 'NOTE_NOT_FOUND');
+      await openNote(tester, id: 'a');
+      expect(find.text('NOTE_NOT_FOUND'), findsOneWidget);
+      expect(key('note_delete'), findsNothing);
+      server.failures.clear();
+      await tap(tester, 'note_retry');
+      expect(textOf(tester, 'note_title'), 'A');
+    });
+
+    testWidgets('pin and course are stored', (tester) async {
+      server
+        ..add('a', title: 'A')
+        ..add('b', title: 'B', course: 'Statistics');
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_pin');
+      await tap(tester, 'note_course');
+      await tap(tester, 'course_Statistics');
+      expect(find.text('Statistics'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(server.notes['a']!['is_pinned'], isTrue);
+      expect(server.notes['a']!['course'], 'Statistics');
+      await tap(tester, 'note_course');
+      await tap(tester, 'course_none');
+      await leave(tester);
+      expect(server.notes['a']!['course'], isNull);
+    });
+  });
+
+  group('lines to tick', () {
+    testWidgets('are ticked, continued with Enter and removed', (tester) async {
+      server.add('a', title: 'A', body: 'Buy\n- [ ] Eggs\n- [ ] Milk');
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_tick_1');
+
+      await tester.showKeyboard(key('note_part_2'));
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      await tester.enterText(key('note_part_3'), 'Bread');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      // Enter on an empty line ends the list.
+      expect(key('note_tick_4'), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(key('note_tick_4'), findsNothing);
+      await tester.enterText(key('note_part_4'), 'Before noon');
+
+      await tester.showKeyboard(key('note_part_2'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'note_part_remove_2');
+      await leave(tester);
+      expect(
+        server.notes['a']!['body'],
+        'Buy\n- [x] Eggs\n- [ ] Bread\nBefore noon',
+      );
+    });
+
+    testWidgets('Enter in the middle splits, and pasted lines become lines', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: '- [ ] Eggs Milk');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      tester.widget<TextField>(key('note_part_0')).controller!.selection =
+          const TextSelection.collapsed(offset: 4);
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'note_part_0'), 'Eggs');
+      expect(textOf(tester, 'note_part_1'), 'Milk');
+      await tester.enterText(key('note_part_1'), 'Milk\nRice\n\nSalt');
+      await tester.pumpAndSettle();
+      await leave(tester);
+      expect(
+        server.notes['a']!['body'],
+        '- [ ] Eggs\n- [ ] Milk\n- [ ] Rice\n- [ ] Salt',
+      );
+    });
+
+    testWidgets('are added from the bar, with text after them', (tester) async {
+      await openNote(tester);
+      await tester.enterText(key('note_title'), 'List');
+      await tap(tester, 'note_add_tick');
+      await tester.enterText(key('note_part_0'), 'One');
+      await tap(tester, 'note_add_tick');
+      await tester.enterText(key('note_part_1'), 'Two');
+      await tester.tapAt(const Offset(200, 700));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('note_part_2'), 'End');
+      await leave(tester);
+      expect(server.notes['new1']!['body'], '- [ ] One\n- [ ] Two\nEnd');
+    });
+  });
+
+  group('headings', () {
+    testWidgets('are made of the line with the cursor and back', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: 'one\ntwo\nthree');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      tester.widget<TextField>(key('note_part_0')).controller!.selection =
+          const TextSelection.collapsed(offset: 5);
+      await tap(tester, 'note_heading');
+      expect(textOf(tester, 'note_part_1'), 'two');
+      expect(
+        tester
+            .widget<TextField>(key('note_part_1'))
+            .controller!
+            .selection
+            .baseOffset,
+        1,
+      );
+      expect(
+        tester.getSemantics(key('note_part_1')),
+        isSemantics(isHeader: true, isTextField: true),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(server.notes['a']!['body'], 'one\n# two\nthree');
+
+      await tap(tester, 'note_heading');
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'one\ntwo\nthree');
+    });
+
+    testWidgets('are typed with their sign, and Enter goes on below', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tester.enterText(key('note_part_0'), 'Intro\n# ');
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'note_part_0'), 'Intro');
+      await tester.enterText(key('note_part_1'), 'Asumsi');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      await tester.enterText(key('note_part_2'), 'Normal');
+      await leave(tester);
+      expect(server.notes['new1']!['body'], 'Intro\n# Asumsi\nNormal');
+    });
+
+    testWidgets('are added after a line to tick, pasted and removed', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: '- [ ] x');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      await tap(tester, 'note_heading');
+      await tester.enterText(key('note_part_1'), 'Part\ntext\n- [x] y\n# End');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(
+        server.notes['a']!['body'],
+        '- [ ] x\n# Part\ntext\n- [x] y\n# End',
+      );
+      await tester.showKeyboard(key('note_part_4'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'note_part_remove_4');
+      await leave(tester);
+      expect(server.notes['a']!['body'], '- [ ] x\n# Part\ntext\n- [x] y');
+    });
+
+    testWidgets('without words leave no new note', (tester) async {
+      await openNote(tester);
+      await tester.tap(key('note_part_0'));
+      await tap(tester, 'note_heading');
+      expect(find.text('Heading'), findsOneWidget);
+      await leave(tester);
+      expect(server.notes, isEmpty);
+    });
+  });
+
+  group('photos', () {
+    testWidgets('are added to a new note, opened and deleted', (tester) async {
+      final picker = _Picker();
+      await openNote(tester, picker: picker);
+      await tap(tester, 'note_add_photo');
+      await tap(tester, 'note_photo_camera');
+      expect(picker.asked, [VisionImageSource.camera]);
+      expect(server.notes['new1']!['photo_ids'], ['p2']);
+      expect(sent('POST /notes/new1/photos').single, {
+        'image_base64': base64Encode(_png),
+        'mime_type': 'image/png',
+      });
+
+      await tap(tester, 'note_photo_p2');
+      await tap(tester, 'photo_delete');
+      expect(server.notes['new1']!['photo_ids'], isNotEmpty);
+      await tap(tester, 'confirm_delete_button');
+      expect(server.notes['new1']!['photo_ids'], isEmpty);
+      expect(key('note_photo_p2'), findsNothing);
+    });
+
+    testWidgets('keep a note without words', (tester) async {
+      await openNote(tester);
+      await tap(tester, 'note_add_photo');
+      await tap(tester, 'note_photo_camera');
+      await leave(tester);
+      expect(notes.notes.single.photoIds, ['p2']);
+    });
+
+    testWidgets('no picture leaves no note, and a failure is told', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tap(tester, 'note_add_photo');
+      await tap(tester, 'note_photo_gallery');
+      expect(server.writes, isEmpty);
+      await leave(tester);
+
+      server.add('a', title: 'A');
+      await openNote(tester, id: 'a', picker: _Picker('No camera'));
+      await tap(tester, 'note_add_photo');
+      await tap(tester, 'note_photo_camera');
+      expect(find.text('No camera'), findsOneWidget);
+      server.failures['POST /notes/a/photos'] = (400, 'NOTE_PHOTOS_FULL');
+      await leave(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_add_photo');
+      await tap(tester, 'note_photo_camera');
+      expect(find.text('NOTE_PHOTOS_FULL'), findsOneWidget);
+    });
+  });
+
+  group('reminders and deleting', () {
+    testWidgets('a note rings, and its alarm goes with it', (tester) async {
+      server.add('a', title: 'Exam topics');
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_remind');
+      expect(textOf(tester, 'create_reminder_title_field'), 'Exam topics');
+      await tap(tester, 'create_reminder_submit_button');
+      expect(sent('POST /reminders').single!['note_id'], 'a');
+      expect(find.textContaining('Reminder'), findsOneWidget);
+      expect(alarms.syncedCount, 1);
+
+      // A second touch changes the same reminder.
+      await tap(tester, 'note_remind');
+      expect(key('edit_reminder_title_field'), findsOneWidget);
+      await leave(tester);
+
+      await tap(tester, 'note_delete');
+      await tap(tester, 'confirm_delete_cancel');
+      expect(server.notes, isNotEmpty);
+      await tap(tester, 'note_delete');
+      expect(find.textContaining('Exam topics'), findsWidgets);
+      await tap(tester, 'confirm_delete_button');
+      expect(find.text('open'), findsOneWidget);
+      expect(server.notes, isEmpty);
+      expect(notes.notes, isEmpty);
+      expect(alarms.syncedCount, 0);
+    });
+
+    testWidgets('a blank note has nothing to remind of', (tester) async {
+      await openNote(tester);
+      await tap(tester, 'note_remind');
+      expect(find.text('Write something first'), findsOneWidget);
+      await tap(tester, 'note_delete');
+      await tap(tester, 'confirm_delete_button');
+      expect(find.text('open'), findsOneWidget);
+      expect(server.writes, isEmpty);
+    });
+  });
+
+  group('summary', () {
+    testWidgets('is asked for by touch and added on request', (tester) async {
+      server.add('a', title: 'A', body: 'Long text');
+      await openNote(tester, id: 'a');
+      expect(sent('POST /notes/a/summary'), isEmpty);
+      await tap(tester, 'note_summarize');
+      expect(find.text('• Short'), findsOneWidget);
+      await tap(tester, 'summary_button');
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'Long text\n\n• Short');
+    });
+
+    testWidgets('needs text and a model', (tester) async {
+      server
+        ..add('a', title: 'A')
+        ..failures['POST /notes/a/summary'] = (503, 'LLM_NOT_CONFIGURED');
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_summarize');
+      expect(find.text('There is no text yet'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(server.writes, isEmpty);
+
+      await tester.enterText(key('note_part_0'), 'Text');
+      await tap(tester, 'note_summarize');
+      expect(find.text('LLM_NOT_CONFIGURED'), findsOneWidget);
+      await tap(tester, 'summary_button');
+      expect(opened, ['ai']);
+
+      server.failures['POST /notes/a/summary'] = (502, 'BUSY');
+      await tap(tester, 'note_summarize');
+      server.failures.clear();
+      await tap(tester, 'summary_button');
+      expect(find.text('• Short'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a note fits a small screen with very large text', (
+    tester,
+  ) async {
+    server.add(
+      'a',
+      title: 'Statistics of variance ' * 5,
+      course: 'A course with a long name ' * 3,
+      body: 'word ' * 60 + '\n- [ ] ${'tick ' * 20}\n- [x] done',
+      photos: ['p'],
+    );
+    await openNote(tester, id: 'a', size: const Size(320, 640), scale: 2);
+    expect(tester.takeException(), isNull);
+    // The whole word is there, left of the buttons.
+    expect(
+      tester.getRect(find.text('Summarize')).right,
+      lessThan(tester.getRect(key('note_heading')).left),
+    );
+    await tester.dragUntilVisible(
+      key('note_photo_p'),
+      find.byType(CustomScrollView),
+      const Offset(0, -300),
+    );
+    await tap(tester, 'note_photo_p');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Today leads to the notes', (tester) async {
+    setView(tester, const Size(390, 844), 1);
+    server.add('a', title: 'Anova');
+    final client = server.client();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.dark(),
+        home: JarvisShell(
+          authController: AuthController(
+            apiClient: client,
+            storage: client.storage,
+            notificationScheduler: alarms,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'home_open_features');
+    await tap(tester, 'feature_notes');
+    await tap(tester, 'note_a');
+    expect(textOf(tester, 'note_title'), 'Anova');
+    // A course that only has a grade can be chosen as well.
+    await tap(tester, 'note_course');
+    await tap(tester, 'course_Machine Learning');
+    expect(find.text('Machine Learning'), findsOneWidget);
+    await leave(tester);
+    expect(server.notes['a']!['course'], 'Machine Learning');
+  });
+
+  ActionProposalItem ask(String action, Map<String, dynamic> payload) =>
+      ActionProposalItem.fromJson({
+        'id': 'p',
+        'action_type': action,
+        'payload': payload,
+      });
+
+  testWidgets('the chat shows the text it wants to write', (tester) async {
+    for (final (proposal, words, isFinal) in [
+      (
+        ask('update_note', {
+          'note_title': 'Anova',
+          'add_text': 'F = MSB / MSW',
+        }),
+        'F = MSB / MSW',
+        false,
+      ),
+      (
+        ask('delete_note', {'note_title': 'Anova', 'photo_count': 2}),
+        'Delete note "Anova"',
+        true,
+      ),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.dark(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ApprovalActionCard(
+                proposalId: proposal.id,
+                actionType: proposal.actionType,
+                title: proposal.displayTitle,
+                payload: proposal.payload,
+                status: 'pending',
+                onApprove: () async {},
+                onEditApprove: (_) async {},
+                onReject: () async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text(words), findsOneWidget);
+      expect(
+        find.text('This cannot be taken back'),
+        isFinal ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
+  test('a question about a note names it', () {
+    expect(
+      ask('delete_note', {'note_title': 'Anova'}).displayTitle,
+      'Delete note "Anova"',
+    );
+    expect(
+      ask('update_note', {'note_title': 'Anova', 'title': 'B'}).displayTitle,
+      'Change note "Anova"',
+    );
+  });
+}

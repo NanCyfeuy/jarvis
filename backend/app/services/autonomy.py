@@ -20,6 +20,7 @@ from app.models.finance import (
     FinanceWallet,
 )
 from app.models.memory import Memory
+from app.models.note import Note
 from app.models.productivity import Reminder, Task
 from app.schemas.autonomy import (
     ActionProposalListResponse,
@@ -37,6 +38,7 @@ from app.schemas.focus import FocusStart
 from app.schemas.grade import SetGradePayload
 from app.schemas.habit import MarkHabitPayload
 from app.schemas.memory import MemoryCreate
+from app.schemas.note import NoteCreate, NoteUpdate, UpdateNotePayload
 from app.schemas.preference import EXTERNAL_WRITE_ACTIONS
 from app.schemas.reminder import ReminderCreate, ReminderOut
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
@@ -75,6 +77,7 @@ from app.services.grade import check_letter, restore_grade, set_grade
 from app.services.habit import find_habit, set_habit_day, today_for
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
+from app.services.note import add_text, create_note, delete_note, get_note, update_note
 from app.services.preference import get_user_preferences
 from app.services.reminder import create_reminder, delete_reminder
 from app.services.task import create_task, delete_task, update_task
@@ -83,6 +86,8 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "create_task": "low",
     "update_task": "low",
     "create_reminder": "low",
+    "create_note": "low",
+    "update_note": "low",
     "save_memory": "low",
     "save_memory_explicit": "low",
     "mark_habit": "low",
@@ -92,6 +97,7 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "save_memory_implicit": "medium",
     "delete_task": "high",
     "delete_reminder": "high",
+    "delete_note": "high",
     "delete_memory": "high",
     "create_calendar_event": "medium",
     "update_calendar_event": "medium",
@@ -219,6 +225,8 @@ def _infer_target_type(action_type: str) -> str:
         return "grade"
     if "reminder" in action_type:
         return "reminder"
+    if "note" in action_type:
+        return "note"
     if "memory" in action_type:
         return "memory"
     if "calendar" in action_type:
@@ -476,6 +484,70 @@ async def _execute_action_inner(
         undo = {"undo_action": "recreate_reminder", "reminder": snapshot}
         return result, undo, "reminder", reminder_id
 
+    if action_type == "create_note":
+        req = NoteCreate.model_validate(payload)
+        if not req.title and not req.body.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_PAYLOAD",
+                    "message": "A note needs a title or a text",
+                    "details": {},
+                },
+            )
+        out = await create_note(db, user_id, req, record_audit=False, commit=False)
+        result = {"note_id": out.id, "title": out.name}
+        undo = {"undo_action": "delete_note", "note_id": out.id}
+        return result, undo, "note", out.id
+
+    if action_type == "update_note":
+        change = UpdateNotePayload.model_validate(payload)
+        before = await get_note(db, user_id, change.note_id)
+        fields = change.model_dump(include={"title", "course", "is_pinned"}, exclude_unset=True)
+        undo = {
+            "undo_action": "restore_note",
+            "note_id": change.note_id,
+            "previous": {field: getattr(before, field) for field in fields},
+        }
+        if change.add_text and change.add_text.strip():
+            undo["added"] = await add_text(db, user_id, change.note_id, change.add_text)
+        out = await update_note(
+            db,
+            user_id,
+            change.note_id,
+            NoteUpdate.model_validate(fields),
+            record_audit=False,
+            commit=False,
+        )
+        return {"note_id": out.id, "title": out.name}, undo, "note", out.id
+
+    if action_type == "delete_note":
+        note_id = str(payload.get("note_id") or "")
+        note = await get_note(db, user_id, note_id)
+        reminders = (
+            await db.execute(
+                select(Reminder).where(Reminder.note_id == note_id, Reminder.user_id == user_id)
+            )
+        ).scalars()
+        undo = {
+            "undo_action": "recreate_note",
+            "note": note.model_dump(
+                mode="json", include={"id", "title", "body", "course", "is_pinned", "created_at"}
+            ),
+            "reminders": [
+                ReminderOut.model_validate(reminder).model_dump(mode="json")
+                for reminder in reminders
+            ],
+        }
+        await delete_note(db, user_id, note_id, record_audit=False, commit=False)
+        # The photos are gone for good, so a note that had some cannot come back whole.
+        return (
+            {"deleted_note_id": note_id, "title": note.name},
+            None if note.photo_ids else undo,
+            "note",
+            note_id,
+        )
+
     if action_type in ("save_memory", "save_memory_explicit", "save_memory_implicit"):
         clean = {k: v for k, v in payload.items() if k != "explicit"}
         req = MemoryCreate.model_validate(clean)
@@ -680,6 +752,35 @@ def _parse_day(value: str | None) -> date | None:
     return date.fromisoformat(value) if value else None
 
 
+async def _find_note(db: AsyncSession, user_id: str, note_id: str | None) -> Note | None:
+    query = select(Note).where(Note.id == note_id, Note.user_id == user_id)
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def _recreate_reminder(db: AsyncSession, user_id: str, snap: dict[str, Any]) -> None:
+    r_id = snap.get("id")
+    res = await db.execute(select(Reminder).where(Reminder.id == r_id, Reminder.user_id == user_id))
+    if res.scalar_one_or_none() is not None:
+        return
+    note_id = snap.get("note_id")
+    if note_id and await _find_note(db, user_id, note_id) is None:
+        note_id = None
+    remind_val = snap.get("remind_at")
+    remind_dt = ensure_utc(datetime.fromisoformat(remind_val)) if remind_val else datetime.now(UTC)
+    db.add(
+        Reminder(
+            id=r_id,
+            user_id=user_id,
+            task_id=snap.get("task_id"),
+            note_id=note_id,
+            title=snap.get("title", "Reminder"),
+            remind_at=remind_dt,
+            recurrence_rule=snap.get("recurrence_rule"),
+            status=snap.get("status", "scheduled"),
+        )
+    )
+
+
 async def _perform_undo(
     db: AsyncSession,
     user_id: str,
@@ -823,26 +924,37 @@ async def _perform_undo(
 
     if undo_action == "recreate_reminder":
         snap = undo_payload.get("reminder", {})
-        r_id = snap.get("id")
-        res = await db.execute(
-            select(Reminder).where(Reminder.id == r_id, Reminder.user_id == user_id)
-        )
-        if res.scalar_one_or_none() is None:
-            remind_val = snap.get("remind_at")
-            remind_dt = (
-                ensure_utc(datetime.fromisoformat(remind_val)) if remind_val else datetime.now(UTC)
-            )
-            new_rem = Reminder(
-                id=r_id,
-                user_id=user_id,
-                task_id=snap.get("task_id"),
-                title=snap.get("title", "Reminder"),
-                remind_at=remind_dt,
-                recurrence_rule=snap.get("recurrence_rule"),
-                status=snap.get("status", "scheduled"),
-            )
-            db.add(new_rem)
-        return "reminder", r_id
+        await _recreate_reminder(db, user_id, snap)
+        return "reminder", snap.get("id")
+
+    if undo_action == "delete_note":
+        n_id = undo_payload["note_id"]
+        if await _find_note(db, user_id, n_id) is not None:
+            await delete_note(db, user_id, n_id, record_audit=False, commit=False)
+        return "note", n_id
+
+    if undo_action == "restore_note":
+        n_id = undo_payload["note_id"]
+        note = await _find_note(db, user_id, n_id)
+        if note is not None:
+            for field, value in undo_payload["previous"].items():
+                setattr(note, field, value)
+            # Only what was added goes. Text that the user changed since then stays.
+            added = undo_payload.get("added")
+            if added and added in note.body:
+                before, _, after = note.body.rpartition(added)
+                note.body = before + after
+        return "note", n_id
+
+    if undo_action == "recreate_note":
+        snap = undo_payload["note"]
+        if await _find_note(db, user_id, snap["id"]) is None:
+            created_at = datetime.fromisoformat(snap["created_at"])
+            db.add(Note(**{**snap, "created_at": created_at}, user_id=user_id))
+            await db.flush()
+            for reminder in undo_payload["reminders"]:
+                await _recreate_reminder(db, user_id, reminder)
+        return "note", snap["id"]
 
     if undo_action == "delete_memory":
         m_id = undo_payload.get("memory_id")
@@ -1092,6 +1204,12 @@ async def propose_or_execute_action(
     clean_payload = _normalize_action_payload_times(action_type, clean_payload, user_tz)
     if action_type == "create_reminder":
         _validate_reminder_not_in_past(clean_payload.get("remind_at"))
+    if action_type in ("update_note", "delete_note"):
+        # The card names the note, so that the user knows which one it is about.
+        note = await get_note(db, user_id, str(clean_payload.get("note_id") or ""))
+        clean_payload["note_title"] = note.name
+        if action_type == "delete_note" and note.photo_ids:
+            clean_payload["photo_count"] = len(note.photo_ids)
     if action_type == "set_grade":
         await check_letter(db, user_id, SetGradePayload.model_validate(clean_payload).letter)
 

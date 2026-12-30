@@ -172,11 +172,18 @@ class TasksController extends ChangeNotifier {
   ];
 
   /// The reminder that rings next for the task.
-  ReminderItem? reminderOf(String taskId) {
+  ReminderItem? reminderOf(String taskId) =>
+      _nextReminder((reminder) => reminder.taskId == taskId);
+
+  /// The reminder that rings next for the note.
+  ReminderItem? reminderOfNote(String noteId) =>
+      _nextReminder((reminder) => reminder.noteId == noteId);
+
+  ReminderItem? _nextReminder(bool Function(ReminderItem reminder) isOfIt) {
     final now = DateTime.now();
     final reminders = _reminders.where(
       (reminder) =>
-          reminder.taskId == taskId &&
+          isOfIt(reminder) &&
           reminder.status == 'scheduled' &&
           reminder.nextTime.isAfter(now),
     ).toList()..sort((a, b) => a.nextTime.compareTo(b.nextTime));
@@ -644,6 +651,7 @@ class TasksController extends ChangeNotifier {
     required String title,
     required DateTime remindAt,
     String? taskId,
+    String? noteId,
     String? recurrenceRule,
   }) async {
     final trimmedTitle = title.trim();
@@ -662,6 +670,7 @@ class TasksController extends ChangeNotifier {
         'remind_at': remindAt.toUtc().toIso8601String(),
         if (taskId != null && taskId.trim().isNotEmpty)
           'task_id': taskId.trim(),
+        'note_id': ?noteId,
         'recurrence_rule': ?recurrenceRule,
       };
       final decoded = await _apiClient.postJson(

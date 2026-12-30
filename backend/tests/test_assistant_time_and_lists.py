@@ -10,8 +10,9 @@ from fastapi import HTTPException
 
 from app.core.database import build_engine, build_session_factory
 from app.models.autonomy import ActionProposal
+from app.schemas.preference import DEFAULT_AUTONOMY_RULES
 from app.services.autonomy import propose_or_execute_action
-from app.services.tools import ASSISTANT_TOOLS
+from app.services.tools import ASSISTANT_TOOLS, WRITE_TOOLS
 from tests.test_action_integrity import _chat
 from tests.test_memory_retrieval import _make_client, _setup_owner
 
@@ -324,3 +325,14 @@ async def test_time_window_keeps_chronological_order(tmp_path: Path) -> None:
             )
         rows = await _items(client, headers, "/api/v1/reminders?from_time=2019-01-01T00:00:00Z")
         assert [row["title"] for row in rows] == ["2020", "2021", "2099"]
+
+
+def test_tools_for_studying_are_offered_and_ask_as_they_should() -> None:
+    names = [tool["name"] for tool in ASSISTANT_TOOLS]
+    assert len(names) == len(set(names))
+    assert set(names) >= WRITE_TOOLS
+    assert {"get_study_time", "list_grades", "list_notes", "read_note"} <= set(names) - WRITE_TOOLS
+    levels = {"start_focus": 4, "create_note": 4, "update_note": 4, "set_grade": 3}
+    levels["delete_note"] = 3
+    assert levels.keys() <= WRITE_TOOLS
+    assert {name: DEFAULT_AUTONOMY_RULES[name] for name in levels} == levels

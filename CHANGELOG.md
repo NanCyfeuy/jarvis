@@ -5,6 +5,10 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Notes:** free or for a course, with a title, text, headings, lines to tick, photos, a pin and a reminder. What is written is stored on its own. *Summarize* asks the AI model, and only when it is touched. Photos are made smaller and are kept in the database, so the encrypted backup holds them; they are deleted with their note.
+- **Search:** one field on the page *All features* over tasks, notes, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
+- **Notes for the assistant:** JARVIS can list and read notes, write one and add to one; deleting asks first (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`). A note is sent to an AI provider only for a summary or when a question needs it.
+- **Notes and search API:** `/api/v1/notes` and `/api/v1/search`. Migration `0015` adds notes, their photos and the note of a reminder.
 - **All features:** a button at the top of Today opens one page with everything the app can do, in groups.
 - **Focus:** sessions of 25 minutes with breaks of 5 minutes, and 15 minutes after the fourth; the lengths can be changed. A session can belong to a task and a course. Its end rings also while the app is closed, and one that is stopped early counts the minutes that were done. *Study time* adds them up by week, month and semester, and by course; a finished session can be deleted there.
 - **Grades:** the letters of each semester and the average weighted by credits. Earlier semesters need only their average and credits. A target says which average the next credits need, and says so when it cannot be reached. A course that is taken again counts once, with its best letter. The simulation of a course tells which score its open parts need for each letter. The letters, their points and their lowest scores can be changed to those of the university under *Grade scale*.

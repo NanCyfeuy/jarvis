@@ -19,10 +19,12 @@ from app.api.v1.habits import router as habits_router
 from app.api.v1.integrations import router as integrations_router
 from app.api.v1.llm_configs import router as llm_configs_router
 from app.api.v1.memories import router as memories_router
+from app.api.v1.notes import router as notes_router
 from app.api.v1.notion import router as notion_router
 from app.api.v1.preferences import router as preferences_router
 from app.api.v1.reminders import router as reminders_router
 from app.api.v1.routines import router as routines_router
+from app.api.v1.search import router as search_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.vision import router as vision_router
 from app.api.v1.weekly_summary import router as weekly_summary_router
@@ -49,6 +51,8 @@ api_v1_router.include_router(reminders_router)
 api_v1_router.include_router(habits_router)
 api_v1_router.include_router(classes_router)
 api_v1_router.include_router(semesters_router)
+api_v1_router.include_router(notes_router)
+api_v1_router.include_router(search_router)
 api_v1_router.include_router(workouts_router)
 api_v1_router.include_router(focus_router)
 api_v1_router.include_router(grades_router)

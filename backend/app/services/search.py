@@ -1,0 +1,130 @@
+from typing import Any
+
+from sqlalchemy import case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.class_schedule import Semester
+from app.models.finance import FinanceTransaction, FinanceWallet
+from app.models.grade import CourseGrade
+from app.models.habit import Habit
+from app.models.productivity import Task
+from app.schemas.search import (
+    GradeHit,
+    HabitHit,
+    SearchGroup,
+    SearchResponse,
+    TransactionHit,
+)
+from app.schemas.task import TaskOut
+from app.services.class_schedule import list_classes
+from app.services.finance import to_transaction_out
+from app.services.note import list_notes
+from app.services.text_search import holds_words, split_words, text_holds
+
+
+async def _find(
+    db: AsyncSession, model: Any, user_id: str, found: Any, order: list[Any], limit: int
+) -> tuple[list[Any], int]:
+    conditions = (model.user_id == user_id, found)
+    total = await db.scalar(select(func.count()).select_from(model).where(*conditions))
+    query = select(model).where(*conditions).order_by(*order, model.id).limit(limit)
+    return list((await db.execute(query)).scalars().all()), total or 0
+
+
+async def _find_grades(db: AsyncSession, user_id: str, words: list[str]) -> list[GradeHit]:
+    """Grades by their course, semester or letter, those of the latest semester first."""
+    rows = await db.execute(
+        select(CourseGrade, Semester)
+        .outerjoin(Semester, Semester.id == CourseGrade.semester_id)
+        .where(CourseGrade.user_id == user_id)
+        .order_by(CourseGrade.course, CourseGrade.id)
+    )
+    found = [
+        (grade, semester)
+        for grade, semester in rows
+        # A letter counts as a whole: an "a" is in many words, but it is not the "A-".
+        if text_holds(
+            [word for word in words if word != (grade.letter or "").lower()],
+            grade.course,
+            semester.name if semester else None,
+        )
+    ]
+    found.sort(key=lambda row: row[1].start_day.toordinal() if row[1] else 0, reverse=True)
+    return [
+        GradeHit(
+            id=grade.id,
+            course=grade.course,
+            semester=semester.name if semester else None,
+            letter=grade.letter,
+        )
+        for grade, semester in found
+    ]
+
+
+async def search_everything(
+    db: AsyncSession, user_id: str, q: str, *, limit: int = 20
+) -> SearchResponse:
+    """Everything of the user that holds each word of a query, at most limit of a kind."""
+    words = split_words(q)
+    if not words:
+        return SearchResponse.model_validate(
+            {kind: {"items": [], "total": 0} for kind in SearchResponse.model_fields}
+        )
+    tasks, task_total = await _find(
+        db,
+        Task,
+        user_id,
+        holds_words(words, Task.title, Task.description, Task.project_tag),
+        [
+            case((Task.status.in_(["done", "archived"]), 1), else_=0),
+            case((holds_words(words, Task.title), 0), else_=1),
+            Task.updated_at.desc(),
+        ],
+        limit,
+    )
+    transactions, transaction_total = await _find(
+        db,
+        FinanceTransaction,
+        user_id,
+        holds_words(words, FinanceTransaction.description, FinanceTransaction.notes),
+        [FinanceTransaction.occurred_at.desc()],
+        limit,
+    )
+    wallets = await db.execute(
+        select(FinanceWallet.id, FinanceWallet.name).where(FinanceWallet.user_id == user_id)
+    )
+    wallet_names: dict[str, str] = {row.id: row.name for row in wallets}
+    habits, habit_total = await _find(
+        db, Habit, user_id, holds_words(words, Habit.name), [Habit.created_at], limit
+    )
+    notes = await list_notes(db, user_id, q=q, limit=limit)
+    # A few dozen at most. The week order of the list stays, the latest term comes first.
+    schedule = await list_classes(db, user_id)
+    classes = sorted(
+        (c for c in schedule.items if text_holds(words, c.course, c.place, c.note)),
+        key=lambda c: c.until.toordinal() if c.until else float("inf"),
+        reverse=True,
+    )
+    grades = await _find_grades(db, user_id, words)
+    return SearchResponse(
+        tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
+        notes=SearchGroup(items=notes.items, total=notes.total),
+        classes=SearchGroup(items=classes[:limit], total=len(classes)),
+        grades=SearchGroup(items=grades[:limit], total=len(grades)),
+        transactions=SearchGroup(
+            items=[
+                TransactionHit(
+                    **to_transaction_out(t).model_dump(),
+                    wallet_name=wallet_names.get(t.wallet_id, ""),
+                )
+                for t in transactions
+            ],
+            total=transaction_total,
+        ),
+        habits=SearchGroup(
+            items=[
+                HabitHit(id=h.id, name=h.name, icon=h.icon, weekdays=h.weekdays) for h in habits
+            ],
+            total=habit_total,
+        ),
+    )

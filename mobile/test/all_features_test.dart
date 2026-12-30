@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
@@ -10,6 +11,8 @@ import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/focus/focus_screen.dart';
 import 'package:jarvis_mobile/features/grades/grades_screen.dart';
 import 'package:jarvis_mobile/features/habits/habits_screen.dart';
+import 'package:jarvis_mobile/features/notes/notes_screen.dart';
+import 'package:jarvis_mobile/features/search/search_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
 import 'package:jarvis_mobile/features/weekly_summary/weekly_summary_screen.dart';
@@ -41,10 +44,14 @@ void main() {
   }
 
   testWidgets('every tile leads to its page', (tester) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await pump(tester);
     for (final (id, page) in [
       ('focus', FocusScreen),
       ('grades', GradesScreen),
+      ('notes', NotesScreen),
       ('calendar', CalendarWeekScreen),
       ('tasks', TasksScreen),
       ('finance', FinanceShell),
@@ -79,9 +86,18 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
+      final date = tester.renderObject<RenderParagraph>(
+        find.text(formatLongDay(DateTime.now())),
+      );
+      expect(date.didExceedMaxLines, isFalse);
+      expect(date.maxLines, isNull);
       await tester.tap(find.byKey(const Key('home_open_features')));
       await tester.pumpAndSettle();
       expect(find.byType(AllFeaturesScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('features_search')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });

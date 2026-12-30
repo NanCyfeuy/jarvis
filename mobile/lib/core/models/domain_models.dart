@@ -165,6 +165,7 @@ class ReminderItem {
   const ReminderItem({
     required this.id,
     required this.taskId,
+    this.noteId,
     required this.title,
     required this.remindAt,
     required this.status,
@@ -179,6 +180,7 @@ class ReminderItem {
     return ReminderItem(
       id: (json['id'] ?? '').toString(),
       taskId: json['task_id']?.toString(),
+      noteId: json['note_id']?.toString(),
       title: (json['title'] ?? '').toString(),
       remindAt: _parseDateTime(json['remind_at']),
       status: (json['status'] ?? 'scheduled').toString(),
@@ -193,6 +195,7 @@ class ReminderItem {
 
   final String id;
   final String? taskId;
+  final String? noteId;
   final String title;
   final DateTime remindAt;
   final String status;
@@ -359,6 +362,13 @@ class ActionProposalItem {
   CreatedItem? get createdItem => CreatedItem.fromResult(actionType, result);
 
   String get displayTitle {
+    final note = payload['note_title']?.toString().trim() ?? '';
+    if (note.isNotEmpty) {
+      return actionType == 'delete_note'
+          ? tr('Delete note "$note"', 'Hapus catatan "$note"')
+          : tr('Change note "$note"', 'Ubah catatan "$note"');
+    }
+
     final course = payload['course']?.toString().trim() ?? '';
     if (actionType == 'set_grade' && course.isNotEmpty) {
       final letter = payload['letter'];

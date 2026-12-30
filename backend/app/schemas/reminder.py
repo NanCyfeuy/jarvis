@@ -17,6 +17,7 @@ class ReminderCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     remind_at: datetime
     task_id: str | None = None
+    note_id: str | None = None
     recurrence_rule: str | None = Field(default=None, max_length=255)
 
     @field_validator("title")
@@ -38,6 +39,7 @@ class ReminderUpdate(BaseModel):
     remind_at: datetime | None = None
     status: ReminderStatus | None = None
     task_id: str | None = None
+    note_id: str | None = None
     recurrence_rule: str | None = Field(default=None, max_length=255)
 
     @field_validator("title")
@@ -62,6 +64,7 @@ class ReminderOut(BaseModel):
     id: str
     user_id: str
     task_id: str | None
+    note_id: str | None
     title: str
     remind_at: datetime
     status: ReminderStatus

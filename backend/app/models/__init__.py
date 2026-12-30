@@ -18,6 +18,7 @@ from app.models.grade import CourseGrade, EarlierSemester, GradeSettings
 from app.models.habit import Habit, HabitCheck
 from app.models.integration import IntegrationConnection
 from app.models.memory import Memory
+from app.models.note import Note, NotePhoto
 from app.models.productivity import Reminder, Task
 from app.models.routine import Routine, RoutineRun
 from app.models.user import LLMConfig, RefreshToken, User, UserPreference
@@ -54,6 +55,8 @@ __all__ = [
     "LLMConfig",
     "Memory",
     "Message",
+    "Note",
+    "NotePhoto",
     "RefreshToken",
     "Reminder",
     "Routine",

@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
+import '../../core/models/note_item.dart';
 import '../../core/network/api_models.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
@@ -17,10 +18,14 @@ import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../classes/classes_controller.dart';
 import '../classes/classes_screen.dart';
+import '../finance/add_entry_sheet.dart';
 import '../finance/finance_controller.dart';
 import '../finance/finance_shell.dart';
+import '../finance/finance_ui.dart';
+import '../habits/habit_detail_screen.dart';
 import '../focus/focus_controller.dart';
 import '../focus/focus_screen.dart';
+import '../grades/grade_form_screen.dart';
 import '../grades/grades_controller.dart';
 import '../grades/grades_screen.dart';
 import '../habits/habits_controller.dart';
@@ -29,10 +34,14 @@ import '../home/home_controller.dart';
 import '../home/overview_screen.dart';
 import '../home/today_screen.dart';
 import '../home_widgets/home_widgets_sync.dart';
+import '../notes/note_screen.dart';
+import '../notes/notes_controller.dart';
+import '../notes/notes_screen.dart';
 import '../profile/ai_model_page.dart';
 import '../profile/profile_controller.dart';
 import '../profile/settings_screen.dart';
 import '../quick_voice/quick_voice_controller.dart';
+import '../search/search_screen.dart';
 import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_detail_screen.dart';
 import '../tasks/task_form_screen.dart';
@@ -81,6 +90,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late HabitsController _habits;
   late ClassesController _classes;
   late WorkoutsController _workouts;
+  late NotesController _notes;
   late ProfileController _profile;
   late HomeWidgetsSync _homeWidgets;
   late WeeklySummaryController _week;
@@ -192,6 +202,8 @@ class _JarvisShellState extends State<JarvisShell> {
       apiClient: auth.apiClient,
       notificationScheduler: scheduler,
     );
+    // Loaded when the page of the notes opens.
+    final notes = NotesController(apiClient: auth.apiClient);
     final profile = ProfileController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () => home.load(),
@@ -217,6 +229,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _habits = habits;
     _classes = classes;
     _workouts = workouts;
+    _notes = notes;
     _profile = profile;
     _week = week;
     _focus = focus;
@@ -293,6 +306,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _habits,
       _classes,
       _workouts,
+      _notes,
       _profile,
       _week,
       _focus,
@@ -369,13 +383,110 @@ class _JarvisShellState extends State<JarvisShell> {
     ]);
   }
 
-  void _openTask(TaskItem task) {
+  Future<void> _push(Widget page) {
     _dropFocus();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TaskDetailScreen(controller: _tasks, task: task),
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  Future<void> _openTask(TaskItem task) =>
+      _push(TaskDetailScreen(controller: _tasks, task: task));
+
+  /// To-dos and steps have no page of their own to read.
+  Future<void> _openFoundTask(TaskItem task) =>
+      task.kind == 'task' && task.parentTaskId == null
+      ? _openTask(task)
+      : _push(TaskFormScreen(controller: _tasks, task: task));
+
+  void _openNotes() => _openPage(
+    _PageKind.notes,
+    (_) => NotesScreen(
+      controller: _notes,
+      onOpenNote: _openNote,
+      onSearch: () => _push(_buildSearch(SearchKind.notes)),
+    ),
+  );
+
+  Future<void> _openNote(NoteItem? note, {String? course}) {
+    if (_grades.grades == null) {
+      // For the courses to choose from.
+      _grades.load().ignore();
+    }
+    return _push(
+      NoteScreen(
+        controller: _notes,
+        tasksController: _tasks,
+        courses: () => [
+          ..._classes.courseChoices,
+          for (final grade in _grades.courses) grade.course,
+        ],
+        onOpenAiSettings: _openAiSettings,
+        picker: widget.visionPicker,
+        note: note,
+        course: course,
       ),
     );
+  }
+
+  Future<void> _openGrade(String id) async {
+    _dropFocus();
+    final grades = _grades;
+    if (grades.gradeById(id) == null) {
+      await grades.load();
+    }
+    if (!mounted || !identical(grades, _grades)) {
+      return;
+    }
+    final grade = grades.gradeById(id);
+    if (grade == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            grades.errorMessage ??
+                tr('This no longer exists.', 'Ini sudah tidak ada.'),
+          ),
+        ),
+      );
+      return;
+    }
+    await _push(
+      GradeFormScreen(
+        controller: grades,
+        grade: grade,
+        courses: _classes.courseChoices,
+        semesters: _classes.semesters,
+      ),
+    );
+  }
+
+  void _openSearch() => _openPage(_PageKind.search, (_) => _buildSearch(null));
+
+  Widget _buildSearch(SearchKind? kind) => SearchScreen(
+    apiClient: widget.authController.apiClient,
+    kind: kind,
+    onOpenTask: _openFoundTask,
+    onOpenNote: _openNote,
+    onOpenClass: (item) => openClassForm(context, _classes, item: item),
+    onOpenGrade: _openGrade,
+    onOpenTransaction: _openTransaction,
+    onOpenHabit: (habit) =>
+        _push(HabitDetailScreen(controller: _habits, habitId: habit.id)),
+  );
+
+  Future<void> _openTransaction(FinanceTransactionItem transaction) async {
+    _dropFocus();
+    final finance = _finance ??= _createFinance();
+    if (!finance.hasLoaded) {
+      // The form shows the wallet and the category by name.
+      await finance.load();
+    }
+    if (mounted && identical(finance, _finance)) {
+      await showFinanceSheet<void>(
+        context,
+        (_) => AddEntrySheet(controller: finance, transaction: transaction),
+      );
+    }
   }
 
   /// Opens what the user touched on the home screen, such as `task/<id>`.
@@ -519,7 +630,10 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _openFeatures() => _openPage(
     _PageKind.features,
-    (_) => AllFeaturesScreen(features: _features),
+    (_) => AllFeaturesScreen(
+      features: _features,
+      search: SearchBox(onTap: _openSearch),
+    ),
   );
 
   /// What the page with all features lists. A feature takes one entry.
@@ -539,6 +653,14 @@ class _JarvisShellState extends State<JarvisShell> {
       hue: JarvisHue.orange,
       name: tr('Grades', 'Nilai'),
       open: _openGrades,
+    ),
+    AppFeature(
+      id: 'notes',
+      group: FeatureGroup.study,
+      icon: LucideIcons.notebookPen,
+      hue: JarvisHue.green,
+      name: tr('Notes', 'Catatan'),
+      open: _openNotes,
     ),
     AppFeature(
       id: 'calendar',
@@ -809,16 +931,18 @@ class _JarvisShellState extends State<JarvisShell> {
     );
   }
 
+  FinanceController _createFinance() => FinanceController(
+    apiClient: widget.authController.apiClient,
+    onWorkspaceMutated: () => _home.load(),
+  );
+
   void _select(_Tab tab) {
     if (tab == _Tab.finance) {
       final finance = _finance;
       if (finance != null) {
         finance.refresh();
       } else {
-        _finance = FinanceController(
-          apiClient: widget.authController.apiClient,
-          onWorkspaceMutated: () => _home.load(),
-        );
+        _finance = _createFinance();
       }
     }
     if (tab != _Tab.chat) {
@@ -838,4 +962,6 @@ enum _PageKind {
   features,
   focus,
   grades,
+  notes,
+  search,
 }

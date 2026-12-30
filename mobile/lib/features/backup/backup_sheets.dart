@@ -208,7 +208,7 @@ class _BackupSheetState extends State<BackupSheet> {
         : tr('Back Up Data', 'Buat cadangan'),
     fields: [
       Text(
-        tr('Makes one encrypted file with everything on this phone. Without the password nobody can open it, and a forgotten password cannot be recovered.', 'Membuat satu berkas terenkripsi berisi semua data di HP ini. Tanpa kata sandinya tidak ada yang bisa membukanya, dan kata sandi yang lupa tidak bisa dipulihkan.'),
+        tr('Makes one encrypted file with everything on this phone, also the photos in your notes. Without the password nobody can open it, and a forgotten password cannot be recovered.', 'Membuat satu berkas terenkripsi berisi semua data di HP ini, termasuk foto di catatan. Tanpa kata sandinya tidak ada yang bisa membukanya, dan kata sandi yang lupa tidak bisa dipulihkan.'),
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: context.jarvis.textSecondary),

@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.note import Note
 from app.models.productivity import Reminder, Task
 from app.models.user import UserPreference
 from app.schemas.reminder import (
@@ -194,6 +195,17 @@ async def get_reminder(db: AsyncSession, user_id: str, reminder_id: str) -> Remi
     return to_reminder_out(reminder, zone, datetime.now(UTC))
 
 
+async def _check_note(db: AsyncSession, user_id: str, note_id: str | None) -> None:
+    if note_id is None:
+        return
+    query = select(Note.id).where(Note.id == note_id, Note.user_id == user_id)
+    if (await db.execute(query)).first() is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOTE_NOT_FOUND", "message": "Linked note not found", "details": {}},
+        )
+
+
 async def create_reminder(
     db: AsyncSession,
     user_id: str,
@@ -216,10 +228,13 @@ async def create_reminder(
                 },
             )
 
+    await _check_note(db, user_id, req.note_id)
+
     zone = await get_user_zone(db, user_id)
     reminder = Reminder(
         user_id=user_id,
         task_id=req.task_id,
+        note_id=req.note_id,
         title=req.title,
         remind_at=ensure_utc(req.remind_at),
         recurrence_rule=req.recurrence_rule,
@@ -331,6 +346,8 @@ async def update_reminder(
                     "details": {},
                 },
             )
+
+    await _check_note(db, user_id, req.note_id)
 
     zone = await get_user_zone(db, user_id)
     previous_status = reminder.status
