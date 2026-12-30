@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quick_voice">Quick voice</string>
-    <string name="quick_voice_long">Talk to JARVIS</string>
+    <string name="quick_voice_long">Talk to your assistant</string>
     <!-- The launcher shows these; the texts in a widget come from the app. -->
     <string name="widget_today">Today</string>
     <string name="widget_today_about">Next class, nearest task and workout of the day</string>

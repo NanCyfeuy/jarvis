@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../assistant_name.dart';
 import '../l10n.dart';
 import '../models/domain_models.dart';
 import '../storage/token_storage.dart';
@@ -51,6 +52,7 @@ Future<void> onReminderAction(NotificationResponse response) async {
   DartPluginRegistrant.ensureInitialized();
   final storage = SecureTokenStorage();
   await loadAppLanguage(storage);
+  await loadAssistantName(storage);
   await handleReminderAction(
     response,
     LocalReminderNotificationService(),
@@ -544,8 +546,8 @@ class LocalReminderNotificationService
     alerts,
     prefix: kRoutineAlertPayloadPrefix,
     body: tr(
-      'This routine is due. Tap to open JARVIS and run it.',
-      'Waktunya rutinitas ini. Ketuk untuk membuka JARVIS dan menjalankannya.',
+      'This routine is due. Tap to open $assistantName and run it.',
+      'Waktunya rutinitas ini. Ketuk untuk membuka $assistantName dan menjalankannya.',
     ),
     channel: AndroidNotificationDetails(
       _routineChannelId,

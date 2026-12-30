@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -406,7 +407,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   textCapitalization: TextCapitalization.sentences,
                   onSubmitted: (_) => _sendMessage(),
                   decoration: InputDecoration(
-                    hintText: tr('Message JARVIS...', 'Tulis pesan'),
+                    hintText: tr('Message $assistantName...', 'Tulis pesan'),
                     hintMaxLines: 1,
                     filled: false,
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -490,7 +491,7 @@ class _ChatScreenState extends State<ChatScreen> {
             return Column(
             children: [
               PageTitle(
-                'JARVIS',
+                assistantName,
                 subtitle: activeTitle,
                 actions: [
                   IconButton(
@@ -548,7 +549,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                tr('Ask JARVIS anything', 'Tanya apa saja ke JARVIS'),
+                                tr('Ask $assistantName anything', 'Tanya apa saja ke $assistantName'),
                                 style: textTheme.titleMedium,
                               ),
                               const SizedBox(height: 6),

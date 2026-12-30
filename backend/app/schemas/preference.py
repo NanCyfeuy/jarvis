@@ -5,9 +5,15 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from pydantic_core import PydanticCustomError
 
+from app.core.names import MAX_NAME_LENGTH, clean_name
+
 ProactivityLevel = Literal["quiet", "balanced", "proactive"]
+SpeakingStyle = Literal["relaxed", "formal", "short"]
 
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_LOOK_KEY_RE = re.compile(r"[a-z_]{1,32}")
+_MAX_LOOK_ENTRIES = 16
+_MAX_LOOK_VALUE = 500
 
 EXTERNAL_WRITE_ACTIONS: frozenset[str] = frozenset(
     {
@@ -53,6 +59,32 @@ class UserPreferenceUpdate(BaseModel):
     autonomy_rules: dict[str, StrictInt] | None = None
     quiet_hours: dict[str, Any] | None = None
     proactivity_level: ProactivityLevel | None = None
+    # An empty name, and null for the style, give the default back.
+    assistant_name: str | None = Field(default=None, max_length=200)
+    user_address: str | None = Field(default=None, max_length=200)
+    speaking_style: SpeakingStyle | None = None
+    # How the app looks. The server only keeps it, so that it is in the backup.
+    look: dict[str, str] | None = None
+
+    @field_validator("assistant_name", "user_address")
+    @classmethod
+    def validate_name(cls, v: str | None) -> str | None:
+        name = clean_name(v or "")
+        if name is not None and len(name) > MAX_NAME_LENGTH:
+            raise ValueError(f"A name has at most {MAX_NAME_LENGTH} characters")
+        return name
+
+    @field_validator("look")
+    @classmethod
+    def validate_look(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        if v is None:
+            return None
+        if len(v) > _MAX_LOOK_ENTRIES:
+            raise ValueError(f"look has at most {_MAX_LOOK_ENTRIES} entries")
+        for key, value in v.items():
+            if not _LOOK_KEY_RE.fullmatch(key) or len(value) > _MAX_LOOK_VALUE:
+                raise ValueError("look has an entry that is not allowed")
+        return v
 
     @field_validator("timezone", "language")
     @classmethod
@@ -114,4 +146,8 @@ class UserPreferenceOut(BaseModel):
     autonomy_rules: dict[str, int]
     quiet_hours: dict[str, Any] | None
     proactivity_level: ProactivityLevel
+    assistant_name: str | None = None
+    user_address: str | None = None
+    speaking_style: SpeakingStyle | None = None
+    look: dict[str, str] = {}
     updated_at: datetime

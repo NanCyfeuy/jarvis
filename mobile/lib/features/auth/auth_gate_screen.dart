@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
@@ -25,6 +26,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
   final TextEditingController _identifierController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _assistantController = TextEditingController();
   bool _obscurePassword = true;
   bool _showServerEditor = false;
 
@@ -81,6 +83,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
     _identifierController.dispose();
     _passwordController.dispose();
     _nameController.dispose();
+    _assistantController.dispose();
     super.dispose();
   }
 
@@ -198,6 +201,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       username: _nameController.text.trim().isEmpty
           ? null
           : _nameController.text.trim(),
+      assistantName: cleanName(_assistantController.text),
     );
 
     final note = textTheme.bodySmall?.copyWith(color: tokens.textSecondary);
@@ -244,11 +248,27 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                         key: const Key('on_device_name_field'),
                         controller: _nameController,
                         textCapitalization: TextCapitalization.words,
-                        textInputAction: TextInputAction.done,
+                        textInputAction: TextInputAction.next,
                         autocorrect: false,
                         inputFormatters: [LengthLimitingTextInputFormatter(100)],
-                        onSubmitted: (_) => start(),
                         decoration: const InputDecoration(hintText: 'Alex'),
+                      ),
+                      const SizedBox(height: 16),
+                      _FieldLabel(
+                        label: tr('Name of your assistant (optional)', 'Nama asisten Anda (boleh kosong)'),
+                        tokens: tokens,
+                        textTheme: textTheme,
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        key: const Key('on_device_assistant_field'),
+                        controller: _assistantController,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.done,
+                        autocorrect: false,
+                        inputFormatters: const [NameLengthFormatter()],
+                        onSubmitted: (_) => start(),
+                        decoration: const InputDecoration(hintText: kAppName),
                       ),
                       const SizedBox(height: 16),
                       MainButton(
@@ -297,7 +317,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const JarvisMark(),
+        JarvisMark(face: widget.controller.face),
         const SizedBox(height: 20),
         Text('JARVIS', style: textTheme.displaySmall),
         const SizedBox(height: 8),

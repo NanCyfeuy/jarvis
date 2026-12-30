@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/focus_models.dart';
@@ -315,8 +316,8 @@ class _FocusScreenState extends State<FocusScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Text(
               tr(
-                'JARVIS may not show notifications, so the end does not ring.',
-                'JARVIS belum boleh menampilkan notifikasi, jadi akhir sesi '
+                '$assistantName may not show notifications, so the end does not ring.',
+                '$assistantName belum boleh menampilkan notifikasi, jadi akhir sesi '
                     'tidak berbunyi.',
               ),
               textAlign: TextAlign.center,

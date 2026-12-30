@@ -26,6 +26,8 @@ from app.schemas.gmail import (
 from app.services.integration import _sanitize_error_text, get_valid_credentials
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
+from app.services.persona import introduce_with_style
+from app.services.preference import get_user_preferences
 
 GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
 GMAIL_MESSAGES_URL = f"{GMAIL_API_BASE}/messages"
@@ -407,6 +409,7 @@ async def summarize_gmail_messages(
     if list_res.items:
         resolved = await resolve_llm_slot(db, user_id, "fast", settings, fallback_to_smart=True)
         if resolved is not None:
+            preferences = await get_user_preferences(db, user_id)
             digest_lines = [
                 f"- Subject: {m.subject} | From: {m.sender} | Date: {m.date or 'N/A'} | "
                 f"Unread: {m.is_unread} | Snippet: {m.snippet}"
@@ -416,7 +419,8 @@ async def summarize_gmail_messages(
                 {
                     "role": "system",
                     "content": (
-                        "You are JARVIS. Summarize the user's emails concisely, mentioning "
+                        f"{introduce_with_style(preferences, 'a personal assistant')}\n"
+                        "Summarize the user's emails concisely, mentioning "
                         "key senders, subjects, and any urgent follow-ups. Do not invent facts."
                     ),
                 },

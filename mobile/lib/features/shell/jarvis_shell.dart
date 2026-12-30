@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/note_item.dart';
@@ -235,6 +236,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _focus = focus;
     _grades = grades;
     profile.addListener(_rememberLanguage);
+    profile.addListener(_usePreferences);
     _homeWidgets = HomeWidgetsSync(
       auth: auth,
       tasks: tasks,
@@ -281,6 +283,13 @@ class _JarvisShellState extends State<JarvisShell> {
     }
     _savedLanguage = language;
     widget.authController.apiClient.storage.writeLanguage(language).ignore();
+  }
+
+  void _usePreferences() {
+    final preferences = _profile.preferences;
+    if (preferences != null) {
+      widget.authController.usePreferences(preferences);
+    }
   }
 
   /// Sets the alarm of the weekly summary, whose page may never be opened.
@@ -630,9 +639,14 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _openFeatures() => _openPage(
     _PageKind.features,
-    (_) => AllFeaturesScreen(
-      features: _features,
-      search: SearchBox(onTap: _openSearch),
+    (_) => ListenableBuilder(
+      listenable: widget.authController,
+      builder: (_, _) => AllFeaturesScreen(
+        features: _features,
+        search: SearchBox(onTap: _openSearch),
+        hidden: widget.authController.hiddenFeatures,
+        onHide: widget.authController.setFeatureHidden,
+      ),
     ),
   );
 
@@ -897,22 +911,27 @@ class _JarvisShellState extends State<JarvisShell> {
                 icon: const Icon(LucideIcons.listChecks),
                 label: tr('Tasks', 'Tugas'),
               ),
-              NavigationDestination(
-                key: const Key('nav_chat'),
-                icon: Container(
-                  width: 44,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: tokens.brandAccent,
-                    borderRadius: BorderRadius.circular(JarvisRadii.input),
+              // The name is as long as the user wants.
+              DefaultTextStyle.merge(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: NavigationDestination(
+                  key: const Key('nav_chat'),
+                  icon: Container(
+                    width: 44,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: tokens.brandAccent,
+                      borderRadius: BorderRadius.circular(JarvisRadii.input),
+                    ),
+                    child: Icon(
+                      LucideIcons.messageCircle,
+                      size: 20,
+                      color: tokens.brandOnAccent,
+                    ),
                   ),
-                  child: Icon(
-                    LucideIcons.messageCircle,
-                    size: 20,
-                    color: tokens.brandOnAccent,
-                  ),
+                  label: assistantName,
                 ),
-                label: 'JARVIS',
               ),
               NavigationDestination(
                 key: const Key('nav_habits'),

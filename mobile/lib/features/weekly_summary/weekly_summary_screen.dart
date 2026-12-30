@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/weekly_summary.dart';
 import '../../core/theme.dart';
@@ -235,8 +236,8 @@ class WeeklySummaryScreen extends StatelessWidget {
         title: tr('Weekly notification', 'Notifikasi mingguan'),
         subtitle: controller.noticeIsBlocked
             ? tr(
-                'JARVIS may not show notifications',
-                'JARVIS belum boleh menampilkan notifikasi',
+                '$assistantName may not show notifications',
+                '$assistantName belum boleh menampilkan notifikasi',
               )
             : tr('Sundays at 17:00', 'Hari Minggu pukul 17.00'),
         value: controller.isNoticeOn,

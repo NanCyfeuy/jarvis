@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:jarvis_mobile/core/assistant_name.dart';
 import 'package:jarvis_mobile/core/background/proactive_sync_service.dart';
 import 'package:jarvis_mobile/core/network/api_models.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
@@ -144,6 +145,33 @@ void main() {
     expect(calls('/api/v1/preferences'), 1);
   });
 
+  testWidgets('the first page asks for the name of the assistant', (
+    tester,
+  ) async {
+    addTearDown(() => chosenAssistantName.value = kAppName);
+    final auth = build();
+    await tester.pumpWidget(JarvisApp(authController: auth));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('on_device_assistant_field')),
+      ' Mbak  Sri ',
+    );
+    await tester.ensureVisible(find.byKey(const Key('on_device_start_button')));
+    await tester.tap(find.byKey(const Key('on_device_start_button')));
+    await tester.pumpAndSettle();
+    expect(auth.phase, AuthPhase.authenticated);
+    expect(
+      [
+        for (final request in requests)
+          if (request.method == 'PATCH') jsonDecode(request.body),
+      ],
+      [
+        {'timezone': 'Asia/Makassar'},
+        {'assistant_name': 'Mbak Sri'},
+      ],
+    );
+  });
+
   test('an update keeps the server a user already had', () async {
     storage = MemoryTokenStorage(initialServerUrl: 'http://jarvis.test');
     final auth = build();
@@ -205,7 +233,10 @@ void main() {
         home: AuthGateScreen(controller: auth),
       ),
     );
-    await tester.tap(find.byKey(const Key('choose_remote_server_button')));
+    final remote = find.byKey(const Key('choose_remote_server_button'));
+    await tester.ensureVisible(remote);
+    await tester.pumpAndSettle();
+    await tester.tap(remote);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('auth_server_url_field')), findsOneWidget);
 

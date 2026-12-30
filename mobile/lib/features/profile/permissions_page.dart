@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/utils/action_labels.dart';
@@ -46,7 +47,7 @@ class PermissionsPage extends StatelessWidget {
     controller: controller,
     builder: (context) => [
       AppCard(
-        title: tr('Ask me before JARVIS may', 'Tanya saya dulu sebelum'),
+        title: tr('Ask me before $assistantName may', 'Tanya saya dulu sebelum'),
         children: [
           for (final MapEntry(key: action, value: asks) in _asksFirst(
             controller.preferences,

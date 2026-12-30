@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/class_item.dart';
 import '../../core/models/semester.dart';
@@ -145,8 +146,8 @@ class _ClassesScreenState extends State<ClassesScreen> {
           hue: JarvisHue.orange,
           title: tr('Reminders are off', 'Pengingat mati'),
           subtitle: tr(
-            'JARVIS may not show notifications',
-            'JARVIS belum boleh menampilkan notifikasi',
+            '$assistantName may not show notifications',
+            '$assistantName belum boleh menampilkan notifikasi',
           ),
           action: tr('Turn on', 'Nyalakan'),
           onAction: controller.allowReminders,

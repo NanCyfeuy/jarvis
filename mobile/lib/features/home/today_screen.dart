@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/habit_item.dart';
@@ -303,8 +304,8 @@ class _TodayScreenState extends State<TodayScreen> {
           hue: JarvisHue.blue,
           title: tr('Connect an AI model', 'Hubungkan model AI'),
           subtitle: tr(
-            'JARVIS needs one to answer you',
-            'JARVIS membutuhkannya untuk menjawab',
+            '$assistantName needs one to answer you',
+            '$assistantName membutuhkannya untuk menjawab',
           ),
           action: tr('Set up', 'Atur'),
           actionKey: const Key('home_setup_ai'),
@@ -319,8 +320,8 @@ class _TodayScreenState extends State<TodayScreen> {
           hue: JarvisHue.orange,
           title: tr('Reminders are off', 'Pengingat mati'),
           subtitle: tr(
-            'JARVIS may not show notifications',
-            'JARVIS belum boleh menampilkan notifikasi',
+            '$assistantName may not show notifications',
+            '$assistantName belum boleh menampilkan notifikasi',
           ),
           action: tr('Turn on', 'Nyalakan'),
           actionKey: const Key('home_allow_reminders'),
@@ -355,9 +356,9 @@ class _TodayScreenState extends State<TodayScreen> {
           children: [
             EmptyText(
               tr(
-                'Tell JARVIS below what you have to do, or add it in Tasks '
+                'Tell $assistantName below what you have to do, or add it in Tasks '
                     'and Habits.',
-                'Ceritakan ke JARVIS di bawah apa yang harus Anda kerjakan, '
+                'Ceritakan ke $assistantName di bawah apa yang harus Anda kerjakan, '
                     'atau tambahkan di Tugas dan Kebiasaan.',
               ),
             ),
@@ -456,8 +457,8 @@ class _TodayScreenState extends State<TodayScreen> {
               '${proposals.length} tindakan menunggu Anda',
             ),
       subtitle: tr(
-        'JARVIS asks for your permission',
-        'JARVIS menunggu izin Anda',
+        '$assistantName asks for your permission',
+        '$assistantName menunggu izin Anda',
       ),
       action: tr('Review', 'Tinjau'),
       actionKey: const Key('home_review'),
@@ -704,7 +705,7 @@ class _AskBoxState extends State<_AskBox> {
                 onSubmitted: (_) => _send(),
                 style: Theme.of(context).textTheme.bodyLarge,
                 decoration: InputDecoration(
-                  hintText: tr('Ask or tell JARVIS', 'Tanya atau suruh JARVIS'),
+                  hintText: tr('Ask or tell $assistantName', 'Tanya atau suruh $assistantName'),
                   filled: false,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,

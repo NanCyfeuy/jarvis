@@ -684,10 +684,3 @@ class JarvisTheme {
     );
   }
 }
-
-/// Colours of the app icon, the same in every theme.
-abstract final class JarvisMarkColors {
-  static const ground = Color(0xFFF4F1EA);
-  static const letter = Color(0xFF2456E6);
-  static const eyes = Color(0xFF111214);
-}

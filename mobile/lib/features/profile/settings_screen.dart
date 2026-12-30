@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -17,9 +18,12 @@ import 'ai_slots_page.dart';
 import 'audit_log_page.dart';
 import 'connections_page.dart';
 import 'memory_page.dart';
+import 'names_sheet.dart';
 import 'permissions_page.dart';
 import 'profile_controller.dart';
+import 'profile_sheet.dart';
 import 'settings_page.dart';
+import 'shortcut_sheet.dart';
 import 'suggestions_page.dart';
 import 'time_zone_page.dart';
 
@@ -49,7 +53,7 @@ class SettingsScreen extends StatelessWidget {
     );
     if (language != null) {
       authController.setAppLanguage(language);
-      // JARVIS answers in this language too.
+      // The assistant answers in this language too.
       await controller.updatePreferences({'language': language.name});
     }
   }
@@ -86,6 +90,17 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _chooseFace(BuildContext context) async {
+    final face = await showFaceSheet(
+      context,
+      title: tr('Face', 'Wajah'),
+      selected: authController.face,
+    );
+    if (face != null) {
+      authController.setFace(face);
+    }
+  }
+
   static Map<DisplaySize, String> get _sizeNames => {
     DisplaySize.small: tr('Small', 'Kecil'),
     DisplaySize.medium: tr('Medium', 'Sedang'),
@@ -113,6 +128,52 @@ class SettingsScreen extends StatelessWidget {
     );
     if (size != null) {
       authController.setDisplaySize(size);
+    }
+  }
+
+  Future<void> _chooseIcon(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final icon = await showFaceSheet(
+      context,
+      title: tr('Icon on the home screen', 'Ikon di layar utama'),
+      selected: authController.icon,
+    );
+    if (icon == null || icon == authController.icon) {
+      return;
+    }
+    authController.setIcon(icon);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(
+            'The icon changes when you leave the app. Your phone may put it '
+                'in another place.',
+            'Ikon berganti setelah Anda keluar dari aplikasi. HP bisa '
+                'memindahkan letaknya.',
+          ),
+        ),
+      ),
+    );
+  }
+
+  static Map<String, String> get _styleNames => {
+    '': tr('Usual', 'Biasa'),
+    'relaxed': tr('Relaxed', 'Santai'),
+    'formal': tr('Formal', 'Resmi'),
+    'short': tr('Short', 'Singkat'),
+  };
+
+  Future<void> _chooseStyle(BuildContext context) async {
+    final style = await showChoiceSheet(
+      context,
+      title: tr('Way of speaking', 'Gaya bicara'),
+      options: _styleNames,
+      selected: controller.preferences?.speakingStyle ?? '',
+    );
+    if (style != null) {
+      await controller.updatePreferences({
+        'speaking_style': style.isEmpty ? null : style,
+      });
     }
   }
 
@@ -202,17 +263,53 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _chooseSize(context),
               ),
               ValueRow(
+                key: const Key('settings_face'),
+                icon: LucideIcons.smile,
+                label: tr('Face', 'Wajah'),
+                value: auth.face.label,
+                onTap: () => _chooseFace(context),
+              ),
+              ValueRow(
                 key: const Key('settings_accent'),
                 icon: LucideIcons.palette,
                 label: tr('Colour', 'Warna'),
                 value: _accentNames[auth.accent]!,
                 onTap: () => _chooseAccent(context),
               ),
+              if (auth.launcherIcon.isSupported)
+                ValueRow(
+                  key: const Key('settings_icon'),
+                  icon: LucideIcons.appWindow,
+                  label: tr('Icon on the home screen', 'Ikon di layar utama'),
+                  value: auth.icon.label,
+                  onTap: () => _chooseIcon(context),
+                ),
             ],
           ),
           AppCard(
-            title: 'JARVIS',
+            title: assistantName,
             children: [
+              ValueRow(
+                key: const Key('settings_names'),
+                icon: LucideIcons.signature,
+                label: tr('Names', 'Nama'),
+                value: assistantName,
+                onTap: preferences == null
+                    ? null
+                    : () => showProfileSheet(
+                        context,
+                        (_) => NamesSheet(controller: controller),
+                      ),
+              ),
+              ValueRow(
+                key: const Key('settings_style'),
+                icon: LucideIcons.messageSquareQuote,
+                label: tr('Way of speaking', 'Gaya bicara'),
+                value: preferences == null
+                    ? ''
+                    : _styleNames[preferences.speakingStyle ?? ''] ?? '',
+                onTap: preferences == null ? null : () => _chooseStyle(context),
+              ),
               ValueRow(
                 key: const Key('settings_ai_model'),
                 icon: LucideIcons.cpu,
@@ -258,6 +355,14 @@ class SettingsScreen extends StatelessWidget {
                   icon: LucideIcons.calendarCheck,
                   label: tr('Your week', 'Minggu Anda'),
                   onTap: onOpenWeek,
+                ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ValueRow(
+                  key: const Key('settings_shortcut'),
+                  icon: LucideIcons.squareArrowOutUpRight,
+                  label: tr('Shortcut on home screen', 'Pintasan layar utama'),
+                  onTap: () =>
+                      showProfileSheet(context, (_) => const ShortcutSheet()),
                 ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ValueRow(

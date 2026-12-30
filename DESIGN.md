@@ -52,7 +52,11 @@ Times, dates and amounts use tabular figures.
 Everything is drawn at one scale that the user chooses: small 0.8, medium 0.88 (the default), large 1, very large 1.12. `DisplayScale` applies it above all pages, so sizes in the code are those of *large*. The text size of the phone counts on top of it.
 
 ## App icon
-A J that is the nose and smile of a winking face: the J in `#2456E6`, the eyes in `#111214`, on `#F4F1EA`. Flat colours, the same in light and dark. Drawn in `ic_launcher_foreground.xml`; `JarvisMark` shows it inside the app. Notifications use white line icons, one for each kind.
+A J that is the nose and smile of a winking face: the J in `#2456E6`, the eyes in `#111214`, on `#F4F1EA`. Flat colours, the same in light and dark. Drawn in `ic_launcher_foreground.xml`; `JarvisMark` shows it inside the app.
+
+`JarvisFace` holds the faces: the winking J (default), the same on `#111214` with eyes in `#FF6A3D`, a smile without a letter, and a bow tie on blue. All are drawn on 72 units with round line ends; a new face is one entry there. The home screen can show each of them: `ic_launcher*_foreground.xml` hold the same shapes, moved by 18 units, and a test compares them.
+
+Notifications use white line icons, one for each kind.
 
 ## Shape and space
 - 16 dp at the sides of a page; headings stand above their group.
@@ -64,7 +68,7 @@ A J that is the nose and smile of a winking face: the J in `#2456E6`, the eyes i
 
 ## Pages
 - **Main menu:** Today, Tasks, JARVIS, Habits, Money. Settings open from the round button on Today, and the button beside it opens *All features*.
-- **All features:** tiles of one size, four in a line and fewer with large text, in the groups Study, Money, Yourself and Results. It lists only what works. The table is `_features` in `jarvis_shell.dart`; a new feature is one entry there. A box that looks like the search field stands above the groups and leads to the search (`SearchBox`).
+- **All features:** tiles of one size, four in a line and fewer with large text, in the groups Study, Money, Yourself and Results. It lists only what works. The table is `_features` in `jarvis_shell.dart`; a new feature is one entry there. A box that looks like the search field stands above the groups and leads to the search (`SearchBox`). The button at the top turns the tiles into switches with an eye: a hidden one has no surface and grey ink. Below the groups one quiet line says how many are hidden.
 - **Today:** one sentence about the day, what waits for permission, the schedule with classes and calendar events by time, the nearest tasks, to-dos, the workout of the day while it is not done, and the habits of the day. A part without content is left out. The ask field stays at the bottom, within reach of the thumb.
 - A page has one main action: a floating button on a list, which leaves while the list is scrolled down (`AddButton`), or a wide button at the end of a form.
 - **Tasks:** three tabs with a short bar: Tasks, To-do, Reminders. Tasks are grouped by the chosen order; a row has the course in its own colour, the note, and the deadline; the circle says the status. Filter pills open one sheet.

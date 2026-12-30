@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bow tie. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:pathData="M30.5 33.2C25.5 28.5 19.5 24.8 13 23C10.6 22.3 9 23.6 9 26V46C9 48.4 10.6 49.7 13 49C19.5 47.2 25.5 43.5 30.5 38.8Z"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M41.5 33.2C46.5 28.5 52.5 24.8 59 23C61.4 22.3 63 23.6 63 26V46C63 48.4 61.4 49.7 59 49C52.5 47.2 46.5 43.5 41.5 38.8Z"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M33.2 29.5H38.8C40 29.5 40.7 30.3 40.5 31.5C40 34.5 40 37.5 40.5 40.5C40.7 41.7 40 42.5 38.8 42.5H33.2C32 42.5 31.3 41.7 31.5 40.5C32 37.5 32 34.5 31.5 31.5C31.3 30.3 32 29.5 33.2 29.5Z"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M14.5 36H23M49 36H57.5"
+            android:strokeWidth="2.4"
+            android:strokeColor="#FF2456E6"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/device/quick_voice_device.dart';
 import '../../core/theme.dart';
@@ -64,9 +65,9 @@ class QuickVoiceCard extends StatelessWidget {
         const SizedBox(height: JarvisSpacing.sectionGap),
         SettingsNote(
           tr(
-            'One tap outside the app, then say what JARVIS should do.',
+            'One tap outside the app, then say what $assistantName should do.',
             'Satu sentuhan dari luar aplikasi, lalu ucapkan apa yang harus '
-                'dikerjakan JARVIS.',
+                'dikerjakan $assistantName.',
           ),
         ),
       ],

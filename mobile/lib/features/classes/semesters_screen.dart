@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/semester.dart';
 import '../../core/theme.dart';
@@ -96,8 +97,8 @@ class SemestersScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               tr(
-                'JARVIS changes the semester by itself, by these dates.',
-                'JARVIS berganti semester sendiri menurut tanggalnya.',
+                '$assistantName changes the semester by itself, by these dates.',
+                '$assistantName berganti semester sendiri menurut tanggalnya.',
               ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
