@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the first frame, as the canvas in theme.dart. -->
+<resources>
+    <color name="launch_canvas">#FF0C0D0E</color>
+</resources>

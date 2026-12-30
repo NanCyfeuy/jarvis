@@ -472,12 +472,45 @@ class JarvisMark extends StatelessWidget {
       color: context.jarvis.brandAccent,
       borderRadius: BorderRadius.circular(16),
     ),
-    child: Icon(
-      LucideIcons.messageCircle,
-      color: context.jarvis.brandOnAccent,
-      size: 26,
-    ),
+    child: CustomPaint(painter: _MarkPainter(context.jarvis.brandOnAccent)),
   );
+}
+
+/// The J of the app icon, which holds a dot.
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Drawn on the 72 units of the app icon that every phone shows.
+    canvas.scale(size.width / 72);
+    canvas.drawPath(
+      Path()
+        ..moveTo(20.5, 40)
+        ..arcToPoint(
+          const Offset(51.5, 40),
+          radius: const Radius.circular(15.5),
+          clockwise: false,
+        )
+        ..lineTo(51.5, 16),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 10
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(
+      const Offset(36, 22),
+      6.5,
+      Paint()..color = color.withValues(alpha: 0.7),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// Icon in the colour of what it stands for.

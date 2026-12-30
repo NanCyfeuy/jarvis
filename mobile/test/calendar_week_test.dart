@@ -10,6 +10,7 @@ import 'package:jarvis_mobile/core/notifications/reminder_notification_service.d
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/calendar/calendar_week_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
 import 'package:jarvis_mobile/features/classes/timetable.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
@@ -142,6 +143,7 @@ void main() {
       MaterialApp(
         theme: JarvisTheme.dark(),
         home: CalendarWeekScreen(
+          span: CalendarSpan.week,
           apiClient: JarvisApiClient(
             storage: storage(),
             httpClient: MockClient(server.handle),

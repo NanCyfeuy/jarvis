@@ -12,6 +12,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_labels.dart';
+import 'package:jarvis_mobile/features/calendar/calendar_week_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 
@@ -90,6 +91,7 @@ void main() {
       MaterialApp(
         theme: JarvisTheme.dark(),
         home: CalendarWeekScreen(
+          span: CalendarSpan.week,
           apiClient: _client(server, _storage()),
           now: () => DateTime(2026, 12, 25, 12),
           openUrl: openUrl ?? (_) async => true,
@@ -179,10 +181,7 @@ void main() {
     server.events = [_event('a', 'Product sync')];
     await open(tester);
     server.failures[_events] = 'Feed is slow';
-    await tester.drag(
-      find.byType(SingleChildScrollView),
-      const Offset(0, 400),
-    );
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(find.text('Could not refresh calendar'), findsOneWidget);
     expect(find.text('Product sync'), findsOneWidget);
@@ -195,7 +194,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: JarvisTheme.dark(),
-        home: CalendarWeekScreen(apiClient: _client(server, _storage())),
+        home: CalendarWeekScreen(
+          span: CalendarSpan.week,
+          apiClient: _client(server, _storage()),
+        ),
       ),
     );
     await tester.pump();

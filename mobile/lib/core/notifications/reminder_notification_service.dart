@@ -167,7 +167,8 @@ class LocalReminderNotificationService
   static const String _workoutChannelId = 'jarvis_workouts';
   static const String _weeklyChannelId = 'jarvis_weekly_summary';
 
-  static String get _reminderTitle => tr('Reminder', 'Pengingat');
+  /// Behind the small icon and on the buttons.
+  static const _brand = Color(0xFF2456E6);
   static NotificationDetails get _reminderDetails => NotificationDetails(
     android: AndroidNotificationDetails(
       _channelId,
@@ -176,6 +177,10 @@ class LocalReminderNotificationService
         'Rings at the time of a reminder',
         'Berbunyi pada waktu pengingat',
       ),
+      icon: 'ic_notify_reminder',
+      color: _brand,
+      subText: tr('Reminder', 'Pengingat'),
+      category: AndroidNotificationCategory.reminder,
       importance: Importance.high,
       priority: Priority.high,
       actions: <AndroidNotificationAction>[
@@ -244,7 +249,7 @@ class LocalReminderNotificationService
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: AndroidInitializationSettings('ic_notify_jarvis'),
         ),
         onDidReceiveNotificationResponse: onNotificationOpened,
         onDidReceiveBackgroundNotificationResponse: onReminderAction,
@@ -381,8 +386,7 @@ class LocalReminderNotificationService
       scheduledDate: tz.TZDateTime.from(now.add(kReminderSnooze), tz.UTC),
       notificationDetails: _reminderDetails,
       androidScheduleMode: await _resolveScheduleMode(),
-      title: _reminderTitle,
-      body: reminder.title,
+      title: reminder.title,
       payload: ReminderPayload(
         reminderId: reminder.reminderId,
         title: reminder.title,
@@ -402,8 +406,7 @@ class LocalReminderNotificationService
         scheduledDate: tz.TZDateTime.from(alarm.time, tz.UTC),
         notificationDetails: _reminderDetails,
         androidScheduleMode: scheduleMode,
-        title: _reminderTitle,
-        body: alarm.reminder.title,
+        title: alarm.reminder.title,
         payload: ReminderPayload(
           reminderId: alarm.reminder.id,
           title: alarm.reminder.title,
@@ -539,6 +542,8 @@ class LocalReminderNotificationService
         'Tells when a routine is due while JARVIS is closed',
         'Memberi tahu waktu rutinitas saat JARVIS ditutup',
       ),
+      icon: 'ic_notify_routine',
+      color: _brand,
     ),
   );
 
@@ -554,6 +559,9 @@ class LocalReminderNotificationService
         'Reminds you of your habits',
         'Mengingatkan kebiasaan Anda',
       ),
+      icon: 'ic_notify_habit',
+      color: _brand,
+      category: AndroidNotificationCategory.reminder,
       importance: Importance.high,
       priority: Priority.high,
     ),
@@ -572,6 +580,9 @@ class LocalReminderNotificationService
         'Reminds you of your classes',
         'Mengingatkan jadwal kuliah Anda',
       ),
+      icon: 'ic_class',
+      color: _brand,
+      category: AndroidNotificationCategory.event,
       importance: Importance.high,
       priority: Priority.high,
     ),
@@ -590,6 +601,9 @@ class LocalReminderNotificationService
         'Reminds you of your workouts',
         'Mengingatkan jadwal olahraga Anda',
       ),
+      icon: 'ic_workout',
+      color: _brand,
+      category: AndroidNotificationCategory.reminder,
       importance: Importance.high,
       priority: Priority.high,
     ),
@@ -611,6 +625,8 @@ class LocalReminderNotificationService
         'Tells on Sunday when the summary of the week is ready',
         'Memberi tahu tiap Minggu saat ringkasan siap',
       ),
+      icon: 'ic_notify_summary',
+      color: _brand,
     ),
     askPermission: true,
   );
@@ -767,6 +783,10 @@ class LocalReminderNotificationService
               'A summary of the day',
               'Ringkasan hari ini',
             ),
+            icon: 'ic_notify_summary',
+            color: _brand,
+            // Opens to the whole text.
+            styleInformation: BigTextStyleInformation(body),
             importance: Importance.defaultImportance,
             priority: Priority.defaultPriority,
           ),

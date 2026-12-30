@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -11,10 +12,13 @@ import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/failure_card.dart';
 import '../../shared/widgets/list_page.dart';
+import '../../shared/widgets/month_grid.dart';
 import '../classes/class_labels.dart';
 import '../classes/classes_controller.dart';
 import '../classes/classes_screen.dart';
 import '../classes/timetable.dart';
+import '../tasks/task_labels.dart';
+import '../tasks/tasks_controller.dart';
 import 'calendar_event_sheet.dart';
 import 'calendar_labels.dart';
 import 'calendar_week_controller.dart';
@@ -26,6 +30,9 @@ class CalendarWeekScreen extends StatefulWidget {
     super.key,
     required this.apiClient,
     this.classesController,
+    this.tasksController,
+    this.onOpenTask,
+    this.span = CalendarSpan.month,
     this.now,
     this.openUrl = openInExternalApp,
   });
@@ -34,6 +41,13 @@ class CalendarWeekScreen extends StatefulWidget {
 
   /// Without it, only the events are shown.
   final ClassesController? classesController;
+
+  /// Without it, no deadlines are shown.
+  final TasksController? tasksController;
+  final ValueChanged<TaskItem>? onOpenTask;
+
+  /// What is shown first.
+  final CalendarSpan span;
   final DateTime Function()? now;
   final OpenExternalUrl openUrl;
 
@@ -50,8 +64,18 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
   List<ClassItem> get _classes =>
       widget.classesController?.classes ?? const <ClassItem>[];
 
+  /// The open tasks that are due on [day], the earliest first.
+  List<TaskItem> _due(DateTime day) => [
+    for (final task in widget.tasksController?.tasks ?? const <TaskItem>[])
+      if (isOpen(task))
+        if (task.dueAt?.toLocal() case final due?
+            when DateUtils.isSameDay(due, day))
+          task,
+  ]..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+
   Future<void> _refresh() => Future.wait<void>([
     _controller.load(),
+    ?widget.tasksController?.load(),
     ?widget.classesController?.load(),
   ]);
 
@@ -61,6 +85,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     _controller = CalendarWeekController(
       apiClient: widget.apiClient,
       now: widget.now,
+      span: widget.span,
     )..load();
     // Moves the line of the present time.
     _minutes = Timer.periodic(
@@ -97,7 +122,11 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     body: SafeArea(
       top: false,
       child: ListenableBuilder(
-        listenable: Listenable.merge([_controller, widget.classesController]),
+        listenable: Listenable.merge([
+          _controller,
+          widget.classesController,
+          widget.tasksController,
+        ]),
         builder: (context, _) => RefreshIndicator(
           color: context.jarvis.brandAccent,
           onRefresh: _refresh,
@@ -107,11 +136,41 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: SegmentBar(
+                    segments: [
+                      (
+                        key: const Key('calendar_span_month'),
+                        label: tr('Month', 'Bulan'),
+                      ),
+                      (
+                        key: const Key('calendar_span_week'),
+                        label: tr('7 days', '7 hari'),
+                      ),
+                    ],
+                    selected: _controller.span.index,
+                    onSelect: (index) =>
+                        _controller.show(CalendarSpan.values[index]),
+                  ),
+                ),
                 _header(),
+                if (_isMonth) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                    child: MonthGrid(
+                      month: _controller.weekStart,
+                      cellOf: _cell,
+                    ),
+                  ),
+                  ..._content(context),
+                ],
                 if (widget.classesController case final classes?)
                   _classesRow(context, classes),
-                const SizedBox(height: 12),
-                ..._content(context),
+                if (!_isMonth) ...[
+                  const SizedBox(height: 12),
+                  ..._content(context),
+                ],
               ],
             ),
           ),
@@ -120,7 +179,42 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     ),
   );
 
+  bool get _isMonth => _controller.span == CalendarSpan.month;
+
+  Iterable<CalendarEventItem> _eventsOn(DateTime day) =>
+      (_controller.events?.items ?? const <CalendarEventItem>[]).where(
+        (event) => event.isOn(day),
+      );
+
+  Widget _cell(DateTime day) => _MonthCell(
+    key: Key('calendar_cell_${dayKey(day)}'),
+    day: day,
+    marks: [
+      for (final (:event, :lesson) in scheduleOf(day, _eventsOn(day), _classes))
+        if (lesson != null)
+          courseHue(lesson.course).foreground(context)
+        else if (event != null)
+          context.jarvis.brandAccent,
+      for (final _ in _due(day)) context.jarvis.semanticWarning,
+    ],
+    isSelected: day == _controller.selectedDay,
+    isToday: day == _controller.today,
+    onTap: () => _controller.selectDay(day),
+  );
+
   Widget _header() {
+    if (_isMonth) {
+      final month = _controller.weekStart;
+      return PeriodBar(
+        label: MaterialLocalizations.of(context).formatMonthYear(month),
+        previousKey: const Key('calendar_week_previous'),
+        previousLabel: tr('Previous month', 'Bulan sebelumnya'),
+        onPrevious: _controller.previousWeek,
+        nextKey: const Key('calendar_week_next'),
+        nextLabel: tr('Next month', 'Bulan berikutnya'),
+        onNext: _controller.nextWeek,
+      );
+    }
     final days = weekDays(_controller.weekStart);
     return PeriodBar(
       label: rangeLabel(days.first, days.last),
@@ -158,6 +252,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     final conflictsError = _controller.conflictsError;
     final connected = events?.connected ?? true;
     final hasDays =
+        _isMonth ||
         (events?.connected ?? false) ||
         _classes.any((item) => !item.isEnded(_controller.weekStart));
 
@@ -209,8 +304,11 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
               'Hanya $calendarEventLimit acara pertama yang ditampilkan',
             ),
           ),
-        for (final day in weekDays(_controller.weekStart))
-          _day(context, day, events),
+        if (_isMonth)
+          _day(context, _controller.selectedDay, events)
+        else
+          for (final day in weekDays(_controller.weekStart))
+            _day(context, day, events),
       ],
       if (events == null) ...[
         if (eventsError == null && !hasDays)
@@ -250,13 +348,8 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
   ) {
     final now = _now;
     final isToday = day == _controller.today;
-    final schedule = scheduleOf(
-      day,
-      (events?.items ?? const <CalendarEventItem>[]).where(
-        (event) => event.isOn(day),
-      ),
-      _classes,
-    );
+    final due = _due(day);
+    final schedule = scheduleOf(day, _eventsOn(day), _classes);
     // The line of the present time comes before what has not begun.
     final next = !isToday
         ? -1
@@ -286,15 +379,16 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
                 openClassForm(context, widget.classesController!, item: lesson),
           ),
     ];
-    String two(int value) => value.toString().padLeft(2, '0');
 
     return Padding(
-      key: Key('calendar_day_${day.year}-${two(day.month)}-${two(day.day)}'),
-      padding: EdgeInsets.only(bottom: schedule.isEmpty ? 0 : 12),
+      key: Key('calendar_day_${dayKey(day)}'),
+      padding: EdgeInsets.only(
+        bottom: schedule.isEmpty && due.isEmpty ? 0 : 12,
+      ),
       child: AppCard(
         isPlain: true,
         title: dayHeading(day, _controller.today),
-        trailing: schedule.isNotEmpty
+        trailing: schedule.isNotEmpty || due.isNotEmpty
             ? null
             : MutedText(
                 events?.connected ?? false
@@ -307,6 +401,26 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
             row,
           ],
           if (isToday && next < 0 && rows.isNotEmpty) NowLine(now),
+          for (final task in due)
+            TimetableRow(
+              key: Key('calendar_task_${task.id}'),
+              time: clockLabel(task.dueAt!.toLocal()),
+              mark: Icon(
+                LucideIcons.flag,
+                size: 16,
+                color: context.jarvis.semanticWarning,
+              ),
+              title: task.title,
+              details: [
+                TimetableDetail(
+                  [
+                    tr('Deadline', 'Tenggat'),
+                    if (task.projectTag?.isNotEmpty ?? false) task.projectTag!,
+                  ].join(' · '),
+                ),
+              ],
+              onTap: () => widget.onOpenTask?.call(task),
+            ),
         ],
       ),
     );
@@ -371,6 +485,103 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
         ])
           TimetableDetail(line, color: context.jarvis.semanticWarning),
       ],
+    );
+  }
+}
+
+/// A day of the month, with a dot for each thing that takes place.
+class _MonthCell extends StatelessWidget {
+  const _MonthCell({
+    super.key,
+    required this.day,
+    required this.marks,
+    required this.isSelected,
+    required this.isToday,
+    required this.onTap,
+  });
+
+  static const _markLimit = 3;
+
+  final DateTime day;
+  final List<Color> marks;
+  final bool isSelected;
+  final bool isToday;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final radius = BorderRadius.circular(JarvisRadii.input);
+    final count = marks.length;
+    final date = MaterialLocalizations.of(context).formatFullDate(day);
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: count == 0
+          ? date
+          : tr(
+              '$date, $count ${count == 1 ? 'entry' : 'entries'}',
+              '$date, $count jadwal',
+            ),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 50),
+          margin: const EdgeInsets.all(1.5),
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+          decoration: BoxDecoration(
+            // The fuller the day, the deeper the colour.
+            color: isSelected
+                ? tokens.textPrimary
+                : count > 0
+                ? tokens.brandAccent.withValues(
+                    alpha: 0.05 + 0.05 * min(count, _markLimit),
+                  )
+                : null,
+            borderRadius: radius,
+          ),
+          child: Column(
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${day.day}',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: isSelected
+                        ? tokens.bgCanvas
+                        : isToday
+                        ? tokens.brandAccent
+                        : tokens.textPrimary,
+                    fontWeight: isToday ? FontWeight.w700 : null,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 5),
+              SizedBox(
+                height: 6,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 3,
+                  children: [
+                    for (final mark in marks.take(_markLimit))
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isSelected ? tokens.bgCanvas : mark,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

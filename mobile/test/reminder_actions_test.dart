@@ -117,7 +117,7 @@ void main() {
       await snooze('r1');
 
       final alarm = alarms[reminderSnoozeId('r1')]!;
-      expect(alarm['body'], 'Pay\nrent');
+      expect(alarm['title'], 'Pay\nrent');
       expect(alarm['scheduledDateTime'], '2099-12-26T08:10:00');
       expect(await store.readFinishedReminders(), isEmpty);
 

@@ -3,17 +3,20 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/models/class_item.dart';
+import 'package:jarvis_mobile/core/models/domain_models.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/notifications/routine_alerts.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/calendar/calendar_week_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
 import 'package:jarvis_mobile/features/classes/classes_controller.dart';
 import 'package:jarvis_mobile/features/classes/classes_screen.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:jarvis_mobile/features/tasks/task_labels.dart';
+import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 
 import 'support/fake_server.dart';
@@ -560,6 +563,7 @@ void main() {
     };
     final api = server.client();
     Widget week(ClassesController controller) => CalendarWeekScreen(
+      span: CalendarSpan.week,
       apiClient: api,
       classesController: controller,
       now: () => now,
@@ -577,6 +581,72 @@ void main() {
     expect(find.byType(ClassesScreen), findsOneWidget);
   });
 
+  testWidgets('the month shows classes, events and deadlines of a day', (
+    tester,
+  ) async {
+    classes([
+      classJson('c', 'Physics', DateTime.monday, until: DateTime(2026, 12, 28)),
+    ]);
+    server.bodies['/calendar/events'] = {
+      'connected': true,
+      'items': [
+        {
+          'id': 'e',
+          'summary': 'Study group',
+          'start': DateTime(2026, 12, 28, 10).toUtc().toIso8601String(),
+          'end': DateTime(2026, 12, 28, 11).toUtc().toIso8601String(),
+        },
+      ],
+    };
+    Map<String, dynamic> task(String id, String title, String status) => {
+      'id': id,
+      'title': title,
+      'status': status,
+      'due_at': DateTime(2026, 12, 28, 23, 59).toUtc().toIso8601String(),
+    };
+    server.bodies['/tasks'] = {
+      'items': [task('t', 'Essay', 'todo'), task('d', 'Old essay', 'done')],
+    };
+    final api = server.client();
+    final tasks = TasksController(
+      apiClient: api,
+      notificationScheduler: InMemoryReminderNotificationScheduler(),
+    );
+    addTearDown(tasks.dispose);
+    await tasks.load();
+    TaskItem? opened;
+    await open(
+      tester,
+      size: const Size(390, 1600),
+      page: (controller) => CalendarWeekScreen(
+        apiClient: api,
+        classesController: controller,
+        tasksController: tasks,
+        onOpenTask: (task) => opened = task,
+        now: () => now,
+      ),
+    );
+    expect(find.text('December 2026'), findsOneWidget);
+    expect(find.text('Today · Sat 26 Dec'), findsOneWidget);
+    expect(find.text('Physics'), findsNothing);
+
+    await tap(tester, 'calendar_cell_2026-12-28');
+    for (final text in ['Physics', 'Study group', 'Essay']) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(find.text('Old essay'), findsNothing);
+    await tap(tester, 'calendar_task_t');
+    expect(opened?.title, 'Essay');
+
+    await tap(tester, 'calendar_week_next');
+    expect(find.text('January 2027'), findsOneWidget);
+    expect(find.text('Fri 1 Jan'), findsOneWidget);
+    await tap(tester, 'calendar_week_today');
+    expect(find.text('Today · Sat 26 Dec'), findsOneWidget);
+    await tap(tester, 'calendar_span_week');
+    expect(find.text('Physics'), findsOneWidget);
+  });
+
   testWidgets('the week shows classes without a calendar', (tester) async {
     classes([classJson('c', 'Physics', DateTime.monday)]);
     server.bodies['/calendar/events'] = {
@@ -588,6 +658,7 @@ void main() {
       tester,
       size: const Size(390, 1600),
       page: (controller) => CalendarWeekScreen(
+        span: CalendarSpan.week,
         apiClient: api,
         classesController: controller,
         now: () => now,
@@ -765,6 +836,7 @@ void main() {
         size: small,
         scale: 2,
         page: (controller) => CalendarWeekScreen(
+          span: CalendarSpan.week,
           apiClient: api,
           classesController: controller,
           now: () => now,

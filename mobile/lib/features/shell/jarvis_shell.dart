@@ -458,6 +458,8 @@ class _JarvisShellState extends State<JarvisShell> {
     (_) => CalendarWeekScreen(
       apiClient: widget.authController.apiClient,
       classesController: _classes,
+      tasksController: _tasks,
+      onOpenTask: _openTask,
     ),
   );
 
