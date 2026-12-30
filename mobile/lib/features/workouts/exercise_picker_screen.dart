@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/list_page.dart';
 import 'exercise_form_screen.dart';
 import 'workout_labels.dart';
 import 'workout_widgets.dart';
@@ -47,7 +48,7 @@ class _ExercisePickerScreenState extends State<ExercisePickerScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.controller,
     builder: (context, _) {
-      return SubPage(
+      return ListPage(
         title: tr('Choose exercises', 'Pilih gerakan'),
         button: MainButton(
           key: const Key('picker_done'),
@@ -59,6 +60,7 @@ class _ExercisePickerScreenState extends State<ExercisePickerScreen> {
         ),
         children: [
           AppCard(
+            isPlain: true,
             children: [
               for (final exercise in widget.controller.exercises)
                 Semantics(

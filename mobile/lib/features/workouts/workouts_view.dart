@@ -16,9 +16,8 @@ import 'workouts_controller.dart';
 
 const _shownSessions = 5;
 
-void _open(BuildContext context, Widget page) => Navigator.of(
-  context,
-).push(MaterialPageRoute<void>(builder: (_) => page));
+void _open(BuildContext context, Widget page) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
 /// Opens the page on which a training of [workout] is written down.
 void openWorkoutSession(
@@ -85,28 +84,20 @@ List<Widget> buildWorkoutCards(
           ),
           subtitle: formatDay(origin, now: controller.today),
           action: tr('Continue', 'Lanjutkan'),
-          onAction: () => openWorkoutSession(
-            context,
-            controller,
-            workout,
-            day: origin,
-          ),
+          onAction: () =>
+              openWorkoutSession(context, controller, workout, day: origin),
         ),
       _TodayCard(controller: controller),
       if (workouts.any((workout) => workout.weekdays.isNotEmpty))
-        _WeekCard(controller: controller),
+        _buildWeek(context, controller),
       if (_othersOf(controller) case final others when others.isNotEmpty)
         AppCard(
-          title: tr('Other workouts', 'Latihan lain'),
+          isPlain: true,
+          title: tr('Other workouts', 'Latihan lain'),
           children: [
             for (final workout in others)
               AppRow(
                 key: Key('workout_${workout.id}'),
-                minHeight: 60,
-                leading: const IconBubble(
-                  LucideIcons.dumbbell,
-                  JarvisHue.violet,
-                ),
                 title: workout.name,
                 subtitle: [
                   if (workout.weekdays.isNotEmpty)
@@ -121,6 +112,7 @@ List<Widget> buildWorkoutCards(
         ),
       if (_earlierOf(controller) case final sessions when sessions.isNotEmpty)
         AppCard(
+          isPlain: true,
           title: tr('Latest trainings', 'Latihan terakhir'),
           trailing: sessions.length <= _shownSessions
               ? null
@@ -241,8 +233,7 @@ class _TodayCard extends StatelessWidget {
     final today = controller.today;
     final done = controller.sessionsOn(today);
     final open = controller.openToday;
-    return AppCard(
-      title: tr('Today', 'Hari ini'),
+    final card = AppCard(
       children: [
         for (final session in done)
           AppRow(
@@ -264,33 +255,7 @@ class _TodayCard extends StatelessWidget {
               ),
             ),
           ),
-        for (final workout in open)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppRow(
-                minHeight: 60,
-                leading: const IconBubble(
-                  LucideIcons.dumbbell,
-                  JarvisHue.violet,
-                ),
-                title: workout.name,
-                titleStyle: Theme.of(context).textTheme.titleLarge,
-                subtitle: formatExerciseCount(workout.exercises.length),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                child: MainButton(
-                  key: Key('workout_start_${workout.id}'),
-                  label: controller.draftOf(workout.id, today) == null
-                      ? tr('Start training', 'Mulai latihan')
-                      : tr('Continue training', 'Lanjutkan latihan'),
-                  onPressed: () =>
-                      openWorkoutSession(context, controller, workout),
-                ),
-              ),
-            ],
-          ),
+        for (final workout in open) _buildPlanned(context, workout),
         if (done.isEmpty && open.isEmpty)
           AppRow(
             key: const Key('workouts_rest_day'),
@@ -312,51 +277,113 @@ class _TodayCard extends StatelessWidget {
           ),
       ],
     );
-  }
-}
-
-/// Which days of this week were trained, and which are planned.
-class _WeekCard extends StatelessWidget {
-  const _WeekCard({required this.controller});
-
-  final WorkoutsController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final today = controller.today;
-    final days = [
-      for (var weekday = 1; weekday <= 7; weekday++)
-        DateTime(today.year, today.month, today.day - today.weekday + weekday),
-    ];
-    final done = days.fold(
-      0,
-      (sum, day) => sum + controller.sessionsOn(day).length,
-    );
-    final planned = days.fold(
-      0,
-      (sum, day) => sum + controller.plannedOn(day).length,
-    );
-    return AppCard(
-      title: tr('This week', 'Minggu ini'),
-      trailing: MutedText(
-        done > planned
-            ? tr('$done trainings', '$done latihan')
-            : formatDone(done, planned),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // In line with the headings of the lists below.
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-          child: Row(
-            children: [
-              for (final day in days) Expanded(child: _buildDay(context, day)),
-            ],
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Semantics(
+            header: true,
+            child: Text(
+              tr('Today', 'Hari ini'),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
           ),
         ),
+        card,
       ],
     );
   }
 
-  Widget _buildDay(BuildContext context, DateTime day) {
+  /// The workout of today, with what it holds and one clear start.
+  Widget _buildPlanned(BuildContext context, Workout workout) {
+    final textTheme = Theme.of(context).textTheme;
+    final names = [
+      for (final item in workout.exercises)
+        ?controller.exerciseById(item.exerciseId)?.name,
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(workout.name, style: textTheme.headlineSmall),
+          const SizedBox(height: 2),
+          Text(
+            formatExerciseCount(workout.exercises.length),
+            style: textTheme.bodySmall,
+          ),
+          if (names.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              names.join(', '),
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodyLarge,
+            ),
+          ],
+          const SizedBox(height: 16),
+          MainButton(
+            key: Key('workout_start_${workout.id}'),
+            label: controller.draftOf(workout.id, controller.today) == null
+                ? tr('Start training', 'Mulai latihan')
+                : tr('Continue training', 'Lanjutkan latihan'),
+            onPressed: () => openWorkoutSession(context, controller, workout),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Which days of this week were trained, and which are planned.
+AppCard _buildWeek(BuildContext context, WorkoutsController controller) {
+  final today = controller.today;
+  final days = [
+    for (var weekday = 1; weekday <= 7; weekday++)
+      DateTime(today.year, today.month, today.day - today.weekday + weekday),
+  ];
+  final done = days.fold(
+    0,
+    (sum, day) => sum + controller.sessionsOn(day).length,
+  );
+  final planned = days.fold(
+    0,
+    (sum, day) => sum + controller.plannedOn(day).length,
+  );
+  return AppCard(
+    isPlain: true,
+    title: tr('This week', 'Minggu ini'),
+    trailing: MutedText(
+      done > planned
+          ? tr('$done trainings', '$done latihan')
+          : formatDone(done, planned),
+    ),
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+        child: Row(
+          children: [
+            for (final day in days)
+              Expanded(
+                child: _WeekDay(controller: controller, day: day),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _WeekDay extends StatelessWidget {
+  const _WeekDay({required this.controller, required this.day});
+
+  final WorkoutsController controller;
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final today = controller.today;
@@ -388,8 +415,9 @@ class _WeekCard extends StatelessWidget {
         child: Column(
           children: [
             // One height for all days, also where a name has to shrink.
-            SizedBox(
-              height: MediaQuery.textScalerOf(context).scale(16),
+            Container(
+              height: MediaQuery.textScalerOf(context).scale(18),
+              padding: const EdgeInsets.symmetric(horizontal: 3),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
@@ -397,39 +425,47 @@ class _WeekCard extends StatelessWidget {
                   style: textTheme.labelSmall?.copyWith(
                     color: isToday ? tokens.brandAccent : null,
                   ),
+                  // One size for all of them, also with very large text.
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.4),
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Container(
               width: 36,
               height: 36,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: session != null ? tokens.brandAccentContainer : null,
+                color: session != null ? tokens.brandAccent : null,
                 border: session == null && planned != null
                     ? Border.all(
                         color: isToday
                             ? tokens.brandAccent
                             : tokens.borderStrong,
-                        width: isToday ? 2 : 1,
+                        width: isToday ? 2.5 : 1.75,
                       )
                     : null,
               ),
-              child: Icon(
-                session != null
-                    ? LucideIcons.check
-                    : planned != null
-                    ? LucideIcons.dumbbell
-                    : LucideIcons.minus,
-                size: session != null ? 20 : 16,
-                color: session != null
-                    ? tokens.brandOnAccentContainer
-                    : planned != null
-                    ? tokens.textPrimary
-                    : tokens.textSecondary,
-              ),
+              child: session != null
+                  ? Icon(
+                      LucideIcons.check,
+                      size: 20,
+                      color: tokens.brandOnAccent,
+                    )
+                  : planned != null
+                  ? null
+                  // A day of rest.
+                  : Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: tokens.borderStrong,
+                      ),
+                    ),
             ),
           ],
         ),

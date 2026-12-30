@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/list_page.dart';
 import 'workouts_controller.dart';
 import 'workouts_view.dart';
 
@@ -21,11 +22,12 @@ class SessionHistoryScreen extends StatelessWidget {
         final month = DateTime(session.day.year, session.day.month);
         months.putIfAbsent(month, () => []).add(session);
       }
-      return SubPage(
+      return ListPage(
         title: tr('Trainings', 'Riwayat latihan'),
         children: [
           for (final MapEntry(key: month, value: sessions) in months.entries)
             AppCard(
+              isPlain: true,
               title: '${monthName(month.month)} ${month.year}',
               children: [
                 for (final session in sessions)

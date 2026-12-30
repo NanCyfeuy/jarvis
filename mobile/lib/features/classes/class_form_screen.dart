@@ -328,7 +328,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
             ),
           ],
         ),
-        _buildValues(),
+        _buildTimes(),
         if (overlaps.isNotEmpty)
           _message(
             [
@@ -350,6 +350,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
             ),
           ],
         ),
+        _buildValues(),
         AppCard(
           title: tr('Note', 'Catatan'),
           children: [
@@ -366,24 +367,39 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
     );
   }
 
+  Widget _buildTimes() => AppCard(
+    children: [
+      IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _TimeField(
+                key: const Key('class_start'),
+                label: tr('Start', 'Mulai'),
+                minutes: _start,
+                onTap: _pickStart,
+              ),
+            ),
+            const VerticalDivider(width: 1, indent: 10, endIndent: 10),
+            Expanded(
+              child: _TimeField(
+                key: const Key('class_end'),
+                label: tr('End', 'Selesai'),
+                minutes: _end,
+                onTap: _pickEnd,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
   Widget _buildValues() {
     final until = _until;
     return AppCard(
       children: [
-        ValueRow(
-          key: const Key('class_start'),
-          icon: LucideIcons.clock,
-          label: tr('Start', 'Mulai'),
-          value: formatMinutes(_start),
-          onTap: _pickStart,
-        ),
-        ValueRow(
-          key: const Key('class_end'),
-          icon: LucideIcons.clock,
-          label: tr('End', 'Selesai'),
-          value: formatMinutes(_end),
-          onTap: _pickEnd,
-        ),
         ValueRow(
           key: const Key('class_reminder'),
           icon: LucideIcons.bell,
@@ -424,4 +440,50 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: color),
     ),
   );
+}
+
+/// One end of the class, large enough to read at a glance.
+class _TimeField extends StatelessWidget {
+  const _TimeField({
+    super.key,
+    required this.label,
+    required this.minutes,
+    required this.onTap,
+  });
+
+  final String label;
+  final int minutes;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(label, style: textTheme.bodySmall),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  formatMinutes(minutes),
+                  style: textTheme.headlineSmall?.copyWith(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

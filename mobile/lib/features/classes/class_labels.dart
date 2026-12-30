@@ -69,7 +69,6 @@ class ClassRow extends StatelessWidget {
     required this.item,
     required this.onTap,
     this.isOver = false,
-    this.subtitle,
   });
 
   final ClassItem item;
@@ -77,9 +76,6 @@ class ClassRow extends StatelessWidget {
 
   /// Looks quieter.
   final bool isOver;
-
-  /// Stands in place of where the class is.
-  final String? subtitle;
 
   @override
   Widget build(BuildContext context) => AppRow(
@@ -89,10 +85,8 @@ class ClassRow extends StatelessWidget {
       size: 36,
     ),
     title: item.course,
-    titleStyle: isOver
-        ? TextStyle(color: context.jarvis.textSecondary)
-        : null,
-    subtitle: subtitle ?? item.place,
+    titleStyle: isOver ? TextStyle(color: context.jarvis.textSecondary) : null,
+    subtitle: item.place,
     trailing: MutedText(formatClassTime(item)),
     onTap: onTap,
   );

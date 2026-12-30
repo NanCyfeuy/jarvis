@@ -112,6 +112,22 @@ String formatRemindTime(String time) => time.replaceFirst(':', tr(':', '.'));
 String formatDone(int done, int total) =>
     tr('$done of $total done', '$done dari $total selesai');
 
+/// The first day on which there is a sign of [habit].
+DateTime _firstDayOf(HabitItem habit) =>
+    habit.doneDays.fold(habit.startDate, (a, b) => a.isBefore(b) ? a : b);
+
+/// How many of [habits] were due on [day], and how many of them were done. One
+/// that did not exist yet is left out.
+({int done, int due}) dayProgress(Iterable<HabitItem> habits, DateTime day) {
+  final due = habits
+      .where((habit) => habit.isDueOn(day) && !day.isBefore(_firstDayOf(habit)))
+      .toList(growable: false);
+  return (
+    done: due.where((habit) => habit.isDoneOn(day)).length,
+    due: due.length,
+  );
+}
+
 /// Due days of the month up to [today], and how many of them were done. Days
 /// before the first sign of the habit are left out.
 ({int done, int due}) monthProgress(
@@ -119,10 +135,7 @@ String formatDone(int done, int total) =>
   DateTime month,
   DateTime today,
 ) {
-  final first = habit.doneDays.fold(
-    habit.startDate,
-    (a, b) => a.isBefore(b) ? a : b,
-  );
+  final first = _firstDayOf(habit);
   var done = 0;
   var due = 0;
   for (

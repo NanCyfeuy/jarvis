@@ -71,6 +71,7 @@ class NumberStepper extends StatefulWidget {
     required this.onChanged,
     this.min = 1,
     this.step = 1,
+    this.isLarge = false,
   });
 
   final String label;
@@ -81,6 +82,9 @@ class NumberStepper extends StatefulWidget {
   /// The buttons go to the next multiple of this.
   final int step;
   final ValueChanged<int> onChanged;
+
+  /// Easy to hit during a training.
+  final bool isLarge;
 
   @override
   State<NumberStepper> createState() => _NumberStepperState();
@@ -144,6 +148,18 @@ class _NumberStepperState extends State<NumberStepper> {
     final textTheme = Theme.of(context).textTheme;
     final value = widget.value;
     final step = widget.step;
+    final isLarge = widget.isLarge;
+    final buttonSize = isLarge
+        ? const Size(StepperRow.largeButton, 60)
+        : const Size.square(JarvisSpacing.minTouchTarget);
+    final buttonStyle = IconButton.styleFrom(
+      minimumSize: buttonSize,
+      fixedSize: buttonSize,
+      padding: EdgeInsets.zero,
+      shape: const RoundedRectangleBorder(),
+      foregroundColor: tokens.textPrimary,
+    );
+    final iconSize = isLarge ? 24.0 : 20.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -161,7 +177,8 @@ class _NumberStepperState extends State<NumberStepper> {
                 onPressed: value <= widget.min
                     ? null
                     : () => _press((value - 1) ~/ step * step),
-                icon: const Icon(LucideIcons.minus, size: 20),
+                style: buttonStyle,
+                icon: Icon(LucideIcons.minus, size: iconSize),
               ),
               Expanded(
                 child: Semantics(
@@ -177,6 +194,7 @@ class _NumberStepperState extends State<NumberStepper> {
                       LengthLimitingTextInputFormatter('${widget.max}'.length),
                     ],
                     style: textTheme.titleMedium?.copyWith(
+                      fontSize: isLarge ? 22 : null,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                     decoration: const InputDecoration(
@@ -197,7 +215,8 @@ class _NumberStepperState extends State<NumberStepper> {
                 onPressed: value >= widget.max
                     ? null
                     : () => _press((value ~/ step + 1) * step),
-                icon: const Icon(LucideIcons.plus, size: 20),
+                style: buttonStyle,
+                icon: Icon(LucideIcons.plus, size: iconSize),
               ),
             ],
           ),
@@ -209,18 +228,21 @@ class _NumberStepperState extends State<NumberStepper> {
 
 /// Steppers side by side, or below each other when the text is large.
 class StepperRow extends StatelessWidget {
-  const StepperRow({super.key, required this.children});
+  const StepperRow({super.key, required this.children, this.isLarge = false});
 
+  /// Width of a button of a large stepper.
+  static const double largeButton = 50;
   static const double _gap = 12;
 
   final List<Widget> children;
+  final bool isLarge;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final half = (box.maxWidth - _gap) / 2;
       final needed =
-          2 * JarvisSpacing.minTouchTarget +
+          2 * (isLarge ? largeButton : JarvisSpacing.minTouchTarget) +
           MediaQuery.textScalerOf(context).scale(40);
       return Wrap(
         spacing: _gap,
@@ -242,12 +264,14 @@ class AmountStepper extends StatelessWidget {
     required this.unit,
     required this.value,
     required this.onChanged,
+    this.isLarge = false,
   });
 
   final String label;
   final ExerciseUnit unit;
   final int value;
   final ValueChanged<int> onChanged;
+  final bool isLarge;
 
   @override
   Widget build(BuildContext context) => NumberStepper(
@@ -255,6 +279,7 @@ class AmountStepper extends StatelessWidget {
     value: value,
     max: maxAmount,
     step: unit == ExerciseUnit.seconds ? 5 : 1,
+    isLarge: isLarge,
     onChanged: onChanged,
   );
 }

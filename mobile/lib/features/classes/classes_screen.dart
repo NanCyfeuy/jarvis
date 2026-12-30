@@ -7,9 +7,9 @@ import '../../core/models/semester.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import 'class_form_screen.dart';
-import 'class_labels.dart';
 import 'classes_controller.dart';
 import 'semesters_screen.dart';
+import 'timetable.dart';
 
 Future<void> openClasses(BuildContext context, ClassesController controller) =>
     _open(context, ClassesScreen(controller: controller));
@@ -82,34 +82,31 @@ class _ClassesScreenState extends State<ClassesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: SubPageBar(title: tr('Class schedule', 'Jadwal kuliah')),
-      floatingActionButton: FloatingActionButton(
-        key: const Key('classes_add'),
-        heroTag: null,
-        tooltip: tr('New class', 'Kuliah baru'),
-        onPressed: () =>
-            openClassForm(context, controller, semesterId: _semester?.id),
-        child: const Icon(LucideIcons.plus),
-      ),
-      body: SafeArea(
-        top: false,
-        child: ListenableBuilder(
-          listenable: controller,
-          builder: (context, _) => RefreshIndicator(
-            onRefresh: controller.load,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              children: [
-                for (final card in _buildCards(context))
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: JarvisSpacing.sectionGap,
-                    ),
-                    child: card,
-                  ),
-              ],
+    return AddButtonScope(
+      page: _semester?.id ?? kNoSemester,
+      builder: (context, isShown) => Scaffold(
+        appBar: SubPageBar(title: tr('Class schedule', 'Jadwal kuliah')),
+        floatingActionButton: AddButton(
+          key: const Key('classes_add'),
+          isShown: isShown,
+          tooltip: tr('New class', 'Kuliah baru'),
+          onPressed: () =>
+              openClassForm(context, controller, semesterId: _semester?.id),
+        ),
+        body: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => RefreshIndicator(
+              onRefresh: controller.load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(top: 8, bottom: 96),
+                children: [
+                  for (final card in _buildCards(context))
+                    PageItem(child: card),
+                ],
+              ),
             ),
           ),
         ),
@@ -187,21 +184,22 @@ class _ClassesScreenState extends State<ClassesScreen> {
         if (current.any((item) => item.weekday == weekday))
           AppCard(
             key: Key('classes_day_$weekday'),
+            isPlain: true,
             title: weekdayName(weekday),
             trailing: weekday == today.weekday && !isOver
                 ? Text(
                     tr('Today', 'Hari ini'),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
                       color: context.jarvis.brandAccent,
                     ),
                   )
-                : null,
+                : null,
             children: [
               for (final item in current)
                 if (item.weekday == weekday)
-                  ClassRow(
+                  TimetableRow.lesson(
+                    item,
                     key: Key('class_${item.id}'),
-                    item: item,
                     isOver: isOver,
                     onTap: () => openClassForm(context, controller, item: item),
                   ),
@@ -210,14 +208,15 @@ class _ClassesScreenState extends State<ClassesScreen> {
       if (ended.isNotEmpty)
         AppCard(
           key: const Key('classes_ended'),
-          title: tr('Ended', 'Sudah berakhir'),
+          isPlain: true,
+          title: tr('Ended', 'Sudah berakhir'),
           children: [
             for (final item in ended)
-              ClassRow(
+              TimetableRow.lesson(
+                item,
                 key: Key('class_${item.id}'),
-                item: item,
                 isOver: true,
-                subtitle:
+                detail:
                     '${weekdayName(item.weekday)}, '
                     '${tr('until', 'sampai')} '
                     '${formatShortDay(item.until!, now: today)}',
@@ -257,7 +256,9 @@ class _ClassesScreenState extends State<ClassesScreen> {
             size: 36,
           ),
           title: semester?.name ?? tr('Without a semester', 'Tanpa semester'),
-          subtitle: text,
+          subtitleWidget: text == null
+              ? null
+              : Text(text, style: Theme.of(context).textTheme.bodySmall),
           trailing: const Icon(LucideIcons.chevronsUpDown, size: 20),
           keepsTrailing: true,
           onTap: _chooseSemester,

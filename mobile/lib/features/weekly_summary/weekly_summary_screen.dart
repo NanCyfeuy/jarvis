@@ -8,6 +8,7 @@ import '../../core/models/weekly_summary.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/list_page.dart';
 import '../calendar/calendar_labels.dart';
 import '../profile/settings_page.dart';
 import 'weekly_summary_controller.dart';
@@ -41,10 +42,10 @@ class WeeklySummaryScreen extends StatelessWidget {
     builder: (context, _) {
       final summary = controller.summary;
       final error = controller.errorMessage;
-      return SubPage(
+      return ListPage(
         title: tr('Your week', 'Minggu Anda'),
         children: [
-          _buildPicker(context),
+          EdgeToEdge(child: _buildPicker(context)),
           if (error != null)
             NoticeCard(
               icon: LucideIcons.circleAlert,
@@ -69,36 +70,41 @@ class WeeklySummaryScreen extends StatelessWidget {
 
   Widget _buildPicker(BuildContext context) {
     final start = controller.start;
-    return Row(
-      children: [
-        IconButton(
-          key: const Key('week_previous'),
-          tooltip: tr('Previous week', 'Minggu sebelumnya'),
-          onPressed: start == null ? null : () => controller.move(-1),
-          icon: const Icon(LucideIcons.chevronLeft),
-        ),
-        Expanded(
+    final label = start == null
+        ? ''
+        : rangeLabel(start, DateTime(start.year, start.month, start.day + 6));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: PeriodBar(
+        label: label,
+        pick: Align(
+          alignment: AlignmentDirectional.centerStart,
           child: TextButton(
             key: const Key('week_pick'),
             onPressed: start == null ? null : () => _pickWeek(context),
-            child: Text(
-              start == null
-                  ? ''
-                  : rangeLabel(
-                      start,
-                      DateTime(start.year, start.month, start.day + 6),
-                    ),
-              textAlign: TextAlign.center,
+            style: TextButton.styleFrom(
+              foregroundColor: context.jarvis.textPrimary,
+              textStyle: Theme.of(context).textTheme.titleSmall,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: Text(label)),
+                if (start != null) ...[
+                  const SizedBox(width: 4),
+                  const Icon(LucideIcons.chevronDown, size: 18),
+                ],
+              ],
             ),
           ),
         ),
-        IconButton(
-          key: const Key('week_next'),
-          tooltip: tr('Next week', 'Minggu berikutnya'),
-          onPressed: controller.hasLaterWeek ? () => controller.move(1) : null,
-          icon: const Icon(LucideIcons.chevronRight),
-        ),
-      ],
+        previousKey: const Key('week_previous'),
+        previousLabel: tr('Previous week', 'Minggu sebelumnya'),
+        onPrevious: start == null ? null : () => controller.move(-1),
+        nextKey: const Key('week_next'),
+        nextLabel: tr('Next week', 'Minggu berikutnya'),
+        onNext: controller.hasLaterWeek ? () => controller.move(1) : null,
+      ),
     );
   }
 
@@ -175,26 +181,24 @@ class WeeklySummaryScreen extends StatelessWidget {
       ];
     }
     return [
-      if (rows.isNotEmpty) AppCard( children: rows),
+      _Story(summary),
+      if (rows.isNotEmpty) AppCard(isPlain: true, children: rows),
       if (expenses != null)
         AppCard(
+          isPlain: true,
           title: tr('Expenses', 'Pengeluaran'),
           children: [_ExpensesOfWeek(expenses)],
         ),
       if (summary.nextWeek.isNotEmpty)
         AppCard(
+          isPlain: true,
           title: nextIsPresent
               ? tr('This week', 'Minggu ini')
-              : tr('Next week', 'Minggu depan'),
+              : tr('Next week', 'Minggu depan'),
           children: [
             for (final (:title, :day) in summary.nextWeek.take(_shownDeadlines))
               AppRow(
                 minHeight: 48,
-                leading: Icon(
-                  LucideIcons.flag,
-                  size: 22,
-                  color: context.jarvis.textPrimary,
-                ),
                 title: title,
                 trailing: MutedText(weekdayName(day.weekday)),
               ),
@@ -215,7 +219,12 @@ class WeeklySummaryScreen extends StatelessWidget {
     leading: IconBubble(icon, hue),
     title: title,
     subtitle: subtitle,
-    trailing: Text(value, style: Theme.of(context).textTheme.titleLarge),
+    trailing: Text(
+      value,
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    ),
   );
 
   Widget _buildNotice() => AppCard(
@@ -236,10 +245,108 @@ class WeeklySummaryScreen extends StatelessWidget {
   );
 }
 
+/// The week as one sentence, in which what was done stands out.
+class _Story extends StatelessWidget {
+  const _Story(this.summary);
+
+  final WeeklySummary summary;
+
+  /// Such as `finished `, `9 tasks`.
+  List<(String, String)> get _parts {
+    final tasks = summary.tasks?.done ?? 0;
+    final workouts = summary.workouts;
+    final trainings = (workouts?.done ?? 0) + (workouts?.extra ?? 0);
+    final percent = summary.habits?.percent ?? 0;
+    final expenses = summary.expenses;
+    final parts = [
+      if (tasks > 0)
+        (
+          tr('finished ', 'menyelesaikan '),
+          tr(tasks == 1 ? '1 task' : '$tasks tasks', '$tasks tugas'),
+        ),
+      if (trainings > 0)
+        (
+          tr('trained ', 'berlatih '),
+          tr(trainings == 1 ? 'once' : '$trainings times', '$trainings kali'),
+        ),
+      if (percent > 0)
+        (
+          tr('kept ', 'menjalankan '),
+          tr('$percent% of your habits', '$percent% kebiasaan'),
+        ),
+    ];
+    return parts.isEmpty && expenses != null
+        ? [
+            (
+              tr('spent ', 'mengeluarkan '),
+              formatMoney(expenses.total, expenses.currency),
+            ),
+          ]
+        : parts;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final parts = _parts;
+    final isRunning =
+        summary.isPresent && summary.today.weekday != DateTime.sunday;
+    String before(int index) => index == 0
+        ? ''
+        : index < parts.length - 1
+        ? ', '
+        : parts.length == 2
+        ? tr(' and ', ' dan ')
+        : tr(', and ', ', dan ');
+    return Text.rich(
+      key: const Key('week_story'),
+      TextSpan(
+        children: parts.isEmpty
+            ? [
+                TextSpan(
+                  text: isRunning
+                      ? tr(
+                          'A quiet week so far.',
+                          'Sejauh ini minggu yang tenang.',
+                        )
+                      : tr('A quiet week.', 'Minggu yang tenang.'),
+                ),
+              ]
+            : [
+                TextSpan(
+                  text: isRunning
+                      ? tr('So far you ', 'Sejauh ini Anda ')
+                      : tr('You ', 'Anda '),
+                ),
+                for (final (index, (verb, what)) in parts.indexed) ...[
+                  TextSpan(text: '${before(index)}$verb'),
+                  TextSpan(
+                    // A number stays with what it counts.
+                    text: what.replaceFirst(' ', '\u00a0'),
+                    style: TextStyle(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const TextSpan(text: '.'),
+              ],
+      ),
+      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+        // Very large text would break the longer words.
+        fontSize: MediaQuery.textScalerOf(context).scale(10) > 15 ? 18 : 25,
+        height: 1.32,
+        fontWeight: FontWeight.w400,
+        color: tokens.textSecondary,
+      ),
+    );
+  }
+}
+
 class _ExpensesOfWeek extends StatelessWidget {
   const _ExpensesOfWeek(this.expenses);
 
-  static const double _chartHeight = 72;
+  static const double _chartHeight = 112;
 
   final WeekExpenses expenses;
 
@@ -249,10 +356,11 @@ class _ExpensesOfWeek extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final WeekExpenses(:days, :currency) = expenses;
     final highest = days.reduce(math.max);
-    final topDay = weekdayName(days.indexOf(highest) + 1);
+    final top = days.indexOf(highest);
+    final topDay = weekdayName(top + 1);
     final topCategory = expenses.topCategory.name;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -260,6 +368,7 @@ class _ExpensesOfWeek extends StatelessWidget {
             formatMoney(expenses.total, currency),
             style: textTheme.headlineSmall,
           ),
+          const SizedBox(height: 2),
           Text(
             tr(
               'Most on $topDay. Largest category: $topCategory',
@@ -267,12 +376,29 @@ class _ExpensesOfWeek extends StatelessWidget {
             ),
             style: textTheme.bodySmall,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
+          // The highest bar tells the scale of the others.
+          ExcludeSemantics(
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.5,
+              child: Align(
+                alignment: Alignment(top / 3 - 1, 0),
+                child: Text(
+                  formatMoney(highest, currency),
+                  style: textTheme.labelMedium?.copyWith(
+                    color: tokens.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               for (final (index, amount) in days.indexed) ...[
-                if (index > 0) const SizedBox(width: 8),
+                if (index > 0) const SizedBox(width: 10),
                 Expanded(
                   child: Tooltip(
                     message:
@@ -281,20 +407,35 @@ class _ExpensesOfWeek extends StatelessWidget {
                     triggerMode: TooltipTriggerMode.tap,
                     child: Column(
                       children: [
+                        // The whole column can be touched, not only its bar.
                         Container(
-                          height: math.max(3, _chartHeight * amount / highest),
-                          decoration: BoxDecoration(
-                            color: amount == highest
-                                ? tokens.brandAccent
-                                : Color.lerp(
-                                    tokens.bgSurface,
-                                    tokens.brandAccent,
-                                    0.4,
-                                  ),
-                            borderRadius: BorderRadius.circular(4),
+                          height: _chartHeight,
+                          color: Colors.transparent,
+                          alignment: Alignment.bottomCenter,
+                          child: Container(
+                            height: math.max(
+                              3,
+                              highest == 0
+                                  ? 0
+                                  : _chartHeight * amount / highest,
+                            ),
+                            decoration: BoxDecoration(
+                              color: amount == 0
+                                  ? tokens.bgSurfaceRaised
+                                  : amount == highest
+                                  ? tokens.brandAccent
+                                  : Color.lerp(
+                                      tokens.bgCanvas,
+                                      tokens.brandAccent,
+                                      0.4,
+                                    ),
+                              borderRadius: BorderRadius.circular(
+                                amount == 0 ? 1.5 : 6,
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         ExcludeSemantics(
                           // Seven of them share the width.
                           child: MediaQuery.withClampedTextScaling(
@@ -302,7 +443,9 @@ class _ExpensesOfWeek extends StatelessWidget {
                             child: Text(
                               weekdayShort(index + 1),
                               softWrap: false,
-                              style: textTheme.labelSmall,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: index == top ? tokens.textPrimary : null,
+                              ),
                             ),
                           ),
                         ),

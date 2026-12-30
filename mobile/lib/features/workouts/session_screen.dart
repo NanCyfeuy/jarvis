@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
@@ -70,11 +71,7 @@ class _SessionScreenState extends State<SessionScreen> {
     _untouched = _fresh(day).encode();
     final kept = _controller.draftOf(widget.workout.id, day);
     _isRestored = kept != null;
-    _use(
-      kept == null
-          ? _fresh(day)
-          : SessionDraft.restore(kept, _fresh(day)),
-    );
+    _use(kept == null ? _fresh(day) : SessionDraft.restore(kept, _fresh(day)));
   }
 
   void _use(SessionDraft draft) {
@@ -182,9 +179,8 @@ class _SessionScreenState extends State<SessionScreen> {
     }
   }
 
-  Future<void> _open(Widget page) => Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => page));
+  Future<void> _open(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   Future<void> _addExercises() async {
     await _open(
@@ -216,106 +212,153 @@ class _SessionScreenState extends State<SessionScreen> {
       builder: (context, _) {
         final problem = _problem;
         final rows = _draft.rows;
-        return SubPage(
-          title: widget.workout.name,
-          button: rows.isEmpty
-              ? null
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (problem != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: ProblemText(
-                          problem,
-                          key: const Key('session_problem'),
-                        ),
-                      ),
-                    MainButton(
-                      key: const Key('session_save'),
-                      label: tr('Save training', 'Simpan latihan'),
-                      isBusy: _controller.isSaving,
-                      onPressed: _save,
-                    ),
-                  ],
-                ),
-          children: [
-            if (_isRestored)
-              NoticeCard(
-                icon: LucideIcons.pencil,
-                hue: JarvisHue.orange,
-                title: tr(
-                  'Your entries are still here',
-                  'Isian Anda masih ada',
-                ),
-                subtitle: tr('They were not saved yet', 'Belum disimpan'),
-                action: tr('Start over', 'Ulangi'),
-                actionKey: const Key('session_start_over'),
-                onAction: _startOver,
-              ),
-            AppCard(
+        return Scaffold(
+          appBar: _SessionBar(
+            title: widget.workout.name,
+            done: _draft.doneCount,
+            total: rows.length,
+          ),
+          body: SafeArea(
+            top: false,
+            child: Column(
               children: [
-                ValueRow(
-                  key: const Key('session_day'),
-                  icon: LucideIcons.calendarDays,
-                  label: tr('Day', 'Hari'),
-                  value: formatDay(_draft.day, now: _controller.today),
-                  onTap: _pickDay,
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _buildParts(context),
+                    ),
+                  ),
                 ),
-                if (rows.isNotEmpty) _buildProgress(),
+                if (rows.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (problem != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: ProblemText(
+                              problem,
+                              key: const Key('session_problem'),
+                            ),
+                          ),
+                        MainButton(
+                          key: const Key('session_save'),
+                          label: tr('Save training', 'Simpan latihan'),
+                          isBusy: _controller.isSaving,
+                          onPressed: _save,
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
-            if (rows.isEmpty)
-              AppCard(
-                title: tr('No exercises yet', 'Belum ada gerakan'),
-                children: [
-                  AddRow(
-                    key: const Key('session_add_exercises'),
-                    label: tr('Add exercises', 'Tambah gerakan'),
-                    onTap: _addExercises,
-                  ),
-                ],
-              ),
-            for (final row in rows) _buildRow(context, row),
-            if (rows.isNotEmpty)
-              AppCard(
-                title: tr('Note', 'Catatan'),
-                children: [
-                  CardField(
-                    key: const Key('session_note'),
-                    controller: _note,
-                    maxLength: 1000,
-                    maxLines: null,
-                    hint: tr('How did it go?', 'Bagaimana latihannya?'),
-                    onChanged: (text) => _change(() => _draft.note = text),
-                  ),
-                ],
-              ),
-          ],
+          ),
         );
       },
     ),
   );
 
-  Widget _buildProgress() {
+  List<Widget> _buildParts(BuildContext context) {
     final rows = _draft.rows;
-    final done = _draft.doneCount;
-    final isAll = done == rows.length;
-    return AppRow(
-      minHeight: 52,
-      padding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
-      title: tr('$done of ${rows.length} done', '$done dari ${rows.length} selesai'),
-      trailing: TextButton(
-        key: const Key('session_mark_all'),
-        onPressed: () => _change(() {
-          for (final row in rows) {
-            row.isDone = !isAll;
-          }
-        }),
-        child: Text(
-          isAll ? tr('Clear marks', 'Hapus tanda') : tr('Mark all', 'Tandai semua'),
+    const gap = SizedBox(height: 12);
+    return [
+      if (_isRestored) ...[
+        NoticeCard(
+          icon: LucideIcons.pencil,
+          hue: JarvisHue.orange,
+          title: tr('Your entries are still here', 'Isian Anda masih ada'),
+          subtitle: tr('They were not saved yet', 'Belum disimpan'),
+          action: tr('Start over', 'Ulangi'),
+          actionKey: const Key('session_start_over'),
+          onAction: _startOver,
         ),
-      ),
+        gap,
+      ],
+      _buildDay(),
+      const SizedBox(height: 4),
+      if (rows.isEmpty)
+        AppCard(
+          title: tr('No exercises yet', 'Belum ada gerakan'),
+          children: [
+            AddRow(
+              key: const Key('session_add_exercises'),
+              label: tr('Add exercises', 'Tambah gerakan'),
+              onTap: _addExercises,
+            ),
+          ],
+        ),
+      for (final row in rows) ...[_buildRow(context, row), gap],
+      if (rows.isNotEmpty)
+        AppCard(
+          title: tr('Note', 'Catatan'),
+          children: [
+            CardField(
+              key: const Key('session_note'),
+              controller: _note,
+              maxLength: 1000,
+              maxLines: null,
+              hint: tr('How did it go?', 'Bagaimana latihannya?'),
+              onChanged: (text) => _change(() => _draft.note = text),
+            ),
+          ],
+        ),
+    ];
+  }
+
+  /// The day of the training, and all marks at once.
+  Widget _buildDay() {
+    final rows = _draft.rows;
+    final isAll = _draft.doneCount == rows.length;
+    final color = context.jarvis.textPrimary;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Tooltip(
+          message: tr('Day', 'Hari'),
+          child: TextButton(
+            key: const Key('session_day'),
+            onPressed: _pickDay,
+            style: TextButton.styleFrom(
+              foregroundColor: color,
+              padding: const EdgeInsets.only(right: 12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(LucideIcons.calendarDays, size: 20),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(formatDay(_draft.day, now: _controller.today)),
+                ),
+                const SizedBox(width: 4),
+                const Icon(LucideIcons.chevronDown, size: 16),
+              ],
+            ),
+          ),
+        ),
+        if (rows.isNotEmpty)
+          TextButton(
+            key: const Key('session_mark_all'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.only(left: 12),
+            ),
+            onPressed: () => _change(() {
+              for (final row in rows) {
+                row.isDone = !isAll;
+              }
+            }),
+            child: Text(
+              isAll
+                  ? tr('Clear marks', 'Hapus tanda')
+                  : tr('Mark all', 'Tandai semua'),
+            ),
+          ),
+      ],
     );
   }
 
@@ -345,10 +388,10 @@ class _SessionScreenState extends State<SessionScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppRow(
-              minHeight: 60,
-              padding: const EdgeInsets.fromLTRB(16, 6, 5, 6),
+              minHeight: 64,
+              padding: const EdgeInsets.fromLTRB(16, 8, 2, 4),
               title: name,
-              titleStyle: Theme.of(context).textTheme.titleMedium,
+              titleStyle: Theme.of(context).textTheme.titleSmall,
               subtitleWidget: _Lines([
                 if (target != null)
                   '${tr('Target', 'Target')} '
@@ -366,23 +409,24 @@ class _SessionScreenState extends State<SessionScreen> {
                         exerciseId: exercise.id,
                       ),
                     ),
-              trailing: CircleButton(
+              trailing: _DoneButton(
                 key: Key('session_done_$id'),
-                fill: row.isDone ? CircleFill.full : CircleFill.empty,
+                isDone: row.isDone,
                 label: name,
-                size: 28,
                 onPressed: () => _change(() => row.isDone = !row.isDone),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: StepperRow(
+                isLarge: true,
                 children: [
                   NumberStepper(
                     key: Key('session_sets_$id'),
                     label: tr('Sets', 'Set'),
                     value: row.sets,
                     max: maxSets,
+                    isLarge: true,
                     onChanged: (value) => count(() => row.sets = value),
                   ),
                   AmountStepper(
@@ -390,6 +434,7 @@ class _SessionScreenState extends State<SessionScreen> {
                     label: unitName(row.unit, perSide: row.perSide),
                     unit: row.unit,
                     value: row.amount,
+                    isLarge: true,
                     onChanged: (value) => count(() => row.amount = value),
                   ),
                 ],
@@ -412,6 +457,133 @@ class _SessionScreenState extends State<SessionScreen> {
       ],
     );
   }
+}
+
+/// Tells how far the training is while its exercises are scrolled.
+class _SessionBar extends StatelessWidget implements PreferredSizeWidget {
+  const _SessionBar({
+    required this.title,
+    required this.done,
+    required this.total,
+  });
+
+  static const double _height = 64;
+  static const double _barHeight = 12;
+
+  final String title;
+  final int done;
+  final int total;
+
+  @override
+  Size get preferredSize =>
+      Size.fromHeight(_height + (total == 0 ? 0 : _barHeight));
+
+  @override
+  Widget build(BuildContext context) => AppBar(
+    toolbarHeight: _height,
+    leading: IconButton(
+      tooltip: tr('Back', 'Kembali'),
+      onPressed: () => Navigator.of(context).maybePop(),
+      icon: const Icon(LucideIcons.arrowLeft),
+    ),
+    titleSpacing: 0,
+    title: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title),
+        if (total > 0)
+          Text(
+            tr('$done of $total done', '$done dari $total selesai'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+      ],
+    ),
+    bottom: total == 0
+        ? null
+        : PreferredSize(
+            preferredSize: const Size.fromHeight(_barHeight),
+            child: _Progress(done: done, total: total),
+          ),
+  );
+}
+
+/// One part for each exercise.
+class _Progress extends StatelessWidget {
+  const _Progress({required this.done, required this.total});
+
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          for (var index = 0; index < total; index++) ...[
+            if (index > 0) const SizedBox(width: 4),
+            Expanded(
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                height: 4,
+                decoration: BoxDecoration(
+                  color: index < done
+                      ? tokens.brandAccent
+                      : tokens.bgSurfaceRaised,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A [CircleButton] that is easy to hit during a training.
+class _DoneButton extends StatelessWidget {
+  const _DoneButton({
+    super.key,
+    required this.isDone,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final bool isDone;
+
+  /// Tells what is marked, for a screen reader.
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    button: true,
+    checked: isDone,
+    child: InkResponse(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onPressed();
+      },
+      radius: 32,
+      child: SizedBox.square(
+        dimension: 64,
+        child: Center(
+          child: CircleMark(
+            isDone ? CircleFill.full : CircleFill.empty,
+            size: 36,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Lines extends StatelessWidget {
