@@ -80,6 +80,12 @@ async def find_habit(
     return habit
 
 
+async def shares_every_habit(db: AsyncSession, user_id: str) -> bool:
+    """Whether the assistant may know what is said about all habits together."""
+    private = select(Habit.id).where(Habit.user_id == user_id, Habit.share_with_ai.is_(False))
+    return (await db.execute(private.limit(1))).first() is None
+
+
 async def habit_out(db: AsyncSession, user_id: str, habit: Habit) -> HabitOut:
     today = await today_for(db, user_id)
     done = (await _done_days(db, [habit.id]))[habit.id]

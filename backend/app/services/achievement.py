@@ -35,6 +35,7 @@ from app.schemas.achievement import (
     PointsOut,
 )
 from app.services.grade import get_grades
+from app.services.habit import shares_every_habit
 from app.services.reminder import get_user_zone
 
 _ONE_DAY = timedelta(days=1)
@@ -332,10 +333,8 @@ async def get_achievements(
 async def get_achievements_for_ai(db: AsyncSession, user_id: str) -> dict[str, Any]:
     """Without anything about habits, unless the user shares all of them with the assistant."""
     out = await get_achievements(db, user_id)
-    private = select(Habit.id).where(Habit.user_id == user_id, Habit.share_with_ai.is_(False))
-    shows_habits = (await db.execute(private.limit(1))).first() is None
     content = out.model_dump(mode="json", exclude={"level_points", "week_points"})
-    if not shows_habits:
+    if not await shares_every_habit(db, user_id):
         for name in ("points_by_kind", "badges"):
             content[name] = [item for item in content[name] if not item["kind"].startswith("habit")]
         content["note"] = "Habits are private and left out; the points include them."

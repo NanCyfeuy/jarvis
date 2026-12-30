@@ -66,6 +66,8 @@ import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_detail_screen.dart';
 import '../tasks/task_form_screen.dart';
 import '../tasks/task_labels.dart';
+import '../statistics/statistics_overview_controller.dart';
+import '../statistics/statistics_overview_screen.dart';
 import '../subscriptions/subscription_sheet.dart';
 import '../subscriptions/subscriptions_controller.dart';
 import '../subscriptions/subscriptions_screen.dart';
@@ -125,6 +127,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late GradesController _grades;
   late CardsController _cards;
   late AchievementsController _achievements;
+  late StatisticsOverviewController _statistics;
 
   /// Null until the Money page is opened for the first time.
   FinanceController? _finance;
@@ -333,6 +336,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _achievements = AchievementsController(
       apiClient: widget.authController.apiClient,
     );
+    _statistics = StatisticsOverviewController(apiClient: auth.apiClient);
     profile.addListener(_rememberLanguage);
     profile.addListener(_usePreferences);
     _homeWidgets = HomeWidgetsSync(
@@ -435,6 +439,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _grades,
       _cards,
       _achievements,
+      _statistics,
       ?_finance,
     ];
     _finance = null;
@@ -990,6 +995,14 @@ class _JarvisShellState extends State<JarvisShell> {
       name: tr('Achievements', 'Pencapaian'),
       open: _openAchievements,
     ),
+    AppFeature(
+      id: 'statistics',
+      group: FeatureGroup.results,
+      icon: LucideIcons.chartSpline,
+      hue: JarvisHue.violet,
+      name: tr('Statistics', 'Statistik'),
+      open: _openStatistics,
+    ),
   ];
 
   void _showTab(_Tab tab) {
@@ -1092,6 +1105,11 @@ class _JarvisShellState extends State<JarvisShell> {
   void _openAchievements() => _openPage(
     _PageKind.achievements,
     (_) => AchievementsScreen(controller: _achievements),
+  );
+
+  void _openStatistics() => _openPage(
+    _PageKind.statistics,
+    (_) => StatisticsOverviewScreen(controller: _statistics, onAsk: _ask),
   );
 
   void _openWeek() =>
@@ -1316,4 +1334,5 @@ enum _PageKind {
   alarms,
   cards,
   achievements,
+  statistics,
 }
