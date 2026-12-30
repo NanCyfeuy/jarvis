@@ -22,6 +22,7 @@ import 'package:jarvis_mobile/features/journal/journal_screen.dart';
 import 'package:jarvis_mobile/features/notes/notes_screen.dart';
 import 'package:jarvis_mobile/features/search/search_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
+import 'package:jarvis_mobile/features/statistics/statistics_overview_screen.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
 import 'package:jarvis_mobile/features/weekly_summary/weekly_summary_screen.dart';
 
@@ -77,7 +78,7 @@ void main() {
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    const results = ['week', 'alarms', 'achievements'];
+    const results = ['week', 'alarms', 'achievements', 'statistics'];
     final (server, auth) = await pump(tester, look: {'accent': 'pink'});
     await tap(tester, 'home_open_features');
     await tap(tester, 'features_choose');
@@ -89,14 +90,14 @@ void main() {
     expect(find.byKey(const Key('feature_tasks')), findsNothing);
     // A group without features has no heading.
     expect(find.text('Results'), findsNothing);
-    expect(find.text('4 hidden'), findsOneWidget);
+    expect(find.text('5 hidden'), findsOneWidget);
     expect(server.changes.map((change) => change.call).toSet(), {
       'PATCH /preferences',
     });
     expect(server.changes.last.body, {
       'look': {
         'accent': 'pink',
-        'hidden_features': 'tasks,week,alarms,achievements',
+        'hidden_features': 'tasks,week,alarms,achievements,statistics',
       },
     });
 
@@ -123,7 +124,8 @@ void main() {
     const ids = [
       'focus', 'grades', 'notes', 'cards', 'calendar', 'tasks', //
       'finance', 'debts', 'subscriptions', 'habits', 'workouts', 'journal',
-      'health', 'lock', 'week', 'alarms', 'achievements',
+      'health', 'lock', 'week', 'alarms', 'achievements', //
+      'statistics',
     ];
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1;
@@ -178,6 +180,7 @@ void main() {
       ('lock', AppLockPage),
       ('week', WeeklySummaryScreen),
       ('alarms', AlarmsScreen),
+      ('statistics', StatisticsOverviewScreen),
     ]) {
       await tester.tap(find.byKey(const Key('nav_today')));
       await tester.pumpAndSettle();

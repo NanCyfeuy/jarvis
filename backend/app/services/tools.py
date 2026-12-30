@@ -11,6 +11,7 @@ from app.schemas.autonomy import ActionProposalOut
 from app.schemas.calendar import CalendarConflictsResponse
 from app.schemas.card import MAX_CARDS_AT_ONCE
 from app.schemas.focus import FocusPeriod
+from app.schemas.statistics import StatisticsPeriod
 from app.services.achievement import get_achievements_for_ai
 from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
@@ -47,6 +48,7 @@ from app.services.routine import (
     list_routines,
     resolve_routine_by_identifier,
 )
+from app.services.statistics import get_statistics_for_ai
 from app.services.subscription_tools import (
     SUBSCRIPTION_TOOLS,
     SUBSCRIPTION_WRITE_TOOLS,
@@ -57,6 +59,7 @@ from app.services.task import list_tasks
 _DATETIME_ADAPTER = TypeAdapter(datetime)
 _DATE_ADAPTER = TypeAdapter(date)
 _PERIOD_ADAPTER: TypeAdapter[FocusPeriod] = TypeAdapter(FocusPeriod)
+_STATISTICS_PERIOD_ADAPTER: TypeAdapter[StatisticsPeriod] = TypeAdapter(StatisticsPeriod)
 
 ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
@@ -540,6 +543,26 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "the user did."
         ),
         "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_statistics",
+        "description": (
+            "Read comparisons of two kinds of days, such as the tasks finished on days after at "
+            "least seven hours of sleep and on the others. Each has the number of days, and "
+            "is_clear says whether the difference is larger than what chance often makes. "
+            "value is per day: tasks, percent of days that ended well (mood) or of the habits "
+            "done, minutes of sleep of the following night or of focus, or the median spending."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "period": {
+                    "type": "string",
+                    "enum": ["month", "semester", "year"],
+                    "description": "The last 30 days, the semester, or 365 days",
+                }
+            },
+        },
     },
     {
         "name": "search_memories",
@@ -1484,6 +1507,21 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Level {achievements['level']}, {achievements['points']} points",
                 output=achievements,
+                proposal=None,
+            )
+
+        elif tool_name == "get_statistics":
+            statistics = await get_statistics_for_ai(
+                db,
+                user_id,
+                _STATISTICS_PERIOD_ADAPTER.validate_python(clean_args.get("period") or "month"),
+                is_journal_open=is_journal_open,
+            )
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {len(statistics['comparisons'])} comparison(s)",
+                output=statistics,
                 proposal=None,
             )
 
