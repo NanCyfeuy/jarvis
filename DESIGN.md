@@ -52,7 +52,7 @@ Times, dates and amounts use tabular figures.
 Everything is drawn at one scale that the user chooses: small 0.8, medium 0.88 (the default), large 1, very large 1.12. `DisplayScale` applies it above all pages, so sizes in the code are those of *large*. The text size of the phone counts on top of it.
 
 ## App icon
-A J that holds a dot: white on `#2456E6`, the dot in `#B4C8FF`. Drawn in `ic_launcher_foreground.xml`; `JarvisMark` shows it inside the app. Notifications use white line icons, one for each kind.
+A J that is the nose and smile of a winking face: the J in `#2456E6`, the eyes in `#111214`, on `#F4F1EA`. Flat colours, the same in light and dark. Drawn in `ic_launcher_foreground.xml`; `JarvisMark` shows it inside the app. Notifications use white line icons, one for each kind.
 
 ## Shape and space
 - 16 dp at the sides of a page; headings stand above their group.

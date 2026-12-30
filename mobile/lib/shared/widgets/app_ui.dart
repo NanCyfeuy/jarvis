@@ -469,48 +469,49 @@ class JarvisMark extends StatelessWidget {
     width: 52,
     height: 52,
     decoration: BoxDecoration(
-      color: context.jarvis.brandAccent,
+      color: JarvisMarkColors.ground,
       borderRadius: BorderRadius.circular(16),
     ),
-    child: CustomPaint(painter: _MarkPainter(context.jarvis.brandOnAccent)),
+    child: const CustomPaint(painter: _MarkPainter()),
   );
 }
 
-/// The J of the app icon, which holds a dot.
+/// The J of the app icon: nose and smile of a face that winks.
 class _MarkPainter extends CustomPainter {
-  const _MarkPainter(this.color);
-
-  final Color color;
+  const _MarkPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     // Drawn on the 72 units of the app icon that every phone shows.
     canvas.scale(size.width / 72);
+    Paint line(Color color, double width) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
     canvas.drawPath(
       Path()
-        ..moveTo(20.5, 40)
-        ..arcToPoint(
-          const Offset(51.5, 40),
-          radius: const Radius.circular(15.5),
-          clockwise: false,
-        )
-        ..lineTo(51.5, 16),
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 10
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
+        ..moveTo(41, 17)
+        ..lineTo(41, 39.5)
+        ..cubicTo(41, 49.5, 34.5, 55.5, 26, 55.5)
+        ..cubicTo(20.3, 55.5, 15.8, 52.5, 13, 47.5),
+      line(JarvisMarkColors.letter, 9),
     );
     canvas.drawCircle(
-      const Offset(36, 22),
-      6.5,
-      Paint()..color = color.withValues(alpha: 0.7),
+      const Offset(25, 28),
+      5,
+      Paint()..color = JarvisMarkColors.eyes,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(51, 30)
+        ..cubicTo(53, 26, 59, 26, 61, 30),
+      line(JarvisMarkColors.eyes, 5),
     );
   }
 
   @override
-  bool shouldRepaint(_MarkPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_MarkPainter oldDelegate) => false;
 }
 
 /// Icon in the colour of what it stands for.
