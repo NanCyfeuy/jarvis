@@ -200,7 +200,9 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
                         onTap: () => setState(() => _icon = key),
                         child: Center(
                           child: Container(
-                            padding: const EdgeInsets.all(3),
+                            width: 46,
+                            height: 46,
+                            alignment: Alignment.center,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
@@ -210,7 +212,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
                                     : Colors.transparent,
                               ),
                             ),
-                            child: IconBubble(value.icon, value.hue, size: 38),
+                            child: IconBubble(value.icon, value.hue, size: 42),
                           ),
                         ),
                       ),
@@ -247,9 +249,8 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
               trailing: Switch(
                 key: const Key('habit_remind_switch'),
                 value: time != null,
-                onChanged: (isOn) => isOn
-                    ? _pickTime()
-                    : setState(() => _remindTime = null),
+                onChanged: (isOn) =>
+                    isOn ? _pickTime() : setState(() => _remindTime = null),
               ),
             ),
             AppRow(

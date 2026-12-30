@@ -128,6 +128,24 @@ void main() {
     expect(monthProgress(habit, DateTime(2026, 11), now), (done: 1, due: 1));
   });
 
+  test('the ring of a day counts the habits that were due on it', () {
+    final daily = item(done: [DateTime(2026, 12, 21), DateTime(2026, 12, 22)]);
+    final tuesdays = item(weekdays: [2], done: [DateTime(2026, 12, 15)]);
+    final late = HabitItem.fromJson(
+      habitJson(
+        'l',
+        'Read',
+        start: DateTime(2026, 12, 24),
+        done: [DateTime(2026, 12, 24)],
+      ),
+    );
+    final all = [daily, tuesdays, late];
+    expect(dayProgress(all, DateTime(2026, 12, 21)), (done: 1, due: 1));
+    expect(dayProgress(all, DateTime(2026, 12, 22)), (done: 1, due: 2));
+    expect(dayProgress(all, DateTime(2026, 12, 24)), (done: 1, due: 2));
+    expect(dayProgress(const [], DateTime(2026, 12, 24)), (done: 0, due: 0));
+  });
+
   test('weekdays are named as a range or one by one', () {
     expect(formatWeekdays([1, 2, 3, 4, 5, 6, 7]), 'Every day');
     expect(formatWeekdays([4, 1, 3, 2]), 'Monday to Thursday');
@@ -218,9 +236,7 @@ void main() {
   testWidgets('the calendar shows earlier months and marks a day', (
     tester,
   ) async {
-    habits([
-      habitJson('run', 'Run', start: DateTime(2026, 11, 1), best: 9),
-    ]);
+    habits([habitJson('run', 'Run', start: DateTime(2026, 11, 1), best: 9)]);
     server.bodies['PUT /habits/run/days/2026-11-30'] = habitJson('run', 'Run');
     await open(tester);
     await tap(tester, 'habit_run');

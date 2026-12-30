@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/list_page.dart';
 import 'exercise_detail_screen.dart';
 import 'workout_labels.dart';
 import 'workout_widgets.dart';
@@ -67,7 +68,7 @@ class SessionDetailScreen extends StatelessWidget {
       }
       final workout = controller.workoutById(session.workoutId);
       final note = session.note;
-      return SubPage(
+      return ListPage(
         title: session.workoutName,
         actions: [
           if (workout != null)
@@ -91,19 +92,29 @@ class SessionDetailScreen extends StatelessWidget {
           const SizedBox(width: 4),
         ],
         children: [
+          Fact(
+            formatLongDay(session.day),
+            formatSessionResult(session),
+            isLead: true,
+          ),
           AppCard(
-            title: formatLongDay(session.day),
+            isPlain: true,
+            title: tr('Exercises', 'Gerakan'),
             children: [
               for (final entry in session.entries)
                 AppRow(
                   title: entry.name,
                   subtitle: entry.note,
-                  trailing: MutedText(
+                  trailing: Text(
                     formatDoneSets(
                       entry.sets,
                       entry.amount,
                       unit: entry.unit,
                       perSide: entry.perSide,
+                    ),
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   onTap: controller.exerciseById(entry.exerciseId) == null
@@ -120,10 +131,7 @@ class SessionDetailScreen extends StatelessWidget {
             ],
           ),
           if (note != null)
-            AppCard(
-              title: tr('Note', 'Catatan'),
-              children: [EmptyText(note)],
-            ),
+            AppCard(title: tr('Note', 'Catatan'), children: [EmptyText(note)]),
         ],
       );
     },

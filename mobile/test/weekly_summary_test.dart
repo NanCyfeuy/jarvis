@@ -59,6 +59,13 @@ void main() {
       if (uri.path.endsWith('/weekly-summary')) uri.queryParameters['week'],
   ];
 
+  /// The sentence the page starts with.
+  String story(WidgetTester tester) => tester
+      .widget<Text>(find.byKey(const Key('week_story')))
+      .textSpan!
+      .toPlainText()
+      .replaceAll('\u00a0', ' ');
+
   group('the page', () {
     testWidgets('tells what was done and what comes', (tester) async {
       server.bodies['/weekly-summary'] = weekJson();
@@ -78,7 +85,16 @@ void main() {
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      await tester.tap(find.byTooltip('Saturday: IDR 180,000'));
+      expect(
+        story(tester),
+        endsWith(
+          'ou finished 9 tasks, trained 2 times, and kept 86% of your habits.',
+        ),
+      );
+      final saturday = find.byTooltip('Saturday: IDR 180,000');
+      await tester.ensureVisible(saturday);
+      await tester.pumpAndSettle();
+      await tester.tap(saturday);
       await tester.pump();
       expect(find.text('Saturday: IDR 180,000'), findsOneWidget);
     });
@@ -89,16 +105,12 @@ void main() {
         habits: null,
         expenses: null,
         nextWeek: const [],
-        workouts: {
-          'done': 0,
-          'planned': 0,
-          'extra': 2,
-          'missed': <String>[],
-        },
+        workouts: {'done': 0, 'planned': 0, 'extra': 2, 'missed': <String>[]},
       );
       await pump(tester, build()..showPresentWeek());
       expect(find.text('Workouts'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
+      expect(story(tester), endsWith('ou trained 2 times.'));
       for (final text in ['Tasks finished', 'Habits', 'Expenses']) {
         expect(find.text(text), findsNothing);
       }
@@ -120,8 +132,7 @@ void main() {
     testWidgets('goes to earlier weeks and back', (tester) async {
       server.bodies['/weekly-summary'] = weekJson();
       await pump(tester, build()..showPresentWeek());
-      IconButton next() =>
-          tester.widget(find.byKey(const Key('week_next')));
+      IconButton next() => tester.widget(find.byKey(const Key('week_next')));
       expect(next().onPressed, isNull);
 
       server.bodies['/weekly-summary'] = weekJson(
@@ -212,34 +223,35 @@ void main() {
   });
 
   for (final (day, isShown) in [(26, false), (27, true), (28, true)]) {
-    testWidgets('Today ${isShown ? 'leads' : 'does not lead'} there on the $day', (
-      tester,
-    ) async {
-      final api = server.client();
-      final home = HomeController(apiClient: api);
-      addTearDown(home.dispose);
-      final opened = <String>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: JarvisTheme.light(),
-          home: TodayPage(
-            api: api,
-            home: home,
-            onOpen: opened.add,
-            clock: () => DateTime(2026, 12, day, 9),
+    testWidgets(
+      'Today ${isShown ? 'leads' : 'does not lead'} there on the $day',
+      (tester) async {
+        final api = server.client();
+        final home = HomeController(apiClient: api);
+        addTearDown(home.dispose);
+        final opened = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: JarvisTheme.light(),
+            home: TodayPage(
+              api: api,
+              home: home,
+              onOpen: opened.add,
+              clock: () => DateTime(2026, 12, day, 9),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final row = find.byKey(const Key('home_week'), skipOffstage: false);
-      expect(row, isShown ? findsOneWidget : findsNothing);
-      if (isShown) {
-        await tester.ensureVisible(row);
+        );
         await tester.pumpAndSettle();
-        await tester.tap(row);
-        expect(opened, ['week']);
-      }
-    });
+        final row = find.byKey(const Key('home_week'), skipOffstage: false);
+        expect(row, isShown ? findsOneWidget : findsNothing);
+        if (isShown) {
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          await tester.tap(row);
+          expect(opened, ['week']);
+        }
+      },
+    );
   }
 
   group('the notification', () {

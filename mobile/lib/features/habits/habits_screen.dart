@@ -12,6 +12,7 @@ import 'habit_detail_screen.dart';
 import 'habit_form_screen.dart';
 import 'habit_labels.dart';
 import 'habits_controller.dart';
+import 'progress_ring.dart';
 
 /// Marks a day and tells when that could not be stored.
 Future<void> toggleHabitDay(
@@ -114,7 +115,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   const SizedBox(height: 12),
                   if (showsHabits)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                       child: _buildWeek(context),
                     ),
                   for (final child
@@ -146,6 +147,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
               ),
               selected: selected,
               today: today,
+              habits: _controller.habits,
               onTap: (day) =>
                   setState(() => _chosenDay = day == today ? null : day),
             ),
@@ -159,7 +161,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
     final today = _controller.today;
     final day = _chosenDay ?? today;
     final error = _controller.errorMessage;
-    final due = _controller.dueOn(day);
+    final progress = dayProgress(habits, day);
     return [
       if (error != null)
         NoticeCard(
@@ -208,13 +210,13 @@ class _HabitsScreenState extends State<HabitsScreen> {
         AppCard(
           isPlain: true,
           title: formatDay(day, now: today),
-          trailing: due.isEmpty
+          trailing: progress.due == 0
               ? null
               : MutedText(
-                  formatDone(
-                    due.where((habit) => habit.isDoneOn(day)).length,
-                    due.length,
-                  ),
+                  formatDone(progress.done, progress.due),
+                  color: progress.done == progress.due
+                      ? context.jarvis.brandAccent
+                      : null,
                 ),
           children: [
             for (final habit in habits) _buildRow(context, habit, day),
@@ -233,6 +235,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
       padding: EdgeInsets.fromLTRB(16, 6, isDue ? 5 : 16, 6),
       leading: IconBubble(icon.icon, icon.hue),
       title: habit.name,
+      titleStyle: isDue ? null : TextStyle(color: context.jarvis.textSecondary),
       subtitle: isDue && streak > 0
           ? formatStreak(streak)
           : formatWeekdays(habit.weekdays),
@@ -244,7 +247,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
               key: Key('habit_check_${habit.id}'),
               fill: habit.isDoneOn(day) ? CircleFill.full : CircleFill.empty,
               label: habit.name,
-              size: 26,
+              size: 28,
               onPressed: () => toggleHabitDay(context, _controller, habit, day),
             )
           : MutedText(tr('Day off', 'Libur')),
@@ -252,17 +255,20 @@ class _HabitsScreenState extends State<HabitsScreen> {
   }
 }
 
+/// A day of the week. The ring around it shows how much of the day was done.
 class _WeekDay extends StatelessWidget {
   const _WeekDay({
     required this.day,
     required this.selected,
     required this.today,
+    required this.habits,
     required this.onTap,
   });
 
   final DateTime day;
   final DateTime selected;
   final DateTime today;
+  final List<HabitItem> habits;
   final ValueChanged<DateTime> onTap;
 
   @override
@@ -271,38 +277,76 @@ class _WeekDay extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isSelected = day == selected;
     final isComing = day.isAfter(today);
+    final (:done, :due) = isComing
+        ? (done: 0, due: 0)
+        : dayProgress(habits, day);
     return Semantics(
       button: !isComing,
       selected: isSelected,
-      label: formatLongDay(day),
+      label: [
+        formatLongDay(day),
+        if (due > 0) formatDone(done, due),
+      ].join(', '),
       excludeSemantics: true,
       child: InkResponse(
         key: Key('habits_day_${day.weekday}'),
         onTap: isComing ? null : () => onTap(day),
-        radius: 32,
-        child: Opacity(
-          opacity: isComing ? 0.6 : 1,
-          child: Column(
-            children: [
-              Text(weekdayShort(day.weekday), style: textTheme.labelSmall),
-              const SizedBox(height: 4),
-              Container(
-                width: 36,
-                height: 36,
+        radius: 36,
+        child: Column(
+          children: [
+            // One height for all days, also where a name has to shrink.
+            Container(
+              height: MediaQuery.textScalerOf(context).scale(18),
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  weekdayShort(day.weekday),
+                  style: textTheme.labelSmall?.copyWith(
+                    color: day == today ? tokens.brandAccent : null,
+                  ),
+                  // One size for all of them, also with very large text.
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            ProgressRing(
+              share: due == 0 ? null : done / due,
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+                margin: const EdgeInsets.all(5),
+                padding: const EdgeInsets.all(5),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isSelected ? tokens.brandAccent : null,
+                  color: isSelected
+                      ? tokens.brandAccent
+                      : tokens.brandAccent.withValues(alpha: 0),
                 ),
-                child: Text(
-                  '${day.day}',
-                  style: textTheme.titleMedium?.copyWith(
-                    color: isSelected ? tokens.brandOnAccent : null,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${day.day}',
+                    style: textTheme.titleMedium?.copyWith(
+                      height: 1.1,
+                      fontWeight: isComing ? FontWeight.w400 : null,
+                      color: isSelected
+                          ? tokens.brandOnAccent
+                          : isComing
+                          ? tokens.textSecondary
+                          : null,
+                    ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 4),
+          ],
         ),
       ),
     );

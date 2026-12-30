@@ -21,7 +21,7 @@ class WeekdayPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+    padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
     child: Row(
       children: [
         for (var weekday = 1; weekday <= 7; weekday++)
@@ -48,16 +48,23 @@ class WeekdayPicker extends StatelessWidget {
             child: Container(
               width: 42,
               height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 5),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isOn ? tokens.brandAccent : null,
-                border: isOn ? null : Border.all(color: tokens.borderStrong),
+                color: isOn ? tokens.brandAccent : tokens.bgSurfaceRaised,
               ),
-              child: Text(
-                weekdayShort(weekday),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: isOn ? tokens.brandOnAccent : tokens.textPrimary,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  weekdayShort(weekday),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: isOn ? tokens.brandOnAccent : tokens.textPrimary,
+                  ),
+                  // One size for all of them, also with very large text.
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.2),
                 ),
               ),
             ),
