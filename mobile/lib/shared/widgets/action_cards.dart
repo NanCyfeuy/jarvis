@@ -36,6 +36,10 @@ import 'app_ui.dart';
       icon: LucideIcons.wallet,
       hue: JarvisHue.green,
     ),
+    'create_note' || 'update_note' => (
+      icon: LucideIcons.notebookPen,
+      hue: JarvisHue.green,
+    ),
     'save_memory' => (icon: LucideIcons.brain, hue: JarvisHue.violet),
     _ => (icon: LucideIcons.sparkles, hue: JarvisHue.blue),
   };
@@ -81,6 +85,8 @@ class ApprovalActionCard extends StatelessWidget {
     'title',
     'summary',
     'content',
+    'add_text',
+    'course',
     'start',
     'end',
     'location',
@@ -106,7 +112,9 @@ class ApprovalActionCard extends StatelessWidget {
 
   /// The server keeps nothing with which these could be undone.
   bool get _isFinal =>
-      actionType == 'send_email' || actionType == 'delete_calendar_event';
+      actionType == 'send_email' ||
+      actionType == 'delete_calendar_event' ||
+      (actionType == 'delete_note' && payload['photo_count'] != null);
   bool get _isCalendarAction =>
       actionType == 'create_calendar_event' ||
       actionType == 'update_calendar_event' ||
@@ -127,6 +135,8 @@ class ApprovalActionCard extends StatelessWidget {
       'title' => tr('Title', 'Judul'),
       'summary' => tr('Summary', 'Ringkasan'),
       'content' => tr('Content', 'Isi'),
+      'add_text' => tr('Text to add', 'Teks tambahan'),
+      'course' => tr('Course', 'Mata kuliah'),
       'start' => tr('Start (ISO-8601)', 'Mulai (ISO-8601)'),
       'end' => tr('End (ISO-8601)', 'Selesai (ISO-8601)'),
       'location' => tr('Location', 'Lokasi'),
@@ -199,11 +209,15 @@ class ApprovalActionCard extends StatelessWidget {
     return raw;
   }
 
-  String? _extractMemoryContent() {
-    if (actionType != 'save_memory') {
-      return null;
-    }
-    final raw = payload['content']?.toString().trim();
+  /// The text that is to be stored.
+  String? _extractStoredText() {
+    final field = switch (actionType) {
+      'save_memory' => 'content',
+      'create_note' => 'body',
+      'update_note' => 'add_text',
+      _ => null,
+    };
+    final raw = payload[field]?.toString().trim();
     if (raw == null || raw.isEmpty || raw == title.trim()) {
       return null;
     }
@@ -257,7 +271,7 @@ class ApprovalActionCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final taskTitles = _extractTaskTitles();
     final reason = _extractReason();
-    final memoryContent = _extractMemoryContent();
+    final storedText = _extractStoredText();
     final repeatRule = actionType == 'create_reminder'
         ? payload['recurrence_rule']?.toString().trim() ?? ''
         : '';
@@ -324,10 +338,12 @@ class ApprovalActionCard extends StatelessWidget {
               tr('Reason: $reason', 'Alasan: $reason'),
               style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
             ),
-          ] else if (memoryContent != null) ...[
+          ] else if (storedText != null) ...[
             const SizedBox(height: 6),
             Text(
-              memoryContent,
+              storedText,
+              maxLines: actionType == 'save_memory' ? null : 8,
+              overflow: actionType == 'save_memory' ? null : TextOverflow.ellipsis,
               style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
             ),
           ],
@@ -766,6 +782,9 @@ class ExecutedActionStrip extends StatelessWidget {
       'update_task' => tr('Task Updated', 'Tugas diubah'),
       'delete_task' => tr('Task Deleted', 'Tugas dihapus'),
       'create_reminder' => tr('Reminder Created', 'Pengingat dibuat'),
+      'create_note' => tr('Note Written', 'Catatan dibuat'),
+      'update_note' => tr('Note Changed', 'Catatan diubah'),
+      'delete_note' => tr('Note Deleted', 'Catatan dihapus'),
       'create_calendar_event' => tr('Calendar Event Created', 'Acara dibuat'),
       'update_calendar_event' => tr('Calendar Event Updated', 'Acara diubah'),
       'delete_calendar_event' => tr('Calendar Event Deleted', 'Acara dihapus'),

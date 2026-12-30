@@ -37,6 +37,8 @@ class TodayScreen extends StatefulWidget {
     required this.onRefresh,
     required this.onAsk,
     required this.onSpeak,
+    required this.onOpenSearch,
+    required this.onOpenNotes,
     required this.onOpenSettings,
     required this.onOpenAiSettings,
     required this.onOpenCalendar,
@@ -57,6 +59,8 @@ class TodayScreen extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final ValueChanged<String> onAsk;
   final VoidCallback onSpeak;
+  final VoidCallback onOpenSearch;
+  final VoidCallback onOpenNotes;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenAiSettings;
   final VoidCallback onOpenCalendar;
@@ -182,6 +186,18 @@ class _TodayScreenState extends State<TodayScreen> {
           tr('Today', 'Hari ini'),
           subtitle: formatLongDay(DateTime.now()),
           actions: [
+            IconButton(
+              key: const Key('home_open_search'),
+              tooltip: tr('Search', 'Cari'),
+              onPressed: widget.onOpenSearch,
+              icon: const Icon(LucideIcons.search, size: 22),
+            ),
+            IconButton(
+              key: const Key('home_open_notes'),
+              tooltip: tr('Notes', 'Catatan'),
+              onPressed: widget.onOpenNotes,
+              icon: const Icon(LucideIcons.notebookPen, size: 22),
+            ),
             IconButton(
               key: const Key('home_open_settings'),
               tooltip: tr('Settings', 'Pengaturan'),

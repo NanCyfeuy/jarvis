@@ -288,6 +288,7 @@ class AppRow extends StatelessWidget {
     this.titleStyle,
     this.subtitle,
     this.subtitleWidget,
+    this.marked = const <String>[],
     this.trailing,
     this.keepsTrailing = false,
     this.onTap,
@@ -301,6 +302,9 @@ class AppRow extends StatelessWidget {
   final TextStyle? titleStyle;
   final String? subtitle;
   final Widget? subtitleWidget;
+
+  /// Words that a search found. They stand out in the texts.
+  final List<String> marked;
   final Widget? trailing;
 
   /// Very large text moves [trailing] below the title, unless this is set, as
@@ -333,15 +337,15 @@ class AppRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    title,
+                  Text.rich(
+                    markWords(title, marked),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodyLarge?.merge(titleStyle),
                   ),
                   if (subtitle != null && subtitle.isNotEmpty)
-                    Text(
-                      subtitle,
+                    Text.rich(
+                      markWords(subtitle, marked),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall,
@@ -370,6 +374,36 @@ class AppRow extends StatelessWidget {
     );
     return onTap == null ? row : InkWell(onTap: onTap, child: row);
   }
+}
+
+/// [text] with [words] in bold, whatever their case.
+TextSpan markWords(String text, List<String> words) {
+  if (words.isEmpty) {
+    return TextSpan(text: text);
+  }
+  final spans = <TextSpan>[];
+  var end = 0;
+  for (final match in RegExp(
+    words.map(RegExp.escape).join('|'),
+    caseSensitive: false,
+    unicode: true,
+  ).allMatches(text)) {
+    spans
+      ..add(TextSpan(text: text.substring(end, match.start)))
+      ..add(
+        TextSpan(
+          text: match[0],
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      );
+    end = match.end;
+  }
+  return TextSpan(
+    children: [
+      ...spans,
+      TextSpan(text: text.substring(end)),
+    ],
+  );
 }
 
 /// A row that shows a value and opens something to change it.

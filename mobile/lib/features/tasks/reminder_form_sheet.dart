@@ -18,11 +18,17 @@ class ReminderFormSheet extends StatefulWidget {
     super.key,
     required this.controller,
     this.reminder,
+    this.noteId,
+    this.initialTitle = '',
     this.onSaved,
   });
 
   final TasksController controller;
   final ReminderItem? reminder;
+
+  /// The note that a new reminder is about.
+  final String? noteId;
+  final String initialTitle;
 
   /// Called with every saved version, also when the form was closed meanwhile.
   final ValueChanged<ReminderItem>? onSaved;
@@ -33,7 +39,7 @@ class ReminderFormSheet extends StatefulWidget {
 
 class _ReminderFormSheetState extends State<ReminderFormSheet> {
   late final TextEditingController _title = TextEditingController(
-    text: widget.reminder?.title ?? '',
+    text: widget.reminder?.title ?? widget.initialTitle,
   );
 
   /// Null keeps the time the reminder already has.
@@ -162,6 +168,7 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
         ? await widget.controller.createReminder(
             title: title,
             remindAt: remindAt!,
+            noteId: widget.noteId,
             recurrenceRule: _repeat,
           )
         : await widget.controller.updateReminder(reminder.id, changes!);

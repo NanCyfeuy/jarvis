@@ -17,6 +17,9 @@ String actionName(String action) => switch (action) {
   'create_reminder' => tr('Set a reminder', 'Membuat pengingat'),
   'update_reminder' => tr('Change a reminder', 'Mengubah pengingat'),
   'delete_reminder' => tr('Delete a reminder', 'Menghapus pengingat'),
+  'create_note' => tr('Write a note', 'Membuat catatan'),
+  'update_note' => tr('Change a note', 'Mengubah catatan'),
+  'delete_note' => tr('Delete a note', 'Menghapus catatan'),
   'save_memory_explicit' => tr(
     'Remember what you ask it to',
     'Mengingat yang Anda minta',

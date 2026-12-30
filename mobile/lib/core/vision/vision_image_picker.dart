@@ -65,10 +65,17 @@ abstract class VisionImagePicker {
 }
 
 class DeviceVisionImagePicker implements VisionImagePicker {
-  DeviceVisionImagePicker({ImagePicker? picker})
-    : _picker = picker ?? ImagePicker();
+  DeviceVisionImagePicker({
+    ImagePicker? picker,
+    this.maxSide = 1600,
+    this.quality = 85,
+  }) : _picker = picker ?? ImagePicker();
 
   final ImagePicker _picker;
+
+  /// A larger picture is made smaller, in pixels.
+  final double maxSide;
+  final int quality;
 
   @override
   Future<PickedVisionImage?> pickImage(VisionImageSource source) async {
@@ -78,9 +85,9 @@ class DeviceVisionImagePicker implements VisionImagePicker {
     try {
       final xFile = await _picker.pickImage(
         source: imageSource,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
+        maxWidth: maxSide,
+        maxHeight: maxSide,
+        imageQuality: quality,
       );
       if (xFile == null) {
         return null;
