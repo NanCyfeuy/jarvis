@@ -5,6 +5,7 @@ import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
@@ -61,21 +62,17 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
       _categoryKey = transaction.category;
       _note.text = transaction.description;
       _occurredAt = transaction.occurredAt.toLocal();
-      _initialAmount = _amountText(transaction.amount);
+      _initialAmount = amountText(transaction.amount);
     } else if (transfer != null) {
       _type = 'transfer';
       _fromId = transfer.fromWalletId;
       _toId = transfer.toWalletId;
       _note.text = transfer.notes ?? '';
       _occurredAt = transfer.occurredAt.toLocal();
-      _initialAmount = _amountText(transfer.amount);
+      _initialAmount = amountText(transfer.amount);
     }
     _amount.text = _initialAmount;
   }
-
-  static String _amountText(double amount) => amount == amount.roundToDouble()
-      ? amount.toStringAsFixed(0)
-      : amount.toStringAsFixed(2);
 
   @override
   void dispose() {
@@ -153,10 +150,15 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
   String? _validate(double? amount) {
     final amountKept = _isEdit && _amount.text == _initialAmount;
     if (!amountKept && (amount == null || amount <= 0)) {
-      return tr('Enter an amount above zero, for example 45000 or 12.50.', 'Isi jumlah lebih dari nol, misalnya 45.000 atau 12,50.');
+      return tr(
+        'Enter an amount above zero, for example 45000 or 12.50.',
+        'Isi jumlah lebih dari nol, misalnya 45.000 atau 12,50.',
+      );
     }
     if (_transaction != null) {
-      return _note.text.trim().isEmpty ? tr('Enter a description.', 'Isi keterangannya.') : null;
+      return _note.text.trim().isEmpty
+          ? tr('Enter a description.', 'Isi keterangannya.')
+          : null;
     }
     if (_type != 'transfer') {
       return _walletById(_walletId ?? _defaultWalletId) == null
@@ -169,10 +171,16 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
       return tr('Choose both wallets.', 'Pilih kedua dompet.');
     }
     if (from.id == to.id) {
-      return tr('Choose two different wallets.', 'Pilih dua dompet yang berbeda.');
+      return tr(
+        'Choose two different wallets.',
+        'Pilih dua dompet yang berbeda.',
+      );
     }
     if (from.currency != to.currency) {
-      return tr('Both wallets must use the same currency.', 'Kedua dompet harus memakai mata uang yang sama.');
+      return tr(
+        'Both wallets must use the same currency.',
+        'Kedua dompet harus memakai mata uang yang sama.',
+      );
     }
     return null;
   }
@@ -277,7 +285,9 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(
-          transaction != null ? tr('Delete transaction?', 'Hapus transaksi?') : tr('Delete transfer?', 'Hapus transfer?'),
+          transaction != null
+              ? tr('Delete transaction?', 'Hapus transaksi?')
+              : tr('Delete transfer?', 'Hapus transfer?'),
         ),
         content: Text(tr('This cannot be undone.', 'Tidak bisa dikembalikan.')),
         actions: [
@@ -336,16 +346,14 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
     ValueChanged<String> onSelected, {
     String? keepId,
   }) {
-    final tokens = context.jarvis;
-    return Wrap(
-      spacing: JarvisSpacing.buttonGap,
+    return ChipLine(
       children: [
         for (final wallet in _selectableWallets(keepId))
           OptionChip(
             key: Key('${keyPrefix}_${wallet.id}'),
             label: wallet.name,
             icon: walletIconData(wallet.icon),
-            iconColor: apiColor(wallet.color, tokens.brandAccent),
+            iconColor: apiInk(context, wallet.color),
             selected: selectedId == wallet.id,
             onSelected: () => setState(() => onSelected(wallet.id)),
           ),
@@ -394,43 +402,65 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
     ];
   }
 
+  /// Of the wallet that pays or receives.
+  String get _currency =>
+      _walletById(
+        (_type == 'transfer' ? _fromId : _walletId) ?? _defaultWalletId,
+      )?.currency ??
+      widget.controller.defaultCurrency;
+
   Widget _buildSheet(BuildContext context) {
     final tokens = context.jarvis;
     final localizations = MaterialLocalizations.of(context);
     final isTransfer = _type == 'transfer';
     final controller = widget.controller;
+    final types = [
+      for (final type in _entryTypes.entries)
+        if (_transaction == null || type.key != 'transfer') type,
+    ];
     return SheetBody(
       title: _transaction != null
           ? tr('Edit transaction', 'Ubah transaksi')
           : _transfer != null
           ? tr('Edit transfer', 'Ubah transfer')
           : tr('Add transaction', 'Transaksi baru'),
+      action: !_isEdit
+          ? null
+          : IconButton(
+              key: const Key('entry_delete'),
+              tooltip: tr('Delete', 'Hapus'),
+              onPressed: _saving ? null : _delete,
+              color: tokens.semanticDanger,
+              icon: const Icon(LucideIcons.trash2, size: 20),
+            ),
+      error: _error,
+      button: SaveButton(
+        key: const Key('entry_save'),
+        isSaving: _saving,
+        onPressed: _save,
+      ),
       children: [
-        if (_transfer == null) ...[
-          Wrap(
-            spacing: JarvisSpacing.buttonGap,
-            children: [
-              for (final type in _entryTypes.entries)
-                if (_transaction == null || type.key != 'transfer')
-                  OptionChip(
-                    key: Key('entry_type_${type.key}'),
-                    label: type.value,
-                    selected: _type == type.key,
-                    onSelected: () => _selectType(type.key),
-                  ),
+        if (_transfer == null)
+          SegmentBar(
+            segments: [
+              for (final type in types)
+                (key: Key('entry_type_${type.key}'), label: type.value),
             ],
+            selected: types.indexWhere((type) => type.key == _type),
+            onSelect: (index) => _selectType(types[index].key),
           ),
-          const SizedBox(height: JarvisSpacing.sectionGap),
-        ],
-        TextField(
-          key: const Key('entry_amount'),
+        const SizedBox(height: 8),
+        AmountInput(
+          fieldKey: const Key('entry_amount'),
           controller: _amount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: Theme.of(context).textTheme.headlineSmall,
-          decoration: InputDecoration(labelText: tr('Amount', 'Jumlah')),
+          currency: _currency,
+          autofocus: !_isEdit,
         ),
         if (controller.activeWallets.isEmpty) ...[
-          ErrorText(controller.errorMessage ?? tr('Wallets are still loading.', 'Dompet masih dimuat.')),
+          ErrorText(
+            controller.errorMessage ??
+                tr('Wallets are still loading.', 'Dompet masih dimuat.'),
+          ),
           TextButton(
             onPressed: controller.isLoading ? null : controller.load,
             child: Text(tr('Reload wallets', 'Muat ulang dompet')),
@@ -468,63 +498,44 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
                   key: Key('entry_category_${category.key}'),
                   label: category.name,
                   icon: categoryIconData(category.icon),
-                  iconColor: apiColor(category.color, tokens.textSecondary),
+                  iconColor: apiInk(context, category.color),
                   selected: _categoryKey == category.key,
                   onSelected: () => setState(() => _categoryKey = category.key),
                 ),
             ],
           ),
         ],
-        FieldLabel(tr('Date and time', 'Tanggal dan jam')),
-        Wrap(
-          spacing: JarvisSpacing.buttonGap,
-          runSpacing: JarvisSpacing.buttonGap,
-          children: [
-            OutlinedButton.icon(
-              onPressed: _pickDate,
-              icon: const Icon(LucideIcons.calendar, size: 18),
-              label: Text(localizations.formatMediumDate(_occurredAt)),
-            ),
-            OutlinedButton.icon(
-              onPressed: _pickTime,
-              icon: const Icon(LucideIcons.clock, size: 18),
-              label: Text(
-                localizations.formatTimeOfDay(
-                  TimeOfDay.fromDateTime(_occurredAt),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: JarvisSpacing.sectionGap),
+        const SizedBox(height: 20),
         TextField(
           key: const Key('entry_note'),
           controller: _note,
           textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(
-            labelText: _transaction != null ? tr('Description', 'Keterangan') : tr('Note (optional)', 'Catatan (boleh kosong)'),
+          decoration: sheetInput(
+            context,
+            _transaction != null
+                ? tr('Description', 'Keterangan')
+                : tr('Note (optional)', 'Catatan (boleh kosong)'),
           ),
         ),
-        ErrorText(_error),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        FilledButton(
-          key: const Key('entry_save'),
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan')),
-        ),
-        if (_isEdit) ...[
-          const SizedBox(height: JarvisSpacing.buttonGap),
-          OutlinedButton.icon(
-            key: const Key('entry_delete'),
-            onPressed: _saving ? null : _delete,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: tokens.semanticDanger,
-              side: BorderSide(color: tokens.semanticDanger),
+        const SizedBox(height: 12),
+        AppCard(
+          children: [
+            ValueRow(
+              icon: LucideIcons.calendar,
+              label: tr('Date', 'Tanggal'),
+              value: localizations.formatMediumDate(_occurredAt),
+              onTap: _pickDate,
             ),
-            icon: const Icon(LucideIcons.trash2, size: 18),
-            label: Text(tr('Delete', 'Hapus')),
-          ),
-        ],
+            ValueRow(
+              icon: LucideIcons.clock,
+              label: tr('Time', 'Jam'),
+              value: localizations.formatTimeOfDay(
+                TimeOfDay.fromDateTime(_occurredAt),
+              ),
+              onTap: _pickTime,
+            ),
+          ],
+        ),
       ],
     );
   }

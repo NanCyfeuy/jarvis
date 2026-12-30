@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/l10n.dart';
@@ -38,24 +37,20 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
     final defaults = widget.controller.wallets.where((w) => w.isDefault);
     _name = TextEditingController(text: wallet?.name ?? '');
     _balance = TextEditingController(
-      text: wallet == null ? '' : _plainNumber(wallet.initialBalance),
+      text: wallet == null ? '' : amountText(wallet.initialBalance),
     );
     _currency = TextEditingController(
       text: defaults.isEmpty ? 'IDR' : defaults.first.currency,
     );
     final target = wallet?.targetAmount;
     _target = TextEditingController(
-      text: target == null ? '' : _plainNumber(target),
+      text: target == null ? '' : amountText(target),
     );
     _targetDate = wallet?.targetDate;
     _type = wallet?.walletType ?? 'cash';
     _icon = wallet?.icon ?? 'wallet';
     _color = wallet?.color ?? walletColors.first;
   }
-
-  static String _plainNumber(double value) => value == value.truncateToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
 
   @override
   void dispose() {
@@ -88,10 +83,15 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
     if (name.isEmpty) {
       invalid = tr('Enter a wallet name.', 'Isi nama dompet.');
     } else if (balance == null) {
-      invalid =
-          tr('Enter a valid starting balance, for example 150000 or -500.50.', 'Isi saldo awal yang benar, misalnya 150.000.');
+      invalid = tr(
+        'Enter a valid starting balance, for example 150000 or -500.50.',
+        'Isi saldo awal yang benar, misalnya 150.000.',
+      );
     } else if (wallet == null && !RegExp(r'^[A-Z]{3}$').hasMatch(currency)) {
-      invalid = tr('Enter a 3-letter currency code, for example IDR.', 'Isi kode mata uang 3 huruf, misalnya IDR.');
+      invalid = tr(
+        'Enter a 3-letter currency code, for example IDR.',
+        'Isi kode mata uang 3 huruf, misalnya IDR.',
+      );
     } else if (targetText.isNotEmpty && (target == null || target <= 0)) {
       invalid = tr(
         'Enter a target above zero, for example 5000000, or leave it empty.',
@@ -128,8 +128,7 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
         if (_color != wallet.color) 'color': _color,
         if (balance != wallet.initialBalance) 'initial_balance': balance,
         if (target != wallet.targetAmount) 'target_amount': target,
-        if (targetDate !=
-            wallet.targetDate?.toIso8601String().substring(0, 10))
+        if (targetDate != wallet.targetDate?.toIso8601String().substring(0, 10))
           'target_date': targetDate,
       };
       error = changes.isEmpty
@@ -154,18 +153,81 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final isNew = widget.wallet == null;
+    final wallet = widget.wallet;
     return SheetBody(
-      title: isNew ? tr('New wallet', 'Dompet baru') : tr('Edit wallet', 'Ubah dompet'),
+      title: wallet == null
+          ? tr('New wallet', 'Dompet baru')
+          : tr('Edit wallet', 'Ubah dompet'),
+      error: _error,
+      button: SaveButton(
+        key: const Key('wallet_form_save'),
+        isSaving: _saving,
+        onPressed: _save,
+      ),
       children: [
         TextField(
           key: const Key('wallet_form_name'),
           controller: _name,
           inputFormatters: [LengthLimitingTextInputFormatter(60)],
           textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(labelText: tr('Name', 'Nama')),
+          decoration: sheetInput(context, tr('Name', 'Nama')),
         ),
+        const SizedBox(height: 12),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _currency,
+          builder: (context, value, _) {
+            final currency =
+                wallet?.currency ?? value.text.trim().toUpperCase();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  key: const Key('wallet_form_balance'),
+                  controller: _balance,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  inputFormatters: [AmountFormatter(currency)],
+                  decoration: sheetInput(
+                    context,
+                    tr('Starting balance', 'Saldo awal'),
+                    hint: '0',
+                  ),
+                ),
+                if (_hasTarget) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('wallet_form_target'),
+                    controller: _target,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [AmountFormatter(currency)],
+                    decoration: sheetInput(
+                      context,
+                      tr('Target (optional)', 'Target (boleh kosong)'),
+                      hint: tr('5,000,000', '5.000.000'),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+        if (_hasTarget) ...[
+          FieldLabel(
+            tr('Target date (optional)', 'Tanggal target (boleh kosong)'),
+          ),
+          const SizedBox(height: 4),
+          TargetDateField(
+            keyName: 'wallet_form_target_date',
+            date: _targetDate,
+            onChanged: _saving
+                ? null
+                : (date) => setState(() => _targetDate = date),
+          ),
+        ],
         FieldLabel(tr('Type', 'Jenis')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,
@@ -179,133 +241,28 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
               ),
           ],
         ),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        TextField(
-          key: const Key('wallet_form_balance'),
-          controller: _balance,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: true,
-          ),
-          decoration: InputDecoration(
-            labelText: tr('Starting balance', 'Saldo awal'),
-            hintText: '0',
-          ),
-        ),
-        if (_hasTarget) ...[
-          const SizedBox(height: JarvisSpacing.sectionGap),
-          TextField(
-            key: const Key('wallet_form_target'),
-            controller: _target,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: tr('Target (optional)', 'Target (boleh kosong)'),
-              hintText: '5000000',
-            ),
-          ),
-          FieldLabel(
-            tr('Target date (optional)', 'Tanggal target (boleh kosong)'),
-          ),
-          TargetDateField(
-            keyName: 'wallet_form_target_date',
-            date: _targetDate,
-            onChanged: _saving
-                ? null
-                : (date) => setState(() => _targetDate = date),
-          ),
-        ],
         FieldLabel(tr('Icon', 'Ikon')),
-        Wrap(
-          spacing: JarvisSpacing.buttonGap,
-          children: [
-            for (final icon in walletIcons.entries)
-              IconButton(
-                tooltip: icon.key,
-                isSelected: _icon == icon.key,
-                onPressed: () => setState(() => _icon = icon.key),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(JarvisSpacing.minTouchTarget),
-                  backgroundColor: _icon == icon.key
-                      ? tokens.brandAccentContainer
-                      : null,
-                  foregroundColor: _icon == icon.key
-                      ? tokens.brandOnAccentContainer
-                      : tokens.textSecondary,
-                ),
-                icon: Icon(icon.value),
-              ),
-          ],
+        IconChoice(
+          icons: walletIcons,
+          selected: _icon,
+          color: _color,
+          onSelected: (icon) => setState(() => _icon = icon),
         ),
         FieldLabel(tr('Color', 'Warna')),
-        Wrap(
-          spacing: JarvisSpacing.buttonGap,
-          children: [
-            for (var i = 0; i < walletColors.length; i++)
-              _Swatch(
-                label: tr('Color ${i + 1}', 'Warna ${i + 1}'),
-                color: apiColor(walletColors[i], tokens.brandAccent),
-                selected: _color.toUpperCase() == walletColors[i],
-                onTap: () => setState(() => _color = walletColors[i]),
-              ),
-          ],
+        ColorChoice(
+          selected: _color,
+          onSelected: (color) => setState(() => _color = color),
         ),
-        if (isNew) ...[
-          const SizedBox(height: JarvisSpacing.sectionGap),
+        if (wallet == null) ...[
+          const SizedBox(height: 12),
           TextField(
             controller: _currency,
             inputFormatters: [LengthLimitingTextInputFormatter(3)],
             textCapitalization: TextCapitalization.characters,
-            decoration: InputDecoration(labelText: tr('Currency', 'Mata uang')),
+            decoration: sheetInput(context, tr('Currency', 'Mata uang')),
           ),
         ],
-        ErrorText(_error),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        FilledButton(
-          key: const Key('wallet_form_save'),
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan')),
-        ),
       ],
-    );
-  }
-}
-
-class _Swatch extends StatelessWidget {
-  const _Swatch({
-    required this.label,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: InkResponse(
-        onTap: onTap,
-        radius: JarvisSpacing.minTouchTarget / 2,
-        child: SizedBox.square(
-          dimension: JarvisSpacing.minTouchTarget,
-          child: Center(
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              child: selected
-                  ? Icon(LucideIcons.check, size: 18, color: onApiColor(color))
-                  : null,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

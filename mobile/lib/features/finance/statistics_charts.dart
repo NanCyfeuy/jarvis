@@ -10,11 +10,14 @@ import '../../core/utils/currency_formatter.dart';
 import 'calendar_view.dart';
 import 'finance_ui.dart';
 
+const _tabular = [FontFeature.tabularFigures()];
+
 /// Largest categories with their own slice; the rest share one.
 const _slices = 6;
 
-/// Shares of the categories, which are listed in full next to it.
-class CategoryDonut extends StatelessWidget {
+/// Shares of the categories, which are listed in full below it. Touching a
+/// slice reads it.
+class CategoryDonut extends StatefulWidget {
   const CategoryDonut({
     super.key,
     required this.categories,
@@ -31,81 +34,143 @@ class CategoryDonut extends StatelessWidget {
   /// `Expense` or `Income`.
   final String title;
 
-  static const double _size = 208;
-  static const double _ring = 26;
+  static const double _size = 212;
+  static const double _ring = 22;
+
+  @override
+  State<CategoryDonut> createState() => _CategoryDonutState();
+}
+
+class _CategoryDonutState extends State<CategoryDonut> {
+  int? _selected;
+
+  @override
+  void didUpdateWidget(covariant CategoryDonut oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.categories != widget.categories) {
+      _selected = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
-    final largest = categories.take(_slices).toList();
+    final CategoryDonut(:categories, :total, :currency, :title) = widget;
     final rest = categories
         .skip(_slices)
         .fold<double>(0, (sum, c) => sum + c.total);
+    final slices = [
+      for (final c in categories.take(_slices))
+        (name: c.name, total: c.total, color: apiInk(context, c.color)),
+      if (rest > 0)
+        (
+          name: tr('Other categories', 'Kategori lain'),
+          total: rest,
+          color: tokens.borderStrong,
+        ),
+    ];
+    String share(double amount) =>
+        '${total <= 0 ? 0 : (amount / total * 100).round()}%';
     final description = [
       tr(
         '$title ${formatMoney(total, currency)} by category',
         '$title ${formatMoney(total, currency)} per kategori',
       ),
-      for (final c in largest) '${c.name} ${c.sharePercent.round()}%',
-      if (rest > 0 && total > 0)
-        tr('other categories ${(rest / total * 100).round()}%', 'kategori lain ${(rest / total * 100).round()}%'),
+      for (final slice in slices) '${slice.name} ${share(slice.total)}',
     ].join(', ');
+    final selected = _selected == null || _selected! >= slices.length
+        ? null
+        : slices[_selected!];
     return Semantics(
       label: description,
       child: ExcludeSemantics(
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: JarvisSpacing.sectionGap,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 16),
           child: Center(
             child: SizedBox.square(
-              dimension: _size,
+              dimension: CategoryDonut._size,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   PieChart(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
                     PieChartData(
                       startDegreeOffset: -90,
-                      sectionsSpace: 2,
-                      centerSpaceRadius: _size / 2 - _ring,
-                      pieTouchData: PieTouchData(enabled: false),
+                      sectionsSpace: slices.length > 1 ? 3 : 0,
+                      centerSpaceRadius:
+                          CategoryDonut._size / 2 - CategoryDonut._ring,
+                      pieTouchData: PieTouchData(
+                        touchCallback: (event, response) {
+                          if (event is! FlTapUpEvent) {
+                            return;
+                          }
+                          final index =
+                              response?.touchedSection?.touchedSectionIndex ??
+                              -1;
+                          setState(
+                            () => _selected = index < 0 || index == _selected
+                                ? null
+                                : index,
+                          );
+                        },
+                      ),
                       sections: [
-                        for (final c in largest)
+                        for (final (index, slice) in slices.indexed)
                           PieChartSectionData(
-                            value: c.total,
-                            color: apiColor(c.color, tokens.textSecondary),
-                            radius: _ring,
-                            showTitle: false,
-                          ),
-                        if (rest > 0)
-                          PieChartSectionData(
-                            value: rest,
-                            color: tokens.borderStrong,
-                            radius: _ring,
+                            value: slice.total,
+                            color: selected == null || index == _selected
+                                ? slice.color
+                                : slice.color.withValues(alpha: 0.3),
+                            radius: CategoryDonut._ring,
+                            cornerRadius: slices.length > 1 ? 4 : 0,
                             showTitle: false,
                           ),
                       ],
                     ),
                   ),
-                  SizedBox(
-                    width: _size - 2 * _ring - 24,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(currency, style: textTheme.bodySmall),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            formatMoney(total, ''),
-                            style: textTheme.titleLarge?.copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                  IgnorePointer(
+                    child: SizedBox(
+                      width: CategoryDonut._size - 2 * CategoryDonut._ring - 32,
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.3,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              selected?.name ?? title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall,
                             ),
-                          ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                selected == null
+                                    ? formatMoney(total, currency)
+                                    : share(selected.total),
+                                style: textTheme.headlineSmall?.copyWith(
+                                  fontSize: 24,
+                                  fontFeatures: _tabular,
+                                ),
+                              ),
+                            ),
+                            if (selected != null)
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  formatMoney(selected.total, currency),
+                                  style: textTheme.bodySmall?.copyWith(
+                                    fontFeatures: _tabular,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
@@ -118,19 +183,27 @@ class CategoryDonut extends StatelessWidget {
   }
 }
 
-/// Income and expense per day or month, side by side.
+/// Bars for each day or month. Days show either expense or income, because one
+/// salary would press the expenses of all other days flat; months show both,
+/// side by side.
 class TrendChart extends StatefulWidget {
-  const TrendChart({super.key, required this.trend, required this.currency});
+  const TrendChart({
+    super.key,
+    required this.trend,
+    required this.currency,
+    required this.isExpense,
+  });
 
   final List<StatsBucket> trend;
   final String currency;
+  final bool isExpense;
 
   @override
   State<TrendChart> createState() => _TrendChartState();
 }
 
 class _TrendChartState extends State<TrendChart> {
-  /// Bucket whose figures are shown below the chart.
+  /// Bucket whose figures are shown above the chart.
   String? _selected;
 
   static DateTime _date(String bucket) =>
@@ -143,7 +216,7 @@ class _TrendChartState extends State<TrendChart> {
     final last = _date(widget.trend.last.bucket);
     if (bucket.length == 7) {
       return first.year == last.year
-          ? monthName(date.month).substring(0, 3)
+          ? monthShort(date.month)
           : '${date.month}/${date.year % 100}';
     }
     return first.year == last.year && first.month == last.month
@@ -179,7 +252,11 @@ class _TrendChartState extends State<TrendChart> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 12, height: 12, color: color),
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
         const SizedBox(width: 6),
         Flexible(
           child: Text(label, style: Theme.of(context).textTheme.labelMedium),
@@ -194,19 +271,28 @@ class _TrendChartState extends State<TrendChart> {
     final textTheme = Theme.of(context).textTheme;
     final trend = widget.trend;
     if (trend.isEmpty) {
-      return Text(tr('No trend for this period.', 'Belum ada tren di periode ini.'));
+      return Text(
+        tr('No trend for this period.', 'Belum ada tren di periode ini.'),
+        style: textTheme.bodySmall,
+      );
     }
+    final small = textTheme.bodySmall;
+    final isByMonth = trend.first.bucket.length == 7;
     // These two differ in lightness in both themes, not only in hue.
-    final incomeColor = tokens.brandAccent;
-    final expenseColor = tokens.textPrimary;
+    final incomeColor = Color.lerp(tokens.bgCanvas, tokens.borderStrong, 0.7)!;
+    final expenseColor = tokens.brandAccent;
+    List<(double, Color)> bars(StatsBucket bucket) => [
+      if (isByMonth || !widget.isExpense) (bucket.income, incomeColor),
+      if (isByMonth || widget.isExpense) (bucket.expense, expenseColor),
+    ];
 
     final peak = trend.fold<double>(
       0,
-      (max, b) => math.max(max, math.max(b.income, b.expense)),
+      (peak, b) => bars(b).fold(peak, (peak, bar) => math.max(peak, bar.$1)),
     );
-    final step = peak <= 0 ? 1.0 : _niceStep(peak / 4);
+    final step = peak <= 0 ? 1.0 : _niceStep(peak / 3);
     final top = step * math.max(1, (peak / step).ceil());
-    final axisStyle = textTheme.labelSmall;
+    final axisStyle = textTheme.labelSmall?.copyWith(fontFeatures: _tabular);
     var leftWidth = 0.0;
     for (var value = 0.0; value <= top + step / 2; value += step) {
       leftWidth = math.max(
@@ -214,7 +300,7 @@ class _TrendChartState extends State<TrendChart> {
         _textWidth(compactAmount(value), axisStyle),
       );
     }
-    leftWidth += 6;
+    leftWidth += 8;
     final labelWidth = trend.fold<double>(
       0,
       (max, b) => math.max(max, _textWidth(_axisLabel(b.bucket), axisStyle)),
@@ -228,23 +314,50 @@ class _TrendChartState extends State<TrendChart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: JarvisSpacing.topBarHorizontal,
-          children: [
-            _legend(tr('Income (left)', 'Pemasukan (kiri)'), incomeColor),
-            _legend(tr('Expense (right)', 'Pengeluaran (kanan)'), expenseColor),
-          ],
+        ConstrainedBox(
+          // Two lines from the start, so that the chart stays in place.
+          constraints: BoxConstraints(
+            minHeight:
+                2 *
+                MediaQuery.textScalerOf(
+                  context,
+                ).scale((small?.fontSize ?? 14) * (small?.height ?? 1.4)),
+          ),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              selected == null
+                  ? tr(
+                      'Touch a bar to see its amounts.',
+                      'Sentuh batang untuk melihat jumlahnya.',
+                    )
+                  : tr(
+                      '${_longLabel(context, selected.bucket)}\nExpense ${formatMoney(selected.expense, widget.currency)} · Income ${formatMoney(selected.income, widget.currency)}',
+                      '${_longLabel(context, selected.bucket)}\nPengeluaran ${formatMoney(selected.expense, widget.currency)} · Pemasukan ${formatMoney(selected.income, widget.currency)}',
+                    ),
+              key: const Key('stats_trend_details'),
+              style: small?.copyWith(
+                color: selected == null ? null : tokens.textPrimary,
+                fontFeatures: _tabular,
+              ),
+            ),
+          ),
         ),
-        const SizedBox(height: JarvisSpacing.sectionGap),
+        const SizedBox(height: 12),
         SizedBox(
-          height: 200,
+          height: 188,
           child: LayoutBuilder(
             builder: (context, constraints) {
               final slot = (constraints.maxWidth - leftWidth) / trend.length;
               // Every nth label, so that neighbours never touch.
               final every = math.max(1, ((labelWidth + 6) / slot).ceil());
-              final rod = math.min(12.0, slot * 0.38);
+              final rod = isByMonth
+                  ? math.min(12.0, slot * 0.36)
+                  : math.min(18.0, slot * 0.66);
               return BarChart(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
                 BarChartData(
                   minY: 0,
                   maxY: top,
@@ -266,7 +379,7 @@ class _TrendChartState extends State<TrendChart> {
                         reservedSize: leftWidth,
                         getTitlesWidget: (value, meta) => SideTitleWidget(
                           meta: meta,
-                          space: 4,
+                          space: 8,
                           child: Text(compactAmount(value), style: axisStyle),
                         ),
                       ),
@@ -317,20 +430,19 @@ class _TrendChartState extends State<TrendChart> {
                     for (var i = 0; i < trend.length; i++)
                       BarChartGroupData(
                         x: i,
-                        barsSpace: slot * 0.06,
+                        barsSpace: 2,
                         barRods: [
-                          for (final (amount, color) in [
-                            (trend[i].income, incomeColor),
-                            (trend[i].expense, expenseColor),
-                          ])
+                          for (final (amount, color) in bars(trend[i]))
                             BarChartRodData(
                               toY: amount,
                               // The selected group stands out from the others.
                               color: selected == null || trend[i] == selected
                                   ? color
-                                  : color.withValues(alpha: 0.4),
+                                  : color.withValues(alpha: 0.35),
                               width: rod,
-                              borderRadius: BorderRadius.circular(rod / 3),
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(math.min(4, rod / 2)),
+                              ),
                               // Invisible; makes the whole column touchable.
                               backDrawRodData: BackgroundBarChartRodData(
                                 show: true,
@@ -346,17 +458,19 @@ class _TrendChartState extends State<TrendChart> {
             },
           ),
         ),
-        const SizedBox(height: JarvisSpacing.buttonGap),
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            selected == null
-                ? tr('Touch a bar to see its amounts.', 'Sentuh batang untuk melihat jumlahnya.')
-                : tr('${_longLabel(context, selected.bucket)}\nIncome ${formatMoney(selected.income, widget.currency)}\nExpense ${formatMoney(selected.expense, widget.currency)}', '${_longLabel(context, selected.bucket)}\nPemasukan ${formatMoney(selected.income, widget.currency)}\nPengeluaran ${formatMoney(selected.expense, widget.currency)}'),
-            key: const Key('stats_trend_details'),
-            style: textTheme.bodySmall,
+        if (isByMonth) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            children: [
+              _legend(tr('Income (left)', 'Pemasukan (kiri)'), incomeColor),
+              _legend(
+                tr('Expense (right)', 'Pengeluaran (kanan)'),
+                expenseColor,
+              ),
+            ],
           ),
-        ),
+        ],
       ],
     );
   }

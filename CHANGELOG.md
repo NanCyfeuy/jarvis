@@ -23,6 +23,7 @@ All notable changes to JARVIS are documented in this file.
 - **Copies outside the phone:** Settings → Backup says whether a copy has ever left the phone and how old its data is, and *Send a copy* hands one to another app.
 - **Budgets per wallet:** a budget counts all wallets or only one, for a category or for everything spent from it. JARVIS can set one on request (`set_budget` with `wallet`).
 - **Targets for savings wallets:** a wallet can have an amount to reach and a day for it, and shows how far its balance is.
+- **Spending by day:** the summary of Money shows how the spending of the month adds up, over the line of the month before, and says how much more or less it is by the same day. Touching a day reads it.
 - **Your week:** a page that looks back at a week from Monday to Sunday: finished tasks, workouts against the plan, how regular the habits were, expenses by day, and the deadlines of the week after. Earlier weeks can be chosen. Today leads to it on Sundays and Mondays, Settings always, and a notification on Sunday at 17:00 can be switched on.
 - **Weekly summary API:** `/api/v1/weekly-summary`, calculated from the stored data without an AI provider.
 - **Classes API:** `/api/v1/classes`, `/api/v1/semesters`, and the read-only assistant tool `list_classes`.
@@ -38,6 +39,7 @@ All notable changes to JARVIS are documented in this file.
 - **Today** replaces Home: ask or speak to JARVIS, what waits for permission, the schedule, the nearest tasks, to-dos and habits.
 - **Menu:** Today, Tasks, JARVIS, Habits and Money. Settings open from the round button on Today; the daily summary, the money of the month and the routines are found there under *Summary and routines*.
 - **Money:** a summary first, with the spending of the month, what is left of the budget, the budgets that need attention and the newest entries. Transactions, statistics and wallets are tabs below the title; budgets, goals, recurring entries, categories and the export are in the menu. Amounts are written the way the chosen language writes them.
+- **Wallets, statistics and forms of Money:** wallets are listed like accounts, grouped into everyday money, savings and investments. In the statistics expense and income choose what the charts show, days and slices can be touched, and every category has a bar. The amount leads each form, rupiah get their separators while typing, and *Save* stays in reach above the keyboard.
 - **Settings:** one row with its value for each setting, and a page of its own behind it: account, language, time zone, appearance, AI model, permissions, memory, suggestions, quick voice, backup, connected apps and activity. A change is stored at once, without a save button.
 - **Colour:** the main colour of the app can be blue, violet, teal, green, orange or pink, in Settings.
 - **Permissions** are switches: on means that JARVIS asks first.
@@ -47,6 +49,7 @@ All notable changes to JARVIS are documented in this file.
 ### Fixed
 - Chat with GPT-6 Luna and the GPT-5.6 models of OpenAI, which accept tools only while reasoning is off.
 - The ready-made routines and the results of a routine are written in the chosen language.
+- A screen reader says the name of a wallet or a budget first, and no longer the bare percent of its bar.
 - The keyboard no longer rises again after closing a page, sheet or dialog that was opened over a text field.
 
 ## [0.8.0] - 2026-12-26

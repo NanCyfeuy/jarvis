@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'activity_controllers.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
@@ -29,11 +30,7 @@ Future<ShareResult> shareCsvFile(Uint8List bytes, String filename) {
 
 /// Exports transactions (and optionally transfers) as CSV via the system share sheet.
 class ExportCsvScreen extends StatefulWidget {
-  const ExportCsvScreen({
-    super.key,
-    required this.controller,
-    this.shareFile,
-  });
+  const ExportCsvScreen({super.key, required this.controller, this.shareFile});
 
   final FinanceController controller;
   final CsvShareCallback? shareFile;
@@ -100,7 +97,10 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
     }
     if (_period == _ExportPeriod.custom && _customEnd.isBefore(_customStart)) {
       setState(() {
-        _error = tr('End date must be on or after the start date.', 'Tanggal akhir tidak boleh sebelum tanggal mulai.');
+        _error = tr(
+          'End date must be on or after the start date.',
+          'Tanggal akhir tidak boleh sebelum tanggal mulai.',
+        );
         _status = null;
       });
       return;
@@ -158,154 +158,175 @@ class _ExportCsvScreenState extends State<ExportCsvScreen> {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Export CSV', 'Ekspor CSV'))),
-      body: ListenableBuilder(
-        listenable: widget.controller,
-        builder: (context, _) => ListView(
-          padding: const EdgeInsets.all(JarvisSpacing.screenHorizontal),
+    final status = _status;
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) => SubPage(
+        title: tr('Export CSV', 'Ekspor CSV'),
+        button: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              tr('Download your transactions as a UTF-8 CSV file and share or save it.', 'Simpan atau bagikan transaksi Anda sebagai berkas CSV, yang bisa dibuka di Excel atau Google Sheets.'),
-              style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: ErrorText(_error, top: 0),
+              ),
+            if (status != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    status,
+                    key: const Key('export_status'),
+                    style: textTheme.bodySmall,
+                  ),
+                ),
+              ),
+            FilledButton.icon(
+              key: const Key('export_csv_btn'),
+              onPressed: _exporting ? null : _export,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                textStyle: textTheme.titleMedium,
+              ),
+              icon: _exporting
+                  ? SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tokens.textSecondary,
+                      ),
+                    )
+                  : const Icon(LucideIcons.download, size: 18),
+              label: Text(
+                _exporting
+                    ? tr('Exporting…', 'Menyiapkan…')
+                    : tr('Export CSV', 'Ekspor CSV'),
+              ),
             ),
-            FieldLabel(tr('Period', 'Periode')),
-            Wrap(
-              spacing: JarvisSpacing.buttonGap,
-              children: [
-                OptionChip(
-                  key: const Key('export_period_month'),
-                  label: tr('This month', 'Bulan ini'),
-                  selected: _period == _ExportPeriod.month,
-                  onSelected: () =>
-                      setState(() => _period = _ExportPeriod.month),
-                ),
-                OptionChip(
-                  key: const Key('export_period_year'),
-                  label: tr('This year', 'Tahun ini'),
-                  selected: _period == _ExportPeriod.year,
-                  onSelected: () =>
-                      setState(() => _period = _ExportPeriod.year),
-                ),
-                OptionChip(
-                  key: const Key('export_period_custom'),
-                  label: tr('Custom', 'Pilih tanggal'),
-                  selected: _period == _ExportPeriod.custom,
-                  onSelected: () =>
-                      setState(() => _period = _ExportPeriod.custom),
-                ),
-                OptionChip(
-                  key: const Key('export_period_all'),
-                  label: tr('Everything', 'Semua'),
-                  selected: _period == _ExportPeriod.all,
-                  onSelected: () =>
-                      setState(() => _period = _ExportPeriod.all),
-                ),
-              ],
+          ],
+        ),
+        children: [
+          Text(
+            tr(
+              'Download your transactions as a UTF-8 CSV file and share or save it.',
+              'Simpan atau bagikan transaksi Anda sebagai berkas CSV, yang bisa dibuka di Excel atau Google Sheets.',
             ),
-            if (_period == _ExportPeriod.custom) ...[
-              const SizedBox(height: JarvisSpacing.buttonGap),
+            style: textTheme.bodySmall,
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _heading(context, tr('Period', 'Periode')),
               Wrap(
                 spacing: JarvisSpacing.buttonGap,
-                runSpacing: JarvisSpacing.buttonGap,
                 children: [
-                  OutlinedButton.icon(
-                    key: const Key('export_start_date'),
-                    onPressed: _exporting
-                        ? null
-                        : () => _pickCustomDate(isStart: true),
-                    icon: const Icon(LucideIcons.calendar, size: 18),
-                    label: Text(tr('From: ${dateParam(_customStart)}', 'Dari: ${dateParam(_customStart)}')),
+                  for (final (period, label) in [
+                    (_ExportPeriod.month, tr('This month', 'Bulan ini')),
+                    (_ExportPeriod.year, tr('This year', 'Tahun ini')),
+                    (_ExportPeriod.custom, tr('Custom', 'Pilih tanggal')),
+                    (_ExportPeriod.all, tr('Everything', 'Semua')),
+                  ])
+                    OptionChip(
+                      key: Key('export_period_${period.name}'),
+                      label: label,
+                      selected: _period == period,
+                      onSelected: () => setState(() => _period = period),
+                    ),
+                ],
+              ),
+              if (_period == _ExportPeriod.custom) ...[
+                const SizedBox(height: 8),
+                AppCard(
+                  children: [
+                    ValueRow(
+                      key: const Key('export_start_date'),
+                      icon: LucideIcons.calendar,
+                      label: tr('From', 'Dari'),
+                      value: formatDay(_customStart),
+                      onTap: _exporting
+                          ? null
+                          : () => _pickCustomDate(isStart: true),
+                    ),
+                    ValueRow(
+                      key: const Key('export_end_date'),
+                      icon: LucideIcons.calendar,
+                      label: tr('To', 'Sampai'),
+                      value: formatDay(_customEnd),
+                      onTap: _exporting
+                          ? null
+                          : () => _pickCustomDate(isStart: false),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _heading(context, tr('Wallet', 'Dompet')),
+              Wrap(
+                spacing: JarvisSpacing.buttonGap,
+                children: [
+                  OptionChip(
+                    key: const Key('export_wallet_all'),
+                    label: tr('All wallets', 'Semua dompet'),
+                    selected: _walletId == null,
+                    onSelected: () => setState(() => _walletId = null),
                   ),
-                  OutlinedButton.icon(
-                    key: const Key('export_end_date'),
-                    onPressed: _exporting
-                        ? null
-                        : () => _pickCustomDate(isStart: false),
-                    icon: const Icon(LucideIcons.calendar, size: 18),
-                    label: Text(tr('To: ${dateParam(_customEnd)}', 'Sampai: ${dateParam(_customEnd)}')),
-                  ),
+                  for (final wallet in widget.controller.wallets)
+                    OptionChip(
+                      key: Key('export_wallet_${wallet.id}'),
+                      label: wallet.isArchived
+                          ? tr(
+                              '${wallet.name} (archived)',
+                              '${wallet.name} (diarsipkan)',
+                            )
+                          : wallet.name,
+                      icon: walletIconData(wallet.icon),
+                      iconColor: apiInk(context, wallet.color),
+                      selected: _walletId == wallet.id,
+                      onSelected: () => setState(() => _walletId = wallet.id),
+                    ),
                 ],
               ),
             ],
-            FieldLabel(tr('Wallet', 'Dompet')),
-            Wrap(
-              spacing: JarvisSpacing.buttonGap,
-              children: [
-                OptionChip(
-                  key: const Key('export_wallet_all'),
-                  label: tr('All wallets', 'Semua dompet'),
-                  selected: _walletId == null,
-                  onSelected: () => setState(() => _walletId = null),
-                ),
-                for (final wallet in widget.controller.wallets)
-                  OptionChip(
-                    key: Key('export_wallet_${wallet.id}'),
-                    label: wallet.isArchived
-                        ? tr('${wallet.name} (archived)', '${wallet.name} (diarsipkan)')
-                        : wallet.name,
-                    icon: walletIconData(wallet.icon),
-                    iconColor: apiColor(wallet.color, tokens.brandAccent),
-                    selected: _walletId == wallet.id,
-                    onSelected: () => setState(() => _walletId = wallet.id),
-                  ),
-              ],
-            ),
-            const SizedBox(height: JarvisSpacing.sectionGap),
-            Container(
-              decoration: BoxDecoration(
-                color: tokens.bgSurface,
-                borderRadius: BorderRadius.circular(JarvisRadii.card),
-                      ),
-              child: SwitchListTile(
+          ),
+          AppCard(
+            children: [
+              SwitchListTile(
                 key: const Key('export_include_transfers'),
-                title: Text(tr('Include transfers', 'Sertakan transfer')),
+                title: Text(
+                  tr('Include transfers', 'Sertakan transfer'),
+                  style: textTheme.bodyLarge,
+                ),
                 subtitle: Text(
-                  tr('Include wallet-to-wallet transfers in the CSV.', 'Transfer antar dompet ikut di CSV.'),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: tokens.textSecondary,
+                  tr(
+                    'Include wallet-to-wallet transfers in the CSV.',
+                    'Transfer antar dompet ikut di CSV.',
                   ),
+                  style: textTheme.bodySmall,
                 ),
                 value: _includeTransfers,
                 onChanged: _exporting
                     ? null
                     : (value) => setState(() => _includeTransfers = value),
               ),
-            ),
-            ErrorText(_error),
-            if (_status != null)
-              Padding(
-                padding: const EdgeInsets.only(top: JarvisSpacing.sectionGap),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _status!,
-                    key: const Key('export_status'),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: tokens.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: JarvisSpacing.sectionGap),
-            FilledButton.icon(
-              key: const Key('export_csv_btn'),
-              onPressed: _exporting ? null : _export,
-              icon: _exporting
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: tokens.brandOnAccent,
-                      ),
-                    )
-                  : const Icon(LucideIcons.download, size: 18),
-              label: Text(_exporting ? tr('Exporting…', 'Menyiapkan…') : tr('Export CSV', 'Ekspor CSV')),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
+
+  Widget _heading(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.only(top: 8, bottom: 4),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+    ),
+  );
 }

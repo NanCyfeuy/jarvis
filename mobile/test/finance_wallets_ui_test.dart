@@ -234,7 +234,7 @@ void main() {
     }
   });
 
-  testWidgets('wallet grid shows two columns, balances, and total', (
+  testWidgets('wallets stand below each other with balances and a total', (
     tester,
   ) async {
     for (final size in const [Size(390, 844), Size(360, 800)]) {
@@ -242,9 +242,9 @@ void main() {
       await tapKey(tester, 'finance_nav_wallets');
       final first = tester.getRect(find.byKey(const Key('wallet_card_w-main')));
       final second = tester.getRect(find.byKey(const Key('wallet_card_w-bca')));
-      expect(first.top, second.top);
-      expect(second.left, greaterThan(first.right));
-      expect(second.right, lessThanOrEqualTo(size.width));
+      expect(second.top, greaterThanOrEqualTo(first.bottom));
+      expect(first.width, size.width);
+      expect(second.width, size.width);
       expect(find.text('BCA'), findsOneWidget);
       expect(find.text('IDR 1,250,000'), findsOneWidget);
       expect(
@@ -317,6 +317,11 @@ void main() {
     expect(server.lastBody().containsKey('target_date'), isFalse);
     // 24.99999 percent is not rounded up.
     expect(find.textContaining('24% of'), findsOneWidget);
+    // A screen reader starts with the name, not with the percent of the bar.
+    expect(
+      tester.getSemantics(find.text('Laptop')).label,
+      startsWith('Laptop'),
+    );
 
     await tapKey(tester, 'wallet_card_w-new');
     await enter(tester, 'wallet_form_target', '2000000');

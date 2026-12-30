@@ -6,6 +6,7 @@ import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import 'activity_widgets.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
 
@@ -63,26 +64,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     if (id == null) {
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: dialogContext.jarvis.bgSurface,
-        title: Text(tr('Delete category', 'Hapus kategori')),
-        content: Text(tr('Delete "${category.name}"?', 'Hapus "${category.name}"?')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(tr('Cancel', 'Batal')),
-          ),
-          FilledButton(
-            key: const Key('category_delete_confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(tr('Delete', 'Hapus')),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDelete(
+      context,
+      title: tr('Delete category', 'Hapus kategori'),
+      message: tr('Delete "${category.name}"?', 'Hapus "${category.name}"?'),
+      confirmKey: const Key('category_delete_confirm'),
     );
-    if (confirmed != true || !mounted) {
+    if (!confirmed || !mounted) {
       return;
     }
     final error = await _run(() => _controller.deleteCategory(id));
@@ -120,75 +108,21 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   }
 
   Widget _buildRow(BuildContext context, FinanceCategoryItem category) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-    final kindLabel = _categoryKinds[category.kind] ?? category.kind;
-    return Container(
+    final isOwn = !category.isBuiltin && category.id != null;
+    return AppRow(
       key: Key('category_row_${category.key}'),
-      constraints: const BoxConstraints(minHeight: 56),
-      padding: const EdgeInsets.symmetric(
-        horizontal: JarvisSpacing.screenHorizontal,
-        vertical: 10,
-      ),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
-      ),
-      child: Row(
-        children: [
-          ApiBubble(categoryIconData(category.icon), category.color),
-          const SizedBox(width: JarvisSpacing.sectionGap),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  category.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      kindLabel,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                    if (category.isBuiltin)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.bgSurfaceRaised,
-                          borderRadius: BorderRadius.circular(
-                            JarvisRadii.pill,
-                          ),
-                                          ),
-                        child: Text(
-                          tr('Built-in', 'Bawaan'),
-                          style: textTheme.labelSmall?.copyWith(
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          if (!category.isBuiltin && category.id != null)
-            PopupMenuButton<_CategoryAction>(
+      padding: EdgeInsets.fromLTRB(16, 6, isOwn ? 4 : 16, 6),
+      onTap: isOwn && !_busy ? () => _openForm(category) : null,
+      leading: ApiBubble(categoryIconData(category.icon), category.color),
+      title: category.name,
+      subtitle: _categoryKinds[category.kind] ?? category.kind,
+      keepsTrailing: true,
+      trailing: !isOwn
+          ? null
+          : PopupMenuButton<_CategoryAction>(
               key: Key('category_menu_${category.key}'),
               tooltip: tr('Category options', 'Pilihan kategori'),
+              icon: const Icon(LucideIcons.ellipsisVertical, size: 20),
               enabled: !_busy,
               onSelected: (action) => _onAction(category, action),
               itemBuilder: (_) => [
@@ -204,94 +138,55 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                 ),
               ],
             ),
-        ],
-      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    return Scaffold(
-      appBar: SubPageBar(title: tr('Categories', 'Kategori'),
-        actions: [
-          TextButton.icon(
-            key: const Key('categories_add_btn'),
-            onPressed: _busy ? null : () => _openForm(),
-            icon: const Icon(LucideIcons.plus, size: 18),
-            label: Text(tr('Add', 'Tambah')),
-          ),
-        ],
-      ),
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          final categories = _controller.categories;
-          final custom = categories.where((c) => !c.isBuiltin).toList();
-          final builtin = categories.where((c) => c.isBuiltin).toList();
-          return RefreshIndicator(
-            color: tokens.brandAccent,
-            onRefresh: _controller.load,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                if (_busy) const LinearProgressIndicator(minHeight: 2),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: JarvisSpacing.screenHorizontal,
-                    ),
-                    child: ErrorText(_error),
-                  ),
-                if (custom.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      JarvisSpacing.screenHorizontal,
-                      JarvisSpacing.sectionGap,
-                      JarvisSpacing.screenHorizontal,
-                      4,
-                    ),
-                    child: Text(
-                      tr('Custom', 'Buatan sendiri'),
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                  ),
-                  for (final category in custom) _buildRow(context, category),
-                ],
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    JarvisSpacing.screenHorizontal,
-                    JarvisSpacing.sectionGap,
-                    JarvisSpacing.screenHorizontal,
-                    4,
-                  ),
-                  child: Text(
-                    tr('Built-in (read-only)', 'Bawaan (tidak bisa diubah)'),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: tokens.textSecondary,
-                    ),
-                  ),
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final categories = _controller.categories;
+        final custom = categories.where((c) => !c.isBuiltin);
+        final builtin = categories.where((c) => c.isBuiltin);
+        return FinanceListPage(
+          title: tr('Categories', 'Kategori'),
+          id: 'categories',
+          addLabel: tr('Add category', 'Tambah kategori'),
+          onAdd: _openForm,
+          onRefresh: _controller.load,
+          isBusy: _busy,
+          actionError: _error,
+          children: [
+            if (custom.isNotEmpty)
+              PageItem(
+                child: AppCard(
+                  isPlain: true,
+                  title: tr('Custom', 'Buatan sendiri'),
+                  children: [
+                    for (final category in custom) _buildRow(context, category),
+                  ],
                 ),
-                for (final category in builtin) _buildRow(context, category),
-              ],
-            ),
-          );
-        },
-      ),
+              ),
+            if (builtin.isNotEmpty)
+              AppCard(
+                isPlain: true,
+                title: tr('Built-in', 'Bawaan'),
+                trailing: MutedText(tr('Read-only', 'Tidak bisa diubah')),
+                children: [
+                  for (final category in builtin) _buildRow(context, category),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
 /// Creates a custom category, or edits [category] when given.
 class CategoryFormSheet extends StatefulWidget {
-  const CategoryFormSheet({
-    super.key,
-    required this.controller,
-    this.category,
-  });
+  const CategoryFormSheet({super.key, required this.controller, this.category});
 
   final FinanceController controller;
   final FinanceCategoryItem? category;
@@ -332,7 +227,9 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
     }
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = tr('Enter a category name.', 'Isi nama kategori.'));
+      setState(
+        () => _error = tr('Enter a category name.', 'Isi nama kategori.'),
+      );
       return;
     }
     setState(() {
@@ -378,74 +275,47 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final isNew = widget.category == null;
+    final kinds = _categoryKinds.entries.toList();
     return SheetBody(
-      title: isNew ? tr('New category', 'Kategori baru') : tr('Edit category', 'Ubah kategori'),
+      title: widget.category == null
+          ? tr('New category', 'Kategori baru')
+          : tr('Edit category', 'Ubah kategori'),
+      error: _error,
+      button: SaveButton(
+        key: const Key('category_form_save'),
+        isSaving: _saving,
+        onPressed: _save,
+      ),
       children: [
         TextField(
           key: const Key('category_form_name'),
           controller: _name,
           inputFormatters: [LengthLimitingTextInputFormatter(64)],
           textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(labelText: tr('Name', 'Nama')),
+          decoration: sheetInput(context, tr('Name', 'Nama')),
         ),
-        FieldLabel(tr('Kind', 'Jenis')),
-        Wrap(
-          spacing: JarvisSpacing.buttonGap,
-          children: [
-            for (final entry in _categoryKinds.entries)
-              OptionChip(
-                key: Key('category_form_kind_${entry.key}'),
-                label: entry.value,
-                selected: _kind == entry.key,
-                onSelected: () => setState(() => _kind = entry.key),
-              ),
+        const SizedBox(height: 16),
+        SegmentBar(
+          segments: [
+            for (final kind in kinds)
+              (key: Key('category_form_kind_${kind.key}'), label: kind.value),
           ],
+          selected: kinds.indexWhere((kind) => kind.key == _kind),
+          onSelect: (index) => setState(() => _kind = kinds[index].key),
         ),
         FieldLabel(tr('Icon', 'Ikon')),
-        Wrap(
-          spacing: JarvisSpacing.buttonGap,
-          children: [
-            for (final entry in categoryPickerIcons.entries)
-              IconButton(
-                key: Key('category_form_icon_${entry.key}'),
-                tooltip: entry.key,
-                isSelected: _icon == entry.key,
-                onPressed: () => setState(() => _icon = entry.key),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(JarvisSpacing.minTouchTarget),
-                  backgroundColor: _icon == entry.key
-                      ? tokens.brandAccentContainer
-                      : null,
-                  foregroundColor: _icon == entry.key
-                      ? tokens.brandOnAccentContainer
-                      : tokens.textSecondary,
-                ),
-                icon: Icon(entry.value),
-              ),
-          ],
+        IconChoice(
+          keyPrefix: 'category_form_icon_',
+          icons: categoryPickerIcons,
+          selected: _icon,
+          color: _color,
+          onSelected: (icon) => setState(() => _icon = icon),
         ),
         FieldLabel(tr('Color', 'Warna')),
-        Wrap(
-          spacing: JarvisSpacing.buttonGap,
-          children: [
-            for (var i = 0; i < walletColors.length; i++)
-              _ColorSwatch(
-                key: Key('category_form_color_$i'),
-                label: tr('Color ${i + 1}', 'Warna ${i + 1}'),
-                color: apiColor(walletColors[i], tokens.brandAccent),
-                selected: _color.toUpperCase() == walletColors[i],
-                onTap: () => setState(() => _color = walletColors[i]),
-              ),
-          ],
-        ),
-        ErrorText(_error),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        FilledButton(
-          key: const Key('category_form_save'),
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan')),
+        ColorChoice(
+          keyPrefix: 'category_form_color_',
+          selected: _color,
+          onSelected: (color) => setState(() => _color = color),
         ),
       ],
     );
@@ -477,15 +347,23 @@ class _MoveCategorySheetState extends State<_MoveCategorySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
+    final source = widget.source.name;
     return SheetBody(
       title: tr('Category in use', 'Kategori masih dipakai'),
+      button: SaveButton(
+        key: const Key('category_move_confirm'),
+        label: tr('Move & Delete', 'Pindahkan & hapus'),
+        onPressed: _selectedKey == null
+            ? null
+            : () => Navigator.of(context).pop(_selectedKey),
+      ),
       children: [
         Text(
-          tr('Choose another category to receive the transactions, budgets, and recurring rules from "${widget.source.name}".', 'Pilih kategori lain untuk menerima transaksi, anggaran, dan transaksi rutin dari "${widget.source.name}".'),
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+          tr(
+            'Choose another category to receive the transactions, budgets, and recurring rules from "$source".',
+            'Pilih kategori lain untuk menerima transaksi, anggaran, dan transaksi rutin dari "$source".',
+          ),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
         FieldLabel(tr('Move to', 'Pindahkan ke')),
         Wrap(
@@ -496,62 +374,13 @@ class _MoveCategorySheetState extends State<_MoveCategorySheet> {
                 key: Key('category_move_target_${target.key}'),
                 label: target.name,
                 icon: categoryIconData(target.icon),
-                iconColor: apiColor(target.color, tokens.textSecondary),
+                iconColor: apiInk(context, target.color),
                 selected: _selectedKey == target.key,
                 onSelected: () => setState(() => _selectedKey = target.key),
               ),
           ],
         ),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        FilledButton(
-          key: const Key('category_move_confirm'),
-          onPressed: _selectedKey == null
-              ? null
-              : () => Navigator.of(context).pop(_selectedKey),
-          child: Text(tr('Move & Delete', 'Pindahkan & hapus')),
-        ),
       ],
-    );
-  }
-}
-
-class _ColorSwatch extends StatelessWidget {
-  const _ColorSwatch({
-    super.key,
-    required this.label,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: InkResponse(
-        onTap: onTap,
-        radius: JarvisSpacing.minTouchTarget / 2,
-        child: SizedBox.square(
-          dimension: JarvisSpacing.minTouchTarget,
-          child: Center(
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              child: selected
-                  ? Icon(LucideIcons.check, size: 18, color: onApiColor(color))
-                  : null,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

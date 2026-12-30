@@ -18,6 +18,11 @@ Map<String, String> get _typeLabels => <String, String>{
   'transfer': tr('Transfer', 'Transfer'),
 };
 
+const _searchBorder = OutlineInputBorder(
+  borderRadius: BorderRadius.all(Radius.circular(JarvisRadii.input)),
+  borderSide: BorderSide.none,
+);
+
 class TransactionsView extends StatefulWidget {
   const TransactionsView({super.key, required this.controller});
 
@@ -94,87 +99,78 @@ class _TransactionsViewState extends State<TransactionsView> {
   Widget _buildControls(BuildContext context) {
     final tokens = context.jarvis;
     final filters = _list.activeFilters;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: JarvisSpacing.screenHorizontal,
-        vertical: JarvisSpacing.buttonGap,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_list.isSearching)
-            Container(
-              constraints: const BoxConstraints(
-                minHeight: JarvisSpacing.minTouchTarget,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                tr('Searching all months', 'Mencari di semua bulan'),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            )
-          else
-            MonthBar(
-              keyPrefix: 'tx',
-              month: _list.month,
-              onShift: _list.shiftMonth,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_list.isSearching)
+          Container(
+            constraints: const BoxConstraints(
+              minHeight: JarvisSpacing.minTouchTarget,
             ),
-          const SizedBox(height: JarvisSpacing.buttonGap),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('tx_search'),
-                  controller: _search,
-                  onChanged: _onSearchChanged,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: tr('Search transactions', 'Cari transaksi'),
-                    prefixIcon: const Icon(LucideIcons.search),
-                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _search,
-                      builder: (context, value, _) => value.text.isEmpty
-                          ? const SizedBox.shrink()
-                          : IconButton(
-                              tooltip: tr('Clear search', 'Hapus pencarian'),
-                              onPressed: _clearSearch,
-                              icon: const Icon(LucideIcons.x),
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: JarvisSpacing.buttonGap),
-              OutlinedButton.icon(
-                key: const Key('tx_filter_btn'),
-                onPressed: _openFilters,
-                style: filters == 0
-                    ? null
-                    : OutlinedButton.styleFrom(
-                        backgroundColor: tokens.brandAccentContainer,
-                        foregroundColor: tokens.brandOnAccentContainer,
-                        side: BorderSide(color: tokens.brandAccent),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              tr('Searching all months', 'Mencari di semua bulan'),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          )
+        else
+          MonthBar(
+            keyPrefix: 'tx',
+            month: _list.month,
+            onShift: _list.shiftMonth,
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: TextField(
+            key: const Key('tx_search'),
+            controller: _search,
+            onChanged: _onSearchChanged,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: tr('Search transactions', 'Cari transaksi'),
+              fillColor: tokens.bgSurface,
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              border: _searchBorder,
+              enabledBorder: _searchBorder,
+              focusedBorder: _searchBorder,
+              prefixIcon: const Icon(LucideIcons.search, size: 20),
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _search,
+                builder: (context, value, _) => value.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: tr('Clear search', 'Hapus pencarian'),
+                        onPressed: _clearSearch,
+                        icon: const Icon(LucideIcons.x, size: 20),
                       ),
-                icon: const Icon(LucideIcons.listFilter, size: 18),
-                label: Text(filters == 0 ? tr('Filter', 'Saring') : tr('Filter ($filters)', 'Saring ($filters)')),
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: JarvisSpacing.buttonGap),
-          Wrap(
-            spacing: JarvisSpacing.buttonGap,
-            children: [
-              for (final type in _typeLabels.entries)
-                OptionChip(
-                  key: Key('tx_type_${type.key}'),
-                  label: type.value,
-                  selected: _list.type == type.key,
-                  onSelected: () => _list.setType(type.key),
-                ),
-            ],
-          ),
-        ],
-      ),
+        ),
+        ChipLine(
+          inset: 16,
+          children: [
+            OptionChip(
+              key: const Key('tx_filter_btn'),
+              label: filters == 0
+                  ? tr('Filter', 'Saring')
+                  : tr('Filter ($filters)', 'Saring ($filters)'),
+              icon: LucideIcons.listFilter,
+              selected: filters > 0,
+              onSelected: _openFilters,
+            ),
+            for (final type in _typeLabels.entries)
+              OptionChip(
+                key: Key('tx_type_${type.key}'),
+                label: type.value,
+                selected: _list.type == type.key,
+                onSelected: () => _list.setType(type.key),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+      ],
     );
   }
 
@@ -186,7 +182,7 @@ class _TransactionsViewState extends State<TransactionsView> {
       if (error != null)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.all(JarvisSpacing.screenHorizontal),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: RetryMessage(
               message: error,
               retryKey: const Key('tx_retry'),
@@ -204,21 +200,27 @@ class _TransactionsViewState extends State<TransactionsView> {
       if (truncated != null)
         SliverToBoxAdapter(
           child: _Note(
-            tr('Showing the newest ${_list.shownTransactions} of $truncated', 'Menampilkan ${_list.shownTransactions} terbaru dari $truncated'),
+            tr(
+              'Showing the newest ${_list.shownTransactions} of $truncated',
+              'Menampilkan ${_list.shownTransactions} terbaru dari $truncated',
+            ),
           ),
         ),
       if (_list.hasEntries && entries.isEmpty)
         SliverToBoxAdapter(
           child: _Note(
             _list.type == 'transfer' && !_list.includesTransfers
-                ? tr('Transfers cannot be searched by text or category.', 'Transfer tidak bisa dicari dengan teks atau kategori.')
+                ? tr(
+                    'Transfers cannot be searched by text or category.',
+                    'Transfer tidak bisa dicari dengan teks atau kategori.',
+                  )
                 : tr('No transactions found.', 'Tidak ada transaksi.'),
             key: const Key('tx_empty'),
           ),
         ),
       _buildList(context, entries),
       // Space below the last row, clear of the add button.
-      const SliverToBoxAdapter(child: SizedBox(height: 84)),
+      const SliverToBoxAdapter(child: SizedBox(height: 96)),
     ];
   }
 
@@ -233,10 +235,8 @@ class _TransactionsViewState extends State<TransactionsView> {
     }
     return SliverList.builder(
       itemCount: days.length,
-      itemBuilder: (context, index) => _DayCard(
-        entries: days[index],
-        finance: widget.controller,
-      ),
+      itemBuilder: (context, index) =>
+          _DayCard(entries: days[index], finance: widget.controller),
     );
   }
 }
@@ -282,8 +282,9 @@ class _DayCard extends StatelessWidget {
       }
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
+        isPlain: true,
         title: formatDay(DateUtils.dateOnly(entries.first.time)),
         trailing: nets.isEmpty
             ? null
@@ -295,7 +296,7 @@ class _DayCard extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-              ),
+              ),
         children: [
           for (final entry in entries)
             EntryRow(
@@ -334,9 +335,19 @@ class _FilterSheetState extends State<_FilterSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
     return SheetBody(
       title: tr('Filter', 'Saring'),
+      action: TextButton(
+        key: const Key('tx_filter_reset'),
+        onPressed: () =>
+            Navigator.of(context).pop<(String?, String?)>((null, null)),
+        child: Text(tr('Reset', 'Atur ulang')),
+      ),
+      button: SaveButton(
+        key: const Key('tx_filter_apply'),
+        label: tr('Apply', 'Terapkan'),
+        onPressed: () => Navigator.of(context).pop((_walletId, _category)),
+      ),
       children: [
         FieldLabel(tr('Wallet', 'Dompet')),
         Wrap(
@@ -346,10 +357,13 @@ class _FilterSheetState extends State<_FilterSheet> {
               OptionChip(
                 key: Key('tx_filter_wallet_${wallet.id}'),
                 label: wallet.isArchived
-                    ? tr('${wallet.name} (archived)', '${wallet.name} (diarsipkan)')
+                    ? tr(
+                        '${wallet.name} (archived)',
+                        '${wallet.name} (diarsipkan)',
+                      )
                     : wallet.name,
                 icon: walletIconData(wallet.icon),
-                iconColor: apiColor(wallet.color, tokens.brandAccent),
+                iconColor: apiInk(context, wallet.color),
                 selected: _walletId == wallet.id,
                 onSelected: () => setState(
                   () => _walletId = _walletId == wallet.id ? null : wallet.id,
@@ -366,7 +380,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 key: Key('tx_filter_category_${category.key}'),
                 label: category.name,
                 icon: categoryIconData(category.icon),
-                iconColor: apiColor(category.color, tokens.textSecondary),
+                iconColor: apiInk(context, category.color),
                 selected: _category == category.key,
                 onSelected: () => setState(
                   () => _category = _category == category.key
@@ -375,19 +389,6 @@ class _FilterSheetState extends State<_FilterSheet> {
                 ),
               ),
           ],
-        ),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        FilledButton(
-          key: const Key('tx_filter_apply'),
-          onPressed: () => Navigator.of(context).pop((_walletId, _category)),
-          child: Text(tr('Apply', 'Terapkan')),
-        ),
-        const SizedBox(height: JarvisSpacing.buttonGap),
-        OutlinedButton(
-          key: const Key('tx_filter_reset'),
-          onPressed: () =>
-              Navigator.of(context).pop<(String?, String?)>((null, null)),
-          child: Text(tr('Reset', 'Atur ulang')),
         ),
       ],
     );

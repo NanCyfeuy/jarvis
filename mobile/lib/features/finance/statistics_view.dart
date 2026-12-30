@@ -5,6 +5,7 @@ import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../shared/widgets/app_ui.dart';
 import 'activity_controllers.dart';
 import 'activity_widgets.dart';
 import 'category_sheet.dart';
@@ -84,10 +85,7 @@ class _StatisticsViewState extends State<StatisticsView> {
         onRefresh: _refresh,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(
-            horizontal: JarvisSpacing.screenHorizontal,
-            vertical: JarvisSpacing.buttonGap,
-          ),
+          padding: const EdgeInsets.only(top: 4, bottom: 96),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: _buildContent(context),
@@ -104,52 +102,53 @@ class _StatisticsViewState extends State<StatisticsView> {
       _buildPeriod(context),
       ..._buildWalletChoice(context),
       if (error != null)
-        RetryMessage(
-          message: error,
-          retryKey: const Key('stats_retry'),
-          onRetry: _stats.reload,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: RetryMessage(
+            message: error,
+            retryKey: const Key('stats_retry'),
+            onRetry: _stats.reload,
+          ),
         ),
       if (data == null && _stats.isLoading)
         const Padding(
-          padding: EdgeInsets.only(top: JarvisSpacing.sectionGap),
-          child: LinearProgressIndicator(),
+          padding: EdgeInsets.all(32),
+          child: Center(child: CircularProgressIndicator()),
         ),
       if (data != null) ...[
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        _Summary(data: data),
+        const SizedBox(height: 16),
+        _Kinds(
+          data: data,
+          kind: _kind,
+          onSelect: (kind) => setState(() => _kind = kind),
+        ),
         if (data.transactionCount == 0)
-          Padding(
+          EmptyText(
             key: const Key('stats_empty'),
-            padding: const EdgeInsets.all(JarvisSpacing.topBarHorizontal),
-            child: Text(
-              tr('No transactions in this period.', 'Tidak ada transaksi di periode ini.'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: context.jarvis.textSecondary,
-              ),
+            tr(
+              'No transactions in this period.',
+              'Tidak ada transaksi di periode ini.',
             ),
           )
         else ...[
-          ..._buildCategories(context, data),
-          _heading(context, tr('Trend', 'Tren')),
-          _card(
-            TrendChart(
-              key: const Key('stats_trend'),
-              trend: data.trend,
-              currency: data.currency,
-            ),
-          ),
+          ..._buildKind(context, data),
           if (_stats.walletId == null && data.byWallet.isNotEmpty) ...[
-            _heading(context, tr('Wallets', 'Dompet')),
-            for (final wallet in data.byWallet)
-              _WalletRow(
-                key: Key('stats_wallet_row_${wallet.walletId}'),
-                wallet: wallet,
-                archived: widget.controller.archivedWallets.any(
-                  (w) => w.id == wallet.walletId,
-                ),
-                currency: data.currency,
-              ),
+            const SizedBox(height: 16),
+            AppCard(
+              isPlain: true,
+              title: tr('Wallets', 'Dompet'),
+              children: [
+                for (final wallet in data.byWallet)
+                  _WalletRow(
+                    key: Key('stats_wallet_row_${wallet.walletId}'),
+                    wallet: wallet,
+                    archived: widget.controller.archivedWallets.any(
+                      (w) => w.id == wallet.walletId,
+                    ),
+                    currency: data.currency,
+                  ),
+              ],
+            ),
           ],
         ],
       ],
@@ -162,105 +161,90 @@ class _StatisticsViewState extends State<StatisticsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: JarvisSpacing.buttonGap,
-          children: [
-            OptionChip(
-              key: const Key('stats_period_month'),
-              label: tr('Month', 'Bulan'),
-              selected: period == StatsPeriod.month,
-              onSelected: _stats.showMonth,
-            ),
-            OptionChip(
-              key: const Key('stats_period_year'),
-              label: tr('Year', 'Tahun'),
-              selected: period == StatsPeriod.year,
-              onSelected: _stats.showYear,
-            ),
-            OptionChip(
-              key: const Key('stats_period_custom'),
-              label: tr('Custom', 'Pilih tanggal'),
-              selected: period == StatsPeriod.custom,
-              onSelected: _pickRange,
-            ),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: SegmentBar(
+            segments: [
+              (
+                key: const Key('stats_period_month'),
+                label: tr('Month', 'Bulan'),
+              ),
+              (key: const Key('stats_period_year'), label: tr('Year', 'Tahun')),
+              (
+                key: const Key('stats_period_custom'),
+                label: tr('Custom', 'Pilih tanggal'),
+              ),
+            ],
+            selected: period.index,
+            onSelect: (index) => switch (StatsPeriod.values[index]) {
+              StatsPeriod.month => _stats.showMonth(),
+              StatsPeriod.year => _stats.showYear(),
+              StatsPeriod.custom => _pickRange(),
+            },
+          ),
         ),
         if (period == StatsPeriod.custom)
-          OutlinedButton.icon(
+          AppRow(
             key: const Key('stats_range'),
-            onPressed: _pickRange,
-            icon: const Icon(LucideIcons.calendarRange, size: 18),
-            label: Text(
-              '${localizations.formatShortDate(_stats.start)} – '
-              '${localizations.formatShortDate(_stats.end)}',
-              textAlign: TextAlign.center,
+            minHeight: 48,
+            onTap: _pickRange,
+            title:
+                '${localizations.formatShortDate(_stats.start)} – '
+                '${localizations.formatShortDate(_stats.end)}',
+            titleStyle: Theme.of(context).textTheme.titleSmall,
+            keepsTrailing: true,
+            trailing: Icon(
+              LucideIcons.calendarRange,
+              size: 20,
+              color: context.jarvis.textSecondary,
             ),
           )
         else
-          Row(
-            children: [
-              IconButton(
-                key: const Key('stats_prev'),
-                tooltip: period == StatsPeriod.month
-                    ? tr('Previous month', 'Bulan sebelumnya')
-                    : tr('Previous year', 'Tahun sebelumnya'),
-                onPressed: () => _stats.shift(-1),
-                icon: const Icon(LucideIcons.chevronLeft),
-              ),
-              Expanded(
-                child: Text(
-                  period == StatsPeriod.month
-                      ? localizations.formatMonthYear(_stats.month)
-                      : '${_stats.year}',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              IconButton(
-                key: const Key('stats_next'),
-                tooltip: period == StatsPeriod.month
-                    ? tr('Next month', 'Bulan berikutnya')
-                    : tr('Next year', 'Tahun berikutnya'),
-                onPressed: () => _stats.shift(1),
-                icon: const Icon(LucideIcons.chevronRight),
-              ),
-            ],
+          PeriodBar(
+            title: period == StatsPeriod.month
+                ? localizations.formatMonthYear(_stats.month)
+                : '${_stats.year}',
+            previousKey: const Key('stats_prev'),
+            previousLabel: period == StatsPeriod.month
+                ? tr('Previous month', 'Bulan sebelumnya')
+                : tr('Previous year', 'Tahun sebelumnya'),
+            nextKey: const Key('stats_next'),
+            nextLabel: period == StatsPeriod.month
+                ? tr('Next month', 'Bulan berikutnya')
+                : tr('Next year', 'Tahun berikutnya'),
+            onShift: _stats.shift,
           ),
       ],
     );
   }
 
   List<Widget> _buildWalletChoice(BuildContext context) {
-    final tokens = context.jarvis;
     final wallets = widget.controller.wallets;
     final currencies = {for (final wallet in wallets) wallet.currency};
     return [
-      Wrap(
-        spacing: JarvisSpacing.buttonGap,
+      ChipLine(
+        inset: 16,
         children: [
           OptionChip(
             key: const Key('stats_wallet_all'),
-            label: tr('All', 'Semua'),
+            label: tr('All wallets', 'Semua dompet'),
             selected: _stats.walletId == null,
             onSelected: () => _stats.setWallet(null),
           ),
           for (final wallet in wallets)
             OptionChip(
               key: Key('stats_wallet_${wallet.id}'),
-              label: wallet.isArchived
-                  ? tr('${wallet.name} (archived)', '${wallet.name} (diarsipkan)')
-                  : wallet.name,
+              label: _walletName(wallet.name, wallet.isArchived),
               icon: walletIconData(wallet.icon),
-              iconColor: apiColor(wallet.color, tokens.brandAccent),
+              iconColor: apiInk(context, wallet.color),
               selected: _stats.walletId == wallet.id,
               onSelected: () => _stats.setWallet(wallet.id),
             ),
         ],
       ),
       if (_stats.walletId == null && currencies.length > 1)
-        Wrap(
-          spacing: JarvisSpacing.buttonGap,
+        ChipLine(
+          inset: 16,
           children: [
             for (final currency in currencies)
               OptionChip(
@@ -274,49 +258,53 @@ class _StatisticsViewState extends State<StatisticsView> {
     ];
   }
 
-  List<Widget> _buildCategories(BuildContext context, FinanceStats data) {
+  /// What was spent, or what came in, by time and by category.
+  List<Widget> _buildKind(BuildContext context, FinanceStats data) {
     final expense = _kind == 'expense';
     final categories = expense ? data.expenseByCategory : data.incomeByCategory;
+    final total = expense ? data.totalExpense : data.totalIncome;
+    final isByMonth =
+        data.trend.isNotEmpty && data.trend.first.bucket.length == 7;
     return [
-      _heading(context, tr('Categories', 'Kategori')),
-      Wrap(
-        spacing: JarvisSpacing.buttonGap,
-        children: [
-          for (final (kind, label) in [
-            ('expense', tr('Expense', 'Pengeluaran')),
-            ('income', tr('Income', 'Pemasukan')),
-          ])
-            OptionChip(
-              key: Key('stats_kind_$kind'),
-              label: label,
-              selected: _kind == kind,
-              onSelected: () => setState(() => _kind = kind),
-            ),
-        ],
+      const SizedBox(height: 20),
+      _heading(
+        context,
+        isByMonth ? tr('By month', 'Per bulan') : tr('By day', 'Per hari'),
       ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: TrendChart(
+          key: const Key('stats_trend'),
+          trend: data.trend,
+          currency: data.currency,
+          isExpense: expense,
+        ),
+      ),
+      const SizedBox(height: 24),
+      _Facts(data: data),
+      const SizedBox(height: 24),
+      _heading(context, tr('Categories', 'Kategori')),
       if (categories.isEmpty)
-        Padding(
-          padding: const EdgeInsets.all(JarvisSpacing.sectionGap),
-          child: Text(
-            expense
-                ? tr(
-                    'No expense in this period.',
-                    'Belum ada pengeluaran di periode ini.',
-                  )
-                : tr(
-                    'No income in this period.',
-                    'Belum ada pemasukan di periode ini.',
-                  ),
-            textAlign: TextAlign.center,
-          ),
+        EmptyText(
+          expense
+              ? tr(
+                  'No expense in this period.',
+                  'Belum ada pengeluaran di periode ini.',
+                )
+              : tr(
+                  'No income in this period.',
+                  'Belum ada pemasukan di periode ini.',
+                ),
         )
       else ...[
         CategoryDonut(
           key: const Key('stats_donut'),
           categories: categories,
-          total: expense ? data.totalExpense : data.totalIncome,
+          total: total,
           currency: data.currency,
-          title: expense ? tr('Expense', 'Pengeluaran') : tr('Income', 'Pemasukan'),
+          title: expense
+              ? tr('Expense', 'Pengeluaran')
+              : tr('Income', 'Pemasukan'),
         ),
         for (final category in categories)
           _CategoryRow(
@@ -331,212 +319,188 @@ class _StatisticsViewState extends State<StatisticsView> {
 
   Widget _heading(BuildContext context, String text) {
     return Padding(
-      padding: const EdgeInsets.only(
-        top: JarvisSpacing.topBarHorizontal,
-        bottom: JarvisSpacing.buttonGap,
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Semantics(
         header: true,
-        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-      ),
-    );
-  }
-
-  Widget _card(Widget child) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
-        child: child,
+        child: Text(text, style: Theme.of(context).textTheme.titleSmall),
       ),
     );
   }
 }
 
-/// A label and its amount, which shrinks instead of overflowing.
-class _Figure extends StatelessWidget {
-  const _Figure({
-    super.key,
-    required this.label,
-    required this.value,
-    this.color,
+String _walletName(String name, bool isArchived) =>
+    isArchived ? tr('$name (archived)', '$name (diarsipkan)') : name;
+
+/// What was spent and what came in. The chosen one leads, and the charts below
+/// show it.
+class _Kinds extends StatelessWidget {
+  const _Kinds({
+    required this.data,
+    required this.kind,
+    required this.onSelect,
   });
 
-  final String label;
-  final String value;
-  final Color? color;
+  final FinanceStats data;
+  final String kind;
+  final ValueChanged<String> onSelect;
+
+  String get _change {
+    final previous = data.previousExpense;
+    if (previous == 0) {
+      return tr(
+        'No expense in the previous period to compare with.',
+        'Belum ada pengeluaran di periode sebelumnya untuk dibandingkan.',
+      );
+    }
+    final difference = data.totalExpense - previous;
+    final percent = (difference.abs() / previous * 100).round();
+    if (percent == 0) {
+      return tr(
+        'Expense is about the same as in the previous period.',
+        'Pengeluaran hampir sama dengan periode sebelumnya.',
+      );
+    }
+    return tr(
+      'Expense is $percent% ${difference > 0 ? 'more' : 'less'} than in the previous period.',
+      'Pengeluaran $percent% ${difference > 0 ? 'lebih banyak' : 'lebih sedikit'} dari periode sebelumnya.',
+    );
+  }
+
+  Widget _figure(
+    BuildContext context,
+    String kind,
+    String label,
+    double amount,
+  ) {
+    final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
+    final isSelected = kind == this.kind;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: isSelected,
+        child: InkWell(
+          key: Key('stats_kind_$kind'),
+          onTap: () => onSelect(kind),
+          borderRadius: BorderRadius.circular(JarvisRadii.input),
+          child: Padding(
+            key: Key('stats_$kind'),
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, style: textTheme.bodySmall),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    formatMoney(amount, data.currency),
+                    style: textTheme.headlineSmall?.copyWith(
+                      fontSize: 26,
+                      color: isSelected ? null : tokens.textSecondary,
+                      fontWeight: isSelected ? null : FontWeight.w500,
+                      fontFeatures: _tabular,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? tokens.brandAccent
+                        : tokens.bgSurfaceRaised,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            spacing: 4,
+            children: [
+              _figure(
+                context,
+                'expense',
+                tr('Expense', 'Pengeluaran'),
+                data.totalExpense,
+              ),
+              _figure(
+                context,
+                'income',
+                tr('Income', 'Pemasukan'),
+                data.totalIncome,
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          key: const Key('stats_change'),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+          child: Text(_change, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      ],
+    );
+  }
+}
+
+/// Figures that follow from the two at the top.
+class _Facts extends StatelessWidget {
+  const _Facts({required this.data});
+
+  final FinanceStats data;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: AppCard(
         children: [
-          Expanded(
-            flex: 2,
-            child: Text(
-              label,
-              style: textTheme.bodyMedium?.copyWith(
-                color: context.jarvis.textSecondary,
-              ),
+          for (final (key, label, amount) in [
+            (
+              'stats_net',
+              tr('Net', 'Selisih'),
+              signedMoney(data.net, data.currency),
             ),
-          ),
-          const SizedBox(width: JarvisSpacing.buttonGap),
-          Expanded(
-            flex: 3,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FittedBox(
+            (
+              'stats_average',
+              tr('Average expense per day', 'Rata-rata pengeluaran per hari'),
+              formatMoney(data.averageDailyExpense, data.currency),
+            ),
+          ])
+            AppRow(
+              key: Key(key),
+              minHeight: 48,
+              title: label,
+              titleStyle: textTheme.bodyMedium,
+              trailing: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  value,
-                  style: textTheme.titleMedium?.copyWith(
-                    color: color,
+                  amount,
+                  style: textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
                     fontFeatures: _tabular,
                   ),
                 ),
               ),
             ),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _Summary extends StatelessWidget {
-  const _Summary({required this.data});
-
-  final FinanceStats data;
-
-  String get _change {
-    final previous = data.previousExpense;
-    if (previous == 0) {
-      return tr('No expense in the previous period to compare with.', 'Belum ada pengeluaran di periode sebelumnya untuk dibandingkan.');
-    }
-    final difference = data.totalExpense - previous;
-    final percent = (difference.abs() / previous * 100).round();
-    if (percent == 0) {
-      return tr('Expense is about the same as in the previous period.', 'Pengeluaran hampir sama dengan periode sebelumnya.');
-    }
-    return tr('Expense is $percent% ${difference > 0 ? 'more' : 'less'} than in the previous period.', 'Pengeluaran $percent% ${difference > 0 ? 'lebih banyak' : 'lebih sedikit'} dari periode sebelumnya.');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final currency = data.currency;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Figure(
-              key: const Key('stats_income'),
-              label: tr('Income', 'Pemasukan'),
-              value: formatMoney(data.totalIncome, currency),
-              color: context.jarvis.semanticSuccess,
-            ),
-            _Figure(
-              key: const Key('stats_expense'),
-              label: tr('Expense', 'Pengeluaran'),
-              value: formatMoney(data.totalExpense, currency),
-            ),
-            _Figure(
-              key: const Key('stats_net'),
-              label: tr('Net', 'Selisih'),
-              value: signedMoney(data.net, currency),
-            ),
-            _Figure(
-              key: const Key('stats_average'),
-              label: tr('Average expense per day', 'Rata-rata pengeluaran per hari'),
-              value: formatMoney(data.averageDailyExpense, currency),
-            ),
-            const SizedBox(height: JarvisSpacing.buttonGap),
-            KeyedSubtree(
-              key: const Key('stats_change'),
-              child: Text(
-                _change,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// An icon on its color, a name with a detail line, and amounts.
-class _StatsRow extends StatelessWidget {
-  const _StatsRow({
-    required this.icon,
-    required this.color,
-    required this.title,
-    this.subtitle,
-    required this.amounts,
-  });
-
-  final IconData icon;
-  final String color;
-  final String title;
-  final String? subtitle;
-  final List<String> amounts;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-    final detail = subtitle;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) => Row(
-          children: [
-            ApiBubble(icon, color),
-            const SizedBox(width: JarvisSpacing.sectionGap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium,
-                  ),
-                  if (detail != null) Text(detail, style: textTheme.bodySmall),
-                ],
-              ),
-            ),
-            const SizedBox(width: JarvisSpacing.buttonGap),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: constraints.maxWidth * 0.45,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (final amount in amounts)
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        amount,
-                        style: textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: _tabular,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -558,19 +522,28 @@ class _CategoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final share = category.sharePercent.toStringAsFixed(1);
     final count = category.count;
+    final percent = share.endsWith('.0')
+        ? share.substring(0, share.length - 2)
+        : tr(share, share.replaceAll('.', ','));
     return Semantics(
       button: true,
-      child: InkWell(
+      child: MeterRow(
         onTap: onTap,
-        child: _StatsRow(
-          icon: categoryIconData(category.icon),
-          color: category.color,
-          title: category.name,
-          subtitle:
-              '${share.endsWith('.0') ? share.substring(0, share.length - 2) : share}%'
-              ' · ${tr('$count ${count == 1 ? 'transaction' : 'transactions'}', '$count transaksi')}',
-          amounts: [formatMoney(category.total, currency)],
+        leading: ApiBubble(categoryIconData(category.icon), category.color),
+        title: category.name,
+        value: Text(
+          formatMoney(category.total, currency),
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            fontFeatures: _tabular,
+          ),
         ),
+        bar: QuietBar(
+          part: category.sharePercent / 100,
+          color: apiInk(context, category.color),
+        ),
+        detail:
+            '$percent% · ${tr('$count ${count == 1 ? 'transaction' : 'transactions'}', '$count transaksi')}',
       ),
     );
   }
@@ -590,14 +563,29 @@ class _WalletRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _StatsRow(
-      icon: walletIconData(wallet.icon),
-      color: wallet.color,
-      title: archived ? tr('${wallet.name} (archived)', '${wallet.name} (diarsipkan)') : wallet.name,
-      amounts: [
-        tr('In ${formatMoney(wallet.income, currency)}', 'Masuk ${formatMoney(wallet.income, currency)}'),
-        tr('Out ${formatMoney(wallet.expense, currency)}', 'Keluar ${formatMoney(wallet.expense, currency)}'),
-      ],
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(fontFeatures: _tabular);
+    final income = formatMoney(wallet.income, currency);
+    final expense = formatMoney(wallet.expense, currency);
+    return AppRow(
+      minHeight: 60,
+      leading: ApiBubble(walletIconData(wallet.icon), wallet.color),
+      title: _walletName(wallet.name, archived),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final text in [
+            tr('In $income', 'Masuk $income'),
+            tr('Out $expense', 'Keluar $expense'),
+          ])
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(text, style: style),
+            ),
+        ],
+      ),
     );
   }
 }
