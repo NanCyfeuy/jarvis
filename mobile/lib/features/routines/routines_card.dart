@@ -86,6 +86,7 @@ class RoutinesCard extends StatelessWidget {
       title: tr('Routines', 'Rutinitas'),
       trailing: TextButton(
         key: const Key('home_routines_new_btn'),
+        style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
         onPressed: isSubmitting ? null : () => _openForm(context),
         child: Text(tr('+ New', 'Tambah')),
       ),

@@ -196,6 +196,10 @@ class AmountFormatter extends TextInputFormatter {
         after--;
       }
     }
+    // Never right behind a separator, where the delete key would do nothing.
+    if (offset > 0 && text.toString()[offset - 1] == separator) {
+      offset--;
+    }
     return TextEditingValue(
       text: text.toString(),
       selection: TextSelection.collapsed(offset: offset),

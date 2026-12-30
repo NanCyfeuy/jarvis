@@ -300,6 +300,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
             title: tr('Savings goals', 'Target tabungan'),
             trailing: TextButton(
               key: const Key('home_goals_open'),
+              style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
               onPressed: () => open(FinanceEntryPoint.goals),
               child: Text(tr('Manage', 'Atur')),
             ),

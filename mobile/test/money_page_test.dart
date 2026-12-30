@@ -298,6 +298,8 @@ void main() {
     expect(type('1500', currency: 'USD').text, '1500');
     // The cursor stays before the same digits.
     expect(type('1234567', cursor: 3).selection.end, 4);
+    // Behind a deleted separator the next delete takes a digit.
+    expect(type('1500', cursor: 1).selection.end, 1);
 
     _useIndonesian();
     expect(type('1500000').text, '1.500.000');

@@ -94,6 +94,7 @@ class _SummaryViewState extends State<SummaryView> {
           title: tr('Budgets', 'Anggaran'),
           trailing: TextButton(
             key: const Key('summary_budgets'),
+            style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
             onPressed: widget.onOpenBudgets,
             child: Text(tr('Manage', 'Kelola')),
           ),
@@ -126,6 +127,7 @@ class _SummaryViewState extends State<SummaryView> {
           title: tr('Newest', 'Terbaru'),
           trailing: TextButton(
             key: const Key('summary_all'),
+            style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
             onPressed: widget.onOpenTransactions,
             child: Text(tr('See all', 'Lihat semua')),
           ),
