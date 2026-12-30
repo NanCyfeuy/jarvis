@@ -23,6 +23,7 @@ import 'permissions_page.dart';
 import 'profile_controller.dart';
 import 'profile_sheet.dart';
 import 'settings_page.dart';
+import 'shortcut_sheet.dart';
 import 'suggestions_page.dart';
 import 'time_zone_page.dart';
 
@@ -354,6 +355,14 @@ class SettingsScreen extends StatelessWidget {
                   icon: LucideIcons.calendarCheck,
                   label: tr('Your week', 'Minggu Anda'),
                   onTap: onOpenWeek,
+                ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ValueRow(
+                  key: const Key('settings_shortcut'),
+                  icon: LucideIcons.squareArrowOutUpRight,
+                  label: tr('Shortcut on home screen', 'Pintasan layar utama'),
+                  onTap: () =>
+                      showProfileSheet(context, (_) => const ShortcutSheet()),
                 ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ValueRow(

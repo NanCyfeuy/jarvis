@@ -15,6 +15,7 @@ All notable changes to JARVIS are documented in this file.
 - **Grades:** the letters of each semester and the average weighted by credits. Earlier semesters need only their average and credits. A target says which average the next credits need, and says so when it cannot be reached. A course that is taken again counts once, with its best letter. The simulation of a course tells which score its open parts need for each letter. The letters, their points and their lowest scores can be changed to those of the university under *Grade scale*.
 - JARVIS can say how long was studied and what the grades are, start a focus session, and store a grade after approval (`get_study_time`, `list_grades`, `start_focus`, `set_grade`).
 - **Server:** migration `0014` adds focus sessions and grades.
+- **Shortcut with its own name:** a button on the home screen that opens the app under any name, from Settings (Android 8 and later, where the home screen takes shortcuts).
 - **Display size:** small, medium, large or very large, in Settings. It changes everything at once: text, icons, spaces and buttons.
 - **Calendar by month:** the schedule opens as a month, with a dot for each class, event and task deadline, and the schedule of the touched day below. The list of seven days stays as a second view.
 - **Face:** the sign on the first screens is one of four, in Settings: the winking J, the same at night, a smile without a letter, and a bow tie. The face and the colour are part of the backup.

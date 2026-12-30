@@ -34,6 +34,7 @@ class AppActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        HomeShortcut.listen(this, flutterEngine.dartExecutor.binaryMessenger)
         quickVoice = QuickVoice(this, flutterEngine.dartExecutor.binaryMessenger)
         backupFolder = BackupFolder(this, flutterEngine.dartExecutor.binaryMessenger)
         homeWidgets =

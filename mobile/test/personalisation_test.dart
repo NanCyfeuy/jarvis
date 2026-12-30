@@ -80,6 +80,10 @@ void main() {
       'Tahan ikon JARVIS',
       'Allow the microphone for JARVIS in the phone settings',
       'JARVIS did not start',
+      // What Android itself calls the app.
+      'JARVIS. If nothing appears, allow shortcuts for JARVIS',
+      'yang pertama tetap bernama JARVIS',
+      'izinkan pintasan untuk JARVIS',
     ];
     final found = <String>[];
     for (final file in Directory('lib').listSync(recursive: true)) {
