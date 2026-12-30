@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/background/proactive_sync_service.dart';
 import 'package:jarvis_mobile/core/models/class_item.dart';
 import 'package:jarvis_mobile/core/models/domain_models.dart';
+import 'package:jarvis_mobile/core/models/focus_models.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/notifications/routine_alerts.dart';
@@ -248,6 +249,41 @@ void main() {
         pending.values.single['matchDateTimeComponents'],
         DateTimeComponents.dayOfWeekAndTime.index,
       );
+    });
+
+    test('of a focus session ring exactly once at its end', () async {
+      final service = LocalReminderNotificationService();
+      final now = DateTime.now();
+      final end = now.add(const Duration(minutes: 25));
+      await service.setRoutineAlerts(plan([_routine('b')]));
+      await service.setFocusAlerts(
+        planFocusAlert(
+          FocusSession(
+            id: 'f1',
+            isBreak: false,
+            round: 1,
+            plannedMinutes: 25,
+            minutes: 25,
+            endsAt: end,
+          ),
+          const FocusStep(isBreak: true, round: 1, minutes: 5),
+          end,
+          now,
+        ),
+      );
+      Map<Object?, Object?> focus() => pending.values.singleWhere(
+        (alarm) => alarm['payload'] == 'focus:f1',
+      );
+      expect(focus()['matchDateTimeComponents'], isNull);
+      expect(
+        (focus()['platformSpecifics']! as Map)['scheduleMode'],
+        AndroidScheduleMode.alarmClock.name,
+      );
+      await service.syncReminders(const []);
+      await service.setHabitAlerts(const []);
+      expect(focus(), isNotEmpty, reason: 'only the session replaces it');
+      await service.setFocusAlerts(const []);
+      expect(pending.values.single['payload'], 'routine:b');
     });
 
     test('need the permission', () async {

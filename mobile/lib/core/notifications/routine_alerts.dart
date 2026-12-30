@@ -3,6 +3,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../l10n.dart';
 import '../models/class_item.dart';
 import '../models/domain_models.dart';
+import '../models/focus_models.dart';
 import '../models/habit_item.dart';
 import '../models/workout_models.dart';
 
@@ -20,6 +21,9 @@ const String kWorkoutAlertPayloadPrefix = 'workout:';
 
 /// Marks the alarm for the summary of the week.
 const String kWeeklyAlertPayloadPrefix = 'week:';
+
+/// Marks the alarm for the end of a focus session or a break.
+const String kFocusAlertPayloadPrefix = 'focus:';
 
 /// Most alarms for classes with a last day. Each of their weeks has its own.
 const int kMaxDatedClassAlerts = 60;
@@ -105,6 +109,40 @@ List<RepeatingAlert> planRoutineAlerts(
     );
   }
   return alerts;
+}
+
+/// The alarm for the end of [session], which is at [endsAt] on this phone. None
+/// while it does not run.
+List<RepeatingAlert> planFocusAlert(
+  FocusSession? session,
+  FocusStep next,
+  DateTime endsAt,
+  DateTime now,
+) {
+  if (session == null || session.pausedAt != null || !endsAt.isAfter(now)) {
+    return const <RepeatingAlert>[];
+  }
+  final isBreak = session.isBreak;
+  return [
+    RepeatingAlert(
+      payload: '$kFocusAlertPayloadPrefix${session.id}',
+      name: isBreak
+          ? tr('The break is over', 'Istirahat selesai')
+          : tr('Focus session done', 'Sesi fokus selesai'),
+      body: next.isBreak
+          ? tr(
+              'Take a break of ${next.minutes} minutes.',
+              'Istirahat dulu ${next.minutes} menit.',
+            )
+          : tr(
+              'Session ${next.round} can start.',
+              'Sesi ${next.round} bisa dimulai.',
+            ),
+      weekday: null,
+      firstTime: tz.TZDateTime.from(endsAt, tz.UTC),
+      repeats: false,
+    ),
+  ];
 }
 
 /// The alarms for the habits with a reminder. One that is done today rings

@@ -28,7 +28,7 @@ class TodayPage extends StatefulWidget {
   final ValueChanged<String>? onAsk;
   final VoidCallback? onSpeak;
 
-  /// Gets `settings`, `ai`, `calendar`, `todos`, `habits`, `week` or the id of a task.
+  /// Gets `features`, `settings`, `ai`, `calendar`, `todos`, `habits`, `week` or the id of a task.
   final ValueChanged<String>? onOpen;
   final DateTime Function()? clock;
 
@@ -97,6 +97,7 @@ class _TodayPageState extends State<TodayPage> {
       },
       onAsk: (text) => widget.onAsk?.call(text),
       onSpeak: () => widget.onSpeak?.call(),
+      onOpenFeatures: () => _open('features'),
       onOpenSettings: () => _open('settings'),
       onOpenAiSettings: () => _open('ai'),
       onOpenCalendar: () => _open('calendar'),

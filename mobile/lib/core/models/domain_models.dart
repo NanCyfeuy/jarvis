@@ -359,6 +359,14 @@ class ActionProposalItem {
   CreatedItem? get createdItem => CreatedItem.fromResult(actionType, result);
 
   String get displayTitle {
+    final course = payload['course']?.toString().trim() ?? '';
+    if (actionType == 'set_grade' && course.isNotEmpty) {
+      final letter = payload['letter'];
+      return tr('Grade $letter for $course', 'Nilai $letter untuk $course');
+    }
+    if (actionType == 'start_focus' && course.isNotEmpty) {
+      return tr('Focus on $course', 'Fokus $course');
+    }
     final projectTitle = payload['project_title']?.toString().trim();
     if (projectTitle != null && projectTitle.isNotEmpty) {
       return projectTitle;
