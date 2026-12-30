@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colours of the widgets on the home screen, as in theme.dart. -->
+<resources>
+    <color name="widget_surface">#FF1B1E27</color>
+    <color name="widget_text">#FFE8EAF0</color>
+    <color name="widget_text_secondary">#FFA7AEBF</color>
+    <color name="widget_ring">#FF7F879A</color>
+</resources>

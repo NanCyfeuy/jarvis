@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_voice">Suara cepat</string>
+    <string name="quick_voice_long">Bicara dengan JARVIS</string>
+    <string name="widget_today">Hari ini</string>
+    <string name="widget_today_about">Kuliah berikutnya, tugas terdekat, dan olahraga hari ini</string>
+    <string name="widget_next_class">Kuliah berikutnya</string>
+    <string name="widget_next_class_about">Mata kuliah, jam, dan ruang</string>
+    <string name="widget_todo">To-do</string>
+    <string name="widget_todo_about">Selesaikan hal kecil tanpa membuka aplikasi</string>
+    <string name="widget_empty">Buka JARVIS untuk mengisi widget ini</string>
+    <string name="widget_sample_day">Rabu, 10 Februari</string>
+    <string name="widget_sample_class">Statistika</string>
+    <string name="widget_sample_time">08.00</string>
+    <string name="widget_sample_place">Ruang 301</string>
+    <string name="widget_sample_todo">Beli susu</string>
+    <string name="widget_sample_todo_2">Kembalikan buku</string>
+</resources>

@@ -35,6 +35,7 @@ class WorkoutsController extends ChangeNotifier {
   int _sessionCount = 0;
   String _timezone = 'UTC';
   bool _hasLoaded = false;
+  bool _isKnown = false;
   bool _isLoading = false;
   bool _isSaving = false;
   String? _errorMessage;
@@ -58,6 +59,9 @@ class WorkoutsController extends ChangeNotifier {
   List<WorkoutSession> get sessions => _sessions;
   bool get hasOlderSessions => _sessions.length < _sessionCount;
   bool get hasLoaded => _hasLoaded;
+
+  /// Whether the server sent the workouts once.
+  bool get isKnown => _isKnown;
   bool get isLoading => _isLoading;
   bool get isSaving => _isSaving;
 
@@ -170,6 +174,7 @@ class WorkoutsController extends ChangeNotifier {
       _sessionCount = total is int ? total : _sessions.length;
       _timezone = '${(workouts as Map)['timezone'] ?? _timezone}';
       _errorMessage = null;
+      _isKnown = true;
       await _setAlerts();
     } catch (error) {
       if (loadNumber == _latestLoad) {

@@ -7,6 +7,7 @@ import '../../core/background/proactive_sync_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/l10n.dart';
 import '../../core/device/device_time_zone.dart';
+import '../../core/device/home_widgets.dart';
 import '../../core/network/api_models.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/jarvis_api_client.dart';
@@ -16,6 +17,7 @@ import '../../core/on_device/on_device_server.dart';
 import '../../core/storage/token_storage.dart';
 import '../../core/theme.dart';
 import '../backup/auto_backup.dart';
+import '../home_widgets/home_widget_snapshot.dart';
 
 enum AuthPhase { checking, unauthenticated, authenticated }
 
@@ -32,6 +34,7 @@ class AuthController extends ChangeNotifier {
     Future<String?> Function() deviceTimeZone = readDeviceTimeZone,
     OnDeviceServer? onDeviceServer,
     AutoBackup? autoBackup,
+    this.homeWidgets = const DeviceHomeWidgets(),
   }) : autoBackup =
            autoBackup ?? AutoBackup(apiClient: apiClient, storage: storage),
        _apiClient = apiClient,
@@ -55,6 +58,7 @@ class AuthController extends ChangeNotifier {
   final String _defaultServerUrl;
   final Future<String?> Function() _deviceTimeZone;
   final OnDeviceServer _onDeviceServer;
+  final HomeWidgets homeWidgets;
 
   JarvisApiClient get apiClient => _apiClient;
   ReminderNotificationScheduler get notificationScheduler =>
@@ -242,8 +246,13 @@ class AuthController extends ChangeNotifier {
     _currentUser = null;
     _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
+    await _clearHomeWidgets();
     _safeNotify();
   }
+
+  /// Nothing of the user stays on the home screen.
+  Future<void> _clearHomeWidgets() =>
+      homeWidgets.reset(emptyHomeWidgetSnapshot());
 
   /// Shows the choice between this phone and a server again.
   void chooseServerAgain() {
@@ -291,6 +300,7 @@ class AuthController extends ChangeNotifier {
       await planNextBackup();
       // They belong to the data that goes away.
       await _notificationScheduler.cancelAllReminders();
+      await _clearHomeWidgets();
     } catch (_) {}
     await restartApp();
   }
@@ -770,5 +780,6 @@ class AuthController extends ChangeNotifier {
     _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
     _authError = null;
+    await _clearHomeWidgets();
   }
 }

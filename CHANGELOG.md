@@ -24,6 +24,7 @@ All notable changes to JARVIS are documented in this file.
 - **Classes API:** `/api/v1/classes`, `/api/v1/semesters`, and the read-only assistant tool `list_classes`.
 - **Connecting an AI service in two steps:** choose Google, OpenAI, Anthropic or OpenRouter, paste a key, and JARVIS fills in the address and a model, tries the key with one small request and stores it. A wrong key, a used-up quota, a model that is not offered and a missing connection are told apart. The model, the key and the service can be changed later; every other setting stays available, also for a server of your own.
 - **LLM test API:** `POST /api/v1/llm-configs/{slot}/test` accepts a configuration in its body and tries it without storing it, sends at most one request, and names the kind of failure in `reason`.
+- **Widgets for the home screen:** *Today* (date, next class, nearest task, workout of the day, and a microphone that starts quick voice), *Next class*, and *To-do* with circles that can be ticked there. They stay right for 14 days without opening the app. A tick is stored on the phone and sent when the app runs.
 
 ### Changed
 - **Tasks:** three states in one touch of the circle, coloured courses, and groups by deadline, with the tasks without a deadline last.

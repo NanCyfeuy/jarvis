@@ -2,4 +2,18 @@
 <resources>
     <string name="quick_voice">Quick voice</string>
     <string name="quick_voice_long">Talk to JARVIS</string>
+    <!-- The launcher shows these; the texts in a widget come from the app. -->
+    <string name="widget_today">Today</string>
+    <string name="widget_today_about">Next class, nearest task and workout of the day</string>
+    <string name="widget_next_class">Next class</string>
+    <string name="widget_next_class_about">Course, time and place</string>
+    <string name="widget_todo">To-do</string>
+    <string name="widget_todo_about">Finish small things without opening the app</string>
+    <string name="widget_empty">Open JARVIS to fill this widget</string>
+    <string name="widget_sample_day">Wednesday, 10 February</string>
+    <string name="widget_sample_class">Statistics</string>
+    <string name="widget_sample_time">08:00</string>
+    <string name="widget_sample_place">Room 301</string>
+    <string name="widget_sample_todo">Buy milk</string>
+    <string name="widget_sample_todo_2">Return the book</string>
 </resources>

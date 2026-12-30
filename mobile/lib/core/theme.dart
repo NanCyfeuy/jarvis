@@ -326,14 +326,20 @@ enum JarvisHue {
   final Color _dark;
 
   Color foreground(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? _dark : _light;
+      foregroundIn(Theme.of(context).brightness);
 
   /// The tint behind an icon or a label in this colour, on a card.
-  Color background(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Color background(BuildContext context) =>
+      backgroundIn(Theme.of(context).brightness);
+
+  Color foregroundIn(Brightness brightness) =>
+      brightness == Brightness.dark ? _dark : _light;
+
+  Color backgroundIn(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
     return Color.lerp(
-      context.jarvis.bgSurface,
-      foreground(context),
+      (isDark ? JarvisTokens.dark : JarvisTokens.light).bgSurface,
+      foregroundIn(brightness),
       isDark ? 0.2 : 0.13,
     )!;
   }

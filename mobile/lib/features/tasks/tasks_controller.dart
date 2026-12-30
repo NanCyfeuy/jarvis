@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/device/home_widgets.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
@@ -19,8 +20,10 @@ class TasksController extends ChangeNotifier {
     ReminderNotificationScheduler? notificationScheduler,
     VoidCallback? onWorkspaceMutated,
     List<String> Function()? classCourses,
+    HomeWidgets homeWidgets = const DeviceHomeWidgets(),
   }) : _apiClient = apiClient,
        _classCourses = classCourses,
+       _homeWidgets = homeWidgets,
        _notificationScheduler =
            notificationScheduler ?? LocalReminderNotificationService(),
        _onWorkspaceMutated = onWorkspaceMutated;
@@ -29,7 +32,9 @@ class TasksController extends ChangeNotifier {
   final ReminderNotificationScheduler _notificationScheduler;
   final VoidCallback? _onWorkspaceMutated;
   final List<String> Function()? _classCourses;
+  final HomeWidgets _homeWidgets;
   Future<bool>? _applyingActions;
+  Future<bool>? _applyingTicks;
 
   TasksTab _tab = TasksTab.tasks;
   TaskFilters? _filters;
@@ -37,6 +42,7 @@ class TasksController extends ChangeNotifier {
   List<ReminderItem> _reminders = const <ReminderItem>[];
   bool _isLoading = false;
   bool _hasLoaded = false;
+  bool _isKnown = false;
   bool _isSubmitting = false;
   String? _errorMessage;
   final Set<String> _busyTaskIds = <String>{};
@@ -110,6 +116,9 @@ class TasksController extends ChangeNotifier {
         finished != null &&
         dayOf(finished) == dayOf(DateTime.now());
   }
+
+  /// The to-dos of now, the newest first.
+  List<TaskItem> get openTodos => todosOf('todo').where(isOpen).toList();
 
   /// To-dos of [kind], open ones first, with those finished today.
   List<TaskItem> todosOf(String kind) {
@@ -196,6 +205,9 @@ class TasksController extends ChangeNotifier {
       upcomingRemindersCount > 0;
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
+
+  /// Whether the server sent the tasks once.
+  bool get isKnown => _isKnown;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
   Set<String> get busyTaskIds => Set<String>.unmodifiable(_busyTaskIds);
@@ -335,6 +347,33 @@ class TasksController extends ChangeNotifier {
         _apiClient,
       ).whenComplete(() => _applyingActions = null);
 
+  /// Finishes the to-dos the user ticked on the home screen. Returns whether
+  /// any task changed. What fails is tried again on the next load.
+  Future<bool> _applyTicks() => _applyingTicks ??= () async {
+    var changed = false;
+    for (final id in await _homeWidgets.readTicks()) {
+      try {
+        final before = await fetchTask(id);
+        final path = '/api/v1/tasks/$id';
+        if (isOpen(before)) {
+          await _apiClient.patchJson(path, body: const {'status': 'done'});
+          changed = true;
+        }
+        if (!await _homeWidgets.takeTick(id) && isOpen(before)) {
+          // The user took the tick back in the meantime.
+          await _apiClient.patchJson(path, body: {'status': before.status});
+        }
+      } on ApiException catch (error) {
+        if (error.statusCode == 404) {
+          await _homeWidgets.takeTick(id);
+        }
+      } catch (error) {
+        debugPrint('Unable to finish a ticked to-do: $error');
+      }
+    }
+    return changed;
+  }().whenComplete(() => _applyingTicks = null);
+
   Future<void> refreshNotificationSync() async {
     if (_disposed || !_hasLoaded) {
       return;
@@ -378,6 +417,7 @@ class TasksController extends ChangeNotifier {
         await _apiClient.storage.readTaskFilters(),
       );
       final finishedReminders = await _applyReminderActions();
+      final finishedTodos = await _applyTicks();
       final results = await Future.wait<dynamic>([
         _apiClient.getJson(
           '/api/v1/tasks',
@@ -398,7 +438,8 @@ class TasksController extends ChangeNotifier {
         return;
       }
       _errorMessage = null;
-      if (finishedReminders) {
+      _isKnown = true;
+      if (finishedReminders || finishedTodos) {
         _onWorkspaceMutated?.call();
       }
     } on ApiException catch (e) {
@@ -489,6 +530,10 @@ class TasksController extends ChangeNotifier {
         return null;
       }
       final updated = TaskItem.fromJson(decoded);
+      if (changes.containsKey('status')) {
+        // An older tick must not change it again.
+        await _homeWidgets.takeTick(taskId);
+      }
       final wasDone = taskById(taskId)?.isDone;
       _tasks = _tasks
           .map((item) => item.id == taskId ? updated : item)
