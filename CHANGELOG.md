@@ -38,6 +38,7 @@ All notable changes to JARVIS are documented in this file.
 - **New look:** neutral colours with one blue, a bundled typeface (Geist), larger figures and headings, and lists without boxes, in light and dark. The button that adds something leaves while a list is scrolled down.
 - Today opens with one sentence about the day, and the field to ask JARVIS is at the bottom of the page.
 - Deleting a conversation asks first.
+- The back button of the phone leads to Today first, and leaves the app from there.
 - The first screen, the menu and the tabs stay readable with the largest text of the phone.
 - **Today** replaces Home: ask or speak to JARVIS, what waits for permission, the schedule, the nearest tasks, to-dos and habits.
 - **Menu:** Today, Tasks, JARVIS, Habits and Money. Settings open from the round button on Today; the daily summary, the money of the month and the routines are found there under *Summary and routines*.

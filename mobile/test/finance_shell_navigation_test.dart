@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -146,6 +147,41 @@ void main() {
     await tester.showKeyboard(field);
     await tap(tester, menuEntry('Tasks'));
     expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('back leads to the start page first, then out of the app', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    int selected() =>
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    var left = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        left += call.method == 'SystemNavigator.pop' ? 1 : 0;
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    for (final page in ['Tasks', 'JARVIS', 'Habits', 'Money']) {
+      await tap(tester, menuEntry(page));
+      expect(selected(), isNot(0));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(selected(), 0, reason: page);
+    }
+    expect(left, 0);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(left, 1);
   });
 
   testWidgets('the icon buttons of the chat field have a name', (tester) async {

@@ -548,9 +548,8 @@ class _TodayScreenState extends State<TodayScreen> {
       children: [
         LayoutBuilder(
           builder: (context, box) {
-            final width = habits.length <= 4
-                ? box.maxWidth / habits.length
-                : box.maxWidth / 4.4;
+            // Few habits start at the left edge, like everything above them.
+            final width = box.maxWidth / (habits.length <= 4 ? 4 : 4.4);
             return SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
