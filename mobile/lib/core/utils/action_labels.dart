@@ -60,6 +60,17 @@ String actionName(String action) => switch (action) {
     'Mark a subscription as used',
     'Menandai langganan masih dipakai',
   ),
+  'log_water' => tr('Record glasses of water', 'Mencatat air minum'),
+  'log_sleep' => tr('Record sleep', 'Mencatat tidur'),
+  'log_weight' => tr('Record weight', 'Mencatat berat badan'),
+  'delete_health_entry' => tr(
+    'Delete a night or a weight',
+    'Menghapus catatan tidur atau berat',
+  ),
+  'update_health_settings' => tr(
+    'Change the goals of the health log',
+    'Mengubah target kesehatan',
+  ),
   'write_journal' => tr('Write in the journal', 'Menulis jurnal'),
   'delete_journal' => tr(
     'Delete a day of the journal',

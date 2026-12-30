@@ -51,6 +51,9 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "create_subscription": 4,
     "mark_subscription": 4,
     "write_journal": 4,
+    "log_water": 4,
+    "log_sleep": 4,
+    "log_weight": 4,
 }
 
 

@@ -83,6 +83,12 @@ from app.services.focus import remove_session, start_focus
 from app.services.gmail import execute_create_email_draft, execute_send_email
 from app.services.grade import check_letter, restore_grade, set_grade
 from app.services.habit import find_habit, set_habit_day, today_for
+from app.services.health_tools import (
+    HEALTH_WRITE_TOOLS,
+    UNDO_HEALTH,
+    run_health_action,
+    undo_health_action,
+)
 from app.services.journal_tools import WRITE_JOURNAL, run_write_journal, undo_write_journal
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
@@ -133,6 +139,9 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "create_subscription": "low",
     "mark_subscription": "low",
     "write_journal": "low",
+    "log_water": "low",
+    "log_sleep": "low",
+    "log_weight": "low",
 }
 
 
@@ -264,6 +273,8 @@ def _infer_target_type(action_type: str) -> str:
         return "subscription"
     if action_type == WRITE_JOURNAL:
         return "journal"
+    if action_type in HEALTH_WRITE_TOOLS:
+        return "health"
     if "recurring" in action_type:
         return "finance_recurring_transaction"
     if "transaction" in action_type:
@@ -334,6 +345,8 @@ async def _execute_action_inner(
         return await run_subscription_action(db, user_id, action_type, payload)
     if action_type == WRITE_JOURNAL:
         return await run_write_journal(db, user_id, payload)
+    if action_type in HEALTH_WRITE_TOOLS:
+        return await run_health_action(db, user_id, action_type, payload)
 
     if action_type == "create_task":
         req = TaskCreate.model_validate(payload)
@@ -840,6 +853,8 @@ async def _perform_undo(
         return await undo_subscription_action(db, user_id, undo_payload)
     if undo_action == "restore_journal":
         return await undo_write_journal(db, user_id, undo_payload)
+    if undo_action == UNDO_HEALTH:
+        return await undo_health_action(db, user_id, undo_payload)
 
     if undo_action == "delete_task":
         task_id = undo_payload.get("task_id")

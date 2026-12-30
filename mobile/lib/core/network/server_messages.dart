@@ -72,6 +72,8 @@ const _indonesian = <String, String>{
   'INTERNAL_ERROR': 'Terjadi kesalahan di JARVIS. Coba lagi.',
   'INVALID_AMOUNT': 'Jumlah uang belum benar.',
   'INVALID_CREDENTIALS': 'Nama atau kata sandi salah.',
+  'SLEEP_WITHOUT_LENGTH': 'Jam tidur dan bangunnya sama.',
+  'TOO_MANY_GLASSES': 'Sehari memuat 0 sampai 99 gelas.',
   'INVALID_CURRENT_PASSWORD': 'Kata sandi saat ini salah.',
   'INVALID_DATE_RANGE': 'Rentang tanggal belum benar.',
   'INVALID_ICS_URL': 'Tautan kalender ini tidak bisa dipakai.',

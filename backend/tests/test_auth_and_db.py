@@ -55,6 +55,10 @@ EXPECTED_CORE_TABLES = {
     "debts",
     "debt_payments",
     "journal_entries",
+    "sleep_entries",
+    "water_days",
+    "weight_entries",
+    "health_settings",
 }
 
 

@@ -48,6 +48,23 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
       );
     case 'delete_debt':
       return tr('Delete the debt of $person', 'Hapus utang $person');
+    case 'log_water':
+      final glasses = (payload['glasses'] as num?)?.toInt() ?? 1;
+      return tr(
+        '$glasses ${glasses == 1 ? 'glass' : 'glasses'} of water',
+        '$glasses gelas air',
+      );
+    case 'log_sleep':
+      return tr(
+        'Asleep ${_text(payload['start'])} – ${_text(payload['end'])}',
+        'Tidur ${_text(payload['start'])} – ${_text(payload['end'])}'
+            .replaceAll(':', '.'),
+      );
+    case 'log_weight':
+      return tr(
+        'Weight ${_text(payload['kg'])} kg',
+        'Berat ${_text(payload['kg']).replaceFirst('.', ',')} kg',
+      );
     case 'write_journal':
       final day = _day(payload['day']);
       return day.isEmpty
@@ -95,6 +112,7 @@ String? featureActionDetail(String actionType, Map<String, dynamic> payload) {
         tr('promised for $day', 'janji $day'),
       if (wallet.isNotEmpty) tr('recorded in $wallet', 'dicatat di $wallet'),
     ],
+    'log_sleep' || 'log_weight' => [_day(payload['day'])],
     'write_journal' => [
       if (payload['mood'] case final int mood) moodLabel(mood),
       _text(payload['text']),

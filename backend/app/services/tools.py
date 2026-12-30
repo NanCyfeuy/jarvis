@@ -28,6 +28,7 @@ from app.services.gmail import (
 )
 from app.services.grade import get_grades
 from app.services.habit import list_habits
+from app.services.health_tools import HEALTH_TOOLS, HEALTH_WRITE_TOOLS, read_health
 from app.services.journal_tools import (
     JOURNAL_TOOLS,
     READ_JOURNAL,
@@ -1119,6 +1120,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     *DEBT_TOOLS,
     *SUBSCRIPTION_TOOLS,
     *JOURNAL_TOOLS,
+    *HEALTH_TOOLS,
 ]
 
 
@@ -1152,6 +1154,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         *DEBT_WRITE_TOOLS,
         *SUBSCRIPTION_WRITE_TOOLS,
         WRITE_JOURNAL,
+        *HEALTH_WRITE_TOOLS,
     }
 )
 
@@ -1337,6 +1340,16 @@ async def dispatch_tool_call(
                 state="failed",
                 summary=message,
                 output={"error": message},
+                proposal=None,
+            )
+
+        elif tool_name == "get_health":
+            health = await read_health(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary="Read sleep, water and weight",
+                output=health,
                 proposal=None,
             )
 

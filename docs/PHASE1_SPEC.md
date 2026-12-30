@@ -155,7 +155,12 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/subscriptions/adopt` | Turns the recurring expense `recurring_id` into a subscription. |
 | `GET` | `/api/v1/journal?month=YYYY-MM` | The days of a month that have an entry (`mood`, `has_text`), `good_days` (a mood of 4 or 5) and `workouts_help`. That is true when, in the last 90 days, there are at least 10 days with a workout and 10 without, and the share of good days is at least 20 points higher with one. |
 | `GET` / `PATCH` / `DELETE` | `/api/v1/journal/{day}` | Reads a day with `habits_done` and `tasks_done`, changes its `mood`, its `text` or both, or deletes its entry. A day to come answers `400 DATE_IN_FUTURE`. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts, subscriptions, habits and days of the journal that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/health-log` | The nights of the last 30 days, the water of today with its `goal`, the weights of the last 365 days, `weight_target`, and `weight_change`: the latest weight against the one closest to 30 days before it, from 15 to 45 days, or `null`. |
+| `POST` | `/api/v1/health-log/water` | Adds `change` glasses (1, or below zero to take some off) to `day` (today). A day holds 0 to 99, otherwise `400 TOO_MANY_GLASSES`. |
+| `PUT` / `DELETE` | `/api/v1/health-log/sleep/{day}` | Writes the night that ended on this day with `start` and `end` as `HH:MM`, or deletes it. Equal times answer `400 SLEEP_WITHOUT_LENGTH`. |
+| `PUT` / `DELETE` | `/api/v1/health-log/weight/{day}` | Writes `kg` (20 to 500) for this day, or deletes it. |
+| `PATCH` | `/api/v1/health-log/settings` | Sets `water_goal` (1 to 30) or `weight_target`, which `null` takes away. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts, subscriptions, habits and days of the journal that hold every word of `q`, whatever its case. In `health` it finds the latest night, water and weight by their names. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
@@ -264,6 +269,10 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `mark_subscription` | Level 4 (Undo) | `subscription_id`, `action` (`paid`, `skipped`, `used`, `paused`, `resumed`) | Marks the next date, the use or a pause. |
 | `read_journal` | Level 0 | `start?`, `end?` | Returns moods and texts of at most 31 days. Offered and carried out only when one of the last three messages of the user speaks about the journal or the mood. |
 | `write_journal` | Level 4 (Undo) | `day?`, `mood?`, `text?` | Sets the mood and adds the text below what is there, without returning that. |
+| `get_health` | Level 0 | none | Returns two weeks of sleep, the water of today and the last ten weights, with the target of the user. The model is told to add no judgment, advice or target. |
+| `log_water` | Level 4 (Undo) | `glasses?` | Adds glasses to today. |
+| `log_sleep` | Level 4 (Undo) | `start`, `end`, `day?` | Writes a night in place of the one that is there. |
+| `log_weight` | Level 4 (Undo) | `kg`, `day?` | Writes a weight in place of the one that is there. |
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
 | `delete_memory` | Level 3 (Approve) | `memory_id`, `reason` | Creates `pending` proposal. |

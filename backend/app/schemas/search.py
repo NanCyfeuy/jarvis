@@ -4,6 +4,7 @@ from app.schemas.class_schedule import ClassOut
 from app.schemas.debt import DebtOut
 from app.schemas.finance import TransactionOut
 from app.schemas.grade import Letter
+from app.schemas.health import HealthHit
 from app.schemas.journal import JournalHit
 from app.schemas.note import NoteSummary
 from app.schemas.subscription import SubscriptionOut
@@ -45,3 +46,4 @@ class SearchResponse(BaseModel):
     debts: SearchGroup[DebtOut]
     subscriptions: SearchGroup[SubscriptionOut]
     journal: SearchGroup[JournalHit]
+    health: SearchGroup[HealthHit]

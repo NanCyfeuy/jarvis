@@ -45,6 +45,9 @@ import 'app_ui.dart';
     'record_debt_payment' ||
     'split_bill' => (icon: LucideIcons.handCoins, hue: JarvisHue.orange),
     'write_journal' => (icon: LucideIcons.bookHeart, hue: JarvisHue.orange),
+    'log_water' => (icon: LucideIcons.droplet, hue: JarvisHue.cyan),
+    'log_sleep' => (icon: LucideIcons.moon, hue: JarvisHue.violet),
+    'log_weight' => (icon: LucideIcons.scale, hue: JarvisHue.green),
     'create_subscription' || 'mark_subscription' => (
       icon: LucideIcons.calendarSync,
       hue: JarvisHue.violet,
@@ -820,6 +823,9 @@ class ExecutedActionStrip extends StatelessWidget {
       'split_bill' => tr('Bill Split', 'Tagihan dibagi'),
       'delete_debt' => tr('Debt Deleted', 'Utang dihapus'),
       'write_journal' => tr('Journal Written', 'Jurnal ditulis'),
+      'log_water' => tr('Water Recorded', 'Air minum dicatat'),
+      'log_sleep' => tr('Sleep Recorded', 'Tidur dicatat'),
+      'log_weight' => tr('Weight Recorded', 'Berat dicatat'),
       'create_subscription' => tr('Subscription Added', 'Langganan ditambah'),
       'mark_subscription' => tr('Subscription Marked', 'Langganan ditandai'),
       'create_calendar_event' => tr('Calendar Event Created', 'Acara dibuat'),

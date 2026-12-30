@@ -17,6 +17,7 @@ from app.models.finance import (
 from app.models.focus import FocusSession, FocusSettings
 from app.models.grade import CourseGrade, EarlierSemester, GradeSettings
 from app.models.habit import Habit, HabitCheck
+from app.models.health import HealthSettings, SleepEntry, WaterDay, WeightEntry
 from app.models.integration import IntegrationConnection
 from app.models.journal import JournalEntry
 from app.models.memory import Memory
@@ -59,6 +60,10 @@ __all__ = [
     "IntegrationConnection",
     "LLMConfig",
     "JournalEntry",
+    "HealthSettings",
+    "SleepEntry",
+    "WaterDay",
+    "WeightEntry",
     "Memory",
     "Message",
     "Note",

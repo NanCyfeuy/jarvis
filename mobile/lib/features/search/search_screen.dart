@@ -17,6 +17,7 @@ import '../../shared/widgets/app_ui.dart';
 import '../classes/class_labels.dart';
 import '../finance/activity_widgets.dart';
 import '../habits/habit_labels.dart';
+import '../health/health_labels.dart';
 import '../../core/utils/moods.dart';
 import '../notes/note_text.dart';
 import '../notes/notes_controller.dart';
@@ -32,6 +33,7 @@ enum SearchKind {
   debts,
   subscriptions,
   journal,
+  health,
   habits;
 
   String get label => switch (this) {
@@ -43,6 +45,7 @@ enum SearchKind {
     debts => tr('Debts', 'Utang'),
     subscriptions => tr('Subscriptions', 'Langganan'),
     journal => tr('Journal', 'Jurnal'),
+    health => tr('Health', 'Kesehatan'),
     habits => tr('Habits', 'Kebiasaan'),
   };
 }
@@ -73,6 +76,7 @@ class SearchScreen extends StatefulWidget {
     required this.onOpenDebt,
     required this.onOpenSubscription,
     required this.onOpenJournal,
+    required this.onOpenHealth,
     required this.onOpenHabit,
     this.kind,
   });
@@ -89,6 +93,7 @@ class SearchScreen extends StatefulWidget {
   final Future<void> Function(String debtId) onOpenDebt;
   final Future<void> Function(String subscriptionId) onOpenSubscription;
   final Future<void> Function(DateTime day) onOpenJournal;
+  final Future<void> Function() onOpenHealth;
   final Future<void> Function(HabitItem habit) onOpenHabit;
 
   /// The only kind that is shown at first. Null shows all.
@@ -347,6 +352,37 @@ class _SearchScreenState extends State<SearchScreen> {
           amount: null,
           open: () => widget.onOpenJournal(day),
         );
+      case SearchKind.health:
+        final value = (json['value'] as num).toDouble();
+        final (icon, hue, title, amount) = switch (json['kind']) {
+          'sleep' => (
+            LucideIcons.moon,
+            JarvisHue.violet,
+            tr('Sleep', 'Tidur'),
+            formatLength(value.round()),
+          ),
+          'water' => (
+            LucideIcons.droplet,
+            JarvisHue.cyan,
+            tr('Water', 'Air minum'),
+            formatGlasses(value.round()),
+          ),
+          _ => (
+            LucideIcons.scale,
+            JarvisHue.green,
+            tr('Weight', 'Berat badan'),
+            '${formatKg(value)} kg',
+          ),
+        };
+        return (
+          id: '${json['kind']}',
+          icon: icon,
+          hue: hue,
+          title: title,
+          subtitle: '$amount · ${formatShortDay(DateTime.parse('${json['day']}'))}',
+          amount: null,
+          open: widget.onOpenHealth,
+        );
       case SearchKind.habits:
         final habit = HabitItem.fromJson(json);
         final icon = habitIconOf(habit.icon);
@@ -463,9 +499,9 @@ class _SearchScreenState extends State<SearchScreen> {
                   )
                 : tr(
                     'Finds tasks, notes, classes, grades, transactions, '
-                        'debts, subscriptions, habits and your journal.',
+                        'debts, subscriptions, habits, health and your journal.',
                     'Menemukan tugas, catatan, jadwal, nilai, transaksi, '
-                        'utang, langganan, kebiasaan, dan jurnal.',
+                        'utang, langganan, kebiasaan, kesehatan, dan jurnal.',
                   ),
           )
         else if (shown.isEmpty)

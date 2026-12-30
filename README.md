@@ -13,7 +13,7 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 - **On-Device Mode:** the Android app can run without a server: all data stays on the phone, it works offline, and an encrypted backup file moves it to another phone. See [On-Device Mode](docs/ON_DEVICE.md).
 ### Core Intelligence & Autonomy
 - **Self-Hostable & Privacy-First:** Single-user default (`ALLOW_SIGNUP=false`) with `user_id`-scoped multi-tenant schema, Argon2 password hashing, JWT access/refresh rotation, and Fernet encryption at rest for API keys and OAuth tokens.
-- **Dual-Mode Database:** Zero-Docker SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose and reversible Alembic migrations (`0001`–`0019`).
+- **Dual-Mode Database:** Zero-Docker SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose and reversible Alembic migrations (`0001`–`0020`).
 - **Multi-Provider BYOK LLM Adapter:** Supports **Google Gemini**, **OpenAI**, **Anthropic**, **OpenRouter**, and local keyless **Ollama** across `smart` and `fast` slots (text, tool calling, reasoning signatures, and multimodal image analysis).
 - **Supervised Autonomy (Levels 0–4):** Low-risk explicit actions execute with one-tap **Undo**; destructive, batch, implicit memory, vision-extracted, and external write actions always require explicit confirmation via inline **Approval Cards** (`Approve` / `Edit` / `Reject`) with immutable **Audit Logs**.
 
@@ -30,10 +30,11 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 ### Personal Digital Control Center
 - **Focus & Grades:** Focus sessions with breaks and study time by course, and grades with the weighted average, a target and a simulation of the final exam.
 - **Habits, Workouts & Classes:** Habits with streaks and quiet reminders, workout plans with the progress of each exercise, a weekly class schedule by semester, and a page that looks back at the week.
-- **Notes & Search:** Notes with lines to tick, photos, a course and a reminder, an AI summary on request, and one search over tasks, notes, classes, grades, transactions, debts, subscriptions, habits and the journal.
+- **Notes & Search:** Notes with lines to tick, photos, a course and a reminder, an AI summary on request, and one search over tasks, notes, classes, grades, transactions, debts, subscriptions, habits, health and the journal.
 - **Debts & Split Bills:** Who owes whom, payments in parts, and bills split evenly or by amounts. The money moves in a wallet only when that is chosen, and never counts as income or spending.
 - **Subscriptions:** Next dates with a reminder, one touch to record a payment, and what they all cost per month and per year.
 - **Journal:** A mood and a text for each day, and the month in colours. The AI provider gets the text only when the user asks about the journal in the chat.
+- **Health:** Nights of sleep, glasses of water with a goal, and weight with a target of one's own, each usable alone and by voice.
 - **Personal Finance:** Decimal-accurate (`Numeric(14, 2)`) expense/income tracking, deterministic auto-categorization, multiple wallets with transfers, custom categories, recurring transactions, statistics and a calendar, CSV export, monthly budgets with Daily Briefing alerts, savings goals, assistant tools, and a Home `Finance Snapshot` card.
 - **Camera & Visual Input:** Snap or pick photos of receipts, notes, or documents (`JPEG`/`PNG`/`WEBP`, magic-byte verified, 5 MiB limit) from Chat or 1-tap `Scan Receipt` on Home to extract `pending` transactions, tasks, reminders, or memories.
 - **User-Defined Routines & Scheduler:** Built-in idempotent presets (*Morning Kickoff*, *Evening Wrap-Up*, *Weekly Review*), custom multi-step pipelines across Tasks/Calendar/Gmail/Finance/Briefing, `dry_run` preview, `auto_execute` trusted automation vs approval gates, and an automatic `asyncio` server-side routine scheduler (`POST /api/v1/routines/run-due`).
@@ -51,7 +52,7 @@ Jarvis/
 │   │   ├── models/           # SQLAlchemy ORM models
 │   │   ├── schemas/          # Pydantic v2 contracts & validators
 │   │   └── services/         # Domain logic, LLM adapter, Autonomy Engine, Routine Scheduler
-│   ├── alembic/              # Reversible schema migrations (0001–0019)
+│   ├── alembic/              # Reversible schema migrations (0001–0020)
 │   ├── scripts/smoke_e2e.py  # Cross-process real HTTP/SSE end-to-end smoke check
 │   └── tests/                # Pytest async test suite, on SQLite and PostgreSQL
 ├── mobile/                   # Flutter Android-first & Web client

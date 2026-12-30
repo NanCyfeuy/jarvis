@@ -22,6 +22,7 @@ from app.schemas.task import TaskOut
 from app.services.class_schedule import list_classes
 from app.services.debt import debts_out
 from app.services.finance import to_transaction_out
+from app.services.health import search_health
 from app.services.note import list_notes
 from app.services.subscription import subscriptions_out
 from app.services.text_search import excerpt, holds_words, split_words, text_holds
@@ -138,6 +139,7 @@ async def search_everything(
         [JournalEntry.day.desc()],
         limit,
     )
+    health = await search_health(db, user_id, words)
     return SearchResponse(
         tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
         notes=SearchGroup(items=notes.items, total=notes.total),
@@ -170,4 +172,5 @@ async def search_everything(
             ],
             total=entry_total,
         ),
+        health=SearchGroup(items=health[:limit], total=len(health)),
     )

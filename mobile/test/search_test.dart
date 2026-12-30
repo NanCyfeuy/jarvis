@@ -84,6 +84,9 @@ void main() {
       'journal': _group([
         {'day': '2026-12-05', 'mood': 4, 'excerpt': 'Anova went well'},
       ]),
+      'health': _group([
+        {'kind': 'weight', 'day': '2026-12-06', 'value': 64.2},
+      ]),
       'habits': _group([habitJson('h', 'Read anova')]),
     };
   });
@@ -102,7 +105,7 @@ void main() {
     WidgetTester tester, {
     SearchKind? kind,
     JarvisApiClient? client,
-    Size size = const Size(390, 1600),
+    Size size = const Size(390, 1800),
     double scale = 1,
   }) async {
     setView(tester, size, scale);
@@ -120,6 +123,7 @@ void main() {
           onOpenDebt: (id) async => opened.add('debt $id'),
           onOpenSubscription: (id) async => opened.add('subscription $id'),
           onOpenJournal: (day) async => opened.add('journal ${day.day}'),
+          onOpenHealth: () async => opened.add('health'),
           onOpenHabit: (item) async => opened.add(item.name),
         ),
       ),
@@ -146,7 +150,7 @@ void main() {
     await type(tester, ' anova ');
     expect(server.reads.single.queryParameters, {'q': 'anova', 'limit': '50'});
     for (final label in [
-      'All 70',
+      'All 71',
       'Tasks 2',
       'Notes 1',
       'Classes 1',
@@ -155,10 +159,12 @@ void main() {
       'Debts 1',
       'Subscriptions 1',
       'Journal 1',
+      'Health 1',
       'Habits 1',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
+    expect(find.text('64.2 kg · 6 Dec'), findsOneWidget);
     expect(find.text('Due 31 Dec'), findsOneWidget);
     // What was found shows also when the title does not have it.
     expect(find.textContaining('about anova'), findsOneWidget);
@@ -194,7 +200,18 @@ void main() {
   testWidgets('opens each result and looks again after it', (tester) async {
     await open(tester);
     await type(tester, 'anova');
-    for (final id in ['t', 'n', 'c', 'g', 'x0', 'd1', 's1', '2026-12-05', 'h']) {
+    for (final id in [
+      't',
+      'n',
+      'c',
+      'g',
+      'x0',
+      'd1',
+      's1',
+      '2026-12-05',
+      'weight',
+      'h',
+    ]) {
       await tap(tester, 'hit_$id');
     }
     expect(opened, [
@@ -206,9 +223,10 @@ void main() {
       'debt d1',
       'subscription s1',
       'journal 5',
+      'health',
       'Read anova',
     ]);
-    expect(server.reads, hasLength(10));
+    expect(server.reads, hasLength(11));
   });
 
   testWidgets('finds nothing, fails and starts again', (tester) async {
