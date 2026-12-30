@@ -9,6 +9,7 @@ import '../../core/config/app_config.dart';
 import '../../core/l10n.dart';
 import '../../core/device/device_time_zone.dart';
 import '../../core/device/home_widgets.dart';
+import '../../core/device/launcher_icon.dart';
 import '../../core/faces.dart';
 import '../../core/look.dart';
 import '../../core/network/api_models.dart';
@@ -39,6 +40,7 @@ class AuthController extends ChangeNotifier {
     OnDeviceServer? onDeviceServer,
     AutoBackup? autoBackup,
     this.homeWidgets = const DeviceHomeWidgets(),
+    this.launcherIcon = const DeviceLauncherIcon(),
   }) : autoBackup =
            autoBackup ?? AutoBackup(apiClient: apiClient, storage: storage),
        _apiClient = apiClient,
@@ -52,6 +54,7 @@ class AuthController extends ChangeNotifier {
        _deviceTimeZone = deviceTimeZone,
        _onDeviceServer = onDeviceServer ?? createOnDeviceServer(storage) {
     _look.addListener(_safeNotify);
+    _look.addListener(_showIcon);
   }
 
   /// Idle unless the data is on this phone.
@@ -65,6 +68,7 @@ class AuthController extends ChangeNotifier {
   final Future<String?> Function() _deviceTimeZone;
   final OnDeviceServer _onDeviceServer;
   final HomeWidgets homeWidgets;
+  final LauncherIcon launcherIcon;
 
   JarvisApiClient get apiClient => _apiClient;
   ReminderNotificationScheduler get notificationScheduler =>
@@ -78,6 +82,7 @@ class AuthController extends ChangeNotifier {
   ThemeMode _themeMode;
   late final Look _look = Look(storage: _storage, apiClient: _apiClient);
   UserPreferences? _usedPreferences;
+  String? _shownIcon;
   DisplaySize _displaySize = DisplaySize.medium;
   String? _serverUrl;
   HealthStatus? _healthStatus;
@@ -170,6 +175,7 @@ class AuthController extends ChangeNotifier {
       _themeMode = ThemeMode.system;
     }
     await _look.load();
+    _showIcon();
     _displaySize =
         DisplaySize.values.asNameMap()[await _storage.readDisplaySize()] ??
         _displaySize;
@@ -536,6 +542,21 @@ class AuthController extends ChangeNotifier {
   void setFace(JarvisFace face) => _look.choose('face', face.name);
 
   void setAccent(JarvisAccent accent) => _look.choose('accent', accent.name);
+
+  /// The face on the home screen of the phone.
+  JarvisFace get icon =>
+      JarvisFace.values.asNameMap()[_look['launcher_icon']] ?? JarvisFace.wink;
+
+  void setIcon(JarvisFace icon) => _look.choose('launcher_icon', icon.name);
+
+  /// Also after a backup or another phone brought the choice.
+  void _showIcon() {
+    final name = _look['launcher_icon'];
+    if (name != null && name != _shownIcon) {
+      _shownIcon = name;
+      unawaited(launcherIcon.choose(name));
+    }
+  }
 
   /// Takes over what the server knows about the name of the assistant and the
   /// look, also on a phone that is new.

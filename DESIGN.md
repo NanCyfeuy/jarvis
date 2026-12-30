@@ -54,7 +54,7 @@ Everything is drawn at one scale that the user chooses: small 0.8, medium 0.88 (
 ## App icon
 A J that is the nose and smile of a winking face: the J in `#2456E6`, the eyes in `#111214`, on `#F4F1EA`. Flat colours, the same in light and dark. Drawn in `ic_launcher_foreground.xml`; `JarvisMark` shows it inside the app.
 
-`JarvisFace` holds the faces: the winking J (default), the same on `#111214` with eyes in `#FF6A3D`, a smile without a letter, and a bow tie on blue. All are drawn on 72 units with round line ends; a new face is one entry there.
+`JarvisFace` holds the faces: the winking J (default), the same on `#111214` with eyes in `#FF6A3D`, a smile without a letter, and a bow tie on blue. All are drawn on 72 units with round line ends; a new face is one entry there. The home screen can show each of them: `ic_launcher*_foreground.xml` hold the same shapes, moved by 18 units, and a test compares them.
 
 Notifications use white line icons, one for each kind.
 

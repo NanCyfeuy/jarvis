@@ -130,6 +130,31 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _chooseIcon(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final icon = await showFaceSheet(
+      context,
+      title: tr('Icon on the home screen', 'Ikon di layar utama'),
+      selected: authController.icon,
+    );
+    if (icon == null || icon == authController.icon) {
+      return;
+    }
+    authController.setIcon(icon);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(
+            'The icon changes when you leave the app. Your phone may put it '
+                'in another place.',
+            'Ikon berganti setelah Anda keluar dari aplikasi. HP bisa '
+                'memindahkan letaknya.',
+          ),
+        ),
+      ),
+    );
+  }
+
   static Map<String, String> get _styleNames => {
     '': tr('Usual', 'Biasa'),
     'relaxed': tr('Relaxed', 'Santai'),
@@ -250,6 +275,14 @@ class SettingsScreen extends StatelessWidget {
                 value: _accentNames[auth.accent]!,
                 onTap: () => _chooseAccent(context),
               ),
+              if (auth.launcherIcon.isSupported)
+                ValueRow(
+                  key: const Key('settings_icon'),
+                  icon: LucideIcons.appWindow,
+                  label: tr('Icon on the home screen', 'Ikon di layar utama'),
+                  value: auth.icon.label,
+                  onTap: () => _chooseIcon(context),
+                ),
             ],
           ),
           AppCard(

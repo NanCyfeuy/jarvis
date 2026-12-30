@@ -214,7 +214,7 @@ class HomeWidgetsChannel(context: Context, messenger: BinaryMessenger) {
         fun open(context: Context, page: String): PendingIntent = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java).setAction(OPEN + page).addFlags(
+            Intent(context, AppActivity::class.java).setAction(OPEN + page).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP,

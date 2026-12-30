@@ -2,6 +2,7 @@ package io.github.nancyfeuy.jarvis
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -13,7 +14,10 @@ import java.io.IOException
 import java.util.TimeZone
 import kotlin.concurrent.thread
 
-class MainActivity : FlutterActivity() {
+/**
+ * The app itself. `MainActivity` in the manifest is only an alias of it, see [LauncherIcon].
+ */
+class AppActivity : FlutterActivity() {
     private class PendingSave(val bytes: ByteArray, val result: MethodChannel.Result)
 
     private var pendingSave: PendingSave? = null
@@ -34,6 +38,13 @@ class MainActivity : FlutterActivity() {
         backupFolder = BackupFolder(this, flutterEngine.dartExecutor.binaryMessenger)
         homeWidgets =
             HomeWidgetsChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jarvis/launcher_icon")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "choose" -> result.success(LauncherIcon.choose(this, call.arguments as String))
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jarvis/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -55,6 +66,15 @@ class MainActivity : FlutterActivity() {
         HomeWidgetsChannel.readPage(intent)
     }
 
+    /** Home screens may move the icon or close the app when it changes, so not while it is used. */
+    override fun onStop() {
+        super.onStop()
+        val isWaiting = pendingSave != null || backupFolder?.isWaiting == true
+        if (!isChangingConfigurations && !isWaiting) {
+            runCatching { LauncherIcon.apply(applicationContext) }
+        }
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         homeWidgets?.close()
         super.cleanUpFlutterEngine(flutterEngine)
@@ -62,7 +82,7 @@ class MainActivity : FlutterActivity() {
 
     /** Opens the app in a new process, because Python can only start once in each. */
     private fun restartApp() {
-        startActivity(Intent.makeRestartActivityTask(componentName))
+        startActivity(Intent.makeRestartActivityTask(ComponentName(this, AppActivity::class.java)))
         Runtime.getRuntime().exit(0)
     }
 
