@@ -270,6 +270,7 @@ void main() {
       'create_note',
       'update_note',
       'delete_note',
+      'add_cards',
       'save_memory_explicit',
       'save_memory_implicit',
       'delete_memory',

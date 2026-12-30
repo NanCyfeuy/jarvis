@@ -128,6 +128,13 @@ class WeeklySummaryController extends ChangeNotifier {
     }
   }
 
+  /// Sets the notification again, such as after the user allowed them.
+  Future<void> refreshAlert() async {
+    if (_timezone != null && _isNoticeOn) {
+      await _setAlert();
+    }
+  }
+
   Future<void> setNotice(bool isOn) async {
     _isNoticeOn = isOn;
     _notify();

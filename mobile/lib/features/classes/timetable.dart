@@ -30,6 +30,7 @@ class TimetableRow extends StatelessWidget {
     this.titleLines = 2,
     this.details = const <Widget>[],
     this.isOver = false,
+    this.trailing,
     required this.onTap,
   });
 
@@ -44,6 +45,7 @@ class TimetableRow extends StatelessWidget {
        mark = _CourseDot(isOver ? JarvisHue.grey : courseHue(item.course)),
        title = item.course,
        titleLines = 2,
+       trailing = null,
        details = [
          if (detail ?? item.place case final text? when text.isNotEmpty)
            TimetableDetail(text),
@@ -58,7 +60,10 @@ class TimetableRow extends StatelessWidget {
 
   /// Looks quieter.
   final bool isOver;
-  final VoidCallback onTap;
+
+  /// Such as a switch, at the end of the line.
+  final Widget? trailing;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -120,6 +125,7 @@ class TimetableRow extends StatelessWidget {
                   ],
                 ),
               ),
+              ?trailing,
             ],
           ),
         ),

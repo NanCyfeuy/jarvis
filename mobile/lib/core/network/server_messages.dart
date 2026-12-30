@@ -20,6 +20,8 @@ const _indonesian = <String, String>{
       'Kalender ini hanya bisa dibaca. Hubungkan lewat Google untuk mengubahnya.',
   'CALENDAR_UPSTREAM_UNAVAILABLE':
       'Kalender sedang tidak bisa dihubungi. Coba lagi nanti.',
+  'CARD_ALREADY_ANSWERED': 'Kartu ini sudah dijawab.',
+  'CARD_NOT_FOUND': 'Kartu ini sudah tidak ada.',
   'CATEGORY_EXISTS': 'Kategori dengan nama ini sudah ada.',
   'CATEGORY_IN_USE': 'Kategori ini masih dipakai.',
   'CATEGORY_NOT_FOUND': 'Kategori ini sudah tidak ada.',
@@ -27,6 +29,8 @@ const _indonesian = <String, String>{
   'CLASS_NOT_FOUND': 'Kuliah ini sudah tidak ada.',
   'CONVERSATION_NOT_FOUND': 'Percakapan ini sudah tidak ada.',
   'DATE_OUT_OF_RANGE': 'Tanggal ini terlalu jauh.',
+  'DECK_FULL': 'Satu dek memuat paling banyak 2.000 kartu.',
+  'DECK_NOT_FOUND': 'Dek ini sudah tidak ada.',
   'DRIVE_FILE_NOT_FOUND': 'Berkas ini tidak ada di Google Drive.',
   'EARLIER_SEMESTER_EXISTS': 'Semester ini sudah diisi.',
   'EMPTY_IMAGE': 'Foto ini kosong.',
@@ -78,8 +82,9 @@ const _indonesian = <String, String>{
   'NOTE_PHOTOS_FULL':
       'Tempat untuk foto catatan sudah penuh. Hapus foto yang tidak dipakai lagi.',
   'NOTE_TOO_LONG': 'Catatan ini terlalu panjang.',
-  'NOTE_WITHOUT_TEXT': 'Catatan ini belum punya teks untuk diringkas.',
+  'NOTE_WITHOUT_TEXT': 'Catatan ini belum punya teks.',
   'NOTION_PAGE_NOT_FOUND': 'Halaman Notion ini tidak ditemukan.',
+  'NO_CARDS_MADE': 'Model AI tidak membuat kartu. Coba lagi.',
   'OAUTH_NOT_CONFIGURED': 'Siapkan Google client dulu.',
   'OAUTH_TOKEN_EXCHANGE_FAILED': 'Google menolak sambungan ini. Coba lagi.',
   'PASSWORD_UNCHANGED': 'Kata sandi baru sama dengan yang lama.',

@@ -130,6 +130,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `PATCH` | `/api/v1/classes/{id}` | Updates a class (`weekday` for its day). An end that is not after the start is refused with `422 CLASS_END_BEFORE_START`. |
 | `DELETE` | `/api/v1/classes/{id}` | Deletes a class. |
 | `GET` | `/api/v1/weekly-summary` | Looks back at the week, Monday to Sunday in the zone of the user, that holds `week` (`YYYY-MM-DD`, today by default): `tasks` (`done`, `due_next`), `workouts` (`done`, `planned`, `extra`, `missed` names), `habits` (`percent` of the days on which they were due, `best`), `expenses` in the currency of the default wallet (`total`, seven `days`, `top_category`) and `next_week` with the open tasks due in the week after. A part without data is `null`. A coming week or one before 2000 is refused with `400 WEEK_OUT_OF_RANGE`. |
+| `GET` | `/api/v1/achievements` | Computes the `points` and the `level` from the stored data: `points_by_kind` with what `each` is worth and how many there were this week, and all `badges` with `goal`, `progress` and `earned_on`. Badges that were reached since the last request are stored and stay. |
 | `POST` | `/api/v1/semesters` | Creates a semester: `name`, `start_day`, `end_day` (after the first day) and `remind_minutes`. `GET /api/v1/classes` lists them as `semesters`. |
 | `PUT` | `/api/v1/semesters/{id}` | Replaces the fields of a semester. |
 | `DELETE` | `/api/v1/semesters/{id}` | Deletes a semester with its classes. |
@@ -139,7 +140,18 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/notes/{id}/photos` | Adds a photo (`image_base64`, `mime_type`: JPEG, PNG or WebP). At most 2 MB each, 20 for a note and 50 MB for a user. |
 | `GET` / `DELETE` | `/api/v1/notes/{id}/photos/{photo_id}` | Returns the picture itself, or deletes it. |
 | `POST` | `/api/v1/notes/{id}/summary` | Summarizes the text with the `fast` slot, or `smart` without one. Nothing is stored. `503 LLM_NOT_CONFIGURED` without a model. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions and habits that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, habits, `decks` (by name and course) and `cards` (by question and answer) that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/cards/decks` | Lists the decks of flash cards with the number of `cards` in each and of those `due` today, the `remind_time`, and in `days` how many cards wait on each of the next seven days if none is answered. |
+| `POST` | `/api/v1/cards/decks` | Creates a deck: `name` and `course?`. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/cards/decks/{id}` | Reads a deck with its cards, changes it, or deletes it with its cards. |
+| `POST` | `/api/v1/cards/decks/{id}/cards` | Adds up to 50 cards, all or none: `items` with `question` and `answer` (4,000 characters each), and `note_id?`. A deck holds at most 2,000. |
+| `PATCH` / `DELETE` | `/api/v1/cards/{id}` | Changes the text of a card, or deletes it. |
+| `GET` | `/api/v1/cards/review` | Returns the cards due today, of all decks or of `deck_id`, the longest waiting first. Each has four `answers` with the `minutes` or `days` until it is asked again. |
+| `POST` | `/api/v1/cards/{id}/answer` | Stores a `rating` (`again`, `hard`, `good`, `easy`) with the `asked_at` and the `reviews` of the review. The interval is the one that the review showed. `409 CARD_ALREADY_ANSWERED` for a second answer. |
+| `PUT` | `/api/v1/cards/settings` | Sets `remind_time` (`HH:MM`), or `null` for no reminder. |
+| `POST` | `/api/v1/cards/from-note/{note_id}` | Asks the `fast` slot, or `smart` without one, for up to 20 cards from the text of a note. Nothing is stored. |
+
+The schedule of the cards is FSRS-6 with its default weights, a retention of 90 percent and no random part (`app/services/fsrs.py`). A new card is asked again after 1, 6 or 10 minutes, or after days with *Easy*; a forgotten one after 10 minutes. An interval of days ends at midnight in the user's time zone, so a card counts for the whole local day.
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
@@ -238,6 +250,10 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `create_note` | Level 4 (Undo) | `title`, `body?`, `course?`, `is_pinned?` | Writes a note. |
 | `update_note` | Level 4 (Undo) | `note_id`, `add_text?`, `title?`, `course?`, `is_pinned?` | Adds text at the end or changes the other fields; it cannot replace the text. |
 | `delete_note` | Level 3 (Approve) | `note_id`, `reason` | Creates `pending` proposal. A note that had photos cannot be brought back. |
+| `list_card_decks` | Level 0 | none | Returns the decks of flash cards and how many cards are due. |
+| `read_card_deck` | Level 0 | `deck_id`, `limit?` | Returns the cards of a deck, at most 200. |
+| `add_cards` | Level 3 (Approve) | `deck`, `cards`, `course?`, `note_id?` | Adds cards to the deck of this name, which is made if there is none. The proposal holds the cards. |
+| `get_achievements` | Level 0 | none | Returns the level, the points and the badges, without those of habits unless every habit is shared. |
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
 | `delete_memory` | Level 3 (Approve) | `memory_id`, `reason` | Creates `pending` proposal. |

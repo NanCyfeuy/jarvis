@@ -272,7 +272,7 @@ void main() {
         ),
       );
       Map<Object?, Object?> focus() => pending.values.singleWhere(
-        (alarm) => alarm['payload'] == 'focus:f1',
+        (alarm) => '${alarm['payload']}'.startsWith('focus:f1\n'),
       );
       expect(focus()['matchDateTimeComponents'], isNull);
       expect(
@@ -283,7 +283,7 @@ void main() {
       await service.setHabitAlerts(const []);
       expect(focus(), isNotEmpty, reason: 'only the session replaces it');
       await service.setFocusAlerts(const []);
-      expect(pending.values.single['payload'], 'routine:b');
+      expect(pending.values.single['payload'], startsWith('routine:b\n'));
     });
 
     test('need the permission', () async {
