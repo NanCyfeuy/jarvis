@@ -16,6 +16,7 @@ import '../../core/notifications/routine_alerts.dart';
 import '../../core/on_device/on_device_server.dart';
 import '../../core/storage/token_storage.dart';
 import '../../core/theme.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../backup/auto_backup.dart';
 import '../home_widgets/home_widget_snapshot.dart';
 
@@ -165,6 +166,7 @@ class AuthController extends ChangeNotifier {
     _displaySize =
         DisplaySize.values.asNameMap()[await _storage.readDisplaySize()] ??
         _displaySize;
+    amountsHidden.value = await _storage.readHideAmounts();
 
     _serverMode = await _storage.readServerMode();
     if (isOnDevice && canRunOnDevice) {
@@ -520,6 +522,11 @@ class AuthController extends ChangeNotifier {
     }
     _displaySize = size;
     _safeNotify();
+  }
+
+  void setHideAmounts(bool hide) {
+    unawaited(_storage.writeHideAmounts(hide).catchError((_) {}));
+    amountsHidden.value = hide;
   }
 
   void setAppLanguage(AppLanguage language) {

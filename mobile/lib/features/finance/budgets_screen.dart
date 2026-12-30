@@ -165,9 +165,9 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final currency = budget.currency.isNotEmpty
         ? budget.currency
         : _controller.defaultCurrency;
-    final spent = formatMoney(budget.spent, currency);
-    final limit = formatMoney(budget.monthlyLimit, currency);
-    final difference = formatMoney(
+    final spent = shownMoney(budget.spent, currency);
+    final limit = shownMoney(budget.monthlyLimit, currency);
+    final difference = shownMoney(
       (budget.monthlyLimit - budget.spent).abs(),
       currency,
     );
@@ -248,7 +248,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                formatMoney(left.abs(), currency),
+                shownMoney(left.abs(), currency),
                 style: textTheme.displaySmall?.copyWith(
                   color: left < 0 ? context.jarvis.semanticDanger : null,
                   fontFeatures: const [FontFeature.tabularFigures()],

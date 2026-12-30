@@ -279,7 +279,7 @@ class _Story extends StatelessWidget {
         ? [
             (
               tr('spent ', 'mengeluarkan '),
-              formatMoney(expenses.total, expenses.currency),
+              shownMoney(expenses.total, expenses.currency),
             ),
           ]
         : parts;
@@ -365,7 +365,7 @@ class _ExpensesOfWeek extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            formatMoney(expenses.total, currency),
+            shownMoney(expenses.total, currency),
             style: textTheme.headlineSmall,
           ),
           const SizedBox(height: 2),
@@ -384,7 +384,7 @@ class _ExpensesOfWeek extends StatelessWidget {
               child: Align(
                 alignment: Alignment(top / 3 - 1, 0),
                 child: Text(
-                  formatMoney(highest, currency),
+                  shownMoney(highest, currency),
                   style: textTheme.labelMedium?.copyWith(
                     color: tokens.textPrimary,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -403,7 +403,7 @@ class _ExpensesOfWeek extends StatelessWidget {
                   child: Tooltip(
                     message:
                         '${weekdayName(index + 1)}: '
-                        '${formatMoney(amount, currency)}',
+                        '${shownMoney(amount, currency)}',
                     triggerMode: TooltipTriggerMode.tap,
                     child: Column(
                       children: [

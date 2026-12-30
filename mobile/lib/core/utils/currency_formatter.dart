@@ -1,4 +1,16 @@
+import 'package:flutter/foundation.dart';
+
 import '../l10n.dart';
+
+/// Whether pages show dots in place of amounts of money.
+final ValueNotifier<bool> amountsHidden = ValueNotifier<bool>(false);
+
+const hiddenAmount = '••••••';
+
+/// [formatMoney] for a page that is only read; follows [amountsHidden].
+String shownMoney(double amount, String currency) => amountsHidden.value
+    ? formatMoney(0, currency).replaceFirst('0', hiddenAmount)
+    : formatMoney(amount, currency);
 
 /// `IDR 1,240,000.50` in English, `Rp1.240.000,50` in Indonesian.
 String formatMoney(double amount, String currency) {
@@ -20,7 +32,9 @@ String formatMoney(double amount, String currency) {
     }
     buffer.write(intPart[i]);
   }
-  final formatted = parts.length > 1 ? '$buffer${tr('.', ',')}${parts[1]}' : '$buffer';
+  final formatted = parts.length > 1
+      ? '$buffer${tr('.', ',')}${parts[1]}'
+      : '$buffer';
   final prefix = isNegative ? '-' : '';
   if (trimmedCurrency == 'IDR' && appLanguage.value == AppLanguage.id) {
     return '${prefix}Rp$formatted';
