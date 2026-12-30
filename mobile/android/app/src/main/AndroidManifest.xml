@@ -12,7 +12,7 @@
         android:label="JARVIS"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
-        android:name="${applicationName}"
+        android:name=".JarvisApplication"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".AppActivity"
@@ -173,6 +173,10 @@
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <!-- Shows an alarm that the phone threw away (AlarmGuard.kt). -->
+        <receiver
+            android:name=".AlarmGuardReceiver"
+            android:exported="false" />
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />

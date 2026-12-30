@@ -28,6 +28,9 @@ All notable changes to JARVIS are documented in this file.
 - The app is drawn smaller than before; *Large* is the size of 0.9.0.
 - A reminder's notification has the reminder itself as its title, and the notification of the daily summary opens to its whole text.
 
+### Fixed
+- **Reminders on phones that freeze apps:** an alarm that such a phone throws away while the app is in the background is shown two seconds later.
+
 ## [0.9.0] - 2026-12-30
 
 JARVIS becomes a planner for the whole day: habits, workouts, classes and to-dos beside tasks and money, in a new look, and in Indonesian.
