@@ -14,6 +14,7 @@ import '../calendar/calendar_week_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../classes/classes_controller.dart';
+import '../classes/classes_screen.dart';
 import '../finance/finance_controller.dart';
 import '../finance/finance_shell.dart';
 import '../habits/habits_controller.dart';
@@ -21,6 +22,7 @@ import '../habits/habits_screen.dart';
 import '../home/home_controller.dart';
 import '../home/overview_screen.dart';
 import '../home/today_screen.dart';
+import '../home_widgets/home_widgets_sync.dart';
 import '../profile/ai_model_page.dart';
 import '../profile/profile_controller.dart';
 import '../profile/settings_screen.dart';
@@ -71,6 +73,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late ClassesController _classes;
   late WorkoutsController _workouts;
   late ProfileController _profile;
+  late HomeWidgetsSync _homeWidgets;
 
   /// Null until the Money page is opened for the first time.
   FinanceController? _finance;
@@ -125,6 +128,7 @@ class _JarvisShellState extends State<JarvisShell> {
       notificationScheduler: scheduler,
       onWorkspaceMutated: () => home.load(),
       classCourses: () => classes.courses,
+      homeWidgets: auth.homeWidgets,
     );
     habits = HabitsController(
       apiClient: auth.apiClient,
@@ -162,6 +166,13 @@ class _JarvisShellState extends State<JarvisShell> {
     _workouts = workouts;
     _profile = profile;
     profile.addListener(_rememberLanguage);
+    _homeWidgets = HomeWidgetsSync(
+      auth: auth,
+      tasks: tasks,
+      classes: classes,
+      workouts: workouts,
+      onOpenPage: _openTouched,
+    );
     // Before a page listens, because these notify while the shell is built.
     home.load();
     tasks.load();
@@ -208,6 +219,7 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _disposeTabControllers() {
     widget.onQuickVoiceHost?.call(null);
+    _homeWidgets.dispose();
     final controllers = <ChangeNotifier>[
       _home,
       _chat,
@@ -292,6 +304,46 @@ class _JarvisShellState extends State<JarvisShell> {
         builder: (_) => TaskDetailScreen(controller: _tasks, task: task),
       ),
     );
+  }
+
+  /// Opens what the user touched on the home screen, such as `task/<id>`.
+  Future<void> _openTouched(String page) async {
+    final tasks = _tasks;
+    final taskId = page.startsWith('task/') ? page.substring(5) : null;
+    _closePages();
+    switch (page) {
+      case 'todos':
+        tasks.setTab(TasksTab.todos);
+        _select(_Tab.tasks);
+      case 'workouts':
+        _habits.setTab(HabitsTab.workouts);
+        _select(_Tab.habits);
+      default:
+        if (taskId != null) {
+          tasks.setTab(TasksTab.tasks);
+        }
+        _select(taskId == null ? _Tab.today : _Tab.tasks);
+    }
+    if (taskId != null && tasks.taskById(taskId) == null) {
+      await tasks.load();
+    }
+    if (page != 'classes' && taskId == null) {
+      return;
+    }
+    // After the pages above the menu are closed.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !identical(tasks, _tasks)) {
+          return;
+        }
+        final task = taskId == null ? null : tasks.taskById(taskId);
+        if (task != null) {
+          _openTask(task);
+        } else if (page == 'classes') {
+          openClasses(context, _classes);
+        }
+      })
+      ..ensureVisualUpdate();
   }
 
   /// Opens the edit form for what an executed action created, filled with the

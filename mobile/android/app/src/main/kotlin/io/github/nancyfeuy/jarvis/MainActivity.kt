@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.DocumentsContract
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -18,11 +19,21 @@ class MainActivity : FlutterActivity() {
     private var pendingSave: PendingSave? = null
     private var quickVoice: QuickVoice? = null
     private var backupFolder: BackupFolder? = null
+    private var homeWidgets: HomeWidgetsChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            HomeWidgetsChannel.readPage(intent)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         quickVoice = QuickVoice(this, flutterEngine.dartExecutor.binaryMessenger)
         backupFolder = BackupFolder(this, flutterEngine.dartExecutor.binaryMessenger)
+        homeWidgets =
+            HomeWidgetsChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jarvis/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -41,6 +52,12 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         quickVoice?.announceRequest()
+        HomeWidgetsChannel.readPage(intent)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        homeWidgets?.close()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     /** Opens the app in a new process, because Python can only start once in each. */
