@@ -34,7 +34,10 @@ All notable changes to JARVIS are documented in this file.
 - **Tasks:** three states in one touch of the circle, coloured courses, and groups by deadline, with the tasks without a deadline last.
 - **Reminders:** grouped by the day on which they ring; those that already rang come first, older ones are in the history. The reminders of habits are listed too.
 - Finishing a task also finishes its reminder; reopening the task sets it again.
-- **New look:** calmer colours with blue as the main colour, larger text, and the same cards and rows on every new page, in light and dark.
+- **New look:** neutral colours with one blue, a bundled typeface (Geist), larger figures and headings, and lists without boxes, in light and dark. The button that adds something leaves while a list is scrolled down.
+- Today opens with one sentence about the day, and the field to ask JARVIS is at the bottom of the page.
+- Deleting a conversation asks first.
+- The first screen, the menu and the tabs stay readable with the largest text of the phone.
 - **Today** replaces Home: ask or speak to JARVIS, what waits for permission, the schedule, the nearest tasks, to-dos and habits.
 - **Menu:** Today, Tasks, JARVIS, Habits and Money. Settings open from the round button on Today; the daily summary, the money of the month and the routines are found there under *Summary and routines*.
 - **Money:** a summary first, with the spending of the month, what is left of the budget, the budgets that need attention and the newest entries. Transactions, statistics and wallets are tabs below the title; budgets, goals, recurring entries, categories and the export are in the menu. Amounts are written the way the chosen language writes them.

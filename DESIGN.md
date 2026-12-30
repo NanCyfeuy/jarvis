@@ -1,7 +1,7 @@
 # JARVIS Mobile Design System (Android, Material 3)
 
 ## Overview
-Calm, simple and in order: one surface colour on a quiet canvas, one blue for what can be touched, and small coloured circles or labels that say what a thing is. Light and dark share the same layout, spacing, shapes and type; only the colours differ.
+Calm, exact and in order: neutral greys, large clear type, white space in place of boxes, and one blue for what can be touched. On every page one thing leads. Colour is kept for touch, the present, progress, and the dot or icon that says what a thing is. Light and dark share the same layout, spacing, shapes and type; only the colours differ.
 
 - **Source of the values:** `mobile/lib/core/theme.dart` (`JarvisTokens`, `JarvisSpacing`, `JarvisRadii`, `JarvisHue`, `JarvisTheme`).
 - **Shared components:** `mobile/lib/shared/widgets/app_ui.dart`.
@@ -11,33 +11,35 @@ Calm, simple and in order: one surface colour on a quiet canvas, one blue for wh
 
 | Token | Dark | Light | Used for |
 |---|---|---|---|
-| `bgCanvas` | `#101218` | `#F3F5FA` | Background of every page |
-| `bgSurface` | `#1B1E27` | `#FFFFFF` | Cards, the ask field, sheets |
-| `bgSurfaceRaised` | `#262A36` | `#EDF0F7` | Secondary buttons, segments |
-| `bgNav` | `#171A22` | `#FFFFFF` | Main menu |
-| `bgInput` | `#12151C` | `#F3F5FA` | Text fields on a card |
-| `borderSubtle` | `#2A2E3A` | `#E8EBF2` | Lines between rows |
-| `borderStrong` | `#7F879A` | `#7C8498` | Open circles, outlined controls |
-| `textPrimary` | `#E8EAF0` | `#1B1E27` | Titles and content |
-| `textSecondary` | `#A7AEBF` | `#5C6373` | Card headings, details |
-| `brandAccent` | `#A9C1FF` | `#2F62E0` | Main button, links, done marks, today |
-| `brandAccentContainer` | `#2A3A66` | `#DFE8FD` | Selected menu entry, done days |
-| `semanticDanger` | `#FFB4AB` | `#B3261E` | Late or nearly due, deleting |
-| `semanticSuccess` | `#8FD8A6` | `#2B7A45` | Something was carried out |
-| `semanticWarning` | `#FFB68A` | `#A84A0A` | Needs attention, not urgent |
+| `bgCanvas` | `#0C0D0E` | `#FFFFFF` | Background of every page |
+| `bgSurface` | `#17181A` | `#F5F5F6` | Groups of settings and forms, the ask field |
+| `bgSurfaceRaised` | `#242528` | `#EAEAED` | Secondary buttons, segments |
+| `bgNav` | `#0C0D0E` | `#FFFFFF` | Main menu |
+| `bgInput` | `#0F1011` | `#FFFFFF` | Text fields |
+| `borderSubtle` | `#27282C` | `#E5E5E8` | Lines between rows |
+| `borderStrong` | `#7F8189` | `#7D7F87` | Open circles, outlined controls |
+| `textPrimary` | `#F2F2F3` | `#131416` | Titles and content |
+| `textSecondary` | `#A5A7AF` | `#5B5D65` | Card headings, details |
+| `brandAccent` | `#86A8FF` | `#2456E6` | Main button, links, done marks, today |
+| `brandAccentContainer` | `#1D2B52` | `#E2E9FE` | Active filter, done days |
+| `semanticDanger` | `#FF9F95` | `#B8231B` | Late or nearly due, deleting |
+| `semanticSuccess` | `#86D7A0` | `#1F7340` | Something was carried out |
+| `semanticWarning` | `#FFB37F` | `#9E4508` | Needs attention, not urgent |
 
 `JarvisAccent` holds the main colours a user can choose in Settings: blue (default, shown above), violet, teal, green, orange and pink. Only the four `brand…` tokens change with it. Every pair has a contrast of at least 4.5; a test checks it.
 
-`JarvisHue` (orange, blue, cyan, violet, green, grey, red) colours icons and labels by meaning, always as a strong foreground on a pale tint of itself. A course keeps its colour, because the colour comes from its name. Colour never carries a meaning alone: a label, a mark or a word says the same.
+`JarvisHue` (orange, blue, cyan, violet, green, grey, red) colours icons and labels by meaning, as a dot before a name (`HueTag`) or as a bare icon (`IconBubble`), without a tinted surface. A course keeps its colour, because the colour comes from its name. Colour never carries a meaning alone: a label, a mark or a word says the same.
 
 ## Type
-Roboto, in `sp`, so that the text size of the phone is respected. Two weights: regular and medium.
+Geist, bundled in `mobile/assets/fonts` (SIL Open Font License), so that every phone shows the same letters. Sizes in `sp`, so that the text size of the phone is respected; only titles that are large already, the menu and segments grow less.
 
 | Role | Size / weight | Used for |
 |---|---|---|
-| `headlineSmall` | 24 / 500 | Title of a page in the main menu |
-| `titleLarge` | 20 / 500 | Title of a page above the menu, of a sheet |
-| `titleSmall` | 14 / 500, secondary | Heading of a card |
+| `displaySmall` | 38 / 700 | The one large figure of a page |
+| `headlineSmall` | 28 / 700 | Title of a page in the main menu |
+| `titleLarge` | 19 / 600 | Title of a page above the menu, of a sheet |
+| `titleMedium` | 16 / 600 | Tabs |
+| `titleSmall` | 17 / 600 | Heading of a section |
 | `bodyLarge` | 16 / 400 | Title of a row, text fields |
 | `bodySmall` | 14 / 400, secondary | Details of a row |
 | `labelLarge` | 15 / 500 | Buttons |
@@ -47,22 +49,24 @@ Roboto, in `sp`, so that the text size of the phone is respected. Two weights: r
 Times, dates and amounts use tabular figures.
 
 ## Shape and space
-- 16 dp at the sides of a page; 10–12 dp between cards; 16 dp inside a card.
-- Radii: card 16, button 22, text field 12, label 8, sheet 28.
-- No shadows, no border around a card, and no card inside a card. Rows of a card are divided by a thin line that starts at the text.
+- 16 dp at the sides of a page; headings stand above their group.
+- What people read is a plain list on the page itself (`AppCard(isPlain: true)`), divided by space. Settings, forms and single facts are filled groups with thin lines.
+- Radii: group 16, button and text field 14, sheet 24.
+- No shadows, no border around a group, and no group inside a group.
+- Movement takes 150–250 ms, only shows a change of state, and is off when the phone asks for less movement.
 - Everything that can be touched is at least 48 × 48 dp. Pages fit 320 × 640 dp with text at 200 %; there, the trailing part of a row moves below its title.
 
 ## Pages
 - **Main menu:** Today, Tasks, JARVIS, Habits, Money. Settings open from the round button on Today.
-- **Today:** the ask field, what waits for permission, the schedule with classes and calendar events by time, the nearest tasks, to-dos, the workout of the day while it is not done, and the habits of the day. A card without content is left out.
-- A page has one main action: a floating button on a list, or a wide button at the end of a form.
-- **Tasks:** three tabs with an underline: Tasks, To-do, Reminders. Tasks are grouped by the chosen order; a row has the course in its own colour, the note, the deadline and the status. Filter pills open one sheet.
+- **Today:** one sentence about the day, what waits for permission, the schedule with classes and calendar events by time, the nearest tasks, to-dos, the workout of the day while it is not done, and the habits of the day. A part without content is left out. The ask field stays at the bottom, within reach of the thumb.
+- A page has one main action: a floating button on a list, which leaves while the list is scrolled down (`AddButton`), or a wide button at the end of a form.
+- **Tasks:** three tabs with a short bar: Tasks, To-do, Reminders. Tasks are grouped by the chosen order; a row has the course in its own colour, the note, and the deadline; the circle says the status. Filter pills open one sheet.
 - **Class schedule** opens from the week behind the schedule of Today, or from the schedule itself while there are no classes. It has one card for each weekday, with *Today* on the present one; The page shows one semester: the one that runs, or else the next. Its first row says when the semester starts or ends and opens the list of semesters; an ended one looks quieter. A class is a line with a round cap icon, and its name is in the colour of the course; one that is over today turns grey. Touching a class opens its form, which warns about an overlap but allows it.
 - **To-dos** are written in the field at the top of their tab. Every other thing is added with the round button at the bottom.
-- **Habits:** two tabs with an underline: Habits, Workouts. Workouts start with the one of today and its wide button, then the week as seven circles (a check for trained, an icon for planned, a dash for rest), the other workouts and the latest trainings. A rest day says so and names the next workout.
+- **Habits:** two tabs with a short bar: Habits, Workouts. Workouts start with the one of today and its wide button, then the week as seven circles (a check for trained, an icon for planned, a dash for rest), the other workouts and the latest trainings. A rest day says so and names the next workout.
 - **Training:** one card for each exercise with target, last result, two steppers (`NumberStepper`, also typed) and a circle. Only marked exercises are stored, and changing a number marks. Progress is a list of bars with the numbers next to them.
 - **Your week:** a week is chosen with the arrows or by touching its dates. One card holds a row each for tasks, workouts and habits with its number at the end; then the expenses with seven bars, of which the highest has the main colour, and the deadlines of the week after. What has no data is left out. The switch for the notification stands at the end of the page. Today shows a quiet row to the page on Sundays and Mondays.
-- **Money:** four tabs with an underline: Summary, Transactions, Statistics, Wallets. The menu holds budgets, goals, recurring entries, categories and the export. The colour a user gave to a category or a wallet appears as a light bubble (`ApiBubble`), and transactions are one card for each day. A budget of one wallet names it after the category (*Food · Bank*). A wallet with a target shows a bar with its percent and day, green once it is reached.
+- **Money:** four tabs with a short bar: Summary, Transactions, Statistics, Wallets. The menu holds budgets, goals, recurring entries, categories and the export. The colour a user gave to a category or a wallet appears in its icon (`ApiBubble`), and transactions are one card for each day. A budget of one wallet names it after the category (*Food · Bank*). A wallet with a target shows a bar with its percent and day, green once it is reached.
 - **Settings:** groups of rows (`ValueRow`) with an icon, a name and the current value. A row opens its own page (`SettingsPage`), or a sheet when there are only a few choices. Choices are stored at once; only forms have a save button, and they show their error inside the sheet.
 - **AI model:** a list of services while none is connected, then one page with the way to the key page, the key field, a paste button and *Check and save*. Once connected: the state of the service on top, then model, test, key, service and disconnect as rows. The state says that the key works only after a test. A failed check says in one sentence what helps.
 - **Backup:** the state of the copy outside the phone on top, orange without one or when it is older than a month. It never says that the data is safe. Below it the automatic backup with its rows, *Send a copy*, the stored files, and the note where they are and what an uninstall does.

@@ -211,9 +211,9 @@ class AppCard extends StatelessWidget {
         if (title != null)
           Padding(
             padding: EdgeInsets.fromLTRB(
-              isPlain ? 16 : 4,
+              isPlain ? 16 : 0,
               8,
-              isPlain ? 16 : 4,
+              isPlain ? 16 : 0,
               isPlain ? 2 : 6,
             ),
             child: ConstrainedBox(
