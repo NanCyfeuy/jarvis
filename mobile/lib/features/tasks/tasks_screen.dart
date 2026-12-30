@@ -339,7 +339,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           tr('No task with “$text”.', 'Tidak ada tugas dengan “$text”.'),
         )
       else
-        AppCard(children: [for (final task in found) _buildTask(task)]),
+        AppCard(
+          isPlain: true,
+          children: [for (final task in found) _buildTask(task)],
+        ),
     ];
   }
 
@@ -519,6 +522,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       for (final (title, reminders) in groups)
         if (reminders.isNotEmpty)
           AppCard(
+            isPlain: true,
             title: title,
             children: [
               for (final reminder in reminders)
@@ -531,6 +535,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           ),
       if (repeating.isNotEmpty || habits.isNotEmpty)
         AppCard(
+          isPlain: true,
           title: tr('Repeating', 'Berulang'),
           children: [
             for (final reminder in repeating)

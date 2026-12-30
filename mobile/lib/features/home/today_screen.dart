@@ -134,9 +134,36 @@ class _TodayScreenState extends State<TodayScreen> {
         ]),
         builder: (context, _) => Column(
           children: [
-            Expanded(child: _buildList(context)),
+            Expanded(
+              child: Stack(
+                children: [
+                  _buildList(context),
+                  // Rows fade out instead of being cut off at the field.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 28,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [
+                              context.jarvis.bgCanvas,
+                              context.jarvis.bgCanvas.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: _AskBox(onAsk: widget.onAsk, onSpeak: widget.onSpeak),
             ),
           ],
@@ -149,7 +176,7 @@ class _TodayScreenState extends State<TodayScreen> {
     onRefresh: widget.onRefresh,
     child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 28),
       children: [
         PageTitle(
           tr('Today', 'Hari ini'),

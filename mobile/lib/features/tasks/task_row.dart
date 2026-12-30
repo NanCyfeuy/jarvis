@@ -75,7 +75,7 @@ class TaskRow extends StatelessWidget {
     return AppRow(
       minHeight: 60,
       padding: const EdgeInsets.fromLTRB(3, 5, 16, 5),
-      leadingGap: 6,
+      leadingGap: 1,
       leading: CircleButton(
         key: Key('task_status_${task.id}'),
         fill: taskStatusFill(task.status),
@@ -152,7 +152,7 @@ class TodoRow extends StatelessWidget {
     return AppRow(
       minHeight: 48,
       padding: const EdgeInsets.fromLTRB(3, 0, 16, 0),
-      leadingGap: 6,
+      leadingGap: 1,
       leading: CircleButton(
         key: Key('todo_check_${task.id}'),
         fill: task.isDone ? CircleFill.full : CircleFill.empty,

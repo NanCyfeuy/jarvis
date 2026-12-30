@@ -310,7 +310,7 @@ enum JarvisAccent {
   ),
   green(
     (
-      Color(0xFF2B7A45),
+      Color(0xFF1F7340),
       Color(0xFFFFFFFF),
       Color(0xFFDDF0E3),
       Color(0xFF1C5A31),
@@ -324,7 +324,7 @@ enum JarvisAccent {
   ),
   orange(
     (
-      Color(0xFFB04E0B),
+      Color(0xFFA8490A),
       Color(0xFFFFFFFF),
       Color(0xFFFBE6D8),
       Color(0xFF853A06),
@@ -376,7 +376,7 @@ enum JarvisHue {
   blue(Color(0xFF2456E6), Color(0xFF86A8FF)),
   cyan(Color(0xFF0B7A92), Color(0xFF7FD6EA)),
   violet(Color(0xFF7048C6), Color(0xFFCDB6FF)),
-  green(Color(0xFF2B7A45), Color(0xFF8FD8A6)),
+  green(Color(0xFF1F7340), Color(0xFF8FD8A6)),
   grey(Color(0xFF5B5D65), Color(0xFFA5A7AF)),
   red(Color(0xFFB3261E), Color(0xFFFFB4AB));
 
@@ -571,12 +571,28 @@ class JarvisTheme {
           ),
         ),
       ),
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? tokens.brandAccent
+              : tokens.borderStrong,
+        ),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? tokens.brandOnAccent
+              : Colors.white,
+        ),
+        // One size, so that only the place and colour of the knob change.
+        thumbIcon: const WidgetStatePropertyAll(Icon(null)),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: tokens.textPrimary,
           minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          side: BorderSide(color: tokens.borderStrong),
+          backgroundColor: tokens.bgSurfaceRaised,
+          side: BorderSide.none,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(JarvisRadii.button),
           ),

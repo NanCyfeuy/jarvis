@@ -37,10 +37,19 @@ class PageTitle extends StatelessWidget {
                 children: [
                   Semantics(
                     header: true,
-                    child: Text(title, style: textTheme.headlineSmall),
+                    // Large already, so it grows less than the text below.
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.4,
+                      child: Text(title, style: textTheme.headlineSmall),
+                    ),
                   ),
                   if (subtitle != null)
-                    Text(subtitle, style: textTheme.bodySmall),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall,
+                    ),
                 ],
               ),
             ),
@@ -844,16 +853,19 @@ class _AddButtonScopeState extends State<AddButtonScope> {
     if (notification.metrics.axis != Axis.vertical) {
       return false;
     }
-    if (notification.metrics.pixels <= 0) {
-      _isShown.value = true;
-    } else if (notification is UserScrollNotification) {
+    if (notification is UserScrollNotification) {
       switch (notification.direction) {
         case ScrollDirection.reverse:
-          _isShown.value = false;
+          // A list that fits has nowhere to go, so nothing is covered for long.
+          if (notification.metrics.maxScrollExtent > 0) {
+            _isShown.value = false;
+          }
         case ScrollDirection.forward:
           _isShown.value = true;
         case ScrollDirection.idle:
-          break;
+          if (notification.metrics.pixels <= 0) {
+            _isShown.value = true;
+          }
       }
     }
     return false;

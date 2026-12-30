@@ -620,7 +620,7 @@ class _JarvisShellState extends State<JarvisShell> {
                 borderRadius: BorderRadius.circular(JarvisRadii.input),
               ),
               child: Icon(
-                LucideIcons.sparkles,
+                LucideIcons.messageCircle,
                 size: 20,
                 color: tokens.brandOnAccent,
               ),

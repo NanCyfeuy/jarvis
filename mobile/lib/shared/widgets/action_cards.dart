@@ -362,7 +362,6 @@ class ApprovalActionCard extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      shape: const StadiumBorder(),
                     ),
                     child: Text(tr('Approve', 'Setujui')),
                   ),
