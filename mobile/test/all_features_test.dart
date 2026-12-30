@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/features/alarms/alarms_screen.dart';
+import 'package:jarvis_mobile/features/achievements/achievements_screen.dart';
 import 'package:jarvis_mobile/features/all_features/all_features_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
+import 'package:jarvis_mobile/features/cards/decks_screen.dart';
 import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/focus/focus_screen.dart';
 import 'package:jarvis_mobile/features/grades/grades_screen.dart';
@@ -69,21 +72,27 @@ void main() {
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    const results = ['week', 'alarms', 'achievements'];
     final (server, auth) = await pump(tester, look: {'accent': 'pink'});
     await tap(tester, 'home_open_features');
     await tap(tester, 'features_choose');
     await tap(tester, 'feature_tasks');
-    await tap(tester, 'feature_week');
+    for (final id in results) {
+      await tap(tester, 'feature_$id');
+    }
     await tap(tester, 'features_choose');
     expect(find.byKey(const Key('feature_tasks')), findsNothing);
     // A group without features has no heading.
     expect(find.text('Results'), findsNothing);
-    expect(find.text('2 hidden'), findsOneWidget);
+    expect(find.text('4 hidden'), findsOneWidget);
     expect(server.changes.map((change) => change.call).toSet(), {
       'PATCH /preferences',
     });
     expect(server.changes.last.body, {
-      'look': {'accent': 'pink', 'hidden_features': 'tasks,week'},
+      'look': {
+        'accent': 'pink',
+        'hidden_features': 'tasks,week,alarms,achievements',
+      },
     });
 
     await tester.binding.handlePopRoute();
@@ -94,7 +103,9 @@ void main() {
     await tap(tester, 'nav_today');
     await tap(tester, 'home_open_features');
     await tap(tester, 'features_hidden');
-    await tap(tester, 'feature_week');
+    for (final id in results) {
+      await tap(tester, 'feature_$id');
+    }
     await tap(tester, 'feature_tasks');
     await tap(tester, 'features_choose');
     expect(find.byKey(const Key('feature_tasks')), findsOneWidget);
@@ -105,8 +116,8 @@ void main() {
 
   testWidgets('everything can be hidden and shown again', (tester) async {
     const ids = [
-      'focus', 'grades', 'notes', 'calendar', 'tasks', //
-      'finance', 'habits', 'workouts', 'week',
+      'focus', 'grades', 'notes', 'cards', 'calendar', 'tasks', //
+      'finance', 'habits', 'workouts', 'week', 'alarms', 'achievements',
     ];
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1;
@@ -128,6 +139,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('hidden achievements still open from the settings', (
+    tester,
+  ) async {
+    await pump(tester, look: {'hidden_features': 'achievements'});
+    await tap(tester, 'home_open_settings');
+    await tap(tester, 'settings_achievements');
+    expect(find.byType(AchievementsScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('every tile leads to its page', (tester) async {
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1;
@@ -137,12 +158,15 @@ void main() {
       ('focus', FocusScreen),
       ('grades', GradesScreen),
       ('notes', NotesScreen),
+      ('cards', DecksScreen),
+      ('achievements', AchievementsScreen),
       ('calendar', CalendarWeekScreen),
       ('tasks', TasksScreen),
       ('finance', FinanceShell),
       ('habits', HabitsScreen),
       ('workouts', HabitsScreen),
       ('week', WeeklySummaryScreen),
+      ('alarms', AlarmsScreen),
     ]) {
       await tester.tap(find.byKey(const Key('nav_today')));
       await tester.pumpAndSettle();

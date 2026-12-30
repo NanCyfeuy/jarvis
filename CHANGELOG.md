@@ -5,9 +5,17 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Reminders:** a page in *All features* lists everything that will ring on this phone, by day: tasks, notes, habits, classes, workouts, routines, focus and the summaries. It compares what should ring with what the phone has really planned, and says which reminders are not set, and why. A touch opens the item; the switch turns its reminder off in the item itself.
+- **Flash cards:** decks, free or for a course, with questions and answers. *Forgot*, *Hard*, *Good* and *Easy* show when a card comes back, by the FSRS-6 schedule. Everything but the AI works without a connection. A reminder can be switched on; it says how many cards wait and never what is on them.
+- **Flash cards from a note:** the AI model makes them when it is asked to, and only what is left after the user has checked them is stored.
+- JARVIS can list decks, read the cards of one and add cards after approval (`list_card_decks`, `read_card_deck`, `add_cards`). A card is sent to an AI provider only when a question needs it.
+- **Flash cards API:** `/api/v1/cards`. Migration `0017` adds decks, cards and the time of their reminder.
+- **Achievements:** a level, the points of the week and 18 badges. Points come from tasks finished by their deadline, days with every habit done, workouts, full hours of focus, and savings goals and target amounts of wallets that are reached; never from spending, weight, mood or sleep. They are computed from the data, so undone work gives its points back. A badge stays once it is earned. There are no notifications.
+- JARVIS can read the level and the badges (`get_achievements`). What they say about habits is left out unless every habit is shared with it.
+- **Achievements API:** `GET /api/v1/achievements`. Migration `0018` adds the badges that were earned.
 - **A name for the assistant:** asked on the first page and changed in Settings, with what it calls the user and a relaxed, formal or short way of speaking. The app, its notifications, the widgets and the answers use the name; each is at most 24 characters and reaches the AI model as data. The choices are part of the backup, and an older backup still opens. Migration `0016` stores them, together with the look of the app, in the preferences (`assistant_name`, `user_address`, `speaking_style`, `look`).
 - **Notes:** free or for a course, with a title, text, headings, lines to tick, photos, a pin and a reminder. What is written is stored on its own. *Summarize* asks the AI model, and only when it is touched. Photos are made smaller and are kept in the database, so the encrypted backup holds them; they are deleted with their note.
-- **Search:** one field on the page *All features* over tasks, notes, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
+- **Search:** one field on the page *All features* over tasks, notes, flash cards, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
 - **Notes for the assistant:** JARVIS can list and read notes, write one and add to one; deleting asks first (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`). A note is sent to an AI provider only for a summary or when a question needs it.
 - **Notes and search API:** `/api/v1/notes` and `/api/v1/search`. Migration `0015` adds notes, their photos and the note of a reminder.
 - **All features:** a button at the top of Today opens one page with everything the app can do, in groups.

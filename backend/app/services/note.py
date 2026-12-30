@@ -89,6 +89,10 @@ def _to_summary(note: Note, photo_ids: list[str], words: list[str] | None = None
     )
 
 
+def to_note_name(note: Note) -> str:
+    return _to_summary(note, []).name
+
+
 async def _photo_ids(db: AsyncSession, note_ids: list[str]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {note_id: [] for note_id in note_ids}
     rows = await db.execute(

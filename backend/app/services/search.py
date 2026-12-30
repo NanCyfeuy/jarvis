@@ -3,12 +3,15 @@ from typing import Any
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.card import Card, CardDeck
 from app.models.class_schedule import Semester
 from app.models.finance import FinanceTransaction, FinanceWallet
 from app.models.grade import CourseGrade
 from app.models.habit import Habit
 from app.models.productivity import Task
+from app.schemas.card import CardOut
 from app.schemas.search import (
+    CardHit,
     GradeHit,
     HabitHit,
     SearchGroup,
@@ -16,10 +19,11 @@ from app.schemas.search import (
     TransactionHit,
 )
 from app.schemas.task import TaskOut
+from app.services.card import get_overview
 from app.services.class_schedule import list_classes
 from app.services.finance import to_transaction_out
 from app.services.note import list_notes
-from app.services.text_search import holds_words, split_words, text_holds
+from app.services.text_search import excerpt, holds_words, split_words, text_holds
 
 
 async def _find(
@@ -59,6 +63,36 @@ async def _find_grades(db: AsyncSession, user_id: str, words: list[str]) -> list
         )
         for grade, semester in found
     ]
+
+
+async def _find_cards(
+    db: AsyncSession, user_id: str, words: list[str], limit: int
+) -> SearchGroup[CardHit]:
+    """Cards by their question and answer, those with the words in the question first."""
+    conditions = (CardDeck.user_id == user_id, holds_words(words, Card.question, Card.answer))
+    total = await db.scalar(select(func.count(Card.id)).join(CardDeck).where(*conditions))
+    rows = await db.execute(
+        select(Card, CardDeck.name)
+        .join(CardDeck)
+        .where(*conditions)
+        .order_by(
+            case((holds_words(words, Card.question), 0), else_=1),
+            Card.created_at.desc(),
+            Card.id,
+        )
+        .limit(limit)
+    )
+    return SearchGroup(
+        items=[
+            CardHit(
+                **CardOut.model_validate(card).model_dump(),
+                deck=deck,
+                preview=excerpt(card.answer, words),
+            )
+            for card, deck in rows
+        ],
+        total=total or 0,
+    )
 
 
 async def search_everything(
@@ -106,6 +140,8 @@ async def search_everything(
         reverse=True,
     )
     grades = await _find_grades(db, user_id, words)
+    overview = await get_overview(db, user_id)
+    decks = [deck for deck in overview.items if text_holds(words, deck.name, deck.course)]
     return SearchResponse(
         tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
         notes=SearchGroup(items=notes.items, total=notes.total),
@@ -127,4 +163,6 @@ async def search_everything(
             ],
             total=habit_total,
         ),
+        decks=SearchGroup(items=decks[:limit], total=len(decks)),
+        cards=await _find_cards(db, user_id, words, limit),
     )

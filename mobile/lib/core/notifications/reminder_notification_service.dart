@@ -10,6 +10,7 @@ import '../assistant_name.dart';
 import '../l10n.dart';
 import '../models/domain_models.dart';
 import '../storage/token_storage.dart';
+import 'alarm_plan.dart';
 import 'reminder_actions.dart';
 import 'routine_alerts.dart';
 
@@ -92,6 +93,10 @@ final ValueNotifier<bool> weeklySummaryIsWanted = ValueNotifier<bool>(false);
 /// Works like [weeklySummaryIsWanted].
 final ValueNotifier<bool> focusIsWanted = ValueNotifier<bool>(false);
 
+/// Whether the user touched the notification for flash cards that wait. Works
+/// like [weeklySummaryIsWanted].
+final ValueNotifier<bool> cardsAreWanted = ValueNotifier<bool>(false);
+
 void onNotificationOpened(NotificationResponse response) {
   if (response.payload?.startsWith(kClassAlertPayloadPrefix) ?? false) {
     openedClassAlerts.value++;
@@ -99,6 +104,8 @@ void onNotificationOpened(NotificationResponse response) {
     weeklySummaryIsWanted.value = true;
   } else if (response.payload?.startsWith(kFocusAlertPayloadPrefix) ?? false) {
     focusIsWanted.value = true;
+  } else if (response.payload?.startsWith(kCardAlertPayloadPrefix) ?? false) {
+    cardsAreWanted.value = true;
   }
 }
 
@@ -143,9 +150,20 @@ abstract class ReminderNotificationScheduler {
   /// to ring.
   Future<void> setFocusAlerts(List<RepeatingAlert> alerts);
 
+  /// Replaces the alarms for flash cards that wait, and asks for permission to
+  /// ring.
+  Future<void> setCardAlerts(List<RepeatingAlert> alerts);
+
   Future<ReminderNotificationPermissionStatus> refreshPermissionStatus();
 
   Future<bool> requestPermissionOrOpenSettings();
+
+  /// Asks for the permission to ring on the minute. The alarms that are set
+  /// have to be set again afterwards.
+  Future<void> requestExactAlarms();
+
+  /// What this phone will ring, compared with what the app asked for.
+  Future<AlarmPlan> readPlan({DateTime? now});
 
   int get syncedCount;
 
@@ -179,6 +197,7 @@ class LocalReminderNotificationService
   static const String _workoutChannelId = 'jarvis_workouts';
   static const String _weeklyChannelId = 'jarvis_weekly_summary';
   static const String _focusChannelId = 'jarvis_focus';
+  static const String _cardChannelId = 'jarvis_cards';
 
   /// Behind the small icon and on the buttons.
   static const _brand = Color(0xFF2456E6);
@@ -214,6 +233,13 @@ class LocalReminderNotificationService
 
   final FlutterLocalNotificationsPlugin _plugin;
   final Set<String> _scheduledIds = <String>{};
+
+  /// What was asked for: the alarms of reminders by reminder, all others by the
+  /// prefix of their kind.
+  final Map<String, List<PlannedAlarm>> _wantedReminders =
+      <String, List<PlannedAlarm>>{};
+  final Map<String, List<PlannedAlarm>> _wantedAlerts =
+      <String, List<PlannedAlarm>>{};
 
   /// Counts cancellations per reminder, so that work started earlier stops.
   final Map<String, int> _generations = <String, int>{};
@@ -373,6 +399,54 @@ class LocalReminderNotificationService
     return false;
   }
 
+  @override
+  Future<void> requestExactAlarms() async {
+    try {
+      await _androidPlugin?.requestExactAlarmsPermission();
+    } catch (_) {
+      // The page goes on saying that alarms may be late.
+    }
+  }
+
+  @override
+  Future<AlarmPlan> readPlan({DateTime? now}) async {
+    await _alertWork;
+    final permission = await refreshPermissionStatus();
+    final isAllowed =
+        permission == ReminderNotificationPermissionStatus.granted;
+    final wanted = <PlannedAlarm>[
+      ..._wantedReminders.values.expand((alarms) => alarms),
+      ..._wantedAlerts.values.expand((alarms) => alarms),
+    ];
+    Map<String, String>? pending;
+    if (permission != ReminderNotificationPermissionStatus.unsupported) {
+      try {
+        pending = {
+          for (final request in await _plugin.pendingNotificationRequests())
+            request.payload ?? '': request.title ?? '',
+        };
+      } catch (_) {
+        // Said by [AlarmPlan.isReadable].
+      }
+    }
+    return AlarmPlan(
+      alarms: comparePlan(
+        wanted: wanted,
+        pending: pending,
+        isAllowed: isAllowed,
+        now: now ?? DateTime.now(),
+      ),
+      isAllowed: isAllowed,
+      isSupported:
+          permission != ReminderNotificationPermissionStatus.unsupported,
+      isExact: await _resolveScheduleMode() == AndroidScheduleMode.alarmClock,
+      isReadable: pending != null,
+      isFull:
+          _wantedReminders.values.fold(0, (sum, alarms) => sum + alarms.length) >
+          kMaxReminderAlarms,
+    );
+  }
+
   Future<AndroidScheduleMode> _resolveScheduleMode() async {
     final androidPlugin = _androidPlugin;
     if (androidPlugin == null) {
@@ -394,19 +468,34 @@ class LocalReminderNotificationService
   /// Rings again after [kReminderSnooze], also when the server is off.
   Future<void> snooze(ReminderPayload reminder, DateTime now) async {
     await initialize();
+    final time = now.add(kReminderSnooze);
     await _plugin.zonedSchedule(
       id: reminderSnoozeId(reminder.reminderId),
-      scheduledDate: tz.TZDateTime.from(now.add(kReminderSnooze), tz.UTC),
+      scheduledDate: tz.TZDateTime.from(time, tz.UTC),
       notificationDetails: _reminderDetails,
       androidScheduleMode: await _resolveScheduleMode(),
       title: reminder.title,
-      payload: ReminderPayload(
-        reminderId: reminder.reminderId,
-        title: reminder.title,
-        isSnoozed: true,
-      ).encode(),
+      payload: markAlarmTime(
+        ReminderPayload(
+          reminderId: reminder.reminderId,
+          title: reminder.title,
+          isSnoozed: true,
+        ).encode(),
+        time,
+        AlarmRepeat.once,
+      ),
     );
   }
+
+  static String _payloadOf(ReminderItem reminder) =>
+      ReminderPayload(reminderId: reminder.id, title: reminder.title).encode();
+
+  static PlannedAlarm _planned(_Alarm alarm) => PlannedAlarm(
+    payload: _payloadOf(alarm.reminder),
+    name: alarm.reminder.title,
+    time: alarm.time,
+    isSet: false,
+  );
 
   /// Returns false when the platform refused the alarm.
   Future<bool> _scheduleAlarm(
@@ -420,10 +509,11 @@ class LocalReminderNotificationService
         notificationDetails: _reminderDetails,
         androidScheduleMode: scheduleMode,
         title: alarm.reminder.title,
-        payload: ReminderPayload(
-          reminderId: alarm.reminder.id,
-          title: alarm.reminder.title,
-        ).encode(),
+        payload: markAlarmTime(
+          _payloadOf(alarm.reminder),
+          alarm.time,
+          AlarmRepeat.once,
+        ),
       );
       return true;
     } catch (error) {
@@ -539,6 +629,7 @@ class LocalReminderNotificationService
       _belongsTo(request, kWorkoutAlertPayloadPrefix) ||
       _belongsTo(request, kWeeklyAlertPayloadPrefix) ||
       _belongsTo(request, kFocusAlertPayloadPrefix) ||
+      _belongsTo(request, kCardAlertPayloadPrefix) ||
       (ReminderPayload.parse(request.payload)?.isSnoozed ?? false);
 
   @override
@@ -666,6 +757,28 @@ class LocalReminderNotificationService
     askPermission: true,
   );
 
+  @override
+  Future<void> setCardAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
+    alerts,
+    prefix: kCardAlertPayloadPrefix,
+    body: tr(
+      'A few minutes now keep them in mind.',
+      'Beberapa menit sekarang membuatnya tetap ingat.',
+    ),
+    channel: AndroidNotificationDetails(
+      _cardChannelId,
+      tr('Flash cards', 'Kartu hafalan'),
+      channelDescription: tr(
+        'Tells how many flash cards wait for a review',
+        'Memberi tahu jumlah kartu yang menunggu diulang',
+      ),
+      icon: 'ic_notify_cards',
+      color: _brand,
+      category: AndroidNotificationCategory.reminder,
+    ),
+    askPermission: true,
+  );
+
   Future<void> _replaceAlerts(
     List<RepeatingAlert> alerts, {
     required String prefix,
@@ -690,6 +803,16 @@ class LocalReminderNotificationService
     bool askPermission,
   ) async {
     final startEpoch = _cancelEpoch;
+    _wantedAlerts[prefix] = [
+      for (final alert in alerts)
+        PlannedAlarm(
+          payload: alert.payload,
+          name: alert.name,
+          time: alert.firstTime,
+          repeat: alert.repeat,
+          isSet: false,
+        ),
+    ];
     await initialize();
     for (final request in await _pendingRequests()) {
       if (_belongsTo(request, prefix)) {
@@ -720,7 +843,7 @@ class LocalReminderNotificationService
             : DateTimeComponents.dayOfWeekAndTime,
         title: alert.name,
         body: alert.body ?? body,
-        payload: alert.payload,
+        payload: markAlarmTime(alert.payload, alert.firstTime, alert.repeat),
       );
     }
   }
@@ -745,6 +868,15 @@ class LocalReminderNotificationService
     if (times.isEmpty) {
       return;
     }
+    final alarms = <_Alarm>[
+      for (var i = 0; i < times.length; i++)
+        (reminder: reminder, index: i, time: times[i]),
+    ];
+    if (!isCancelled(reminder.id)) {
+      _wantedReminders[reminder.id] = [
+        for (final alarm in alarms) _planned(alarm),
+      ];
+    }
 
     final granted = await _ensurePermission(allowPrompt: true);
     if (_cancelEpoch != startEpoch || !granted) {
@@ -756,10 +888,7 @@ class LocalReminderNotificationService
       return;
     }
     await _scheduleAlarms(
-      <_Alarm>[
-        for (var i = 0; i < times.length; i++)
-          (reminder: reminder, index: i, time: times[i]),
-      ],
+      alarms,
       scheduleMode,
       expectedEpoch: startEpoch,
       isCancelled: isCancelled,
@@ -770,6 +899,7 @@ class LocalReminderNotificationService
   Future<void> cancelReminder(String reminderId) async {
     _generations[reminderId] = (_generations[reminderId] ?? 0) + 1;
     _scheduledIds.remove(reminderId);
+    _wantedReminders.remove(reminderId);
     for (var i = 0; i < kMaxAlarmsPerReminder; i++) {
       await _cancelNotificationId(reminderAlarmId(reminderId, i));
     }
@@ -779,6 +909,8 @@ class LocalReminderNotificationService
   @override
   Future<void> cancelAllReminders() async {
     _cancelEpoch++;
+    _wantedReminders.clear();
+    _wantedAlerts.clear();
     await initialize();
     await _cancelEverything();
   }
@@ -876,6 +1008,14 @@ class LocalReminderNotificationService
       }
     }
 
+    // A reminder that was changed meanwhile has its newer alarms already.
+    _wantedReminders.removeWhere((id, _) => !isCancelled(id));
+    for (final alarm in alarms) {
+      if (!isCancelled(alarm.reminder.id)) {
+        (_wantedReminders[alarm.reminder.id] ??= []).add(_planned(alarm));
+      }
+    }
+
     if (alarms.isEmpty) {
       await refreshPermissionStatus();
       if (_cancelEpoch != startEpoch) {
@@ -955,6 +1095,7 @@ class LocalReminderNotificationService
 class InMemoryReminderNotificationScheduler
     implements ReminderNotificationScheduler {
   final Map<String, DateTime> _scheduled = <String, DateTime>{};
+  final Map<String, String> _titles = <String, String>{};
   final List<String> _cancelledIds = <String>[];
   final List<({String title, String body, String? payload})> _shownBriefings =
       <({String title, String body, String? payload})>[];
@@ -964,6 +1105,7 @@ class InMemoryReminderNotificationScheduler
   List<RepeatingAlert> workoutAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> weeklyAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> focusAlerts = const <RepeatingAlert>[];
+  List<RepeatingAlert> cardAlerts = const <RepeatingAlert>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -1016,6 +1158,10 @@ class InMemoryReminderNotificationScheduler
       focusAlerts = alerts;
 
   @override
+  Future<void> setCardAlerts(List<RepeatingAlert> alerts) async =>
+      cardAlerts = alerts;
+
+  @override
   Future<ReminderNotificationPermissionStatus>
   refreshPermissionStatus() async => _permissionStatus;
 
@@ -1026,7 +1172,57 @@ class InMemoryReminderNotificationScheduler
   }
 
   @override
+  Future<void> requestExactAlarms() async {}
+
+  @override
+  Future<AlarmPlan> readPlan({DateTime? now}) async {
+    final isAllowed =
+        _permissionStatus == ReminderNotificationPermissionStatus.granted;
+    final wanted = [
+      for (final MapEntry(key: id, value: time) in _scheduled.entries)
+        PlannedAlarm(
+          payload: ReminderPayload(
+            reminderId: id,
+            title: _titles[id]!,
+          ).encode(),
+          name: _titles[id]!,
+          time: time,
+          isSet: true,
+        ),
+      for (final alert in [
+        ...routineAlerts,
+        ...habitAlerts,
+        ...classAlerts,
+        ...workoutAlerts,
+        ...weeklyAlerts,
+        ...focusAlerts,
+        ...cardAlerts,
+      ])
+        PlannedAlarm(
+          payload: alert.payload,
+          name: alert.name,
+          time: alert.firstTime,
+          repeat: alert.repeat,
+          isSet: true,
+        ),
+    ];
+    return AlarmPlan(
+      alarms: comparePlan(
+        wanted: wanted,
+        pending: {
+          for (final alarm in wanted)
+            markAlarmTime(alarm.payload, alarm.time!, alarm.repeat): alarm.name,
+        },
+        isAllowed: isAllowed,
+        now: now ?? DateTime.now(),
+      ),
+      isAllowed: isAllowed,
+    );
+  }
+
+  @override
   Future<void> scheduleReminder(ReminderItem reminder, {DateTime? now}) async {
+    _titles[reminder.id] = reminder.title;
     final referenceNow = (now ?? DateTime.now()).toUtc();
     final times = _alarmTimes(reminder, referenceNow);
     if (times.isNotEmpty) {
@@ -1074,6 +1270,7 @@ class InMemoryReminderNotificationScheduler
     final activeIds = <String>{};
 
     for (final reminder in reminders) {
+      _titles[reminder.id] = reminder.title;
       final times = _alarmTimes(reminder, referenceNow);
       if (times.isNotEmpty) {
         activeIds.add(reminder.id);

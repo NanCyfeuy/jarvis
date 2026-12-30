@@ -369,6 +369,15 @@ class ActionProposalItem {
           : tr('Change note "$note"', 'Ubah catatan "$note"');
     }
 
+    final deck = payload['deck']?.toString().trim() ?? '';
+    final cards = payload['cards'];
+    if (actionType == 'add_cards' && deck.isNotEmpty) {
+      final count = cards is List ? cards.length : 0;
+      return tr(
+        count == 1 ? '1 card for “$deck”' : '$count cards for “$deck”',
+        '$count kartu untuk “$deck”',
+      );
+    }
     final course = payload['course']?.toString().trim() ?? '';
     if (actionType == 'set_grade' && course.isNotEmpty) {
       final letter = payload['letter'];
