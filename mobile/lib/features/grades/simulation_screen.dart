@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/grade_models.dart';
 import '../../core/theme.dart';
@@ -203,10 +204,10 @@ class SimulationScreen extends StatelessWidget {
         Text(
           tr(
             'Enter the parts of this course and their weights, such as '
-                'assignments, midterm and final exam. JARVIS then tells what '
+                'assignments, midterm and final exam. $assistantName then tells what '
                 'you need for each letter.',
             'Isi bagian nilai mata kuliah ini dan bobotnya, misalnya tugas, '
-                'UTS, dan UAS. JARVIS lalu menghitung nilai yang Anda butuhkan '
+                'UTS, dan UAS. $assistantName lalu menghitung nilai yang Anda butuhkan '
                 'untuk tiap huruf.',
           ),
           style: textTheme.bodyMedium,

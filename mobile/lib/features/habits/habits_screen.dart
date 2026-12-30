@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
@@ -179,8 +180,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
           hue: JarvisHue.orange,
           title: tr('Reminders are off', 'Pengingat mati'),
           subtitle: tr(
-            'JARVIS may not show notifications',
-            'JARVIS belum boleh menampilkan notifikasi',
+            '$assistantName may not show notifications',
+            '$assistantName belum boleh menampilkan notifikasi',
           ),
           action: tr('Turn on', 'Nyalakan'),
           onAction: _controller.allowReminders,
@@ -197,10 +198,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
             EmptyText(
               tr(
                 'Add something you want to do regularly, such as reading '
-                    '20 minutes. JARVIS counts how many days in a row you '
+                    '20 minutes. $assistantName counts how many days in a row you '
                     'did it.',
                 'Tambahkan hal yang ingin Anda lakukan rutin, misalnya '
-                    'membaca 20 menit. JARVIS menghitung berapa hari '
+                    'membaca 20 menit. $assistantName menghitung berapa hari '
                     'berturut-turut Anda melakukannya.',
               ),
             ),

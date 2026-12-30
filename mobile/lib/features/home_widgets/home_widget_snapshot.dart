@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/class_item.dart';
 import '../../core/models/domain_models.dart';
@@ -65,8 +66,8 @@ String homeWidgetSnapshot({
       {
         'from': _wallTime(end),
         'message': tr(
-          'Open JARVIS to see your day',
-          'Buka JARVIS untuk melihat hari Anda',
+          'Open $assistantName to see your day',
+          'Buka $assistantName untuk melihat hari Anda',
         ),
       },
     ],

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -17,8 +18,10 @@ import 'ai_slots_page.dart';
 import 'audit_log_page.dart';
 import 'connections_page.dart';
 import 'memory_page.dart';
+import 'names_sheet.dart';
 import 'permissions_page.dart';
 import 'profile_controller.dart';
+import 'profile_sheet.dart';
 import 'settings_page.dart';
 import 'suggestions_page.dart';
 import 'time_zone_page.dart';
@@ -49,7 +52,7 @@ class SettingsScreen extends StatelessWidget {
     );
     if (language != null) {
       authController.setAppLanguage(language);
-      // JARVIS answers in this language too.
+      // The assistant answers in this language too.
       await controller.updatePreferences({'language': language.name});
     }
   }
@@ -113,6 +116,27 @@ class SettingsScreen extends StatelessWidget {
     );
     if (size != null) {
       authController.setDisplaySize(size);
+    }
+  }
+
+  static Map<String, String> get _styleNames => {
+    '': tr('Usual', 'Biasa'),
+    'relaxed': tr('Relaxed', 'Santai'),
+    'formal': tr('Formal', 'Resmi'),
+    'short': tr('Short', 'Singkat'),
+  };
+
+  Future<void> _chooseStyle(BuildContext context) async {
+    final style = await showChoiceSheet(
+      context,
+      title: tr('Way of speaking', 'Gaya bicara'),
+      options: _styleNames,
+      selected: controller.preferences?.speakingStyle ?? '',
+    );
+    if (style != null) {
+      await controller.updatePreferences({
+        'speaking_style': style.isEmpty ? null : style,
+      });
     }
   }
 
@@ -211,8 +235,29 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
           AppCard(
-            title: 'JARVIS',
+            title: assistantName,
             children: [
+              ValueRow(
+                key: const Key('settings_names'),
+                icon: LucideIcons.signature,
+                label: tr('Names', 'Nama'),
+                value: assistantName,
+                onTap: preferences == null
+                    ? null
+                    : () => showProfileSheet(
+                        context,
+                        (_) => NamesSheet(controller: controller),
+                      ),
+              ),
+              ValueRow(
+                key: const Key('settings_style'),
+                icon: LucideIcons.messageSquareQuote,
+                label: tr('Way of speaking', 'Gaya bicara'),
+                value: preferences == null
+                    ? ''
+                    : _styleNames[preferences.speakingStyle ?? ''] ?? '',
+                onTap: preferences == null ? null : () => _chooseStyle(context),
+              ),
               ValueRow(
                 key: const Key('settings_ai_model'),
                 icon: LucideIcons.cpu,

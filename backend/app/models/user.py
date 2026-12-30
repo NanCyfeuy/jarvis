@@ -5,6 +5,7 @@ from sqlalchemy import JSON, Boolean, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.core.names import MAX_NAME_LENGTH
 from app.models.base import TimestampMixin, UtcDateTime, generate_uuid
 
 
@@ -50,6 +51,10 @@ class UserPreference(Base, TimestampMixin):
     autonomy_rules_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     quiet_hours_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     proactivity_level: Mapped[str] = mapped_column(String(50), nullable=False, default="balanced")
+    assistant_name: Mapped[str | None] = mapped_column(String(MAX_NAME_LENGTH), nullable=True)
+    user_address: Mapped[str | None] = mapped_column(String(MAX_NAME_LENGTH), nullable=True)
+    speaking_style: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    look_json: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
 
 
 class LLMConfig(Base, TimestampMixin):

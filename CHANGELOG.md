@@ -5,6 +5,7 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **A name for the assistant:** asked on the first page and changed in Settings, with what it calls the user and a relaxed, formal or short way of speaking. The app, its notifications, the widgets and the answers use the name; each is at most 24 characters and reaches the AI model as data. The choices are part of the backup, and an older backup still opens. Migration `0016` stores them, together with the look of the app, in the preferences (`assistant_name`, `user_address`, `speaking_style`, `look`).
 - **Notes:** free or for a course, with a title, text, headings, lines to tick, photos, a pin and a reminder. What is written is stored on its own. *Summarize* asks the AI model, and only when it is touched. Photos are made smaller and are kept in the database, so the encrypted backup holds them; they are deleted with their note.
 - **Search:** one field on the page *All features* over tasks, notes, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
 - **Notes for the assistant:** JARVIS can list and read notes, write one and add to one; deleting asks first (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`). A note is sent to an AI provider only for a summary or when a question needs it.

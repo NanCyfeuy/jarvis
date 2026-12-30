@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -188,8 +189,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
                 const SizedBox(height: 6),
                 Text(
                   tr(
-                    'Choose a photo of the receipt. JARVIS reads it in the chat.',
-                    'Pilih foto struk. JARVIS membacanya di chat.',
+                    'Choose a photo of the receipt. $assistantName reads it in the chat.',
+                    'Pilih foto struk. $assistantName membacanya di chat.',
                   ),
                   style: sheetTextTheme.bodySmall?.copyWith(
                     color: tokens.textSecondary,

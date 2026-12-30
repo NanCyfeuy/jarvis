@@ -8,6 +8,7 @@ import 'shared/widgets/app_ui.dart';
 import 'shared/widgets/display_scale.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'core/assistant_name.dart';
 import 'core/background/proactive_sync_service.dart';
 import 'core/device/quick_voice_device.dart';
 import 'core/l10n.dart';
@@ -30,6 +31,7 @@ Future<void> main() async {
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
   await loadAppLanguage(SecureTokenStorage());
+  await loadAssistantName(SecureTokenStorage());
   unawaited(
     WorkmanagerBackgroundSyncScheduler().initialize().catchError((_) {}),
   );
@@ -77,7 +79,8 @@ class _JarvisAppState extends State<JarvisApp> {
         _controller.autoBackup.resume();
       },
     );
-    appLanguage.addListener(_showLanguage);
+    appLanguage.addListener(_showTexts);
+    chosenAssistantName.addListener(_showTexts);
     _initController();
     _controller.addListener(_checkQuickVoice);
     if (_controller.phase == AuthPhase.checking) {
@@ -196,14 +199,16 @@ class _JarvisAppState extends State<JarvisApp> {
     }
   }
 
-  void _showLanguage() {
+  /// After a change of the language or of the name of the assistant.
+  void _showTexts() {
     setState(() {});
     rebuildTexts(context);
   }
 
   @override
   void dispose() {
-    appLanguage.removeListener(_showLanguage);
+    appLanguage.removeListener(_showTexts);
+    chosenAssistantName.removeListener(_showTexts);
     _lifecycle.dispose();
     _quickVoiceDevice.stopListening();
     _controller.removeListener(_checkQuickVoice);
@@ -222,7 +227,7 @@ class _JarvisAppState extends State<JarvisApp> {
       builder: (context, _) {
         final effectiveThemeMode = widget.themeMode ?? _controller.themeMode;
         return MaterialApp(
-          title: 'JARVIS',
+          title: kAppName,
           navigatorKey: _navigator,
           navigatorObservers: [_keyboard],
           debugShowCheckedModeBanner: false,
@@ -296,8 +301,8 @@ class _BootstrapLoadingView extends StatelessWidget {
                     const SizedBox(height: 14),
                     Text(
                       onDevice
-                          ? tr('Starting JARVIS...', 'Menyiapkan JARVIS...')
-                          : tr('Connecting to JARVIS...', 'Menghubungi JARVIS...'),
+                          ? tr('Starting $assistantName...', 'Menyiapkan $assistantName...')
+                          : tr('Connecting to $assistantName...', 'Menghubungi $assistantName...'),
                       style: textTheme.titleSmall,
                       textAlign: TextAlign.center,
                     ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
@@ -107,7 +108,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 ),
                 ValueRow(
                   icon: LucideIcons.lock,
-                  label: tr('Used in JARVIS chat', 'Dipakai di chat JARVIS'),
+                  label: tr('Used in $assistantName chat', 'Dipakai di chat $assistantName'),
                   value: habit.sharesWithAi
                       ? tr('Yes', 'Ya')
                       : tr('No', 'Tidak'),

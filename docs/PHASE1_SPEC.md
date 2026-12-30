@@ -13,7 +13,7 @@
   - Task Management CRUD (status, priority, deadline, project tag, milestone breakdown proposal).
   - Reminder Management CRUD synced to Android local notifications.
   - Risk-tiered Autonomy & Action Approval Engine (`Approve`, `Edit`, `Reject`, `Undo`) + Audit Log.
-  - User Preferences (autonomy level overrides, timezone, language).
+  - User Preferences (autonomy level overrides, timezone, language, names, way of speaking, look of the app).
 - **Mobile Client (Flutter — Android First):**
   - Server URL configuration + First-Run Setup / Login flow.
   - 4-Tab Navigation: **Home (Command Center)**, **Chat**, **Tasks**, **Profile (Memory & Settings)**.
@@ -206,7 +206,7 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/v1/preferences` | Returns user preferences and autonomy level map. |
-| `PATCH` | `/api/v1/preferences` | Updates timezone, language, or autonomy rules per action category. |
+| `PATCH` | `/api/v1/preferences` | Updates timezone, language, or autonomy rules per action category. `assistant_name` and `user_address` are one line of at most 24 characters or `null`; `speaking_style` is `relaxed`, `formal`, `short` or `null`; `look` holds what the client stores about its look, as names with texts, and is replaced as a whole. |
 | `GET` | `/api/v1/llm-configs` | Lists `fast` and `smart` slot status (provider, model, `base_url`, masked key, source `db\|env\|unconfigured`). |
 | `PUT` | `/api/v1/llm-configs/{slot}` | Saves/updates encrypted provider config for `fast` or `smart`. |
 | `DELETE` | `/api/v1/llm-configs/{slot}` | Removes DB override for slot (reverts to `.env` fallback). |

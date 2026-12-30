@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../chat/chat_screen.dart';
@@ -31,9 +32,9 @@ class QuickVoiceSheet extends StatelessWidget {
       final reply = controller.reply;
       final status = switch (phase) {
         QuickVoicePhase.listening => tr('Listening…', 'Mendengarkan…'),
-        QuickVoicePhase.waiting => tr('Starting JARVIS…', 'Menyiapkan JARVIS…'),
-        QuickVoicePhase.sending => tr('Asking JARVIS…', 'Bertanya ke JARVIS…'),
-        QuickVoicePhase.answered => 'JARVIS',
+        QuickVoicePhase.waiting => tr('Starting $assistantName…', 'Menyiapkan $assistantName…'),
+        QuickVoicePhase.sending => tr('Asking $assistantName…', 'Bertanya ke $assistantName…'),
+        QuickVoicePhase.answered => assistantName,
         QuickVoicePhase.savedAsTask => tr('Saved as a task', 'Disimpan sebagai tugas'),
         QuickVoicePhase.failed => tr('Not done', 'Belum berhasil'),
       };
@@ -90,7 +91,7 @@ class QuickVoiceSheet extends StatelessWidget {
                   children: [
                     Text(
                       transcript.isEmpty
-                          ? tr('Say what JARVIS should do.', 'Ucapkan apa yang harus dikerjakan JARVIS.')
+                          ? tr('Say what $assistantName should do.', 'Ucapkan apa yang harus dikerjakan $assistantName.')
                           : '“$transcript”',
                       key: const Key('quick_voice_transcript'),
                       style: textTheme.titleLarge?.copyWith(

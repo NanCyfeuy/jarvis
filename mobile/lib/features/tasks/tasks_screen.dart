@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/habit_item.dart';
@@ -549,8 +550,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           children: [
             EmptyText(
               tr(
-                'Set one with the plus button, or ask JARVIS.',
-                'Buat dengan tombol tambah, atau minta ke JARVIS.',
+                'Set one with the plus button, or ask $assistantName.',
+                'Buat dengan tombol tambah, atau minta ke $assistantName.',
               ),
             ),
           ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../core/utils/action_labels.dart';
@@ -151,7 +152,7 @@ class _AuditLogPageState extends State<AuditLogPage> {
               return AppRow(
                 title: actionName(entry.actionType),
                 subtitle: [
-                  entry.actor == 'user' ? tr('You', 'Anda') : 'JARVIS',
+                  entry.actor == 'user' ? tr('You', 'Anda') : assistantName,
                   formatDay(time),
                   formatTime(time),
                 ].join(' · '),

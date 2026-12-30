@@ -19,7 +19,22 @@ def _to_preference_out(pref: UserPreference) -> UserPreferenceOut:
         autonomy_rules=merged_rules,
         quiet_hours=pref.quiet_hours_json,
         proactivity_level=pref.proactivity_level,  # type: ignore[arg-type]
+        assistant_name=pref.assistant_name,
+        user_address=pref.user_address,
+        speaking_style=pref.speaking_style,  # type: ignore[arg-type]
+        look=pref.look_json or {},
         updated_at=pref.updated_at,
+    )
+
+
+def _spoken(pref: UserPreference) -> tuple[str | None, ...]:
+    """What a stored briefing was written with."""
+    return (
+        pref.timezone,
+        pref.language,
+        pref.assistant_name,
+        pref.user_address,
+        pref.speaking_style,
     )
 
 
@@ -52,8 +67,7 @@ async def update_user_preferences(
     req: UserPreferenceUpdate,
 ) -> UserPreferenceOut:
     pref = await get_or_create_preference(db, user_id)
-    prev_tz = pref.timezone
-    prev_lang = pref.language
+    spoken_before = _spoken(pref)
     fields = req.model_fields_set
 
     if "timezone" in fields and req.timezone is not None:
@@ -69,8 +83,16 @@ async def update_user_preferences(
         if req.autonomy_rules:
             current_rules.update(req.autonomy_rules)
         pref.autonomy_rules_json = current_rules
+    if "assistant_name" in fields:
+        pref.assistant_name = req.assistant_name
+    if "user_address" in fields:
+        pref.user_address = req.user_address
+    if "speaking_style" in fields:
+        pref.speaking_style = req.speaking_style
+    if "look" in fields:
+        pref.look_json = req.look
 
-    if pref.timezone != prev_tz or pref.language != prev_lang:
+    if _spoken(pref) != spoken_before:
         await db.execute(delete(DailyBriefing).where(DailyBriefing.user_id == user_id))
 
     await db.commit()
