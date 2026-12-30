@@ -31,6 +31,7 @@ class SettingsScreen extends StatelessWidget {
     required this.authController,
     this.onOpenOverview,
     this.onOpenWeek,
+    this.onOpenAchievements,
   });
 
   final ProfileController controller;
@@ -39,6 +40,7 @@ class SettingsScreen extends StatelessWidget {
   /// Opens the summary of the day with the routines.
   final VoidCallback? onOpenOverview;
   final VoidCallback? onOpenWeek;
+  final VoidCallback? onOpenAchievements;
 
   Future<void> _chooseLanguage(BuildContext context) async {
     final language = await showChoiceSheet(
@@ -258,6 +260,13 @@ class SettingsScreen extends StatelessWidget {
                   icon: LucideIcons.calendarCheck,
                   label: tr('Your week', 'Minggu Anda'),
                   onTap: onOpenWeek,
+                ),
+              if (onOpenAchievements != null)
+                ValueRow(
+                  key: const Key('settings_achievements'),
+                  icon: LucideIcons.trophy,
+                  label: tr('Achievements', 'Pencapaian'),
+                  onTap: onOpenAchievements,
                 ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ValueRow(

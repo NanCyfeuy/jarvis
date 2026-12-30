@@ -10,6 +10,9 @@ All notable changes to JARVIS are documented in this file.
 - **Flash cards from a note:** the AI model makes them when it is asked to, and only what is left after the user has checked them is stored.
 - JARVIS can list decks, read the cards of one and add cards after approval (`list_card_decks`, `read_card_deck`, `add_cards`). A card is sent to an AI provider only when a question needs it.
 - **Flash cards API:** `/api/v1/cards`. Migration `0030` adds decks, cards and the time of their reminder.
+- **Achievements:** a level, the points of the week and 18 badges. Points come from tasks finished by their deadline, days with every habit done, workouts, full hours of focus and savings goals that are reached; never from spending, weight, mood or sleep. They are computed from the data, so undone work gives its points back. A badge stays once it is earned. There are no notifications, and the page can be hidden.
+- JARVIS can read the level and the badges (`get_achievements`). What they say about habits is left out unless every habit is shared with it.
+- **Achievements API:** `GET /api/v1/achievements`. Migration `0031` adds the badges that were earned.
 - **Notes:** free or for a course, with a title, text, headings, lines to tick, photos, a pin and a reminder. What is written is stored on its own. *Summarize* asks the AI model, and only when it is touched. Photos are made smaller and are kept in the database, so the encrypted backup holds them; they are deleted with their note.
 - **Search:** one field on the page *All features* over tasks, notes, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
 - **Notes for the assistant:** JARVIS can list and read notes, write one and add to one; deleting asks first (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`). A note is sent to an AI provider only for a summary or when a question needs it.

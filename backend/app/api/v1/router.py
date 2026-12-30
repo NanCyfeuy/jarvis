@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 
+from app.api.v1.achievements import router as achievements_router
 from app.api.v1.actions import router as actions_router
 from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.auth import router as auth_router
@@ -54,6 +55,7 @@ api_v1_router.include_router(classes_router)
 api_v1_router.include_router(semesters_router)
 api_v1_router.include_router(notes_router)
 api_v1_router.include_router(cards_router)
+api_v1_router.include_router(achievements_router)
 api_v1_router.include_router(search_router)
 api_v1_router.include_router(workouts_router)
 api_v1_router.include_router(focus_router)

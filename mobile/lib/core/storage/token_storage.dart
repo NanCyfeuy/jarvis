@@ -71,6 +71,11 @@ abstract class TokenStorage {
 
   Future<void> writeHideAmounts(bool hide);
 
+  /// Whether the achievements are left out of the page with all features.
+  Future<bool> readHideAchievements();
+
+  Future<void> writeHideAchievements(bool hide);
+
   /// Whether a notification tells about the summary of the week.
   Future<bool> readWeeklyNotice();
 
@@ -127,6 +132,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _accentKey = 'jarvis_accent';
   static const String _displaySizeKey = 'jarvis_display_size';
   static const String _hideAmountsKey = 'jarvis_hide_amounts';
+  static const String _hideAchievementsKey = 'jarvis_hide_achievements';
   static const String _weeklyNoticeKey = 'jarvis_weekly_notice';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
@@ -234,6 +240,7 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _accentKey);
     await _storage.delete(key: _displaySizeKey);
     await _storage.delete(key: _hideAmountsKey);
+    await _storage.delete(key: _hideAchievementsKey);
     await _storage.delete(key: _weeklyNoticeKey);
     await _storage.delete(key: _lastBriefingNotifiedDateKey);
     await _storage.delete(key: _workoutDraftsKey);
@@ -267,6 +274,14 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeHideAmounts(bool hide) =>
       _storage.write(key: _hideAmountsKey, value: '$hide');
+
+  @override
+  Future<bool> readHideAchievements() async =>
+      await _storage.read(key: _hideAchievementsKey) == 'true';
+
+  @override
+  Future<void> writeHideAchievements(bool hide) =>
+      _storage.write(key: _hideAchievementsKey, value: '$hide');
 
   @override
   Future<bool> readWeeklyNotice() async =>
@@ -364,6 +379,7 @@ class MemoryTokenStorage implements TokenStorage {
   String? _accent;
   String? _displaySize;
   bool _hideAmounts = false;
+  bool _hideAchievements = false;
   bool _weeklyNotice = false;
   String? _lastBriefingNotifiedDate;
 
@@ -443,6 +459,7 @@ class MemoryTokenStorage implements TokenStorage {
     _accent = null;
     _displaySize = null;
     _hideAmounts = false;
+    _hideAchievements = false;
     _weeklyNotice = false;
     _lastBriefingNotifiedDate = null;
     _workoutDrafts = null;
@@ -478,6 +495,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeHideAmounts(bool hide) async {
     _hideAmounts = hide;
+  }
+
+  @override
+  Future<bool> readHideAchievements() async => _hideAchievements;
+
+  @override
+  Future<void> writeHideAchievements(bool hide) async {
+    _hideAchievements = hide;
   }
 
   @override

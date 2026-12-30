@@ -5,6 +5,7 @@ import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/alarms/alarms_screen.dart';
+import 'package:jarvis_mobile/features/achievements/achievements_screen.dart';
 import 'package:jarvis_mobile/features/all_features/all_features_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
@@ -55,6 +56,7 @@ void main() {
       ('grades', GradesScreen),
       ('notes', NotesScreen),
       ('cards', DecksScreen),
+      ('achievements', AchievementsScreen),
       ('calendar', CalendarWeekScreen),
       ('tasks', TasksScreen),
       ('finance', FinanceShell),

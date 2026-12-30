@@ -12,6 +12,8 @@ import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
 import '../alarms/alarm_sources.dart';
 import '../alarms/alarms_screen.dart';
+import '../achievements/achievements_controller.dart';
+import '../achievements/achievements_screen.dart';
 import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
@@ -102,6 +104,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late FocusController _focus;
   late GradesController _grades;
   late CardsController _cards;
+  late AchievementsController _achievements;
 
   /// Null until the Money page is opened for the first time.
   FinanceController? _finance;
@@ -256,6 +259,9 @@ class _JarvisShellState extends State<JarvisShell> {
     _focus = focus;
     _grades = grades;
     _cards = cards;
+    _achievements = AchievementsController(
+      apiClient: widget.authController.apiClient,
+    )..loadChoice().ignore();
     profile.addListener(_rememberLanguage);
     _homeWidgets = HomeWidgetsSync(
       auth: auth,
@@ -336,6 +342,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _focus,
       _grades,
       _cards,
+      _achievements,
       ?_finance,
     ];
     _finance = null;
@@ -652,14 +659,19 @@ class _JarvisShellState extends State<JarvisShell> {
       authController: widget.authController,
       onOpenOverview: _openOverview,
       onOpenWeek: _openPresentWeek,
+      onOpenAchievements: _openAchievements,
     ),
   );
 
   void _openFeatures() => _openPage(
     _PageKind.features,
-    (_) => AllFeaturesScreen(
-      features: _features,
-      search: SearchBox(onTap: _openSearch),
+    (_) => ListenableBuilder(
+      // The user can hide them.
+      listenable: _achievements,
+      builder: (_, _) => AllFeaturesScreen(
+        features: _features,
+        search: SearchBox(onTap: _openSearch),
+      ),
     ),
   );
 
@@ -759,6 +771,15 @@ class _JarvisShellState extends State<JarvisShell> {
       name: tr('Reminders', 'Pengingat'),
       open: _openAlarms,
     ),
+    if (!_achievements.isHidden)
+      AppFeature(
+        id: 'achievements',
+        group: FeatureGroup.results,
+        icon: LucideIcons.trophy,
+        hue: JarvisHue.green,
+        name: tr('Achievements', 'Pencapaian'),
+        open: _openAchievements,
+      ),
   ];
 
   void _showTab(_Tab tab) {
@@ -853,6 +874,11 @@ class _JarvisShellState extends State<JarvisShell> {
     _week.showLastWeek().ignore();
     _openWeek();
   }
+
+  void _openAchievements() => _openPage(
+    _PageKind.achievements,
+    (_) => AchievementsScreen(controller: _achievements),
+  );
 
   void _openWeek() =>
       _openPage(_PageKind.week, (_) => WeeklySummaryScreen(controller: _week));
@@ -1065,4 +1091,5 @@ enum _PageKind {
   search,
   alarms,
   cards,
+  achievements,
 }

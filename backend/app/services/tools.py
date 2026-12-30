@@ -11,6 +11,7 @@ from app.schemas.autonomy import ActionProposalOut
 from app.schemas.calendar import CalendarConflictsResponse
 from app.schemas.card import MAX_CARDS_AT_ONCE
 from app.schemas.focus import FocusPeriod
+from app.services.achievement import get_achievements_for_ai
 from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.card import get_deck_cards, get_overview
@@ -516,6 +517,15 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             },
             "required": ["deck", "cards"],
         },
+    },
+    {
+        "name": "get_achievements",
+        "description": (
+            "Read the user's level, points and badges, with what gave points this week and what "
+            "is missing for each badge. Points cannot be given or taken; they follow from what "
+            "the user did."
+        ),
+        "parameters": {"type": "object", "properties": {}},
     },
     {
         "name": "search_memories",
@@ -1389,6 +1399,16 @@ async def dispatch_tool_call(
                         for card in deck.items[:shown]
                     ],
                 },
+                proposal=None,
+            )
+
+        elif tool_name == "get_achievements":
+            achievements = await get_achievements_for_ai(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Level {achievements['level']}, {achievements['points']} points",
+                output=achievements,
                 proposal=None,
             )
 

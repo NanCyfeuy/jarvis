@@ -54,6 +54,7 @@ EXPECTED_CORE_TABLES = {
     "card_settings",
     "card_decks",
     "cards",
+    "earned_badges",
 }
 
 

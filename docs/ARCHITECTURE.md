@@ -131,6 +131,7 @@ All domain entities include `id` (UUID string), `user_id` (UUID FK to `users.id`
 | `card_decks` | `id`, `user_id`, `name`, `course` | Decks of flash cards. |
 | `cards` | `id`, `deck_id`, `note_id` (nullable), `question`, `answer`, `due_at`, `reviews`, `reviewed_at`, `step`, `stability`, `difficulty`, `is_relearning` | Flash cards with what the FSRS schedule knows about each (`app/services/fsrs.py`). |
 | `card_settings` | `user_id`, `remind_time` | When to remind of cards that wait. |
+| `earned_badges` | `user_id`, `key`, `day` | Badges that were reached. Points and level are not stored; `app/services/achievement.py` computes them and holds the table of badges with their rules. |
 | `action_proposals` | `id`, `user_id`, `conversation_id`, `action_type`, `risk_level`, `payload_json`, `status` (`pending\|approved\|rejected\|executed\|undone\|failed`), `result_json`, `undo_payload_json` | State machine for Level 2–4 actions, approvals, and undo rollbacks. |
 | `audit_logs` | `id`, `user_id`, `actor` (`user\|assistant`), `action_type`, `target_type`, `target_id`, `status`, `details_json` | Immutable transparency log of all assistant actions and user decisions. |
 
