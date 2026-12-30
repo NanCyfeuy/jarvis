@@ -452,6 +452,26 @@ class MutedText extends StatelessWidget {
   );
 }
 
+/// The sign of JARVIS on the first screens.
+class JarvisMark extends StatelessWidget {
+  const JarvisMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 52,
+    height: 52,
+    decoration: BoxDecoration(
+      color: context.jarvis.brandAccent,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Icon(
+      LucideIcons.messageCircle,
+      color: context.jarvis.brandOnAccent,
+      size: 26,
+    ),
+  );
+}
+
 /// Icon in the colour of what it stands for.
 class IconBubble extends StatelessWidget {
   const IconBubble(this.icon, this.hue, {super.key, this.size = 40});

@@ -297,19 +297,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: tokens.brandAccent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Icon(
-            LucideIcons.messageCircle,
-            color: tokens.brandOnAccent,
-            size: 26,
-          ),
-        ),
+        const JarvisMark(),
         const SizedBox(height: 20),
         Text('JARVIS', style: textTheme.displaySmall),
         const SizedBox(height: 8),
@@ -442,7 +430,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                   onSubmitted: (_) => _handleCheckServer(),
                   decoration: const InputDecoration(
                     hintText: 'https://jarvis.home.lan:8000',
-                    prefixIcon: Icon(Icons.dns_outlined, size: 20),
+                    prefixIcon: Icon(LucideIcons.server, size: 20),
                   ),
                 ),
               ),
@@ -609,8 +597,8 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
               tooltip: _obscurePassword ? tr('Show password', 'Tampilkan kata sandi') : tr('Hide password', 'Sembunyikan kata sandi'),
               icon: Icon(
                 _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+                    ? LucideIcons.eye
+                    : LucideIcons.eyeOff,
                 size: 20,
               ),
             ),
@@ -667,7 +655,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       ),
       child: Row(
         children: [
-          Icon(Icons.key_outlined, color: tokens.brandAccent, size: 20),
+          Icon(LucideIcons.keyRound, color: tokens.brandAccent, size: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -751,7 +739,7 @@ class _InlineErrorBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.error_outline, size: 18, color: tokens.semanticDanger),
+          Icon(LucideIcons.circleAlert, size: 18, color: tokens.semanticDanger),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

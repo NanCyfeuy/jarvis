@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
+import 'shared/widgets/app_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/background/proactive_sync_service.dart';
@@ -275,20 +277,7 @@ class _BootstrapLoadingView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: tokens.brandAccentContainer,
-                      borderRadius: BorderRadius.circular(JarvisRadii.card),
-                      border: Border.all(color: tokens.brandAccent),
-                    ),
-                    child: Icon(
-                      Icons.shield_outlined,
-                      color: tokens.brandAccent,
-                      size: 26,
-                    ),
-                  ),
+                  const JarvisMark(),
                   const SizedBox(height: 16),
                   if (bootstrapError == null) ...[
                     SizedBox(
@@ -327,7 +316,6 @@ class _BootstrapLoadingView extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: tokens.bgSurface,
                         borderRadius: BorderRadius.circular(JarvisRadii.card),
-                        border: Border.all(color: tokens.semanticDangerBorder),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,8 +325,8 @@ class _BootstrapLoadingView extends StatelessWidget {
                             children: [
                               Icon(
                                 onDevice
-                                    ? Icons.error_outline
-                                    : Icons.cloud_off_outlined,
+                                    ? LucideIcons.circleAlert
+                                    : LucideIcons.cloudOff,
                                 size: 20,
                                 color: tokens.semanticDanger,
                               ),
