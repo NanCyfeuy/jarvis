@@ -307,6 +307,34 @@ Map<String, dynamic> focusJson({
   'next': {'kind': next.$1, 'round': next.$2, 'minutes': next.$3},
 };
 
+/// The usual scale: letter, points and lowest score.
+const usualScale = <(String, double, double)>[
+  ('A', 4, 85),
+  ('A-', 3.75, 80),
+  ('B+', 3.5, 75),
+  ('B', 3, 70),
+  ('B-', 2.75, 65),
+  ('C', 2, 50),
+  ('D', 1, 40),
+  ('E', 0, 0),
+];
+
+/// One with other letters.
+const otherScale = <(String, double, double)>[
+  ('A', 4, 80),
+  ('AB', 3.5, 75),
+  ('B', 3, 65),
+  ('C+', 2.5, 60),
+  ('C', 2, 50),
+  ('D', 1, 35),
+  ('E', 0, 0),
+];
+
+List<Map<String, dynamic>> scaleJson(List<(String, double, double)> scale) => [
+  for (final (letter, points, score) in scale)
+    {'letter': letter, 'points': points, 'min_score': score},
+];
+
 Map<String, dynamic> gradeJson(
   String id,
   String course, {
@@ -325,7 +353,10 @@ Map<String, dynamic> gradeJson(
   'course': course,
   'credits': credits,
   'letter': letter,
-  'points': null,
+  'points': [
+    for (final (name, points, _) in [...usualScale, ...otherScale])
+      if (name == letter) points,
+  ].firstOrNull,
   'target_letter': target,
   'components': [
     for (final (name, weight, score) in components)
@@ -348,11 +379,14 @@ Map<String, dynamic> gradesJson({
   List<Map<String, dynamic>> grades = const [],
   double? termAverage,
   List<(int, double, int)> earlier = const [],
+  List<(String, double, double)> scale = usualScale,
+  bool isRepeated = false,
 }) => {
   'average': average,
   'credits': credits,
   'open_credits': 0,
-  'limits': {'A': 85, 'B+': 80, 'B': 70, 'C+': 65, 'C': 55, 'D': 40},
+  'has_repeated_courses': isRepeated,
+  'scale': scaleJson(scale),
   'target': target,
   'terms': [
     if (grades.isNotEmpty)

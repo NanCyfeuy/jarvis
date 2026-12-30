@@ -5,7 +5,10 @@ import 'package:jarvis_mobile/core/models/semester.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/grades/grade_labels.dart';
 import 'package:jarvis_mobile/features/grades/grades_controller.dart';
+import 'package:jarvis_mobile/features/grades/grade_sheets.dart';
 import 'package:jarvis_mobile/features/grades/grades_screen.dart';
+import 'package:jarvis_mobile/shared/widgets/app_ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'support/fake_server.dart';
 
@@ -26,7 +29,7 @@ final _statistics = gradeJson(
   'g1',
   'Statistics',
   semester: 's5',
-  target: 'B+',
+  target: 'A-',
   known: 80.55,
   components: const [
     ('Assignments', 20, 85),
@@ -35,9 +38,10 @@ final _statistics = gradeJson(
   ],
   needed: const [
     ('A', 'possible', 90.5),
-    ('B+', 'possible', 79.4),
+    ('A-', 'possible', 79.4),
+    ('B+', 'possible', 68.3),
     ('B', 'safe', 0),
-    ('C+', 'safe', 0),
+    ('B-', 'safe', 0),
   ],
 );
 
@@ -127,7 +131,7 @@ void main() {
       '95 credits done',
       'Average 3.67',
       '4 credits',
-      '3 credits · Target B+',
+      '3 credits · Target A-',
       'Semester 4',
       '3.55',
       'Needs an average of at least 3.55 in the next 20 credits',
@@ -270,11 +274,11 @@ void main() {
       expect(text(tester, 'needed_A'), 'Final 90.5');
       expect(text(tester, 'needed_hint_A'), 'Hard, but still possible');
       expect(
-        text(tester, 'needed_hint_B+'),
+        text(tester, 'needed_hint_A-'),
         'Target · Like your scores so far',
       );
       expect(text(tester, 'needed_hint_B'), 'Safe already');
-      expect(find.byKey(const Key('needed_hint_C+')), findsNothing);
+      expect(find.byKey(const Key('needed_hint_B-')), findsNothing);
 
       await tap(tester, 'component_2');
       await type(tester, 'score_value', '101');
@@ -367,27 +371,190 @@ void main() {
       await tap(tester, 'simulation_store');
       expect(server.changes.single.body, {'letter': 'B+'});
     });
+  });
 
-    testWidgets('changes the lowest scores', (tester) async {
-      server.bodies['/grades'] = gradesJson(grades: [_statistics]);
+  group('the scale', () {
+    /// The lines of the page: letter, points and lowest score.
+    List<(String, String, String)> lines(WidgetTester tester) {
+      String of(String part, String letter) => tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(Key('scale_${part}_$letter'), skipOffstage: false),
+              matching: find.byType(TextField, skipOffstage: false),
+            ),
+          )
+          .controller!
+          .text;
+      return [
+        for (final widget in tester.widgetList<ScoreField>(
+          find.byType(ScoreField, skipOffstage: false),
+        ))
+          if ((widget.key! as ValueKey<String>).value.split('_') case [
+            'scale',
+            'points',
+            final letter,
+          ])
+            (letter, of('points', letter), of('score', letter)),
+      ];
+    }
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await pump(tester);
-      await tap(tester, 'grades_simulate');
-      await tap(tester, 'simulation_limits');
-      await type(tester, 'limit_B+', '85');
-      await tap(tester, 'limits_save');
+      await tap(tester, 'grades_scale');
+    }
+
+    testWidgets('has the usual letters and is changed', (tester) async {
+      server.bodies['/grades'] = gradesJson(grades: [_statistics]);
+      await open(tester);
+      expect(lines(tester), [
+        ('A', '4.00', '85'),
+        ('A-', '3.75', '80'),
+        ('B+', '3.50', '75'),
+        ('B', '3.00', '70'),
+        ('B-', '2.75', '65'),
+        ('C', '2.00', '50'),
+        ('D', '1.00', '40'),
+        ('E', '0.00', '0'),
+      ]);
+      for (final (key, wrong, right, words) in [
+        ('points_A', '4,1', '4', 'A needs points from 0 to 4.'),
+        ('score_A', '101', '85', 'A needs a lowest score from 0 to 100.'),
+        ('points_B', '3.5', '3', 'B needs fewer points than B+.'),
+        ('score_B', '75', '70', 'B needs a lower score than B+.'),
+        ('score_E', '1', '0', 'The last letter must start at score 0'),
+      ]) {
+        await type(tester, 'scale_$key', wrong);
+        await tap(tester, 'scale_save');
+        expect(find.textContaining(words), findsOneWidget, reason: words);
+        await type(tester, 'scale_$key', right);
+      }
+      expect(server.changes, isEmpty);
+
+      await tap(tester, 'scale_remove_A-');
+      await tap(tester, 'scale_remove_B-');
+      await tap(tester, 'scale_add');
+      await tap(tester, 'letter_add');
+      expect(find.text('Enter the letter.'), findsOneWidget);
+      await type(tester, 'letter_name', 'b+');
+      await tap(tester, 'letter_add');
+      expect(find.text('B+ is in the scale already.'), findsOneWidget);
+      await type(tester, 'letter_name', 'c\u2013');
+      await type(tester, 'letter_points', '1,5');
+      await type(tester, 'letter_score', '45');
+      await tap(tester, 'letter_add');
+      // It stands where its points belong.
+      expect(lines(tester).map((line) => line.$1), [
+        'A',
+        'B+',
+        'B',
+        'C',
+        'C-',
+        'D',
+        'E',
+      ]);
+      await tap(tester, 'scale_save');
+      expect(server.changes.single.call, 'PUT /grades/scale');
+      expect(server.changes.single.body, {
+        'scale': scaleJson(const [
+          ('A', 4, 85),
+          ('B+', 3.5, 75),
+          ('B', 3, 70),
+          ('C', 2, 50),
+          ('C-', 1.5, 45),
+          ('D', 1, 40),
+          ('E', 0, 0),
+        ]),
+      });
+    });
+
+    testWidgets('keeps a letter that a course has', (tester) async {
+      server.bodies['/grades'] = gradesJson(
+        scale: otherScale,
+        grades: [gradeJson('g1', 'Databases', letter: 'AB')],
+      );
+      await open(tester);
+      await tap(tester, 'scale_remove_AB');
       expect(
-        find.text('B+ needs a score below the letter before it.'),
+        find.text('Databases has the grade AB. Change that first.'),
         findsOneWidget,
       );
-      await type(tester, 'limit_B+', '77,5');
-      await tap(tester, 'limits_save');
-      expect(server.changes.single.body, {
-        'limits': {'A': 85, 'B+': 77.5, 'B': 70, 'C+': 65, 'C': 55, 'D': 40},
-      });
-      await tap(tester, 'simulation_limits');
-      await tap(tester, 'limits_reset');
-      expect(server.changes.last.body, {'limits': null});
+      expect(lines(tester), hasLength(7));
+
+      server.failures['/grades/scale'] = 'Not now';
+      await tap(tester, 'scale_reset');
+      await tap(tester, 'confirm_delete_button');
+      expect(find.text('Not now'), findsOneWidget);
+      server.failures.clear();
+      await tap(tester, 'scale_reset');
+      await tap(tester, 'confirm_delete_button');
+      expect(server.changes.last.body, {'scale': null});
+      expect(find.byKey(const Key('scale_save')), findsNothing);
     });
+
+    testWidgets('decides on the letters and the best average', (tester) async {
+      server.bodies['/grades'] = gradesJson(
+        average: 3.5,
+        credits: 3,
+        scale: [('A', 3.8, 80), ...otherScale.skip(1)],
+        grades: [gradeJson('g1', 'Databases', letter: 'AB')],
+        target: targetJson('unreachable', needed: 3.9),
+      );
+      await pump(tester);
+      expect(find.textContaining('the highest is 3.80'), findsOneWidget);
+      await tap(tester, 'grade_g1');
+      expect(
+        [
+          for (final pill in tester.widgetList<ChoicePill>(
+            find.byType(ChoicePill),
+          ))
+            pill.label,
+        ],
+        ['Not yet', 'A', 'AB', 'B', 'C+', 'C', 'D', 'E'],
+      );
+      await tap(tester, 'grade_letter_C+');
+      await tap(tester, 'grade_save');
+      expect(server.changes.single.body, containsPair('letter', 'C+'));
+    });
+
+    test('gives a letter its colour by what it is worth', () {
+      final hues = {
+        for (final (letter, points, _) in [...usualScale, ...otherScale])
+          letter: pointsHue(points),
+      };
+      expect(hues, {
+        'A': JarvisHue.green,
+        'A-': JarvisHue.green,
+        'AB': JarvisHue.blue,
+        'B+': JarvisHue.blue,
+        'B': JarvisHue.blue,
+        'B-': JarvisHue.blue,
+        'C+': JarvisHue.orange,
+        'C': JarvisHue.orange,
+        'D': JarvisHue.red,
+        'E': JarvisHue.red,
+      });
+    });
+  });
+
+  testWidgets('says how a repeated course counts, only if there is one', (
+    tester,
+  ) async {
+    for (final isRepeated in [false, true]) {
+      server.bodies['/grades'] = gradesJson(
+        average: 3.5,
+        credits: 3,
+        isRepeated: isRepeated,
+        grades: [gradeJson('g1', 'Databases', letter: 'A')],
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester);
+      expect(
+        find.text('A repeated course counts once, with its best grade.'),
+        isRepeated ? findsOneWidget : findsNothing,
+      );
+    }
   });
 
   testWidgets('says what failed and tries again', (tester) async {
@@ -417,11 +584,19 @@ void main() {
         grades: [_statistics],
         earlier: [(4, 3.6, 20)],
         target: targetJson('unreachable', needed: 4.31),
+        isRepeated: true,
       );
       await pump(tester);
+
+      /// To the end, which a long list only builds on the way.
       Future<void> scroll() async {
-        await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
-        await tester.pumpAndSettle();
+        final page = find.byWidgetPredicate(
+          (widget) => widget is ScrollView || widget is SingleChildScrollView,
+        );
+        for (var i = 0; i < 4; i++) {
+          await tester.drag(page.last, const Offset(0, -900));
+          await tester.pumpAndSettle();
+        }
         expect(tester.takeException(), isNull);
       }
 
@@ -430,6 +605,14 @@ void main() {
       await scroll();
       await tap(tester, 'grade_simulate');
       await scroll();
+      await tap(tester, 'simulation_scale');
+      await scroll();
+      await tap(tester, 'scale_add');
+      expect(tester.takeException(), isNull);
+      Navigator.of(tester.element(find.byKey(const Key('letter_add')))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(LucideIcons.arrowLeft));
+      await tester.pumpAndSettle();
       await tap(tester, 'simulation_weights');
       await scroll();
     });

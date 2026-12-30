@@ -77,6 +77,10 @@ String actionName(String action) => switch (action) {
   'delete_habit' => tr('Delete a habit', 'Menghapus kebiasaan'),
   'mark_habit' => tr('Mark a habit', 'Menandai kebiasaan'),
   'start_focus' => tr('Start to focus', 'Memulai fokus'),
+  'delete_focus_session' => tr(
+    'Delete a focus session',
+    'Menghapus sesi fokus',
+  ),
   'set_grade' => tr('Store a grade', 'Mencatat nilai'),
   'create_grade' => tr('Add a grade', 'Menambah nilai'),
   'update_grade' => tr('Change a grade', 'Mengubah nilai'),

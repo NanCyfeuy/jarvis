@@ -175,6 +175,16 @@ class FocusController extends ChangeNotifier {
     () => _apiClient.putJson('$_path/lengths', body: lengths.toJson()),
   );
 
+  /// Deletes a session that is over. Its time no longer counts then.
+  Future<bool> deleteSession(String id) async {
+    final isDeleted = await _write(
+      () => _apiClient.delete('$_path/sessions/$id'),
+      wasStopped: true,
+    );
+    await loadStats();
+    return isDeleted;
+  }
+
   /// False with [errorMessage] when the server refused it.
   Future<bool> _write(
     Future<Object?> Function() request, {

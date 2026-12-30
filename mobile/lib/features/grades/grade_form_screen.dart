@@ -196,7 +196,12 @@ class _GradeFormScreenState extends State<GradeFormScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final letter in [null, ...gradeLetters])
+                for (final letter in [
+                  null,
+                  for (final item
+                      in _controller.grades?.scale ?? const <ScaleLetter>[])
+                    item.letter,
+                ])
                   ChoicePill(
                     key: Key('grade_letter_${letter ?? 'none'}'),
                     label: letter ?? tr('Not yet', 'Belum ada'),

@@ -15,6 +15,7 @@ import 'grade_form_screen.dart';
 import 'grade_labels.dart';
 import 'grade_sheets.dart';
 import 'grades_controller.dart';
+import 'scale_screen.dart';
 import 'simulation_screen.dart';
 
 /// The grades of all semesters and their average.
@@ -188,12 +189,29 @@ class _GradesScreenState extends State<GradesScreen> {
           label: tr('Add grades', 'Tambah nilai'),
           onPressed: _add,
         ),
+        _scaleCard(context, grades),
       ];
     }
     final target = grades.target;
     final first = terms.first.grades.isEmpty ? null : terms.first;
     return [
-      _Average(grades),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          _Average(grades),
+          if (grades.hasRepeatedCourses)
+            Text(
+              tr(
+                'A repeated course counts once, with its best grade.',
+                'Mata kuliah yang diulang dihitung sekali, dengan nilai '
+                    'terbaiknya.',
+              ),
+              key: const Key('grades_repeated'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
       AppCard(
         children: [
           AppRow(
@@ -210,7 +228,7 @@ class _GradesScreenState extends State<GradesScreen> {
             subtitleWidget: target == null
                 ? null
                 : Text(
-                    targetText(target),
+                    targetText(target, grades.scale),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
             keepsTrailing: true,
@@ -246,8 +264,21 @@ class _GradesScreenState extends State<GradesScreen> {
               ),
           ],
         ),
+      _scaleCard(context, grades),
     ];
   }
+
+  AppCard _scaleCard(BuildContext context, Grades grades) => AppCard(
+    children: [
+      ValueRow(
+        key: const Key('grades_scale'),
+        icon: LucideIcons.listOrdered,
+        label: tr('Grade scale', 'Skala nilai'),
+        value: '${grades.scale.first.letter} – ${grades.scale.last.letter}',
+        onTap: () => openScale(context, _controller),
+      ),
+    ],
+  );
 }
 
 /// The average over everything, with how it went.
@@ -400,7 +431,7 @@ AppCard _termCard(
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               color: grade.letter == null
                   ? context.jarvis.textSecondary
-                  : letterHue(grade.letter!).foreground(context),
+                  : pointsHue(grade.points ?? 0).foreground(context),
             ),
           ),
           onTap: () => onOpen(grade),

@@ -11,6 +11,7 @@ import 'components_screen.dart';
 import 'grade_labels.dart';
 import 'grade_sheets.dart';
 import 'grades_controller.dart';
+import 'scale_screen.dart';
 
 Future<void> openSimulation(
   BuildContext context,
@@ -146,7 +147,7 @@ class SimulationScreen extends StatelessWidget {
                             ),
                           ),
                           child: Text(
-                            tr('Set a target', 'Jadikan target'),
+                            tr('Set a target', 'Pasang target'),
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -263,10 +264,19 @@ class SimulationScreen extends StatelessWidget {
       AppCard(
         children: [
           AppRow(
-            key: const Key('simulation_limits'),
-            title: tr('Lowest scores', 'Batas nilai huruf'),
-            subtitle: limitsText(
-              controller.grades?.limits ?? const <String, double>{},
+            key: const Key('simulation_scale'),
+            title: tr('Grade scale', 'Skala nilai'),
+            subtitleWidget: Wrap(
+              spacing: 10,
+              children: [
+                for (final item
+                    in controller.grades?.scale ?? const <ScaleLetter>[])
+                  Text(
+                    '${item.letter} ${formatScore(item.minScore)}',
+                    softWrap: false,
+                    style: textTheme.bodySmall,
+                  ),
+              ],
             ),
             keepsTrailing: true,
             trailing: Icon(
@@ -274,10 +284,7 @@ class SimulationScreen extends StatelessWidget {
               size: 18,
               color: context.jarvis.textSecondary,
             ),
-            onTap: () => showFinanceSheet<void>(
-              context,
-              (_) => LimitsSheet(controller: controller),
-            ),
+            onTap: () => openScale(context, controller),
           ),
         ],
       ),
@@ -303,6 +310,7 @@ class SimulationScreen extends StatelessWidget {
             part: part ?? tr('average', 'rata-rata'),
             known: grade.knownAverage,
             isTarget: needed.letter == grade.targetLetter,
+            hue: pointsHue(controller.grades?.pointsOf(needed.letter) ?? 0),
           ),
       ],
     );
@@ -315,6 +323,7 @@ class _NeededRow extends StatelessWidget {
     required this.part,
     required this.known,
     required this.isTarget,
+    required this.hue,
   });
 
   final NeededScore needed;
@@ -325,6 +334,7 @@ class _NeededRow extends StatelessWidget {
   /// The average so far.
   final double? known;
   final bool isTarget;
+  final JarvisHue hue;
 
   String get _hint {
     final (letter: _, :state, :score) = needed;
@@ -363,7 +373,7 @@ class _NeededRow extends StatelessWidget {
     final isOut = state == NeededState.unreachable;
     final color = isOut
         ? context.jarvis.textSecondary
-        : letterHue(letter).foreground(context);
+        : hue.foreground(context);
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),

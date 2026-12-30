@@ -23,10 +23,11 @@ double? parseScore(String input) {
 String creditCount(int credits) =>
     tr(credits == 1 ? '1 credit' : '$credits credits', '$credits SKS');
 
-JarvisHue letterHue(String letter) => switch (letter) {
-  'A' => JarvisHue.green,
-  'B+' || 'B' => JarvisHue.blue,
-  'C+' || 'C' => JarvisHue.orange,
+/// The colour of a letter, by what it is worth.
+JarvisHue pointsHue(double points) => switch (points) {
+  > 3.5 => JarvisHue.green,
+  > 2.5 => JarvisHue.blue,
+  >= 2 => JarvisHue.orange,
   _ => JarvisHue.red,
 };
 
@@ -37,7 +38,8 @@ String termName(GradeTerm term) =>
         : 'Semester ${term.number}');
 
 /// What the target asks of the coming credits.
-String targetText(GradeTarget target) {
+String targetText(GradeTarget target, List<ScaleLetter> scale) {
+  final highest = formatAverage(scale.first.points);
   final credits = creditCount(target.credits);
   final needed = formatAverage(target.needed ?? 0);
   return switch (target.state) {
@@ -55,9 +57,9 @@ String targetText(GradeTarget target) {
             ),
     GradeTargetState.unreachable => tr(
       'Not reachable in $credits: that needs $needed, and the highest is '
-          '${formatAverage(highestAverage)}',
+          '$highest',
       'Tidak bisa tercapai dalam $credits: perlu $needed, padahal paling '
-          'tinggi ${formatAverage(highestAverage)}',
+          'tinggi $highest',
     ),
     GradeTargetState.safe => tr(
       'Safe already, whatever the next $credits bring',
@@ -70,8 +72,3 @@ String targetText(GradeTarget target) {
     ),
   };
 }
-
-String limitsText(Map<String, double> limits) => [
-  for (final MapEntry(:key, :value) in limits.entries)
-    '$key ${formatScore(value)}',
-].join(', ');

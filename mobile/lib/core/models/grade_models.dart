@@ -1,9 +1,32 @@
-/// Letters that a course can get, the best first.
-const List<String> gradeLetters = ['A', 'B+', 'B', 'C+', 'C', 'D', 'E'];
-
+/// The most that a letter can be worth.
 const double highestAverage = 4;
 
 double? _number(Object? value) => (value as num?)?.toDouble();
+
+/// A letter with what it is worth, and the lowest score that gives it.
+class ScaleLetter {
+  const ScaleLetter({
+    required this.letter,
+    required this.points,
+    required this.minScore,
+  });
+
+  factory ScaleLetter.fromJson(Map<String, dynamic> json) => ScaleLetter(
+    letter: json['letter'] as String,
+    points: _number(json['points'])!,
+    minScore: _number(json['min_score'])!,
+  );
+
+  final String letter;
+  final double points;
+  final double minScore;
+
+  Map<String, dynamic> toJson() => {
+    'letter': letter,
+    'points': points,
+    'min_score': minScore,
+  };
+}
 
 /// A part of the grade of a course, such as an exam.
 class GradeComponent {
@@ -50,6 +73,7 @@ class CourseGrade {
     required this.course,
     required this.credits,
     required this.letter,
+    required this.points,
     required this.targetLetter,
     required this.components,
     required this.knownAverage,
@@ -64,6 +88,7 @@ class CourseGrade {
     course: json['course'] as String,
     credits: json['credits'] as int,
     letter: json['letter'] as String?,
+    points: _number(json['points']),
     targetLetter: json['target_letter'] as String?,
     components: [
       for (final item in json['components'] as List)
@@ -89,6 +114,9 @@ class CourseGrade {
 
   /// Null while the course has no grade yet.
   final String? letter;
+
+  /// What [letter] is worth.
+  final double? points;
   final String? targetLetter;
   final List<GradeComponent> components;
 
@@ -190,22 +218,24 @@ class Grades {
   const Grades({
     required this.average,
     required this.credits,
+    required this.hasRepeatedCourses,
     required this.terms,
-    required this.limits,
+    required this.scale,
     required this.target,
   });
 
   factory Grades.fromJson(Map<String, dynamic> json) => Grades(
     average: _number(json['average']),
     credits: json['credits'] as int,
+    hasRepeatedCourses: json['has_repeated_courses'] as bool,
     terms: [
       for (final item in json['terms'] as List)
         GradeTerm.fromJson(item as Map<String, dynamic>),
     ],
-    limits: {
-      for (final MapEntry(:key, :value) in (json['limits'] as Map).entries)
-        key as String: _number(value)!,
-    },
+    scale: [
+      for (final item in json['scale'] as List)
+        ScaleLetter.fromJson(item as Map<String, dynamic>),
+    ],
     target: json['target'] == null
         ? null
         : GradeTarget.fromJson(json['target'] as Map<String, dynamic>),
@@ -215,10 +245,16 @@ class Grades {
   final double? average;
   final int credits;
 
+  /// Whether a course is in several semesters. Its best letter counts, once.
+  final bool hasRepeatedCourses;
+
   /// The latest first.
   final List<GradeTerm> terms;
 
-  /// The lowest score of each letter but the last.
-  final Map<String, double> limits;
+  /// The letters that a course can get, the best first.
+  final List<ScaleLetter> scale;
   final GradeTarget? target;
+
+  double pointsOf(String letter) =>
+      scale.where((item) => item.letter == letter).firstOrNull?.points ?? 0;
 }

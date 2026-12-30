@@ -8,7 +8,8 @@ import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/bar_columns.dart';
 import '../../shared/widgets/list_page.dart';
 import '../finance/activity_widgets.dart' show MeterRow;
-import '../finance/finance_ui.dart' show QuietBar;
+import '../finance/finance_ui.dart' show QuietBar, SheetBody, showFinanceSheet;
+import '../tasks/confirm_delete_dialog.dart';
 import '../tasks/task_labels.dart';
 import 'focus_controller.dart';
 import 'focus_labels.dart';
@@ -178,15 +179,68 @@ class _StudyTimeScreenState extends State<StudyTimeScreen> {
     return (label: label, name: name, value: minutes.toDouble());
   }
 
+  String _nameOf(FocusWork work) =>
+      work.title ?? work.course ?? tr('Focus', 'Fokus');
+
+  /// Shows the sessions of [work], from which one can be deleted.
+  Future<void> _openWork(FocusWork work) async {
+    final session = await showFinanceSheet<DoneSession>(
+      context,
+      (sheetContext) => SheetBody(
+        title: _nameOf(work),
+        children: [
+          for (final session in work.sessions)
+            AppRow(
+              padding: EdgeInsets.zero,
+              title: formatTime(session.start),
+              subtitle: formatMinutes(session.minutes),
+              keepsTrailing: true,
+              trailing: IconButton(
+                key: Key('study_delete_${session.id}'),
+                tooltip: tr('Delete', 'Hapus'),
+                onPressed: () => Navigator.of(sheetContext).pop(session),
+                icon: Icon(
+                  LucideIcons.trash2,
+                  size: 20,
+                  color: sheetContext.jarvis.textMuted,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (session == null || !mounted) {
+      return;
+    }
+    final isSure = await confirmDelete(
+      context,
+      kind: tr('session', 'sesi'),
+      name:
+          '${_nameOf(work)}, ${formatTime(session.start)}, '
+          '${formatMinutes(session.minutes)}',
+    );
+    if (!isSure || !mounted) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await _controller.deleteSession(session.id)) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(_controller.errorMessage ?? '')));
+    }
+  }
+
   Widget _buildWork(FocusWork work) {
     final course = work.course;
-    final sessions = work.sessions;
+    final sessions = work.sessions.length;
     return AppRow(
+      key: Key('study_work_${work.sessions.first.id}'),
+      onTap: () => _openWork(work),
       leading: IconBubble(
         LucideIcons.timer,
         course == null ? JarvisHue.grey : courseHue(course),
       ),
-      title: work.title ?? course ?? tr('Focus', 'Fokus'),
+      title: _nameOf(work),
       subtitle: [
         if (work.title != null) ?course,
         formatDay(work.day),

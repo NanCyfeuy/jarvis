@@ -6,8 +6,8 @@ All notable changes to JARVIS are documented in this file.
 
 ### Added
 - **All features:** a button at the top of Today opens one page with everything the app can do, in groups.
-- **Focus:** sessions of 25 minutes with breaks of 5 minutes, and 15 minutes after the fourth; the lengths can be changed. A session can belong to a task and a course. Its end rings also while the app is closed, and one that is stopped early counts the minutes that were done. *Study time* adds them up by week, month and semester, and by course.
-- **Grades:** the letters of each semester and the average weighted by credits. Earlier semesters need only their average and credits. A target says which average the next credits need, and says so when it cannot be reached. The simulation of a course tells which score its open parts need for each letter; the lowest score of each letter can be changed.
+- **Focus:** sessions of 25 minutes with breaks of 5 minutes, and 15 minutes after the fourth; the lengths can be changed. A session can belong to a task and a course. Its end rings also while the app is closed, and one that is stopped early counts the minutes that were done. *Study time* adds them up by week, month and semester, and by course; a finished session can be deleted there.
+- **Grades:** the letters of each semester and the average weighted by credits. Earlier semesters need only their average and credits. A target says which average the next credits need, and says so when it cannot be reached. A course that is taken again counts once, with its best letter. The simulation of a course tells which score its open parts need for each letter. The letters, their points and their lowest scores can be changed to those of the university under *Grade scale*.
 - JARVIS can say how long was studied and what the grades are, start a focus session, and store a grade after approval (`get_study_time`, `list_grades`, `start_focus`, `set_grade`).
 - **Server:** migration `0014` adds focus sessions and grades.
 - **Display size:** small, medium, large or very large, in Settings. It changes everything at once: text, icons, spaces and buttons.

@@ -99,9 +99,16 @@ class GradesController extends ChangeNotifier {
   Future<bool> removeTarget() =>
       _write(() => _apiClient.delete('$_path/target'));
 
-  /// Null for the usual limits.
-  Future<bool> setLimits(Map<String, double>? limits) => _write(
-    () => _apiClient.putJson('$_path/limits', body: {'limits': limits}),
+  /// Null for the usual scale.
+  Future<bool> setScale(List<ScaleLetter>? scale) => _write(
+    () => _apiClient.putJson(
+      '$_path/scale',
+      body: {
+        'scale': scale == null
+            ? null
+            : [for (final item in scale) item.toJson()],
+      },
+    ),
   );
 
   /// False with [errorMessage] when that failed.

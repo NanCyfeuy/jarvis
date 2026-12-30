@@ -47,7 +47,20 @@ Map<String, dynamic> statsJson({
         'day': '2026-12-01',
         'title': 'Report',
         'course': 'Statistics',
-        'sessions': 2,
+        'sessions': [
+          for (final (id, hour) in [('f2', 14), ('f1', 9)])
+            {
+              'id': id,
+              'started_at': DateTime(
+                2026,
+                12,
+                1,
+                hour,
+                5,
+              ).toUtc().toIso8601String(),
+              'minutes': 30,
+            },
+        ],
         'minutes': 60,
       },
   ],
@@ -405,6 +418,41 @@ void main() {
       expect(server.reads.last.queryParameters, {'period': 'semester'});
     });
 
+    testWidgets('deletes a session after a question', (tester) async {
+      server.bodies['/focus/stats'] = statsJson();
+      server.bodies['/focus/sessions/f1'] = focusJson(now: now);
+      await pumpStats(tester);
+      await tap(tester, 'study_work_f2');
+      expect(find.text('14:05'), findsOneWidget);
+      expect(find.text('09:05'), findsOneWidget);
+      await tap(tester, 'study_delete_f1');
+      expect(find.textContaining('Report, 09:05, 30 m'), findsOneWidget);
+      await tap(tester, 'confirm_delete_cancel');
+      expect(server.changes, isEmpty);
+
+      await tap(tester, 'study_work_f2');
+      await tap(tester, 'study_delete_f1');
+      server.bodies['/focus/stats'] = statsJson(minutes: 30);
+      await tap(tester, 'confirm_delete_button');
+      expect(server.changes.single.call, 'DELETE /focus/sessions/f1');
+      expect(
+        tester.widget<Text>(find.byKey(const Key('study_total'))).data,
+        '30 m',
+      );
+    });
+
+    testWidgets('says why a session was not deleted', (tester) async {
+      server.bodies['/focus'] = focusJson(now: now);
+      server.bodies['/focus/stats'] = statsJson();
+      server.failures['/focus/sessions/f2'] = 'Not now';
+      await pumpStats(tester);
+      await tap(tester, 'study_work_f2');
+      await tap(tester, 'study_delete_f2');
+      await tap(tester, 'confirm_delete_button');
+      expect(find.text('Not now'), findsOneWidget);
+      expect(find.byKey(const Key('study_work_f2')), findsOneWidget);
+    });
+
     testWidgets('has nothing to show at first', (tester) async {
       server.bodies['/focus/stats'] = statsJson(minutes: 0);
       await pumpStats(tester);
@@ -453,6 +501,8 @@ void main() {
       await pump(tester, StudyTimeScreen(controller: build()));
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
       await tester.pumpAndSettle();
+      await tap(tester, 'study_work_f2');
+      expect(find.byKey(const Key('study_delete_f1')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

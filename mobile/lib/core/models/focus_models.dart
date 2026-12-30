@@ -131,11 +131,12 @@ enum FocusPeriod { week, month, semester }
 
 typedef FocusBucket = ({DateTime start, DateTime end, int minutes});
 typedef CourseTime = ({String? course, int minutes});
+typedef DoneSession = ({String id, DateTime start, int minutes});
 typedef FocusWork = ({
   DateTime day,
   String? title,
   String? course,
-  int sessions,
+  List<DoneSession> sessions,
   int minutes,
 });
 
@@ -182,7 +183,15 @@ class FocusStats {
           day: day(item['day']),
           title: item['title'] as String?,
           course: item['course'] as String?,
-          sessions: item['sessions'] as int,
+          sessions: [
+            for (final session
+                in (item['sessions'] as List).cast<Map<String, dynamic>>())
+              (
+                id: session['id'] as String,
+                start: DateTime.parse(session['started_at'] as String),
+                minutes: session['minutes'] as int,
+              ),
+          ],
           minutes: item['minutes'] as int,
         ),
       ),

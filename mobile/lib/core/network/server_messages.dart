@@ -34,13 +34,19 @@ const _indonesian = <String, String>{
   'FOCUS_NOT_RUNNING': 'Tidak ada sesi yang sedang berjalan.',
   'FOCUS_NO_BREAK_DUE': 'Belum waktunya istirahat.',
   'FOCUS_RUNNING': 'Sesi lain masih berjalan.',
+  'FOCUS_SESSION_NOT_FOUND': 'Sesi ini sudah tidak ada.',
   'GMAIL_API_ERROR': 'Gmail menolak permintaan ini.',
   'GMAIL_UPSTREAM_UNAVAILABLE':
       'Gmail sedang tidak bisa dihubungi. Coba lagi nanti.',
   'GOAL_NOT_FOUND': 'Target tabungan ini sudah tidak ada.',
   'GRADE_EXISTS': 'Mata kuliah ini sudah ada di semester ini.',
+  'GRADE_LETTER_IN_USE':
+      'Ada mata kuliah dengan huruf yang tidak ada di skala ini. Ubah dulu nilainya.',
+  'GRADE_LETTER_UNKNOWN': 'Huruf ini tidak ada di skala nilai Anda.',
   'GRADE_NEEDS_CREDITS': 'Isi SKS mata kuliah ini dulu.',
   'GRADE_NOT_FOUND': 'Nilai ini sudah tidak ada.',
+  'GRADE_SCALE_INVALID':
+      'Skala ini belum benar. Mutu dan batas harus turun dari atas ke bawah, dan batas huruf terakhir 0.',
   'HABIT_DAY_IN_FUTURE': 'Hari ini belum tiba.',
   'HABIT_NOT_FOUND': 'Kebiasaan ini sudah tidak ada.',
   'IMAGE_TOO_LARGE': 'Foto ini terlalu besar.',
