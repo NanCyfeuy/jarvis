@@ -167,6 +167,59 @@ Map<String, dynamic> sessionJson(
   ],
 };
 
+/// A week that is seen on Saturday 26 December 2026.
+Map<String, dynamic> weekJson({
+  DateTime? start,
+  Object? tasks = const {'done': 9, 'due_next': 2},
+  Object? workouts = const {
+    'done': 2,
+    'planned': 3,
+    'extra': 0,
+    'missed': ['Pull'],
+  },
+  Object? habits = const {'percent': 86, 'best': 'Read'},
+  Object? expenses = const {
+    'currency': 'IDR',
+    'total': 312000,
+    'days': [24000, 38000, 15000, 55000, 0, 180000, 0],
+    'top_category': {
+      'category': 'food',
+      'name': 'Food',
+      'icon': 'restaurant',
+      'color': '#F97316',
+      'total': 170000,
+      'count': 9,
+      'share_percent': 54.5,
+    },
+  },
+  List<Object> nextWeek = const [
+    {'task_id': 'a', 'title': 'Lab report', 'day': '2026-12-29'},
+    {'task_id': 'b', 'title': 'Essay on statistics', 'day': '2027-01-01'},
+  ],
+}) {
+  final monday = start ?? DateTime(2026, 12, 21);
+  return {
+    'today': '2026-12-26',
+    'timezone': 'Asia/Jakarta',
+    'start': isoDay(monday),
+    'end': isoDay(DateTime(monday.year, monday.month, monday.day + 6)),
+    'tasks': tasks,
+    'workouts': workouts,
+    'habits': habits,
+    'expenses': expenses,
+    'next_week': nextWeek,
+  };
+}
+
+Map<String, dynamic> emptyWeekJson({DateTime? start}) => weekJson(
+  start: start,
+  tasks: null,
+  workouts: null,
+  habits: null,
+  expenses: null,
+  nextWeek: const [],
+);
+
 /// Answers with [bodies] and keeps every request that changes something.
 class FakeServer {
   final Map<String, Object> bodies = {};
@@ -174,6 +227,7 @@ class FakeServer {
   /// Paths, with or without a method, that answer with 503 and this message.
   final Map<String, String> failures = {};
   final List<({String call, Object? body})> changes = [];
+  final List<Uri> reads = [];
 
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path.replaceFirst('/api/v1', '');
@@ -183,6 +237,8 @@ class FakeServer {
         call: call,
         body: request.body.isEmpty ? null : jsonDecode(request.body),
       ));
+    } else {
+      reads.add(request.url);
     }
     final failure = failures[call] ?? failures[path];
     final status = request.url.queryParameters['status'];

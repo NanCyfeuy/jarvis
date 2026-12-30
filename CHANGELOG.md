@@ -23,6 +23,8 @@ All notable changes to JARVIS are documented in this file.
 - **Copies outside the phone:** Settings → Backup says whether a copy has ever left the phone and how old its data is, and *Send a copy* hands one to another app.
 - **Budgets per wallet:** a budget counts all wallets or only one, for a category or for everything spent from it. JARVIS can set one on request (`set_budget` with `wallet`).
 - **Targets for savings wallets:** a wallet can have an amount to reach and a day for it, and shows how far its balance is.
+- **Your week:** a page that looks back at a week from Monday to Sunday: finished tasks, workouts against the plan, how regular the habits were, expenses by day, and the deadlines of the week after. Earlier weeks can be chosen. Today leads to it on Sundays and Mondays, Settings always, and a notification on Sunday at 17:00 can be switched on.
+- **Weekly summary API:** `/api/v1/weekly-summary`, calculated from the stored data without an AI provider.
 - **Classes API:** `/api/v1/classes`, `/api/v1/semesters`, and the read-only assistant tool `list_classes`.
 - **Connecting an AI service in two steps:** choose Google, OpenAI, Anthropic or OpenRouter, paste a key, and JARVIS fills in the address and a model, tries the key with one small request and stores it. A wrong key, a used-up quota, a model that is not offered and a missing connection are told apart. The model, the key and the service can be changed later; every other setting stays available, also for a server of your own.
 - **LLM test API:** `POST /api/v1/llm-configs/{slot}/test` accepts a configuration in its body and tries it without storing it, sends at most one request, and names the kind of failure in `reason`.

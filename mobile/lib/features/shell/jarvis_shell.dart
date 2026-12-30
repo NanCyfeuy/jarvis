@@ -33,6 +33,8 @@ import '../tasks/task_form_screen.dart';
 import '../tasks/tasks_controller.dart';
 import '../tasks/tasks_format.dart';
 import '../tasks/tasks_screen.dart';
+import '../weekly_summary/weekly_summary_controller.dart';
+import '../weekly_summary/weekly_summary_screen.dart';
 import '../workouts/workouts_controller.dart';
 
 class JarvisShell extends StatefulWidget {
@@ -74,6 +76,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late WorkoutsController _workouts;
   late ProfileController _profile;
   late HomeWidgetsSync _homeWidgets;
+  late WeeklySummaryController _week;
 
   /// Null until the Money page is opened for the first time.
   FinanceController? _finance;
@@ -93,6 +96,16 @@ class _JarvisShellState extends State<JarvisShell> {
     super.initState();
     _initTabControllers();
     openedClassAlerts.addListener(_showToday);
+    weeklySummaryIsWanted.addListener(_openWantedWeek);
+    // The notification may have started the app.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openWantedWeek());
+  }
+
+  void _openWantedWeek() {
+    if (mounted && weeklySummaryIsWanted.value) {
+      weeklySummaryIsWanted.value = false;
+      _openLastWeek();
+    }
   }
 
   void _showToday() {
@@ -143,6 +156,10 @@ class _JarvisShellState extends State<JarvisShell> {
       apiClient: auth.apiClient,
       notificationScheduler: scheduler,
     );
+    final week = WeeklySummaryController(
+      apiClient: auth.apiClient,
+      notificationScheduler: scheduler,
+    );
     final profile = ProfileController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () => home.load(),
@@ -165,6 +182,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _classes = classes;
     _workouts = workouts;
     _profile = profile;
+    _week = week;
     profile.addListener(_rememberLanguage);
     _homeWidgets = HomeWidgetsSync(
       auth: auth,
@@ -173,6 +191,7 @@ class _JarvisShellState extends State<JarvisShell> {
       workouts: workouts,
       onOpenPage: _openTouched,
     );
+    profile.addListener(_useTimezone);
     // Before a page listens, because these notify while the shell is built.
     home.load();
     tasks.load();
@@ -212,6 +231,14 @@ class _JarvisShellState extends State<JarvisShell> {
         .ignore();
   }
 
+  /// Sets the alarm of the weekly summary, whose page may never be opened.
+  void _useTimezone() {
+    final timezone = _profile.preferences?.timezone;
+    if (timezone != null) {
+      _week.useTimezone(timezone).ignore();
+    }
+  }
+
   void _openChat() {
     _closePages();
     setState(() => _tab = _Tab.chat);
@@ -228,6 +255,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _classes,
       _workouts,
       _profile,
+      _week,
       ?_finance,
     ];
     _finance = null;
@@ -272,6 +300,7 @@ class _JarvisShellState extends State<JarvisShell> {
   @override
   void dispose() {
     openedClassAlerts.removeListener(_showToday);
+    weeklySummaryIsWanted.removeListener(_openWantedWeek);
     _disposeTabControllers();
     super.dispose();
   }
@@ -439,7 +468,23 @@ class _JarvisShellState extends State<JarvisShell> {
       controller: _profile,
       authController: widget.authController,
       onOpenOverview: _openOverview,
+      onOpenWeek: _openPresentWeek,
     ),
+  );
+
+  void _openPresentWeek() {
+    _week.showPresentWeek().ignore();
+    _openWeek();
+  }
+
+  void _openLastWeek() {
+    _week.showLastWeek().ignore();
+    _openWeek();
+  }
+
+  void _openWeek() => _openPage(
+    _PageKind.week,
+    (_) => WeeklySummaryScreen(controller: _week),
   );
 
   void _openAiSettings() => _openPage(
@@ -531,6 +576,7 @@ class _JarvisShellState extends State<JarvisShell> {
                     _habits.setTab(HabitsTab.habits);
                     _select(_Tab.habits);
                   },
+                  onOpenWeek: _openLastWeek,
                 ),
                 TasksScreen(controller: _tasks, habitsController: _habits),
                 ChatScreen(
@@ -612,4 +658,4 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 }
 
-enum _PageKind { calendar, settings, aiModel, overview }
+enum _PageKind { calendar, settings, aiModel, overview, week }

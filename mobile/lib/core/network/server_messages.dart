@@ -89,6 +89,7 @@ const _indonesian = <String, String>{
   'WALLET_NAME_EXISTS': 'Dompet dengan nama ini sudah ada.',
   'WALLET_NOT_FOUND': 'Dompet ini sudah tidak ada.',
   'WORKOUT_DAY_IN_FUTURE': 'Hari ini belum tiba.',
+  'WEEK_OUT_OF_RANGE': 'Tidak ada ringkasan untuk minggu ini.',
   'WORKOUT_NOT_FOUND': 'Latihan ini sudah tidak ada.',
   'WORKOUT_SESSION_NOT_FOUND': 'Catatan latihan ini sudah tidak ada.',
 };
