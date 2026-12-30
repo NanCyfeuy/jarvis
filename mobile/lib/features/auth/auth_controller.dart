@@ -574,9 +574,24 @@ class AuthController extends ChangeNotifier {
     );
   }
 
+  static const String _hiddenFeatures = 'hidden_features';
+
+  /// What the page with all features leaves out.
+  Set<String> get hiddenFeatures => {
+    for (final id in (_look[_hiddenFeatures] ?? '').split(','))
+      if (id.isNotEmpty) id,
+  };
+
+  /// Also keeps the ids that only another version of the app knows.
+  void setFeatureHidden(String id, {required bool isHidden}) {
+    final hidden = hiddenFeatures;
+    isHidden ? hidden.add(id) : hidden.remove(id);
+    _look.choose(_hiddenFeatures, hidden.join(','));
+  }
+
   /// The next account, or the data on this phone, has choices of its own.
   Future<void> _forgetChoices() async {
-    await _look.startOver();
+    await _look.startOver(private: _hiddenFeatures);
     await useAssistantName(_storage, null).catchError((_) {});
   }
 

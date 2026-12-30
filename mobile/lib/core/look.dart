@@ -82,8 +82,10 @@ class Look extends ChangeNotifier {
     }
   }
 
-  /// Lets the data that comes next decide: a backup, or another account.
-  Future<void> startOver() async {
+  /// Lets the data that comes next decide: a backup, or another account, which
+  /// does not get [private].
+  Future<void> startOver({String? private}) async {
+    _values = Map.unmodifiable({..._values}..remove(private));
     _isUnsent = false;
     _sentAt = null;
     await _save();

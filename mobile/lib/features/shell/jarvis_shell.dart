@@ -639,9 +639,14 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _openFeatures() => _openPage(
     _PageKind.features,
-    (_) => AllFeaturesScreen(
-      features: _features,
-      search: SearchBox(onTap: _openSearch),
+    (_) => ListenableBuilder(
+      listenable: widget.authController,
+      builder: (_, _) => AllFeaturesScreen(
+        features: _features,
+        search: SearchBox(onTap: _openSearch),
+        hidden: widget.authController.hiddenFeatures,
+        onHide: widget.authController.setFeatureHidden,
+      ),
     ),
   );
 

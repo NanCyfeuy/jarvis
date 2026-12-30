@@ -68,7 +68,7 @@ Notifications use white line icons, one for each kind.
 
 ## Pages
 - **Main menu:** Today, Tasks, JARVIS, Habits, Money. Settings open from the round button on Today, and the button beside it opens *All features*.
-- **All features:** tiles of one size, four in a line and fewer with large text, in the groups Study, Money, Yourself and Results. It lists only what works. The table is `_features` in `jarvis_shell.dart`; a new feature is one entry there. A box that looks like the search field stands above the groups and leads to the search (`SearchBox`).
+- **All features:** tiles of one size, four in a line and fewer with large text, in the groups Study, Money, Yourself and Results. It lists only what works. The table is `_features` in `jarvis_shell.dart`; a new feature is one entry there. A box that looks like the search field stands above the groups and leads to the search (`SearchBox`). The button at the top turns the tiles into switches with an eye: a hidden one has no surface and grey ink. Below the groups one quiet line says how many are hidden.
 - **Today:** one sentence about the day, what waits for permission, the schedule with classes and calendar events by time, the nearest tasks, to-dos, the workout of the day while it is not done, and the habits of the day. A part without content is left out. The ask field stays at the bottom, within reach of the thumb.
 - A page has one main action: a floating button on a list, which leaves while the list is scrolled down (`AddButton`), or a wide button at the end of a form.
 - **Tasks:** three tabs with a short bar: Tasks, To-do, Reminders. Tasks are grouped by the chosen order; a row has the course in its own colour, the note, and the deadline; the circle says the status. Filter pills open one sheet.
