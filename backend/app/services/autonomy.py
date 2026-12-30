@@ -33,6 +33,8 @@ from app.schemas.finance import (
     TransactionCreate,
     TransferCreate,
 )
+from app.schemas.focus import FocusStart
+from app.schemas.grade import SetGradePayload
 from app.schemas.habit import MarkHabitPayload
 from app.schemas.memory import MemoryCreate
 from app.schemas.preference import EXTERNAL_WRITE_ACTIONS
@@ -67,7 +69,9 @@ from app.services.finance_wallets import (
     delete_transfer,
     resolve_wallet_for_transaction,
 )
+from app.services.focus import remove_session, start_focus
 from app.services.gmail import execute_create_email_draft, execute_send_email
+from app.services.grade import restore_grade, set_grade
 from app.services.habit import find_habit, set_habit_day, today_for
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
@@ -82,6 +86,8 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "save_memory": "low",
     "save_memory_explicit": "low",
     "mark_habit": "low",
+    "start_focus": "low",
+    "set_grade": "medium",
     "propose_task_breakdown": "medium",
     "save_memory_implicit": "medium",
     "delete_task": "high",
@@ -207,6 +213,10 @@ def _infer_target_type(action_type: str) -> str:
         return "task"
     if "habit" in action_type:
         return "habit"
+    if "focus" in action_type:
+        return "focus_session"
+    if "grade" in action_type:
+        return "grade"
     if "reminder" in action_type:
         return "reminder"
     if "memory" in action_type:
@@ -404,6 +414,29 @@ async def _execute_action_inner(
             "done": was_done,
         }
         return result, undo, "habit", habit.id
+
+    if action_type == "start_focus":
+        session = await start_focus(db, user_id, FocusStart.model_validate(payload), commit=False)
+        result = {
+            "session_id": session.id,
+            "title": session.title,
+            "course": session.course,
+            "minutes": session.planned_minutes,
+            "ends_at": session.ends_at.isoformat(),
+        }
+        undo = {"undo_action": "remove_focus_session", "session_id": session.id}
+        return result, undo, "focus_session", session.id
+
+    if action_type == "set_grade":
+        grade, before = await set_grade(db, user_id, SetGradePayload.model_validate(payload))
+        result = {
+            "grade_id": grade.id,
+            "course": grade.course,
+            "letter": grade.letter,
+            "credits": grade.credits,
+        }
+        undo = {"undo_action": "restore_grade", "grade_id": grade.id, "before": before}
+        return result, undo, "grade", grade.id
 
     if action_type == "create_reminder":
         req = ReminderCreate.model_validate(payload)
@@ -757,6 +790,18 @@ async def _perform_undo(
             if error.status_code != status.HTTP_404_NOT_FOUND:
                 raise
         return "habit", habit_id
+
+    if undo_action == "remove_focus_session":
+        await remove_session(db, user_id, undo_payload["session_id"])
+        return "focus_session", undo_payload["session_id"]
+
+    if undo_action == "restore_grade":
+        try:
+            await restore_grade(db, user_id, undo_payload["grade_id"], undo_payload["before"])
+        except HTTPException as error:
+            if error.status_code != status.HTTP_404_NOT_FOUND:
+                raise
+        return "grade", undo_payload["grade_id"]
 
     if undo_action == "delete_tasks":
         task_ids = undo_payload.get("task_ids", [])

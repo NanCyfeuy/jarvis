@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.schemas.autonomy import ActionProposalOut
 from app.schemas.calendar import CalendarConflictsResponse
+from app.schemas.focus import FocusPeriod
 from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.class_schedule import list_classes
@@ -18,11 +19,13 @@ from app.services.finance_categories import resolve_category_key
 from app.services.finance_recurring import list_recurring_transactions
 from app.services.finance_stats import get_finance_stats
 from app.services.finance_wallets import list_wallets, resolve_wallet_by_ref
+from app.services.focus import get_focus, get_focus_stats
 from app.services.gmail import (
     get_gmail_message,
     list_gmail_messages,
     summarize_gmail_messages,
 )
+from app.services.grade import get_grades
 from app.services.habit import list_habits
 from app.services.memory import list_memories, search_memories
 from app.services.notion import read_notion_page, search_notion_pages
@@ -36,6 +39,7 @@ from app.services.task import list_tasks
 
 _DATETIME_ADAPTER = TypeAdapter(datetime)
 _DATE_ADAPTER = TypeAdapter(date)
+_PERIOD_ADAPTER: TypeAdapter[FocusPeriod] = TypeAdapter(FocusPeriod)
 
 ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
@@ -239,6 +243,66 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     ),
                 },
             },
+        },
+    },
+    {
+        "name": "get_study_time",
+        "description": (
+            "Get the minutes the user focused on study in a period, by day and by course, and "
+            "the focus session that is open now, if any."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "period": {
+                    "type": "string",
+                    "enum": ["week", "month", "semester"],
+                    "description": "The present week, month or semester; week if left out",
+                },
+            },
+        },
+    },
+    {
+        "name": "start_focus",
+        "description": (
+            "Start a focus timer now, with the length set in the app. A task, a course, both or "
+            "neither can be given."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string", "description": "ID of a task from list_tasks"},
+                "course": {"type": "string", "description": "Course name"},
+            },
+        },
+    },
+    {
+        "name": "list_grades",
+        "description": (
+            "List the user's grades by semester, with averages weighted by credits on a scale of "
+            "0 to 4, the average that is still needed for the target, and for courses with open "
+            "components the score that these need for each letter."
+        ),
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "set_grade",
+        "description": "Store the final letter of a course.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "course": {"type": "string", "description": "Course name"},
+                "letter": {"type": "string", "enum": ["A", "B+", "B", "C+", "C", "D", "E"]},
+                "credits": {
+                    "type": "integer",
+                    "description": "Credits (SKS); needed if list_grades does not have the course",
+                },
+                "semester": {
+                    "type": "string",
+                    "description": "Name of the semester, if not the present one",
+                },
+            },
+            "required": ["course", "letter"],
         },
     },
     {
@@ -956,6 +1020,8 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "delete_task",
         "propose_task_breakdown",
         "mark_habit",
+        "start_focus",
+        "set_grade",
         "create_reminder",
         "delete_reminder",
         "save_memory",
@@ -1058,6 +1124,35 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Found {len(classes.items)} class(es)",
                 output=classes.model_dump(mode="json"),
+                proposal=None,
+            )
+
+        elif tool_name == "get_study_time":
+            stats = await get_focus_stats(
+                db, user_id, _PERIOD_ADAPTER.validate_python(clean_args.get("period") or "week")
+            )
+            focus = await get_focus(db, user_id)
+            is_open = focus.session is not None and focus.session.state != "over"
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {stats.minutes} minute(s) of focus",
+                output={
+                    **stats.model_dump(mode="json"),
+                    "open_session": focus.session.model_dump(mode="json")
+                    if focus.session is not None and is_open
+                    else None,
+                },
+                proposal=None,
+            )
+
+        elif tool_name == "list_grades":
+            grades = await get_grades(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {sum(len(term.grades) for term in grades.terms)} course(s)",
+                output=grades.model_dump(mode="json"),
                 proposal=None,
             )
 
