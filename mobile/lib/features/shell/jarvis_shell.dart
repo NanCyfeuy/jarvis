@@ -540,107 +540,116 @@ class _JarvisShellState extends State<JarvisShell> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
-    return Scaffold(
-      body: Column(
-        children: [
-          Expanded(
-            child: IndexedStack(
-              index: _tab.index,
-              children: [
-                TodayScreen(
-                  controller: _home,
-                  tasksController: _tasks,
-                  habitsController: _habits,
-                  classesController: _classes,
-                  workoutsController: _workouts,
-                  onRefresh: _refreshToday,
-                  onAsk: _ask,
-                  onSpeak: widget.onSpeak ?? _openChat,
-                  onOpenSettings: _openSettings,
-                  onOpenAiSettings: _openAiSettings,
-                  onOpenCalendar: _openCalendar,
-                  onOpenTask: _openTask,
-                  onOpenTodos: () {
-                    _tasks.setTab(TasksTab.todos);
-                    _select(_Tab.tasks);
-                  },
-                  onOpenHabits: () {
-                    _habits.setTab(HabitsTab.habits);
-                    _select(_Tab.habits);
-                  },
-                  onOpenWeek: _openLastWeek,
-                ),
-                TasksScreen(controller: _tasks, habitsController: _habits),
-                ChatScreen(
-                  controller: _chat,
-                  onOpenAiSettings: _openAiSettings,
-                  onEditCreated: _editCreated,
-                ),
-                HabitsScreen(
-                  controller: _habits,
-                  workoutsController: _workouts,
-                ),
-                if (_finance case final finance?)
-                  FinanceShell(
-                    key: _financePage,
-                    controller: finance,
-                    initialEntry: FinanceEntryPoint.summary,
-                  )
-                else
-                  const SizedBox.shrink(),
-              ],
-            ),
-          ),
-          BackupNotice(authController: widget.authController),
-        ],
-      ),
-      bottomNavigationBar: MediaQuery.withClampedTextScaling(
-        // Five names side by side; on a narrow screen larger ones would break.
-        maxScaleFactor: MediaQuery.sizeOf(context).width < 380 ? 1 : 1.15,
-        child: NavigationBar(
-          height: JarvisSpacing.navBarHeight,
-          backgroundColor: tokens.bgNav,
-          selectedIndex: _tab.index,
-          onDestinationSelected: (index) => _select(_Tab.values[index]),
-          destinations: [
-            NavigationDestination(
-              key: const Key('nav_today'),
-              icon: const Icon(LucideIcons.house),
-              label: tr('Today', 'Hari ini'),
-            ),
-            NavigationDestination(
-              key: const Key('nav_tasks'),
-              icon: const Icon(LucideIcons.listChecks),
-              label: tr('Tasks', 'Tugas'),
-            ),
-            NavigationDestination(
-              key: const Key('nav_chat'),
-              icon: Container(
-                width: 44,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: tokens.brandAccent,
-                  borderRadius: BorderRadius.circular(JarvisRadii.input),
-                ),
-                child: Icon(
-                  LucideIcons.messageCircle,
-                  size: 20,
-                  color: tokens.brandOnAccent,
-                ),
+    // Back leads to the start page first, and leaves the app from there.
+    return PopScope(
+      canPop: _tab == _Tab.today,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _select(_Tab.today);
+        }
+      },
+      child: Scaffold(
+        body: Column(
+          children: [
+            Expanded(
+              child: IndexedStack(
+                index: _tab.index,
+                children: [
+                  TodayScreen(
+                    controller: _home,
+                    tasksController: _tasks,
+                    habitsController: _habits,
+                    classesController: _classes,
+                    workoutsController: _workouts,
+                    onRefresh: _refreshToday,
+                    onAsk: _ask,
+                    onSpeak: widget.onSpeak ?? _openChat,
+                    onOpenSettings: _openSettings,
+                    onOpenAiSettings: _openAiSettings,
+                    onOpenCalendar: _openCalendar,
+                    onOpenTask: _openTask,
+                    onOpenTodos: () {
+                      _tasks.setTab(TasksTab.todos);
+                      _select(_Tab.tasks);
+                    },
+                    onOpenHabits: () {
+                      _habits.setTab(HabitsTab.habits);
+                      _select(_Tab.habits);
+                    },
+                    onOpenWeek: _openLastWeek,
+                  ),
+                  TasksScreen(controller: _tasks, habitsController: _habits),
+                  ChatScreen(
+                    controller: _chat,
+                    onOpenAiSettings: _openAiSettings,
+                    onEditCreated: _editCreated,
+                  ),
+                  HabitsScreen(
+                    controller: _habits,
+                    workoutsController: _workouts,
+                  ),
+                  if (_finance case final finance?)
+                    FinanceShell(
+                      key: _financePage,
+                      controller: finance,
+                      initialEntry: FinanceEntryPoint.summary,
+                    )
+                  else
+                    const SizedBox.shrink(),
+                ],
               ),
-              label: 'JARVIS',
             ),
-            NavigationDestination(
-              key: const Key('nav_habits'),
-              icon: const Icon(LucideIcons.repeat),
-              label: tr('Habits', 'Kebiasaan'),
-            ),
-            NavigationDestination(
-              key: const Key('nav_finance'),
-              icon: const Icon(LucideIcons.wallet),
-              label: tr('Money', 'Keuangan'),
-            ),
+            BackupNotice(authController: widget.authController),
           ],
+        ),
+        bottomNavigationBar: MediaQuery.withClampedTextScaling(
+          // Five names side by side; on a narrow screen larger ones would break.
+          maxScaleFactor: MediaQuery.sizeOf(context).width < 380 ? 1 : 1.15,
+          child: NavigationBar(
+            height: JarvisSpacing.navBarHeight,
+            backgroundColor: tokens.bgNav,
+            selectedIndex: _tab.index,
+            onDestinationSelected: (index) => _select(_Tab.values[index]),
+            destinations: [
+              NavigationDestination(
+                key: const Key('nav_today'),
+                icon: const Icon(LucideIcons.house),
+                label: tr('Today', 'Hari ini'),
+              ),
+              NavigationDestination(
+                key: const Key('nav_tasks'),
+                icon: const Icon(LucideIcons.listChecks),
+                label: tr('Tasks', 'Tugas'),
+              ),
+              NavigationDestination(
+                key: const Key('nav_chat'),
+                icon: Container(
+                  width: 44,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: tokens.brandAccent,
+                    borderRadius: BorderRadius.circular(JarvisRadii.input),
+                  ),
+                  child: Icon(
+                    LucideIcons.messageCircle,
+                    size: 20,
+                    color: tokens.brandOnAccent,
+                  ),
+                ),
+                label: 'JARVIS',
+              ),
+              NavigationDestination(
+                key: const Key('nav_habits'),
+                icon: const Icon(LucideIcons.repeat),
+                label: tr('Habits', 'Kebiasaan'),
+              ),
+              NavigationDestination(
+                key: const Key('nav_finance'),
+                icon: const Icon(LucideIcons.wallet),
+                label: tr('Money', 'Keuangan'),
+              ),
+            ],
+          ),
         ),
       ),
     );
