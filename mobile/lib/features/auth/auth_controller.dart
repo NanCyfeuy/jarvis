@@ -533,6 +533,8 @@ class AuthController extends ChangeNotifier {
   JarvisFace get face =>
       JarvisFace.values.asNameMap()[_look['face']] ?? JarvisFace.wink;
 
+  void setFace(JarvisFace face) => _look.choose('face', face.name);
+
   void setAccent(JarvisAccent accent) => _look.choose('accent', accent.name);
 
   /// Takes over what the server knows about the name of the assistant and the

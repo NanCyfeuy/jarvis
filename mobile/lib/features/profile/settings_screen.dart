@@ -89,6 +89,17 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _chooseFace(BuildContext context) async {
+    final face = await showFaceSheet(
+      context,
+      title: tr('Face', 'Wajah'),
+      selected: authController.face,
+    );
+    if (face != null) {
+      authController.setFace(face);
+    }
+  }
+
   static Map<DisplaySize, String> get _sizeNames => {
     DisplaySize.small: tr('Small', 'Kecil'),
     DisplaySize.medium: tr('Medium', 'Sedang'),
@@ -224,6 +235,13 @@ class SettingsScreen extends StatelessWidget {
                 label: tr('Display size', 'Ukuran tampilan'),
                 value: _sizeNames[auth.displaySize]!,
                 onTap: () => _chooseSize(context),
+              ),
+              ValueRow(
+                key: const Key('settings_face'),
+                icon: LucideIcons.smile,
+                label: tr('Face', 'Wajah'),
+                value: auth.face.label,
+                onTap: () => _chooseFace(context),
               ),
               ValueRow(
                 key: const Key('settings_accent'),
