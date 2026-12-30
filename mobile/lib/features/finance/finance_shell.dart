@@ -117,100 +117,102 @@ class FinanceShellState extends State<FinanceShell> {
   @override
   Widget build(BuildContext context) {
     _visited.add(_view);
-    return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        key: const Key('finance_nav_add'),
-        heroTag: null,
-        tooltip: tr('Add transaction', 'Tambah transaksi'),
-        onPressed: _openAddSheet,
-        child: const Icon(LucideIcons.plus),
-      ),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PageTitle(
-              tr('Money', 'Keuangan'),
-              actions: [
-                IconButton(
-                  key: const Key('finance_nav_calendar'),
-                  tooltip: tr('Calendar', 'Kalender'),
-                  onPressed: () => _openPage(_FinancePage.calendar),
-                  icon: const Icon(LucideIcons.calendarDays, size: 22),
-                ),
-                PopupMenuButton<_FinancePage>(
-                  key: const Key('finance_menu'),
-                  tooltip: tr('More', 'Lainnya'),
-                  icon: const Icon(LucideIcons.ellipsisVertical, size: 22),
-                  onSelected: _openPage,
-                  itemBuilder: (_) => [
-                    for (final (id, page, label) in [
-                      (
-                        'budgets',
-                        _FinancePage.budgets,
-                        tr('Budgets', 'Anggaran'),
-                      ),
-                      (
-                        'goals',
-                        _FinancePage.goals,
-                        tr('Savings goals', 'Target tabungan'),
-                      ),
-                      (
-                        'recurring',
-                        _FinancePage.recurring,
-                        tr('Recurring', 'Transaksi rutin'),
-                      ),
-                      (
-                        'categories',
-                        _FinancePage.categories,
-                        tr('Categories', 'Kategori'),
-                      ),
-                      (
-                        'export',
-                        _FinancePage.exportCsv,
-                        tr('Export CSV', 'Ekspor CSV'),
-                      ),
-                    ])
-                      PopupMenuItem<_FinancePage>(
-                        key: Key('finance_menu_$id'),
-                        value: page,
-                        child: Text(label),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            PageTabs(
-              tabs: [
-                (
-                  key: const Key('finance_nav_summary'),
-                  label: tr('Summary', 'Ringkasan'),
-                ),
-                (
-                  key: const Key('finance_nav_transactions'),
-                  label: tr('Transactions', 'Transaksi'),
-                ),
-                (
-                  key: const Key('finance_nav_statistics'),
-                  label: tr('Charts', 'Grafik'),
-                ),
-                (
-                  key: const Key('finance_nav_wallets'),
-                  label: tr('Wallets', 'Dompet'),
-                ),
-              ],
-              selected: _view.index,
-              onSelect: (index) => _show(_FinanceView.values[index]),
-            ),
-            const SizedBox(height: 4),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: widget.controller,
-                builder: (context, _) => _buildBody(context),
+    return AddButtonScope(
+      page: _view,
+      builder: (context, isShown) => Scaffold(
+        floatingActionButton: AddButton(
+          key: const Key('finance_nav_add'),
+          isShown: isShown,
+          tooltip: tr('Add transaction', 'Tambah transaksi'),
+          onPressed: _openAddSheet,
+        ),
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageTitle(
+                tr('Money', 'Keuangan'),
+                actions: [
+                  IconButton(
+                    key: const Key('finance_nav_calendar'),
+                    tooltip: tr('Calendar', 'Kalender'),
+                    onPressed: () => _openPage(_FinancePage.calendar),
+                    icon: const Icon(LucideIcons.calendarDays, size: 22),
+                  ),
+                  PopupMenuButton<_FinancePage>(
+                    key: const Key('finance_menu'),
+                    tooltip: tr('More', 'Lainnya'),
+                    icon: const Icon(LucideIcons.ellipsisVertical, size: 22),
+                    onSelected: _openPage,
+                    itemBuilder: (_) => [
+                      for (final (id, page, label) in [
+                        (
+                          'budgets',
+                          _FinancePage.budgets,
+                          tr('Budgets', 'Anggaran'),
+                        ),
+                        (
+                          'goals',
+                          _FinancePage.goals,
+                          tr('Savings goals', 'Target tabungan'),
+                        ),
+                        (
+                          'recurring',
+                          _FinancePage.recurring,
+                          tr('Recurring', 'Transaksi rutin'),
+                        ),
+                        (
+                          'categories',
+                          _FinancePage.categories,
+                          tr('Categories', 'Kategori'),
+                        ),
+                        (
+                          'export',
+                          _FinancePage.exportCsv,
+                          tr('Export CSV', 'Ekspor CSV'),
+                        ),
+                      ])
+                        PopupMenuItem<_FinancePage>(
+                          key: Key('finance_menu_$id'),
+                          value: page,
+                          child: Text(label),
+                        ),
+                    ],
+                  ),
+                ],
               ),
-            ),
-          ],
+              PageTabs(
+                tabs: [
+                  (
+                    key: const Key('finance_nav_summary'),
+                    label: tr('Summary', 'Ringkasan'),
+                  ),
+                  (
+                    key: const Key('finance_nav_transactions'),
+                    label: tr('Transactions', 'Transaksi'),
+                  ),
+                  (
+                    key: const Key('finance_nav_statistics'),
+                    label: tr('Charts', 'Grafik'),
+                  ),
+                  (
+                    key: const Key('finance_nav_wallets'),
+                    label: tr('Wallets', 'Dompet'),
+                  ),
+                ],
+                selected: _view.index,
+                onSelect: (index) => _show(_FinanceView.values[index]),
+              ),
+              const SizedBox(height: 4),
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (context, _) => _buildBody(context),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

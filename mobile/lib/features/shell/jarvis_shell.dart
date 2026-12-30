@@ -209,7 +209,8 @@ class _JarvisShellState extends State<JarvisShell> {
             description: fits ? null : text,
           );
           return task == null
-              ? tasks.errorMessage ?? tr('The task was not saved.', 'Tugas belum tersimpan.')
+              ? tasks.errorMessage ??
+                    tr('The task was not saved.', 'Tugas belum tersimpan.')
               : null;
         },
         openChat: _openChat,
@@ -226,9 +227,7 @@ class _JarvisShellState extends State<JarvisShell> {
       return;
     }
     _savedLanguage = language;
-    widget.authController.apiClient.storage
-        .writeLanguage(language)
-        .ignore();
+    widget.authController.apiClient.storage.writeLanguage(language).ignore();
   }
 
   /// Sets the alarm of the weekly summary, whose page may never be opened.
@@ -482,15 +481,11 @@ class _JarvisShellState extends State<JarvisShell> {
     _openWeek();
   }
 
-  void _openWeek() => _openPage(
-    _PageKind.week,
-    (_) => WeeklySummaryScreen(controller: _week),
-  );
+  void _openWeek() =>
+      _openPage(_PageKind.week, (_) => WeeklySummaryScreen(controller: _week));
 
-  void _openAiSettings() => _openPage(
-    _PageKind.aiModel,
-    (_) => AiModelPage(controller: _profile),
-  );
+  void _openAiSettings() =>
+      _openPage(_PageKind.aiModel, (_) => AiModelPage(controller: _profile));
 
   void _openOverview() => _openPage(
     _PageKind.overview,
@@ -502,10 +497,7 @@ class _JarvisShellState extends State<JarvisShell> {
   );
 
   /// Opens a page above the menu, unless it is open already.
-  void _openPage(
-    _PageKind kind,
-    WidgetBuilder builder,
-  ) {
+  void _openPage(_PageKind kind, WidgetBuilder builder) {
     if (_pages.containsKey(kind)) {
       return;
     }
@@ -618,9 +610,21 @@ class _JarvisShellState extends State<JarvisShell> {
             icon: const Icon(LucideIcons.listChecks),
             label: tr('Tasks', 'Tugas'),
           ),
-          const NavigationDestination(
-            key: Key('nav_chat'),
-            icon: Icon(LucideIcons.messageCircle),
+          NavigationDestination(
+            key: const Key('nav_chat'),
+            icon: Container(
+              width: 44,
+              height: 32,
+              decoration: BoxDecoration(
+                color: tokens.brandAccent,
+                borderRadius: BorderRadius.circular(JarvisRadii.input),
+              ),
+              child: Icon(
+                LucideIcons.sparkles,
+                size: 20,
+                color: tokens.brandOnAccent,
+              ),
+            ),
             label: 'JARVIS',
           ),
           NavigationDestination(

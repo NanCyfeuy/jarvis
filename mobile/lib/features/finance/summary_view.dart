@@ -49,7 +49,7 @@ class _SummaryViewState extends State<SummaryView> {
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+          padding: const EdgeInsets.fromLTRB(0, 4, 0, 96),
           children: [
             MonthBar(
               keyPrefix: 'summary',
@@ -70,10 +70,13 @@ class _SummaryViewState extends State<SummaryView> {
     const gap = SizedBox(height: JarvisSpacing.sectionGap);
     return [
       if (error != null) ...[
-        RetryMessage(
-          message: error,
-          retryKey: const Key('summary_retry'),
-          onRetry: _summary.reload,
+        PageItem(
+          gap: 0,
+          child: RetryMessage(
+            message: error,
+            retryKey: const Key('summary_retry'),
+            onRetry: _summary.reload,
+          ),
         ),
         gap,
       ],
@@ -87,6 +90,7 @@ class _SummaryViewState extends State<SummaryView> {
         _SpentCard(data: data, month: _summary.month),
         gap,
         AppCard(
+          isPlain: true,
           title: tr('Budgets', 'Anggaran'),
           trailing: TextButton(
             key: const Key('summary_budgets'),
@@ -118,13 +122,13 @@ class _SummaryViewState extends State<SummaryView> {
         ),
         gap,
         AppCard(
+          isPlain: true,
           title: tr('Newest', 'Terbaru'),
           trailing: TextButton(
             key: const Key('summary_all'),
             onPressed: widget.onOpenTransactions,
             child: Text(tr('See all', 'Lihat semua')),
           ),
-          dividerIndent: 54,
           children: [
             if (_summary.newest.isEmpty)
               EmptyText(
@@ -177,34 +181,41 @@ class _SpentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final tokens = context.jarvis;
     final now = DateTime.now();
     final isCurrent = month.year == now.year && month.month == now.month;
     final left = _left;
-    return AppCard(
-      title: isCurrent
-          ? tr('Spent this month', 'Pengeluaran bulan ini')
-          : tr(
-              'Spent in ${monthName(month.month)}',
-              'Pengeluaran ${monthName(month.month)}',
-            ),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  formatMoney(data.totalExpense, data.currency),
-                  key: const Key('summary_spent'),
-                  style: textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+    final muted = textTheme.bodyMedium?.copyWith(color: tokens.textSecondary);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isCurrent
+                ? tr('Spent this month', 'Pengeluaran bulan ini')
+                : tr(
+                    'Spent in ${monthName(month.month)}',
+                    'Pengeluaran ${monthName(month.month)}',
                   ),
-                ),
+            style: muted,
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatMoney(data.totalExpense, data.currency),
+              key: const Key('summary_spent'),
+              style: textTheme.displaySmall?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              const SizedBox(height: 4),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
               if (left != null)
                 Text(
                   left < 0
@@ -216,25 +227,21 @@ class _SpentCard extends StatelessWidget {
                           '${formatMoney(left, data.currency)} of the budget left',
                           'Sisa anggaran ${formatMoney(left, data.currency)}',
                         ),
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: left < 0
-                        ? context.jarvis.semanticDanger
-                        : context.jarvis.textSecondary,
-                  ),
+                  style: left < 0
+                      ? muted?.copyWith(color: tokens.semanticDanger)
+                      : muted,
                 ),
               Text(
                 tr(
                   'Income ${formatMoney(data.totalIncome, data.currency)}',
                   'Pemasukan ${formatMoney(data.totalIncome, data.currency)}',
                 ),
-                style: textTheme.bodyMedium?.copyWith(
-                  color: context.jarvis.textSecondary,
-                ),
+                style: muted,
               ),
             ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

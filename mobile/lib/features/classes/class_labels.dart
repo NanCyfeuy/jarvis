@@ -89,11 +89,9 @@ class ClassRow extends StatelessWidget {
       size: 36,
     ),
     title: item.course,
-    titleStyle: TextStyle(
-      color: isOver
-          ? context.jarvis.textSecondary
-          : courseHue(item.course).foreground(context),
-    ),
+    titleStyle: isOver
+        ? TextStyle(color: context.jarvis.textSecondary)
+        : null,
     subtitle: subtitle ?? item.place,
     trailing: MutedText(formatClassTime(item)),
     onTap: onTap,

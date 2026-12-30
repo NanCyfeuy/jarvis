@@ -195,8 +195,7 @@ class _ClassesScreenState extends State<ClassesScreen> {
                       color: context.jarvis.brandAccent,
                     ),
                   )
-                : null,
-            dividerIndent: 50,
+                : null,
             children: [
               for (final item in current)
                 if (item.weekday == weekday)
@@ -211,8 +210,7 @@ class _ClassesScreenState extends State<ClassesScreen> {
       if (ended.isNotEmpty)
         AppCard(
           key: const Key('classes_ended'),
-          title: tr('Ended', 'Sudah berakhir'),
-          dividerIndent: 50,
+          title: tr('Ended', 'Sudah berakhir'),
           children: [
             for (final item in ended)
               ClassRow(

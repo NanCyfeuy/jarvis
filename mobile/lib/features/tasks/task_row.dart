@@ -119,24 +119,15 @@ class TaskRow extends StatelessWidget {
                 ],
               ),
             ),
-      trailing: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (due != null)
-            Text(
+      trailing: due == null
+          ? null
+          : Text(
               formatDue(due),
               style: textTheme.bodySmall?.copyWith(
                 color: isHot ? tokens.semanticDanger : null,
-                fontWeight: isHot ? FontWeight.w500 : null,
+                fontWeight: isHot ? FontWeight.w600 : null,
               ),
             ),
-          Text(
-            taskStatusLabel(task.status),
-            style: textTheme.bodySmall?.copyWith(fontSize: 13),
-          ),
-        ],
-      ),
       onTap: onTap,
     );
   }

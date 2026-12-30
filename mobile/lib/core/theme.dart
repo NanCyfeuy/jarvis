@@ -5,11 +5,11 @@ class JarvisSpacing {
 
   static const double screenHorizontal = 16;
   static const double topBarHorizontal = 16;
-  static const double sectionGap = 12;
+  static const double sectionGap = 16;
   static const double cardPadding = 16;
   static const double buttonGap = 8;
   static const double minTouchTarget = 48;
-  static const double navBarHeight = 80;
+  static const double navBarHeight = 68;
 }
 
 class JarvisRadii {
@@ -17,12 +17,12 @@ class JarvisRadii {
 
   static const double card = 16;
   static const double banner = 12;
-  static const double button = 22;
+  static const double button = 14;
   static const double input = 12;
   static const double badge = 8;
   static const double checkbox = 6;
   static const double pill = 999;
-  static const double sheet = 28;
+  static const double sheet = 24;
 }
 
 @immutable
@@ -78,55 +78,55 @@ class JarvisTokens extends ThemeExtension<JarvisTokens> {
   final Color semanticWarningBorder;
 
   static const JarvisTokens dark = JarvisTokens(
-    bgCanvas: Color(0xFF101218),
-    bgSurface: Color(0xFF1B1E27),
-    bgSurfaceRaised: Color(0xFF262A36),
-    bgNav: Color(0xFF171A22),
-    bgInput: Color(0xFF12151C),
-    borderSubtle: Color(0xFF2A2E3A),
-    borderStrong: Color(0xFF7F879A),
-    textPrimary: Color(0xFFE8EAF0),
-    textSecondary: Color(0xFFA7AEBF),
-    textMuted: Color(0xFFA7AEBF),
-    brandAccent: Color(0xFFA9C1FF),
-    brandOnAccent: Color(0xFF0F2560),
-    brandAccentContainer: Color(0xFF2A3A66),
-    brandOnAccentContainer: Color(0xFFD6E1FF),
-    semanticSuccess: Color(0xFF8FD8A6),
-    semanticSuccessSurface: Color(0xFF2B3839),
-    semanticSuccessBorder: Color(0xFF445F53),
-    semanticDanger: Color(0xFFFFB4AB),
-    semanticDangerSurface: Color(0xFF3B3339),
-    semanticDangerBorder: Color(0xFF6B5255),
-    semanticWarning: Color(0xFFFFB68A),
-    semanticWarningSurface: Color(0xFF3B3335),
-    semanticWarningBorder: Color(0xFF6B534A),
+    bgCanvas: Color(0xFF0C0D0E),
+    bgSurface: Color(0xFF17181A),
+    bgSurfaceRaised: Color(0xFF242528),
+    bgNav: Color(0xFF0C0D0E),
+    bgInput: Color(0xFF0F1011),
+    borderSubtle: Color(0xFF27282C),
+    borderStrong: Color(0xFF7F8189),
+    textPrimary: Color(0xFFF2F2F3),
+    textSecondary: Color(0xFFA5A7AF),
+    textMuted: Color(0xFFA5A7AF),
+    brandAccent: Color(0xFF86A8FF),
+    brandOnAccent: Color(0xFF0A1838),
+    brandAccentContainer: Color(0xFF1D2B52),
+    brandOnAccentContainer: Color(0xFFCFDCFF),
+    semanticSuccess: Color(0xFF86D7A0),
+    semanticSuccessSurface: Color(0xFF1B2C22),
+    semanticSuccessBorder: Color(0xFF345741),
+    semanticDanger: Color(0xFFFF9F95),
+    semanticDangerSurface: Color(0xFF341D1C),
+    semanticDangerBorder: Color(0xFF68403C),
+    semanticWarning: Color(0xFFFFB37F),
+    semanticWarningSurface: Color(0xFF33241A),
+    semanticWarningBorder: Color(0xFF664733),
   );
 
   static const JarvisTokens light = JarvisTokens(
-    bgCanvas: Color(0xFFF3F5FA),
-    bgSurface: Color(0xFFFFFFFF),
-    bgSurfaceRaised: Color(0xFFEDF0F7),
+    bgCanvas: Color(0xFFFFFFFF),
+    bgSurface: Color(0xFFF5F5F6),
+    bgSurfaceRaised: Color(0xFFEAEAED),
     bgNav: Color(0xFFFFFFFF),
-    bgInput: Color(0xFFF3F5FA),
-    borderSubtle: Color(0xFFE8EBF2),
-    borderStrong: Color(0xFF7C8498),
-    textPrimary: Color(0xFF1B1E27),
-    textSecondary: Color(0xFF5C6373),
-    textMuted: Color(0xFF5C6373),
-    brandAccent: Color(0xFF2F62E0),
+    bgInput: Color(0xFFFFFFFF),
+    borderSubtle: Color(0xFFE5E5E8),
+    borderStrong: Color(0xFF7D7F87),
+    textPrimary: Color(0xFF131416),
+    textSecondary: Color(0xFF5B5D65),
+    textMuted: Color(0xFF5B5D65),
+    brandAccent: Color(0xFF2456E6),
     brandOnAccent: Color(0xFFFFFFFF),
-    brandAccentContainer: Color(0xFFDFE8FD),
-    brandOnAccentContainer: Color(0xFF1D46AD),
-    semanticSuccess: Color(0xFF2B7A45),
-    semanticSuccessSurface: Color(0xFFEEF4F0),
-    semanticSuccessBorder: Color(0xFFBFD7C7),
-    semanticDanger: Color(0xFFB3261E),
-    semanticDangerSurface: Color(0xFFF9EEED),
-    semanticDangerBorder: Color(0xFFE8BEBC),
-    semanticWarning: Color(0xFFA84A0A),
-    semanticWarningSurface: Color(0xFFF8F1EB),
-    semanticWarningBorder: Color(0xFFE5C9B6),
+    brandAccentContainer: Color(0xFFE2E9FE),
+    brandOnAccentContainer: Color(0xFF173FB4),
+    semanticSuccess: Color(0xFF1F7340),
+    semanticSuccessSurface: Color(0xFFE8F4EC),
+    semanticSuccessBorder: Color(0xFFBBD9C5),
+    semanticDanger: Color(0xFFB8231B),
+    semanticDangerSurface: Color(0xFFFBECEB),
+    semanticDangerBorder: Color(0xFFEDC3C0),
+    semanticWarning: Color(0xFF9E4508),
+    semanticWarningSurface: Color(0xFFFAF0E8),
+    semanticWarningBorder: Color(0xFFE8CBB5),
   );
 
   @override
@@ -267,28 +267,88 @@ extension JarvisThemeContext on BuildContext {
 /// contrast of at least 4.5, also on the canvas and on raised surfaces.
 enum JarvisAccent {
   blue(
-    (Color(0xFF2F62E0), Color(0xFFFFFFFF), Color(0xFFDFE8FD), Color(0xFF1D46AD)),
-    (Color(0xFFA9C1FF), Color(0xFF0F2560), Color(0xFF2A3A66), Color(0xFFD6E1FF)),
+    (
+      Color(0xFF2456E6),
+      Color(0xFFFFFFFF),
+      Color(0xFFE2E9FE),
+      Color(0xFF173FB4),
+    ),
+    (
+      Color(0xFF86A8FF),
+      Color(0xFF0A1838),
+      Color(0xFF1D2B52),
+      Color(0xFFCFDCFF),
+    ),
   ),
   violet(
-    (Color(0xFF7048C6), Color(0xFFFFFFFF), Color(0xFFEBE3FB), Color(0xFF52309C)),
-    (Color(0xFFCDB6FF), Color(0xFF2E1665), Color(0xFF413365), Color(0xFFE9DEFF)),
+    (
+      Color(0xFF7048C6),
+      Color(0xFFFFFFFF),
+      Color(0xFFEBE3FB),
+      Color(0xFF52309C),
+    ),
+    (
+      Color(0xFFCDB6FF),
+      Color(0xFF2E1665),
+      Color(0xFF413365),
+      Color(0xFFE9DEFF),
+    ),
   ),
   teal(
-    (Color(0xFF0B7285), Color(0xFFFFFFFF), Color(0xFFD8EFF4), Color(0xFF095566)),
-    (Color(0xFF7FD6EA), Color(0xFF06333D), Color(0xFF1F4650), Color(0xFFCDF1F9)),
+    (
+      Color(0xFF0B7285),
+      Color(0xFFFFFFFF),
+      Color(0xFFD8EFF4),
+      Color(0xFF095566),
+    ),
+    (
+      Color(0xFF7FD6EA),
+      Color(0xFF06333D),
+      Color(0xFF1F4650),
+      Color(0xFFCDF1F9),
+    ),
   ),
   green(
-    (Color(0xFF2B7A45), Color(0xFFFFFFFF), Color(0xFFDDF0E3), Color(0xFF1C5A31)),
-    (Color(0xFF8FD8A6), Color(0xFF0C3419), Color(0xFF284A35), Color(0xFFD0F2DA)),
+    (
+      Color(0xFF2B7A45),
+      Color(0xFFFFFFFF),
+      Color(0xFFDDF0E3),
+      Color(0xFF1C5A31),
+    ),
+    (
+      Color(0xFF8FD8A6),
+      Color(0xFF0C3419),
+      Color(0xFF284A35),
+      Color(0xFFD0F2DA),
+    ),
   ),
   orange(
-    (Color(0xFFB04E0B), Color(0xFFFFFFFF), Color(0xFFFBE6D8), Color(0xFF853A06)),
-    (Color(0xFFFFB68A), Color(0xFF4A2106), Color(0xFF5A3A27), Color(0xFFFFE1CF)),
+    (
+      Color(0xFFB04E0B),
+      Color(0xFFFFFFFF),
+      Color(0xFFFBE6D8),
+      Color(0xFF853A06),
+    ),
+    (
+      Color(0xFFFFB68A),
+      Color(0xFF4A2106),
+      Color(0xFF5A3A27),
+      Color(0xFFFFE1CF),
+    ),
   ),
   pink(
-    (Color(0xFFB8357A), Color(0xFFFFFFFF), Color(0xFFFBE1EE), Color(0xFF8C2259)),
-    (Color(0xFFFFB0D3), Color(0xFF551036), Color(0xFF5E3049), Color(0xFFFFDCEB)),
+    (
+      Color(0xFFB8357A),
+      Color(0xFFFFFFFF),
+      Color(0xFFFBE1EE),
+      Color(0xFF8C2259),
+    ),
+    (
+      Color(0xFFFFB0D3),
+      Color(0xFF551036),
+      Color(0xFF5E3049),
+      Color(0xFFFFDCEB),
+    ),
   );
 
   const JarvisAccent(this._light, this._dark);
@@ -313,11 +373,11 @@ enum JarvisAccent {
 /// a state.
 enum JarvisHue {
   orange(Color(0xFFC2560C), Color(0xFFFFB68A)),
-  blue(Color(0xFF2F62E0), Color(0xFFA9C1FF)),
+  blue(Color(0xFF2456E6), Color(0xFF86A8FF)),
   cyan(Color(0xFF0B7A92), Color(0xFF7FD6EA)),
   violet(Color(0xFF7048C6), Color(0xFFCDB6FF)),
   green(Color(0xFF2B7A45), Color(0xFF8FD8A6)),
-  grey(Color(0xFF5C6373), Color(0xFFA7AEBF)),
+  grey(Color(0xFF5B5D65), Color(0xFFA5A7AF)),
   red(Color(0xFFB3261E), Color(0xFFFFB4AB));
 
   const JarvisHue(this._light, this._dark);
@@ -347,6 +407,9 @@ enum JarvisHue {
 
 class JarvisTheme {
   const JarvisTheme._();
+
+  /// Bundled, so that the app looks the same on phones that replace Roboto.
+  static const String fontFamily = 'Geist';
 
   static ThemeData light([JarvisAccent accent = JarvisAccent.blue]) =>
       _buildTheme(Brightness.light, accent.tokens(Brightness.light));
@@ -392,32 +455,35 @@ class JarvisTheme {
 
     final baseTextTheme = ThemeData(
       brightness: brightness,
-      fontFamily: 'Roboto',
+      fontFamily: fontFamily,
     ).textTheme;
 
     TextStyle style(
       double size,
       FontWeight weight, {
-      double? height,
+      double height = 1.35,
+      double spacing = 0,
       Color? color,
     }) => TextStyle(
-      fontFamily: 'Roboto',
+      fontFamily: fontFamily,
       fontSize: size,
       fontWeight: weight,
       height: height,
-      letterSpacing: 0,
+      letterSpacing: spacing,
       color: color ?? tokens.textPrimary,
     );
 
     final textTheme = baseTextTheme.copyWith(
-      headlineSmall: style(24, FontWeight.w500, height: 1.25),
-      titleLarge: style(20, FontWeight.w500, height: 1.25),
-      titleMedium: style(16, FontWeight.w500),
-      titleSmall: style(14, FontWeight.w500, color: tokens.textSecondary),
-      bodyLarge: style(16, FontWeight.w400, height: 1.35),
-      bodyMedium: style(14, FontWeight.w400, height: 1.35),
-      bodySmall: style(14, FontWeight.w400, height: 1.35, color: tokens.textSecondary),
-      labelLarge: style(15, FontWeight.w500),
+      displaySmall: style(38, FontWeight.w700, height: 1.1, spacing: -1.1),
+      headlineMedium: style(30, FontWeight.w700, height: 1.15, spacing: -0.8),
+      headlineSmall: style(28, FontWeight.w700, height: 1.2, spacing: -0.6),
+      titleLarge: style(19, FontWeight.w600, height: 1.25, spacing: -0.2),
+      titleMedium: style(16, FontWeight.w600),
+      titleSmall: style(17, FontWeight.w600, height: 1.25, spacing: -0.2),
+      bodyLarge: style(16, FontWeight.w400),
+      bodyMedium: style(14, FontWeight.w400),
+      bodySmall: style(14, FontWeight.w400, color: tokens.textSecondary),
+      labelLarge: style(15, FontWeight.w500, height: 1.25),
       labelMedium: style(13, FontWeight.w500, color: tokens.textSecondary),
       labelSmall: style(12, FontWeight.w500, color: tokens.textSecondary),
     );
@@ -437,10 +503,15 @@ class JarvisTheme {
       borderSide: BorderSide(color: tokens.semanticDanger),
     );
 
+    // Groups on a sheet need another tone than the sheet itself.
+    final sheet = brightness == Brightness.dark
+        ? const Color(0xFF121314)
+        : tokens.bgCanvas;
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      fontFamily: 'Roboto',
+      fontFamily: fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: tokens.bgCanvas,
       textTheme: textTheme,
@@ -494,7 +565,7 @@ class JarvisTheme {
             borderRadius: BorderRadius.circular(JarvisRadii.button),
           ),
           textStyle: const TextStyle(
-            fontFamily: 'Roboto',
+            fontFamily: fontFamily,
             fontSize: 15,
             fontWeight: FontWeight.w500,
           ),
@@ -510,7 +581,7 @@ class JarvisTheme {
             borderRadius: BorderRadius.circular(JarvisRadii.button),
           ),
           textStyle: const TextStyle(
-            fontFamily: 'Roboto',
+            fontFamily: fontFamily,
             fontSize: 15,
             fontWeight: FontWeight.w500,
           ),
@@ -522,7 +593,7 @@ class JarvisTheme {
           minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           textStyle: const TextStyle(
-            fontFamily: 'Roboto',
+            fontFamily: fontFamily,
             fontSize: 15,
             fontWeight: FontWeight.w500,
           ),
@@ -533,23 +604,21 @@ class JarvisTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         height: JarvisSpacing.navBarHeight,
-        indicatorColor: tokens.brandAccentContainer,
+        indicatorColor: Colors.transparent,
         indicatorShape: const StadiumBorder(),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            size: 22,
-            color: selected
-                ? tokens.brandOnAccentContainer
-                : tokens.textSecondary,
+            size: 24,
+            color: selected ? tokens.textPrimary : tokens.textSecondary,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
-            fontFamily: 'Roboto',
+            fontFamily: fontFamily,
             fontSize: 12,
-            fontWeight: FontWeight.w500,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? tokens.textPrimary : tokens.textSecondary,
           );
         }),
@@ -557,14 +626,14 @@ class JarvisTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: tokens.brandAccent,
         foregroundColor: tokens.brandOnAccent,
-        elevation: 3,
-        highlightElevation: 3,
+        elevation: 0,
+        highlightElevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(JarvisRadii.card),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: tokens.bgSurface,
+        backgroundColor: sheet,
         surfaceTintColor: Colors.transparent,
         dragHandleColor: tokens.borderStrong,
         shape: const RoundedRectangleBorder(
@@ -574,7 +643,7 @@ class JarvisTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: tokens.bgSurface,
+        backgroundColor: sheet,
         surfaceTintColor: Colors.transparent,
       ),
       dividerTheme: DividerThemeData(

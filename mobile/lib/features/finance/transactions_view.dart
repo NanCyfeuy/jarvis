@@ -295,8 +295,7 @@ class _DayCard extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-              ),
-        dividerIndent: 54,
+              ),
         children: [
           for (final entry in entries)
             EntryRow(

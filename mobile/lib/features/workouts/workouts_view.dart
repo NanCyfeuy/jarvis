@@ -97,8 +97,7 @@ List<Widget> buildWorkoutCards(
         _WeekCard(controller: controller),
       if (_othersOf(controller) case final others when others.isNotEmpty)
         AppCard(
-          title: tr('Other workouts', 'Latihan lain'),
-          dividerIndent: 54,
+          title: tr('Other workouts', 'Latihan lain'),
           children: [
             for (final workout in others)
               AppRow(

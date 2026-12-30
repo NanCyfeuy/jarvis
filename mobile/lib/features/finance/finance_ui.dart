@@ -95,19 +95,12 @@ class ApiBubble extends StatelessWidget {
     final color = apiColor(hex, context.jarvis.textSecondary);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tone = HSLColor.fromColor(color);
-    return Container(
-      width: size,
+    return SizedBox(
+      width: size * 0.6,
       height: size,
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          color.withValues(alpha: isDark ? 0.28 : 0.16),
-          context.jarvis.bgSurface,
-        ),
-        shape: BoxShape.circle,
-      ),
       child: Icon(
         icon,
-        size: size / 2,
+        size: size * 0.58,
         color: tone
             .withLightness(
               isDark

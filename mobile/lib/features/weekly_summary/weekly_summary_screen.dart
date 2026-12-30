@@ -175,7 +175,7 @@ class WeeklySummaryScreen extends StatelessWidget {
       ];
     }
     return [
-      if (rows.isNotEmpty) AppCard(dividerIndent: 54, children: rows),
+      if (rows.isNotEmpty) AppCard( children: rows),
       if (expenses != null)
         AppCard(
           title: tr('Expenses', 'Pengeluaran'),
@@ -185,8 +185,7 @@ class WeeklySummaryScreen extends StatelessWidget {
         AppCard(
           title: nextIsPresent
               ? tr('This week', 'Minggu ini')
-              : tr('Next week', 'Minggu depan'),
-          dividerIndent: 36,
+              : tr('Next week', 'Minggu depan'),
           children: [
             for (final (:title, :day) in summary.nextWeek.take(_shownDeadlines))
               AppRow(

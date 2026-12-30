@@ -196,8 +196,7 @@ class _CalendarViewState extends State<CalendarView> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: AppCard(
-              dividerIndent: 54,
+            child: AppCard(
               children: [
                 for (final entry in entries)
                   EntryRow(
