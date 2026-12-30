@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import 'activity_widgets.dart';
 import 'add_entry_sheet.dart';
 import 'budgets_screen.dart';
 import 'calendar_view.dart';
@@ -204,7 +205,7 @@ class FinanceShellState extends State<FinanceShell> {
                 selected: _view.index,
                 onSelect: (index) => _show(_FinanceView.values[index]),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               Expanded(
                 child: ListenableBuilder(
                   listenable: widget.controller,
@@ -228,7 +229,11 @@ class FinanceShellState extends State<FinanceShell> {
       return Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(JarvisSpacing.screenHorizontal),
-          child: _LoadError(message: error, onRetry: controller.load),
+          child: RetryMessage(
+            message: error,
+            retryKey: const Key('finance_retry'),
+            onRetry: controller.load,
+          ),
         ),
       );
     }
@@ -239,7 +244,11 @@ class FinanceShellState extends State<FinanceShell> {
             padding: const EdgeInsets.symmetric(
               horizontal: JarvisSpacing.screenHorizontal,
             ),
-            child: _LoadError(message: error, onRetry: controller.load),
+            child: RetryMessage(
+              message: error,
+              retryKey: const Key('finance_retry'),
+              onRetry: controller.load,
+            ),
           ),
         Expanded(
           child: IndexedStack(
@@ -272,27 +281,4 @@ class FinanceShellState extends State<FinanceShell> {
     _FinanceView.statistics => StatisticsView(controller: widget.controller),
     _FinanceView.wallets => WalletsView(controller: widget.controller),
   };
-}
-
-class _LoadError extends StatelessWidget {
-  const _LoadError({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ErrorText(message),
-        const SizedBox(height: JarvisSpacing.buttonGap),
-        OutlinedButton(
-          key: const Key('finance_retry'),
-          onPressed: onRetry,
-          child: const Text('Try again'),
-        ),
-      ],
-    );
-  }
 }

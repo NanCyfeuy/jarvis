@@ -40,7 +40,15 @@ class PageTitle extends StatelessWidget {
                     // Large already, so it grows less than the text below.
                     child: MediaQuery.withClampedTextScaling(
                       maxScaleFactor: 1.4,
-                      child: Text(title, style: textTheme.headlineSmall),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          style: textTheme.headlineSmall,
+                        ),
+                      ),
                     ),
                   ),
                   if (subtitle != null)

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
-import '../../core/theme.dart';
 import 'activity_controllers.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
@@ -64,39 +63,56 @@ class _CategorySheetState extends State<CategorySheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: JarvisSpacing.screenHorizontal,
-                ),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      widget.category.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleMedium,
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        widget.category.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleLarge,
+                      ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       '${localizations.formatShortDate(widget.start)} – '
                       '${localizations.formatShortDate(widget.end)}',
                       style: textTheme.bodySmall,
                     ),
                     if (error != null)
-                      RetryMessage(
-                        message: error,
-                        retryKey: const Key('stats_sheet_retry'),
-                        onRetry: _list.reload,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: RetryMessage(
+                          message: error,
+                          retryKey: const Key('stats_sheet_retry'),
+                          onRetry: _list.reload,
+                        ),
                       ),
-                    const SizedBox(height: JarvisSpacing.buttonGap),
                     if (entries == null && _list.isLoading)
-                      const LinearProgressIndicator(),
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
                     if (entries != null && entries.isEmpty)
-                      Text(tr('No transactions in this period.', 'Tidak ada transaksi di periode ini.')),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          tr(
+                            'No transactions in this period.',
+                            'Tidak ada transaksi di periode ini.',
+                          ),
+                          style: textTheme.bodySmall,
+                        ),
+                      ),
                   ],
                 ),
               ),
               Expanded(
                 child: ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 16),
                   itemCount: entries?.length ?? 0,
                   itemBuilder: (context, index) => EntryRow(
                     key: Key('stats_tx_${entries![index].transaction!.id}'),

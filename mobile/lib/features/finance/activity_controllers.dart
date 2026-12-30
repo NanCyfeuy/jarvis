@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/l10n.dart';
@@ -38,7 +40,12 @@ String _describe(Object error) =>
 
 Map<String, dynamic> _asObject(dynamic decoded) {
   if (decoded is! Map<String, dynamic>) {
-    throw FormatException(tr('Unexpected response from the server', 'Jawaban server tidak bisa dibaca'));
+    throw FormatException(
+      tr(
+        'Unexpected response from the server',
+        'Jawaban server tidak bisa dibaca',
+      ),
+    );
   }
   return decoded;
 }
@@ -258,6 +265,74 @@ class TransactionsController extends _ActivityController {
   }
 }
 
+/// What was spent up to each day of a month, and in the month before it.
+class SpendingPace {
+  SpendingPace._({
+    required this.month,
+    required this.currency,
+    required this.days,
+    required this.isOver,
+    required List<double> daysBefore,
+  }) : totals = _sums(days),
+       before = _sums(daysBefore);
+
+  factory SpendingPace.of(
+    DateTime month,
+    CalendarMonth now,
+    CalendarMonth before,
+  ) {
+    List<double> spent(CalendarMonth data, DateTime month) => [
+      for (var day = 1; day <= _length(month); day++)
+        data.days[dateParam(DateTime(month.year, month.month, day))]?.expense ??
+            0,
+    ];
+
+    final today = DateTime.now();
+    final days = spent(now, month);
+    final isOver = month.isBefore(DateTime(today.year, today.month));
+    final isCurrent = month.year == today.year && month.month == today.month;
+    // A month that still runs ends today, or on a later day with an expense.
+    final shown = isOver
+        ? days.length
+        : max(isCurrent ? today.day : 1, days.lastIndexWhere((d) => d > 0) + 1);
+    return SpendingPace._(
+      month: month,
+      currency: now.currency,
+      days: days.sublist(0, shown),
+      isOver: isOver,
+      daysBefore: before.currency == now.currency
+          ? spent(before, DateTime(month.year, month.month - 1))
+          : const [],
+    );
+  }
+
+  static int _length(DateTime month) =>
+      DateTime(month.year, month.month + 1, 0).day;
+
+  static List<double> _sums(List<double> days) {
+    var sum = 0.0;
+    return [for (final day in days) sum += day];
+  }
+
+  final DateTime month;
+  final String currency;
+
+  /// Spent on each day that is shown, and up to it.
+  final List<double> days;
+  final List<double> totals;
+
+  /// Spent up to each day of the month before.
+  final List<double> before;
+
+  /// Whether the month has ended.
+  final bool isOver;
+
+  /// Days of the month.
+  int get length => _length(month);
+  DateTime get monthBefore => DateTime(month.year, month.month - 1);
+  bool get isEmpty => totals.last == 0;
+}
+
 /// Totals and budgets of one month, and its newest transactions.
 class SummaryController extends _ActivityController {
   SummaryController(super.finance) {
@@ -272,6 +347,8 @@ class SummaryController extends _ActivityController {
   DateTime? _loadedMonth;
   FinanceSummaryItem? _data;
   List<ActivityEntry> _newest = const <ActivityEntry>[];
+  SpendingPace? _pace;
+  bool _isPaceLoading = false;
   bool _isLoading = false;
   String? _errorMessage;
   int _generation = 0;
@@ -284,6 +361,10 @@ class SummaryController extends _ActivityController {
   FinanceSummaryItem? get data => _loadedMonth == _month ? _data : null;
   List<ActivityEntry> get newest => _newest;
 
+  /// Null while it is not loaded, or when it cannot be.
+  SpendingPace? get pace => _pace?.month == _month ? _pace : null;
+  bool get isPaceLoading => _isPaceLoading;
+
   void shiftMonth(int months) {
     _month = DateTime(_month.year, _month.month + months);
     reload();
@@ -292,6 +373,35 @@ class SummaryController extends _ActivityController {
   @override
   Future<void> reload() async {
     final generation = ++_generation;
+    await Future.wait([_loadSummary(generation), _loadPace(generation)]);
+  }
+
+  /// Separate from the figures, which are shown without it too.
+  Future<void> _loadPace(int generation) async {
+    final month = _month;
+    _isPaceLoading = true;
+    Future<CalendarMonth> read(DateTime month) async => CalendarMonth.fromJson(
+      _asObject(await finance.read('/calendar', {'month': monthParam(month)})),
+    );
+    SpendingPace? pace;
+    try {
+      final (now, before) = await (
+        read(month),
+        read(DateTime(month.year, month.month - 1)),
+      ).wait;
+      pace = SpendingPace.of(month, now, before);
+    } catch (_) {
+      // What was shown before stays.
+    }
+    if (generation != _generation) {
+      return;
+    }
+    _pace = pace ?? _pace;
+    _isPaceLoading = false;
+    _safeNotify();
+  }
+
+  Future<void> _loadSummary(int generation) async {
     final month = _month;
     _isLoading = true;
     _errorMessage = null;

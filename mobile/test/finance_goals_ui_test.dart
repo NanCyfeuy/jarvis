@@ -327,7 +327,7 @@ void main() {
       find.textContaining('current_amount cannot be negative'),
       findsOneWidget,
     );
-    expect(find.text('5000'), findsOneWidget);
+    expect(find.text('5,000'), findsOneWidget);
   });
 
   testWidgets('goals can be paused, resumed and deleted', (tester) async {
