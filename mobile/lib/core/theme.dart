@@ -369,6 +369,19 @@ enum JarvisAccent {
   }
 }
 
+/// How large everything in the app is drawn, chosen by the user. The size of
+/// the text in the settings of the phone still counts on top of it.
+enum DisplaySize {
+  small(0.8),
+  medium(0.88),
+  large(1),
+  extraLarge(1.12);
+
+  const DisplaySize(this.scale);
+
+  final double scale;
+}
+
 /// Colours that tell things apart, such as courses and habits. They never carry
 /// a state.
 enum JarvisHue {

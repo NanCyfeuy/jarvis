@@ -86,6 +86,36 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  static Map<DisplaySize, String> get _sizeNames => {
+    DisplaySize.small: tr('Small', 'Kecil'),
+    DisplaySize.medium: tr('Medium', 'Sedang'),
+    DisplaySize.large: tr('Large', 'Besar'),
+    DisplaySize.extraLarge: tr('Very large', 'Sangat besar'),
+  };
+
+  Future<void> _chooseSize(BuildContext context) async {
+    final size = await showChoiceSheet(
+      context,
+      title: tr('Display size', 'Ukuran tampilan'),
+      options: _sizeNames,
+      selected: authController.displaySize,
+      leadingOf: (size) => SizedBox(
+        width: 28,
+        child: Text(
+          'Aa',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 16 * size.scale,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+    if (size != null) {
+      authController.setDisplaySize(size);
+    }
+  }
+
   Future<void> _chooseTheme(BuildContext context) async {
     final mode = await showChoiceSheet(
       context,
@@ -163,6 +193,13 @@ class SettingsScreen extends StatelessWidget {
                 label: tr('Appearance', 'Tampilan'),
                 value: _themeNames[auth.themeMode]!,
                 onTap: () => _chooseTheme(context),
+              ),
+              ValueRow(
+                key: const Key('settings_display_size'),
+                icon: LucideIcons.aLargeSmall,
+                label: tr('Display size', 'Ukuran tampilan'),
+                value: _sizeNames[auth.displaySize]!,
+                onTap: () => _chooseSize(context),
               ),
               ValueRow(
                 key: const Key('settings_accent'),

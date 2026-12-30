@@ -7,6 +7,9 @@ List<DateTime> weekDays(DateTime first) => [
   for (var i = 0; i < 7; i++) DateTime(first.year, first.month, first.day + i),
 ];
 
+/// Such as `2026-01-05`.
+String dayKey(DateTime day) => day.toIso8601String().substring(0, 10);
+
 String _dayAndMonth(DateTime day) => '${day.day} ${monthShort(day.month)}';
 
 String _fullDate(DateTime day) =>
@@ -58,7 +61,9 @@ String dayTimeLabel(CalendarEventItem event, DateTime day) {
   if (startsHere) {
     return tr('From ${clockLabel(start)}', 'Dari ${clockLabel(start)}');
   }
-  return end.isBefore(next) ? tr('Until ${clockLabel(end)}', 'Sampai ${clockLabel(end)}') : tr('All day', 'Seharian');
+  return end.isBefore(next)
+      ? tr('Until ${clockLabel(end)}', 'Sampai ${clockLabel(end)}')
+      : tr('All day', 'Seharian');
 }
 
 /// The full date and time of [event].

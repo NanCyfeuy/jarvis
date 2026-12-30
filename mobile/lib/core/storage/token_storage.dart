@@ -63,6 +63,10 @@ abstract class TokenStorage {
 
   Future<void> writeAccent(String accent);
 
+  Future<String?> readDisplaySize();
+
+  Future<void> writeDisplaySize(String size);
+
   /// Whether a notification tells about the summary of the week.
   Future<bool> readWeeklyNotice();
 
@@ -117,6 +121,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _refreshTokenKey = 'jarvis_refresh_token';
   static const String _themeModeKey = 'jarvis_theme_mode';
   static const String _accentKey = 'jarvis_accent';
+  static const String _displaySizeKey = 'jarvis_display_size';
   static const String _weeklyNoticeKey = 'jarvis_weekly_notice';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
@@ -222,6 +227,7 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _refreshTokenKey);
     await _storage.delete(key: _themeModeKey);
     await _storage.delete(key: _accentKey);
+    await _storage.delete(key: _displaySizeKey);
     await _storage.delete(key: _weeklyNoticeKey);
     await _storage.delete(key: _lastBriefingNotifiedDateKey);
     await _storage.delete(key: _workoutDraftsKey);
@@ -240,6 +246,13 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeAccent(String accent) =>
       _storage.write(key: _accentKey, value: accent);
+
+  @override
+  Future<String?> readDisplaySize() => _storage.read(key: _displaySizeKey);
+
+  @override
+  Future<void> writeDisplaySize(String size) =>
+      _storage.write(key: _displaySizeKey, value: size);
 
   @override
   Future<bool> readWeeklyNotice() async =>
@@ -335,6 +348,7 @@ class MemoryTokenStorage implements TokenStorage {
   String? _refreshToken;
   String? _themeMode;
   String? _accent;
+  String? _displaySize;
   bool _weeklyNotice = false;
   String? _lastBriefingNotifiedDate;
 
@@ -412,6 +426,7 @@ class MemoryTokenStorage implements TokenStorage {
     _refreshToken = null;
     _themeMode = null;
     _accent = null;
+    _displaySize = null;
     _weeklyNotice = false;
     _lastBriefingNotifiedDate = null;
     _workoutDrafts = null;
@@ -431,6 +446,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeAccent(String accent) async {
     _accent = accent;
+  }
+
+  @override
+  Future<String?> readDisplaySize() async => _displaySize;
+
+  @override
+  Future<void> writeDisplaySize(String size) async {
+    _displaySize = size;
   }
 
   @override

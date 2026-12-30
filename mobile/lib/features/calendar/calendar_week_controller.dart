@@ -9,16 +9,22 @@ import 'calendar_labels.dart';
 /// The most events one request asks for, which is the server's limit.
 const calendarEventLimit = 250;
 
-/// The events of one week and the overlaps between them. The two requests are
+/// Whether the calendar shows a month or the seven days from today.
+enum CalendarSpan { month, week }
+
+/// The events of one week or month and the overlaps between them. The two requests are
 /// answered and repeated on their own.
 class CalendarWeekController extends ChangeNotifier {
   CalendarWeekController({
     required JarvisApiClient apiClient,
     DateTime Function()? now,
-  }) : _apiClient = apiClient,
+    CalendarSpan span = CalendarSpan.week,
+  }) : _span = span,
+       _apiClient = apiClient,
        _now = now ?? DateTime.now {
     _today = _readToday();
-    _weekStart = _today;
+    _weekStart = _firstDay();
+    _selectedDay = _today;
   }
 
   final JarvisApiClient _apiClient;
@@ -26,7 +32,10 @@ class CalendarWeekController extends ChangeNotifier {
 
   late DateTime _today;
   late DateTime _weekStart;
-  // Days between today and the first day of the shown week.
+  late DateTime _selectedDay;
+  CalendarSpan _span;
+  late CalendarSpan _loadedSpan = _span;
+  // Weeks or months between today and what is shown.
   int _shift = 0;
   // Only the answer to the newest request of each kind is applied.
   int _eventsTicket = 0;
@@ -41,8 +50,14 @@ class CalendarWeekController extends ChangeNotifier {
   bool _isLoadingConflicts = false;
 
   DateTime get today => _today;
+  CalendarSpan get span => _span;
+
+  /// The first of the shown days.
   DateTime get weekStart => _weekStart;
   bool get isCurrentWeek => _shift == 0;
+
+  /// The day of the month whose schedule is shown.
+  DateTime get selectedDay => _selectedDay;
   CalendarEventsSnapshot? get events => _events;
   List<CalendarConflictItem> get conflicts => _conflicts;
   String? get eventsError => _eventsError;
@@ -53,6 +68,34 @@ class CalendarWeekController extends ChangeNotifier {
   DateTime _readToday() {
     final now = _now().toLocal();
     return DateTime(now.year, now.month, now.day);
+  }
+
+  DateTime _firstDay() => _span == CalendarSpan.month
+      ? DateTime(_today.year, _today.month + _shift)
+      : DateTime(_today.year, _today.month, _today.day + 7 * _shift);
+
+  /// The day after the last shown one.
+  DateTime get _end => _span == CalendarSpan.month
+      ? DateTime(_weekStart.year, _weekStart.month + 1)
+      : DateTime(
+          _weekStart.year,
+          _weekStart.month,
+          _weekStart.day + weekDays(_weekStart).length,
+        );
+
+  void selectDay(DateTime day) {
+    _selectedDay = day;
+    _notify();
+  }
+
+  Future<void> show(CalendarSpan span) {
+    if (span == _span) {
+      return Future<void>.value();
+    }
+    _span = span;
+    _shift = 0;
+    _selectedDay = _today;
+    return load();
   }
 
   void _notify() {
@@ -68,12 +111,12 @@ class CalendarWeekController extends ChangeNotifier {
   }
 
   Future<void> previousWeek() {
-    _shift -= 7;
+    _shift--;
     return load();
   }
 
   Future<void> nextWeek() {
-    _shift += 7;
+    _shift++;
     return load();
   }
 
@@ -82,12 +125,21 @@ class CalendarWeekController extends ChangeNotifier {
     return load();
   }
 
-  /// Asks for the events and the overlaps of the week.
+  /// Asks for the events and the overlaps of the shown days.
   Future<void> load() async {
+    final before = _today;
     _today = _readToday();
-    final start = DateTime(_today.year, _today.month, _today.day + _shift);
-    if (start != _weekStart) {
+    final start = _firstDay();
+    if (_selectedDay == before) {
+      _selectedDay = _today;
+    }
+    if (start != _weekStart || _loadedSpan != _span) {
       _weekStart = start;
+      _loadedSpan = _span;
+      // A month opens on today, any other month on its first day.
+      if (_selectedDay.isBefore(start) || !_selectedDay.isBefore(_end)) {
+        _selectedDay = _shift == 0 ? _today : start;
+      }
       _events = null;
       _conflicts = const <CalendarConflictItem>[];
       _eventsError = null;
@@ -108,11 +160,7 @@ class CalendarWeekController extends ChangeNotifier {
 
   Map<String, String> _range() => <String, String>{
     'time_min': _weekStart.toUtc().toIso8601String(),
-    'time_max': DateTime(
-      _weekStart.year,
-      _weekStart.month,
-      _weekStart.day + weekDays(_weekStart).length,
-    ).toUtc().toIso8601String(),
+    'time_max': _end.toUtc().toIso8601String(),
   };
 
   String _messageOf(Object error) =>
@@ -135,12 +183,22 @@ class CalendarWeekController extends ChangeNotifier {
       }
       if (decoded is! Map<String, dynamic> ||
           !decoded.containsKey('connected')) {
-        throw FormatException(tr('Unexpected calendar response.', 'Jawaban kalender tidak bisa dibaca.'));
+        throw FormatException(
+          tr(
+            'Unexpected calendar response.',
+            'Jawaban kalender tidak bisa dibaca.',
+          ),
+        );
       }
       _events = CalendarEventsSnapshot.fromJson(decoded);
       _eventsError = null;
     } catch (e) {
-      debugPrint(tr('Calendar events could not be loaded: $e', 'Acara tidak bisa dimuat: $e'));
+      debugPrint(
+        tr(
+          'Calendar events could not be loaded: $e',
+          'Acara tidak bisa dimuat: $e',
+        ),
+      );
       if (ticket != _eventsTicket) {
         return;
       }
@@ -166,7 +224,12 @@ class CalendarWeekController extends ChangeNotifier {
           ? decoded['conflicts']
           : null;
       if (items is! List) {
-        throw FormatException(tr('Unexpected overlap response.', 'Data acara bentrok tidak bisa dibaca.'));
+        throw FormatException(
+          tr(
+            'Unexpected overlap response.',
+            'Data acara bentrok tidak bisa dibaca.',
+          ),
+        );
       }
       _conflicts = items
           .whereType<Map>()
@@ -178,7 +241,12 @@ class CalendarWeekController extends ChangeNotifier {
           .toList();
       _conflictsError = null;
     } catch (e) {
-      debugPrint(tr('Calendar overlaps could not be checked: $e', 'Acara bentrok tidak bisa diperiksa: $e'));
+      debugPrint(
+        tr(
+          'Calendar overlaps could not be checked: $e',
+          'Acara bentrok tidak bisa diperiksa: $e',
+        ),
+      );
       if (ticket != _conflictsTicket) {
         return;
       }

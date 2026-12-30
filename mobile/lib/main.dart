@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 import 'shared/widgets/app_ui.dart';
+import 'shared/widgets/display_scale.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/background/proactive_sync_service.dart';
@@ -228,6 +229,10 @@ class _JarvisAppState extends State<JarvisApp> {
           theme: JarvisTheme.light(_controller.accent),
           darkTheme: JarvisTheme.dark(_controller.accent),
           themeMode: effectiveThemeMode,
+          builder: (context, child) => DisplayScale(
+            scale: _controller.displaySize.scale,
+            child: child!,
+          ),
           locale: Locale(appLanguage.value.name),
           supportedLocales: [
             for (final language in AppLanguage.values) Locale(language.name),

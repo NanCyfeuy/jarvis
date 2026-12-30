@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notifications name these icons in Dart, where the shrinker does not look. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notify_*,@drawable/ic_class,@drawable/ic_workout" />

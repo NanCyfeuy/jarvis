@@ -48,6 +48,12 @@ Geist, bundled in `mobile/assets/fonts` (SIL Open Font License), so that every p
 
 Times, dates and amounts use tabular figures.
 
+## Size
+Everything is drawn at one scale that the user chooses: small 0.8, medium 0.88 (the default), large 1, very large 1.12. `DisplayScale` applies it above all pages, so sizes in the code are those of *large*. The text size of the phone counts on top of it.
+
+## App icon
+A J that holds a dot: white on `#2456E6`, the dot in `#B4C8FF`. Drawn in `ic_launcher_foreground.xml`; `JarvisMark` shows it inside the app. Notifications use white line icons, one for each kind.
+
 ## Shape and space
 - 16 dp at the sides of a page; headings stand above their group.
 - What people read is a plain list on the page itself (`AppCard(isPlain: true)`), divided by space. Settings, forms and single facts are filled groups with thin lines.

@@ -4,6 +4,15 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Display size:** small, medium, large or very large, in Settings. It changes everything at once: text, icons, spaces and buttons.
+- **Calendar by month:** the schedule opens as a month, with a dot for each class, event and task deadline, and the schedule of the touched day below. The list of seven days stays as a second view.
+- **App icon** of its own, also as a themed icon, and icons for each kind of notification.
+
+### Changed
+- The app is drawn smaller than before; *Large* is the size of 0.9.0.
+- A reminder's notification has the reminder itself as its title, and the notification of the daily summary opens to its whole text.
+
 ## [0.9.0] - 2026-12-30
 
 JARVIS becomes a planner for the whole day: habits, workouts, classes and to-dos beside tasks and money, in a new look, and in Indonesian.

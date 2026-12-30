@@ -476,7 +476,7 @@ class _TodayScreenState extends State<TodayScreen> {
       title: tr('Schedule', 'Jadwal'),
       trailing: _CardLink(
         key: const Key('home_calendar_week'),
-        label: tr('Week', 'Minggu ini'),
+        label: tr('Calendar', 'Kalender'),
         onPressed: widget.onOpenCalendar,
       ),
       children: [

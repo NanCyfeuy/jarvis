@@ -71,6 +71,7 @@ class AuthController extends ChangeNotifier {
   AuthFormMode _formMode = AuthFormMode.login;
   ThemeMode _themeMode;
   JarvisAccent _accent = JarvisAccent.blue;
+  DisplaySize _displaySize = DisplaySize.medium;
   String? _serverUrl;
   HealthStatus? _healthStatus;
   AuthStatus? _authStatus;
@@ -90,6 +91,7 @@ class AuthController extends ChangeNotifier {
   AuthFormMode get formMode => _formMode;
   ThemeMode get themeMode => _themeMode;
   JarvisAccent get accent => _accent;
+  DisplaySize get displaySize => _displaySize;
   String get defaultServerUrl => _defaultServerUrl;
   bool get hasPresetServerUrl => _defaultServerUrl.isNotEmpty;
   String? get serverUrl => _serverUrl;
@@ -160,6 +162,9 @@ class AuthController extends ChangeNotifier {
     }
     _accent =
         JarvisAccent.values.asNameMap()[await _storage.readAccent()] ?? _accent;
+    _displaySize =
+        DisplaySize.values.asNameMap()[await _storage.readDisplaySize()] ??
+        _displaySize;
 
     _serverMode = await _storage.readServerMode();
     if (isOnDevice && canRunOnDevice) {
@@ -505,6 +510,15 @@ class AuthController extends ChangeNotifier {
       return;
     }
     _accent = accent;
+    _safeNotify();
+  }
+
+  void setDisplaySize(DisplaySize size) {
+    unawaited(_storage.writeDisplaySize(size.name).catchError((_) {}));
+    if (_displaySize == size) {
+      return;
+    }
+    _displaySize = size;
     _safeNotify();
   }
 

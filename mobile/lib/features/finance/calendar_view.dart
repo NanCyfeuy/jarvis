@@ -7,6 +7,7 @@ import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/month_grid.dart';
 import 'activity_controllers.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
@@ -101,48 +102,8 @@ class _CalendarViewState extends State<CalendarView> {
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: _buildGrid(context),
+          child: MonthGrid(month: _calendar.month, cellOf: _buildCell),
         ),
-      ],
-    );
-  }
-
-  Widget _buildGrid(BuildContext context) {
-    final month = _calendar.month;
-    final localizations = MaterialLocalizations.of(context);
-    final style = Theme.of(context).textTheme.labelSmall;
-    // Empty cells before the 1st, with weeks starting on Monday.
-    final leading = month.weekday - DateTime.monday;
-    final length = DateUtils.getDaysInMonth(month.year, month.month);
-    final cells = ((leading + length) / 7).ceil() * 7;
-    // narrowWeekdays starts on Sunday.
-    final weekdays = [
-      for (var i = 1; i <= 7; i++) localizations.narrowWeekdays[i % 7],
-    ];
-    return Column(
-      children: [
-        Row(
-          children: [
-            for (final weekday in weekdays)
-              Expanded(
-                child: Text(weekday, textAlign: TextAlign.center, style: style),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        for (var week = 0; week < cells; week += 7)
-          Row(
-            children: [
-              for (var i = week; i < week + 7; i++)
-                Expanded(
-                  child: i < leading || i >= leading + length
-                      ? const SizedBox.shrink()
-                      : _buildCell(
-                          DateTime(month.year, month.month, i - leading + 1),
-                        ),
-                ),
-            ],
-          ),
       ],
     );
   }
