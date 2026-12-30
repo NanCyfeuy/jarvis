@@ -4,16 +4,20 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.DocumentsContract
-import io.flutter.embedding.android.FlutterActivity
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
 import java.util.TimeZone
 import kotlin.concurrent.thread
 
-class MainActivity : FlutterActivity() {
+/** A fragment activity, because the system question of the app lock is a fragment. */
+class MainActivity : FlutterFragmentActivity() {
     private class PendingSave(val bytes: ByteArray, val result: MethodChannel.Result)
 
     private var pendingSave: PendingSave? = null
@@ -39,6 +43,11 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "timeZone" -> result.success(TimeZone.getDefault().id)
                     "restartApp" -> restartApp()
+                    "timeSinceStart" -> result.success(SystemClock.elapsedRealtime())
+                    "hidePreview" -> {
+                        hidePreview(call.arguments as Boolean)
+                        result.success(null)
+                    }
                     "saveFile" -> saveFile(
                         call.argument<String>("name")!!,
                         call.argument<ByteArray>("bytes")!!,
@@ -58,6 +67,17 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         homeWidgets?.close()
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    /** Before Android 13 this also stops screenshots, as only one flag covers both. */
+    private fun hidePreview(isHidden: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!isHidden)
+        } else if (isHidden) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     /** Opens the app in a new process, because Python can only start once in each. */

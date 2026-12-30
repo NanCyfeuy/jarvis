@@ -139,6 +139,13 @@ class WeeklySummaryController extends ChangeNotifier {
     _notify();
   }
 
+  /// Sets the alarm again, whose text may have changed.
+  Future<void> resetAlert() async {
+    if (_isNoticeOn) {
+      await _setAlert();
+    }
+  }
+
   Future<void> _setAlert() async {
     final epoch = _notificationScheduler.lifecycleEpoch;
     await _notificationScheduler.initialize();

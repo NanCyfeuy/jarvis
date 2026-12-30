@@ -195,6 +195,7 @@ JARVIS enforces five autonomy levels across all tool invocations:
 3. **Secrets at Rest:** User-supplied LLM API keys are encrypted with Fernet using `JARVIS_ENCRYPTION_KEY` from server environment. API responses return only a masked suffix (e.g. `****7890`).
 4. **Input & Tool Guardrails:** All tool arguments are validated against strict Pydantic schemas; `user_id` is injected exclusively from the verified JWT context (never trusted from LLM tool arguments).
 5. **Auditability:** Every action execution, approval, rejection, and undo writes an immutable entry in `audit_logs`.
+6. **App Lock:** An optional cover above the navigator of the Flutter app (`features/app_lock`). It hides the pages and does not encrypt them; the work behind it goes on. Every start is locked, and the time out of sight is the longest of three clocks, one of them `SystemClock.elapsedRealtime`. The PIN is stored as PBKDF2-HMAC-SHA256 with 100,000 rounds and a random salt in the secure storage, beside the number of wrong tries, which is written before a try is checked. The lock belongs to the phone and is not part of a backup.
 
 ---
 

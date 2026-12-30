@@ -8,6 +8,7 @@ import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../app_lock/app_lock_page.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_page.dart';
 import '../quick_voice/quick_voice_card.dart';
@@ -130,7 +131,11 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([authController, authController.autoBackup]),
+    listenable: Listenable.merge([
+      authController,
+      authController.autoBackup,
+      authController.appLock,
+    ]),
     builder: (context, _) => SettingsPage(
       title: tr('Settings', 'Pengaturan'),
       controller: controller,
@@ -276,6 +281,15 @@ class SettingsScreen extends StatelessWidget {
           AppCard(
             title: 'Data',
             children: [
+              ValueRow(
+                key: const Key('settings_app_lock'),
+                icon: LucideIcons.lockKeyhole,
+                label: tr('App lock', 'Kunci aplikasi'),
+                value: auth.appLock.isOn
+                    ? tr('On', 'Aktif')
+                    : tr('Off', 'Mati'),
+                onTap: () => open(AppLockPage(authController: auth)),
+              ),
               if (auth.isOnDevice)
                 ValueRow(
                   key: const Key('settings_backup'),

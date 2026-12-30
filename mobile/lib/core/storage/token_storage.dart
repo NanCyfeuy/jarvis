@@ -71,6 +71,21 @@ abstract class TokenStorage {
 
   Future<void> writeHideAmounts(bool hide);
 
+  /// How the app locks itself, with the hash of its PIN. Null while that is off.
+  /// Kept by [clearTokens] and [clearAll], like the data on this phone.
+  Future<String?> readAppLock();
+
+  Future<void> writeAppLock(String? settings);
+
+  /// The wrong PINs in a row. Kept like [readAppLock].
+  Future<String?> readLockTries();
+
+  Future<void> writeLockTries(String? tries);
+
+  Future<bool> readHideNotifications();
+
+  Future<void> writeHideNotifications(bool hide);
+
   /// Whether a notification tells about the summary of the week.
   Future<bool> readWeeklyNotice();
 
@@ -127,6 +142,9 @@ class SecureTokenStorage implements TokenStorage {
   static const String _accentKey = 'jarvis_accent';
   static const String _displaySizeKey = 'jarvis_display_size';
   static const String _hideAmountsKey = 'jarvis_hide_amounts';
+  static const String _appLockKey = 'jarvis_app_lock';
+  static const String _lockTriesKey = 'jarvis_app_lock_tries';
+  static const String _hideNotificationsKey = 'jarvis_hide_notifications';
   static const String _weeklyNoticeKey = 'jarvis_weekly_notice';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
@@ -269,6 +287,28 @@ class SecureTokenStorage implements TokenStorage {
       _storage.write(key: _hideAmountsKey, value: '$hide');
 
   @override
+  Future<String?> readAppLock() => _storage.read(key: _appLockKey);
+
+  @override
+  Future<void> writeAppLock(String? settings) =>
+      _storage.write(key: _appLockKey, value: settings);
+
+  @override
+  Future<String?> readLockTries() => _storage.read(key: _lockTriesKey);
+
+  @override
+  Future<void> writeLockTries(String? tries) =>
+      _storage.write(key: _lockTriesKey, value: tries);
+
+  @override
+  Future<bool> readHideNotifications() async =>
+      await _storage.read(key: _hideNotificationsKey) == 'true';
+
+  @override
+  Future<void> writeHideNotifications(bool hide) =>
+      _storage.write(key: _hideNotificationsKey, value: '$hide');
+
+  @override
   Future<bool> readWeeklyNotice() async =>
       await _storage.read(key: _weeklyNoticeKey) == 'on';
 
@@ -364,6 +404,9 @@ class MemoryTokenStorage implements TokenStorage {
   String? _accent;
   String? _displaySize;
   bool _hideAmounts = false;
+  String? _appLock;
+  String? _lockTries;
+  bool _hideNotifications = false;
   bool _weeklyNotice = false;
   String? _lastBriefingNotifiedDate;
 
@@ -478,6 +521,30 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeHideAmounts(bool hide) async {
     _hideAmounts = hide;
+  }
+
+  @override
+  Future<String?> readAppLock() async => _appLock;
+
+  @override
+  Future<void> writeAppLock(String? settings) async {
+    _appLock = settings;
+  }
+
+  @override
+  Future<String?> readLockTries() async => _lockTries;
+
+  @override
+  Future<void> writeLockTries(String? tries) async {
+    _lockTries = tries;
+  }
+
+  @override
+  Future<bool> readHideNotifications() async => _hideNotifications;
+
+  @override
+  Future<void> writeHideNotifications(bool hide) async {
+    _hideNotifications = hide;
   }
 
   @override

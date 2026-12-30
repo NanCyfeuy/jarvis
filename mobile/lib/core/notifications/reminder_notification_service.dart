@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../l10n.dart';
 import '../models/domain_models.dart';
 import '../storage/token_storage.dart';
+import 'notification_privacy.dart';
 import 'reminder_actions.dart';
 import 'routine_alerts.dart';
 
@@ -51,6 +52,7 @@ Future<void> onReminderAction(NotificationResponse response) async {
   DartPluginRegistrant.ensureInitialized();
   final storage = SecureTokenStorage();
   await loadAppLanguage(storage);
+  await loadNotificationPrivacy(storage);
   await handleReminderAction(
     response,
     LocalReminderNotificationService(),
@@ -206,6 +208,14 @@ class LocalReminderNotificationService
       ],
     ),
   );
+
+  static String _shownTitle(String title) =>
+      hidesNotificationContents.value ? 'JARVIS' : title;
+
+  /// Stands for the contents that are hidden.
+  static String? get _hint => hidesNotificationContents.value
+      ? tr('Open JARVIS to see it', 'Buka JARVIS untuk melihatnya')
+      : null;
 
   static bool _tzInitialized = false;
   static int _cancelEpoch = 0;
@@ -397,7 +407,8 @@ class LocalReminderNotificationService
       scheduledDate: tz.TZDateTime.from(now.add(kReminderSnooze), tz.UTC),
       notificationDetails: _reminderDetails,
       androidScheduleMode: await _resolveScheduleMode(),
-      title: reminder.title,
+      title: _shownTitle(reminder.title),
+      body: _hint,
       payload: ReminderPayload(
         reminderId: reminder.reminderId,
         title: reminder.title,
@@ -417,7 +428,8 @@ class LocalReminderNotificationService
         scheduledDate: tz.TZDateTime.from(alarm.time, tz.UTC),
         notificationDetails: _reminderDetails,
         androidScheduleMode: scheduleMode,
-        title: alarm.reminder.title,
+        title: _shownTitle(alarm.reminder.title),
+        body: _hint,
         payload: ReminderPayload(
           reminderId: alarm.reminder.id,
           title: alarm.reminder.title,
@@ -716,8 +728,8 @@ class LocalReminderNotificationService
             : alert.weekday == null
             ? DateTimeComponents.time
             : DateTimeComponents.dayOfWeekAndTime,
-        title: alert.name,
-        body: alert.body ?? body,
+        title: _shownTitle(alert.name),
+        body: hidesNotificationContents.value ? body : alert.body ?? body,
         payload: alert.payload,
       );
     }
@@ -803,11 +815,12 @@ class LocalReminderNotificationService
     if (status != ReminderNotificationPermissionStatus.granted) {
       return false;
     }
+    final shownBody = _hint ?? body;
     try {
       await _plugin.show(
         id: kDailyBriefingNotificationId,
-        title: title,
-        body: body,
+        title: _shownTitle(title),
+        body: shownBody,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _briefingChannelId,
@@ -819,7 +832,7 @@ class LocalReminderNotificationService
             icon: 'ic_notify_summary',
             color: _brand,
             // Opens to the whole text.
-            styleInformation: BigTextStyleInformation(body),
+            styleInformation: BigTextStyleInformation(shownBody),
             importance: Importance.defaultImportance,
             priority: Priority.defaultPriority,
           ),

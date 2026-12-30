@@ -6,6 +6,7 @@ import 'package:jarvis_mobile/core/notifications/reminder_notification_service.d
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/all_features/all_features_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/app_lock/app_lock_page.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
 import 'package:jarvis_mobile/features/debts/debts_screen.dart';
 import 'package:jarvis_mobile/features/subscriptions/subscriptions_screen.dart';
@@ -65,6 +66,7 @@ void main() {
       ('workouts', HabitsScreen),
       ('journal', JournalScreen),
       ('health', HealthScreen),
+      ('lock', AppLockPage),
       ('week', WeeklySummaryScreen),
     ]) {
       await tester.tap(find.byKey(const Key('nav_today')));

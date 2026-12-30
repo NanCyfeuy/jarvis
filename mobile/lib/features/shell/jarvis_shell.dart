@@ -5,6 +5,7 @@ import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/note_item.dart';
 import '../../core/network/api_models.dart';
+import '../../core/notifications/notification_privacy.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -13,6 +14,7 @@ import '../../core/voice/voice_service.dart';
 import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
+import '../app_lock/app_lock_page.dart';
 import '../calendar/calendar_week_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
@@ -131,6 +133,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _initTabControllers();
     openedClassAlerts.addListener(_showToday);
     amountsHidden.addListener(_showAmounts);
+    hidesNotificationContents.addListener(_resetAlarms);
     weeklySummaryIsWanted.addListener(_openWantedWeek);
     focusIsWanted.addListener(_openWantedFocus);
     // The notification may have started the app.
@@ -155,6 +158,13 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 
   void _showAmounts() => rebuildTexts(context);
+
+  /// An alarm keeps the text that it was set with.
+  void _resetAlarms() {
+    _refreshToday().ignore();
+    _focus.load().ignore();
+    _week.resetAlert().ignore();
+  }
 
   void _showToday() {
     _closePages();
@@ -411,6 +421,7 @@ class _JarvisShellState extends State<JarvisShell> {
   void dispose() {
     openedClassAlerts.removeListener(_showToday);
     amountsHidden.removeListener(_showAmounts);
+    hidesNotificationContents.removeListener(_resetAlarms);
     weeklySummaryIsWanted.removeListener(_openWantedWeek);
     focusIsWanted.removeListener(_openWantedFocus);
     _disposeTabControllers();
@@ -542,6 +553,11 @@ class _JarvisShellState extends State<JarvisShell> {
   SubscriptionTools get _subscriptionTools => (
     subscriptions: _subscriptions,
     finance: _finance ??= _createFinance(),
+  );
+
+  void _openAppLock() => _openPage(
+    _PageKind.appLock,
+    (_) => AppLockPage(authController: widget.authController),
   );
 
   void _openHealth() => _openPage(_PageKind.health, (_) => _buildHealth());
@@ -862,6 +878,14 @@ class _JarvisShellState extends State<JarvisShell> {
       open: _openHealth,
     ),
     AppFeature(
+      id: 'lock',
+      group: FeatureGroup.self,
+      icon: LucideIcons.lockKeyhole,
+      hue: JarvisHue.grey,
+      name: tr('App lock', 'Kunci'),
+      open: _openAppLock,
+    ),
+    AppFeature(
       id: 'week',
       group: FeatureGroup.results,
       icon: LucideIcons.calendarCheck,
@@ -1119,6 +1143,7 @@ enum _PageKind {
   search,
   debts,
   subscriptions,
+  appLock,
   health,
   journal,
 }
