@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -102,10 +103,10 @@ class _AiModelPageState extends State<AiModelPage> {
         title: Text(tr('Disconnect $name?', 'Putuskan $name?')),
         content: Text(
           tr(
-            'The stored key is deleted, and JARVIS cannot answer until you '
+            'The stored key is deleted, and $assistantName cannot answer until you '
                 'connect a service again. The key itself stays valid on the '
                 'site of $name.',
-            'Kunci yang tersimpan dihapus, dan JARVIS tidak bisa menjawab '
+            'Kunci yang tersimpan dihapus, dan $assistantName tidak bisa menjawab '
                 'sampai Anda menghubungkan layanan lagi. Kuncinya sendiri tetap '
                 'berlaku di situs $name.',
           ),

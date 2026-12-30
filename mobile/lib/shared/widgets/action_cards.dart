@@ -53,6 +53,7 @@ import 'app_ui.dart';
       hue: JarvisHue.violet,
     ),
     'start_focus' => (icon: LucideIcons.timer, hue: JarvisHue.blue),
+    'add_cards' => (icon: LucideIcons.layers, hue: JarvisHue.violet),
     'set_grade' => (icon: LucideIcons.graduationCap, hue: JarvisHue.orange),
     'save_memory' => (icon: LucideIcons.brain, hue: JarvisHue.violet),
     _ => (icon: LucideIcons.sparkles, hue: JarvisHue.blue),
@@ -100,6 +101,7 @@ class ApprovalActionCard extends StatelessWidget {
     'summary',
     'content',
     'add_text',
+    'deck',
     'course',
     'start',
     'end',
@@ -126,6 +128,9 @@ class ApprovalActionCard extends StatelessWidget {
     'next_due_on',
     'text',
   ];
+
+  /// Whether the user has to see the whole text before it is stored.
+  bool get _showsAll => actionType == 'save_memory' || actionType == 'add_cards';
 
   bool get _isEmailAction =>
       actionType == 'create_email_draft' || actionType == 'send_email';
@@ -157,6 +162,7 @@ class ApprovalActionCard extends StatelessWidget {
       'summary' => tr('Summary', 'Ringkasan'),
       'content' => tr('Content', 'Isi'),
       'add_text' => tr('Text to add', 'Teks tambahan'),
+      'deck' => tr('Deck', 'Dek'),
       'course' => tr('Course', 'Mata kuliah'),
       'start' => tr('Start (ISO-8601)', 'Mulai (ISO-8601)'),
       'end' => tr('End (ISO-8601)', 'Selesai (ISO-8601)'),
@@ -241,6 +247,13 @@ class ApprovalActionCard extends StatelessWidget {
     final own = featureActionDetail(actionType, payload);
     if (own != null) {
       return own;
+    }
+    final cards = payload['cards'];
+    if (actionType == 'add_cards' && cards is List) {
+      return [
+        for (final card in cards.whereType<Map>())
+          '${card['question']}\n→ ${card['answer']}',
+      ].join('\n\n');
     }
     final field = switch (actionType) {
       'save_memory' => 'content',
@@ -375,8 +388,8 @@ class ApprovalActionCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               storedText,
-              maxLines: actionType == 'save_memory' ? null : 8,
-              overflow: actionType == 'save_memory' ? null : TextOverflow.ellipsis,
+              maxLines: _showsAll ? null : 8,
+              overflow: _showsAll ? null : TextOverflow.ellipsis,
               style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
             ),
           ],
@@ -816,6 +829,7 @@ class ExecutedActionStrip extends StatelessWidget {
       'delete_task' => tr('Task Deleted', 'Tugas dihapus'),
       'create_reminder' => tr('Reminder Created', 'Pengingat dibuat'),
       'create_note' => tr('Note Written', 'Catatan dibuat'),
+      'add_cards' => tr('Flash Cards Added', 'Kartu hafalan ditambahkan'),
       'update_note' => tr('Note Changed', 'Catatan diubah'),
       'delete_note' => tr('Note Deleted', 'Catatan dihapus'),
       'create_debt' => tr('Debt Written Down', 'Utang dicatat'),

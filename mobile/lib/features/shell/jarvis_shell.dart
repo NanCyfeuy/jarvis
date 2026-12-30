@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/note_item.dart';
@@ -11,11 +12,20 @@ import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
+import '../alarms/alarm_sources.dart';
+import '../alarms/alarms_screen.dart';
+import '../achievements/achievements_controller.dart';
+import '../achievements/achievements_screen.dart';
 import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
 import '../app_lock/app_lock_page.dart';
 import '../calendar/calendar_week_screen.dart';
+import '../cards/card_form_screen.dart';
+import '../cards/cards_controller.dart';
+import '../cards/deck_screen.dart';
+import '../cards/decks_screen.dart';
+import '../cards/suggested_cards_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../classes/classes_controller.dart';
@@ -113,6 +123,8 @@ class _JarvisShellState extends State<JarvisShell> {
   late WeeklySummaryController _week;
   late FocusController _focus;
   late GradesController _grades;
+  late CardsController _cards;
+  late AchievementsController _achievements;
 
   /// Null until the Money page is opened for the first time.
   FinanceController? _finance;
@@ -134,12 +146,15 @@ class _JarvisShellState extends State<JarvisShell> {
     openedClassAlerts.addListener(_showToday);
     amountsHidden.addListener(_showAmounts);
     hidesNotificationContents.addListener(_resetAlarms);
+    chosenAssistantName.addListener(_renameAlarms);
     weeklySummaryIsWanted.addListener(_openWantedWeek);
     focusIsWanted.addListener(_openWantedFocus);
+    cardsAreWanted.addListener(_openWantedCards);
     // The notification may have started the app.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openWantedWeek();
       _openWantedFocus();
+      _openWantedCards();
     });
   }
 
@@ -157,13 +172,35 @@ class _JarvisShellState extends State<JarvisShell> {
     }
   }
 
+  void _openWantedCards() {
+    if (mounted && cardsAreWanted.value) {
+      cardsAreWanted.value = false;
+      _openCards();
+    }
+  }
+
   void _showAmounts() => rebuildTexts(context);
 
   /// An alarm keeps the text that it was set with.
   void _resetAlarms() {
-    _refreshToday().ignore();
-    _focus.load().ignore();
-    _week.resetAlert().ignore();
+    _refreshAlarms().ignore();
+  }
+
+  /// The name stands in the place of contents that are hidden.
+  void _renameAlarms() {
+    if (hidesNotificationContents.value) {
+      _resetAlarms();
+    }
+  }
+
+  /// Loads everything that has alarms, which also sets them.
+  Future<void> _refreshAlarms() async {
+    await Future.wait([
+      _refreshToday(),
+      _focus.load(),
+      _cards.load(),
+      _week.refreshAlert(),
+    ]);
   }
 
   void _showToday() {
@@ -191,6 +228,10 @@ class _JarvisShellState extends State<JarvisShell> {
       notificationScheduler: scheduler,
     );
     final grades = GradesController(apiClient: auth.apiClient);
+    final cards = CardsController(
+      apiClient: auth.apiClient,
+      notificationScheduler: scheduler,
+    );
     home = HomeController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () {
@@ -198,6 +239,7 @@ class _JarvisShellState extends State<JarvisShell> {
         habits.load();
         workouts.load();
         focus.load();
+        cards.load();
         if (grades.grades != null) {
           grades.load();
         }
@@ -265,6 +307,7 @@ class _JarvisShellState extends State<JarvisShell> {
         tasks.load();
         habits.load();
         focus.load();
+        cards.load();
         if (grades.grades != null) {
           grades.load();
         }
@@ -286,7 +329,12 @@ class _JarvisShellState extends State<JarvisShell> {
     _week = week;
     _focus = focus;
     _grades = grades;
+    _cards = cards;
+    _achievements = AchievementsController(
+      apiClient: widget.authController.apiClient,
+    );
     profile.addListener(_rememberLanguage);
+    profile.addListener(_usePreferences);
     _homeWidgets = HomeWidgetsSync(
       auth: auth,
       tasks: tasks,
@@ -303,6 +351,8 @@ class _JarvisShellState extends State<JarvisShell> {
     workouts.load();
     // Sets the alarm of a session that runs.
     focus.load();
+    // Plans the reminder of the next days.
+    cards.load();
     profile.load();
     widget.onQuickVoiceHost?.call(
       QuickVoiceHost(
@@ -344,6 +394,13 @@ class _JarvisShellState extends State<JarvisShell> {
     widget.authController.apiClient.storage.writeLanguage(language).ignore();
   }
 
+  void _usePreferences() {
+    final preferences = _profile.preferences;
+    if (preferences != null) {
+      widget.authController.usePreferences(preferences);
+    }
+  }
+
   /// Sets the alarm of the weekly summary, whose page may never be opened.
   void _useTimezone() {
     final timezone = _profile.preferences?.timezone;
@@ -376,6 +433,8 @@ class _JarvisShellState extends State<JarvisShell> {
       _week,
       _focus,
       _grades,
+      _cards,
+      _achievements,
       ?_finance,
     ];
     _finance = null;
@@ -422,8 +481,10 @@ class _JarvisShellState extends State<JarvisShell> {
     openedClassAlerts.removeListener(_showToday);
     amountsHidden.removeListener(_showAmounts);
     hidesNotificationContents.removeListener(_resetAlarms);
+    chosenAssistantName.removeListener(_renameAlarms);
     weeklySummaryIsWanted.removeListener(_openWantedWeek);
     focusIsWanted.removeListener(_openWantedFocus);
+    cardsAreWanted.removeListener(_openWantedCards);
     _disposeTabControllers();
     super.dispose();
   }
@@ -488,6 +549,7 @@ class _JarvisShellState extends State<JarvisShell> {
           for (final grade in _grades.courses) grade.course,
         ],
         onOpenAiSettings: _openAiSettings,
+        onMakeCards: _makeCards,
         picker: widget.visionPicker,
         note: note,
         course: course,
@@ -600,6 +662,11 @@ class _JarvisShellState extends State<JarvisShell> {
     kind: kind,
     onOpenTask: _openFoundTask,
     onOpenNote: _openNote,
+    onOpenDeck: (deck) => _push(
+      DeckScreen(controller: _cards, courses: _courseChoices, deck: deck),
+    ),
+    onOpenCard: (card, deckId) =>
+        _push(CardFormScreen(controller: _cards, deckId: deckId, card: card)),
     onOpenClass: (item) => openClassForm(context, _classes, item: item),
     onOpenGrade: _openGrade,
     onOpenTransaction: _openTransaction,
@@ -762,14 +829,20 @@ class _JarvisShellState extends State<JarvisShell> {
       authController: widget.authController,
       onOpenOverview: _openOverview,
       onOpenWeek: _openPresentWeek,
+      onOpenAchievements: _openAchievements,
     ),
   );
 
   void _openFeatures() => _openPage(
     _PageKind.features,
-    (_) => AllFeaturesScreen(
-      features: _features,
-      search: SearchBox(onTap: _openSearch),
+    (_) => ListenableBuilder(
+      listenable: widget.authController,
+      builder: (_, _) => AllFeaturesScreen(
+        features: _features,
+        search: SearchBox(onTap: _openSearch),
+        hidden: widget.authController.hiddenFeatures,
+        onHide: widget.authController.setFeatureHidden,
+      ),
     ),
   );
 
@@ -798,6 +871,14 @@ class _JarvisShellState extends State<JarvisShell> {
       hue: JarvisHue.green,
       name: tr('Notes', 'Catatan'),
       open: _openNotes,
+    ),
+    AppFeature(
+      id: 'cards',
+      group: FeatureGroup.study,
+      icon: LucideIcons.layers,
+      hue: JarvisHue.violet,
+      name: tr('Flash cards', 'Kartu hafalan'),
+      open: _openCards,
     ),
     AppFeature(
       id: 'calendar',
@@ -893,11 +974,87 @@ class _JarvisShellState extends State<JarvisShell> {
       name: tr('Your week', 'Minggu Anda'),
       open: _openPresentWeek,
     ),
+    AppFeature(
+      id: 'alarms',
+      group: FeatureGroup.results,
+      icon: LucideIcons.bell,
+      hue: JarvisHue.orange,
+      name: tr('Reminders', 'Pengingat'),
+      open: _openAlarms,
+    ),
+    AppFeature(
+      id: 'achievements',
+      group: FeatureGroup.results,
+      icon: LucideIcons.trophy,
+      hue: JarvisHue.green,
+      name: tr('Achievements', 'Pencapaian'),
+      open: _openAchievements,
+    ),
   ];
 
   void _showTab(_Tab tab) {
     _closePages();
     _select(tab);
+  }
+
+  void _openCards() {
+    if (_grades.grades == null) {
+      // For the courses to choose from.
+      _grades.load().ignore();
+    }
+    _openPage(
+      _PageKind.cards,
+      (_) => DecksScreen(controller: _cards, courses: _courseChoices),
+    );
+  }
+
+  Future<void> _makeCards(String noteId, String name, String? course) => _push(
+    SuggestedCardsScreen(
+      controller: _cards,
+      noteId: noteId,
+      noteName: name,
+      course: course,
+      onOpenAiSettings: _openAiSettings,
+    ),
+  );
+
+  List<String> _courseChoices() => distinctCourses([
+    ..._classes.courseChoices,
+    for (final grade in _grades.courses) grade.course,
+  ]);
+
+  void _openAlarms() {
+    final auth = widget.authController;
+    _openPage(
+      _PageKind.alarms,
+      (_) => AlarmsScreen(
+        scheduler: widget.notificationScheduler ?? auth.notificationScheduler,
+        sources: AlarmSources(
+          tasks: _tasks,
+          habits: _habits,
+          classes: _classes,
+          workouts: _workouts,
+          week: _week,
+          home: _home,
+          cards: _cards,
+          subscriptions: _subscriptions,
+          profile: _profile,
+          ringsForRoutines: auth.isOnDevice,
+          onOpenFocus: _openFocus,
+          onOpenWeek: _openPresentWeek,
+          onOpenCards: _openCards,
+          onOpenDebt: _openDebt,
+          onOpenSubscription: _openSubscription,
+        ),
+        onRefresh: () async {
+          await _refreshAlarms();
+          if (_tasks.reminders.any((item) => item.recurringId != null)) {
+            // They hold the switch of their reminders.
+            await _subscriptions.load();
+          }
+        },
+      ),
+    );
   }
 
   void _openFocus() => _openPage(
@@ -931,6 +1088,11 @@ class _JarvisShellState extends State<JarvisShell> {
     _week.showLastWeek().ignore();
     _openWeek();
   }
+
+  void _openAchievements() => _openPage(
+    _PageKind.achievements,
+    (_) => AchievementsScreen(controller: _achievements),
+  );
 
   void _openWeek() =>
       _openPage(_PageKind.week, (_) => WeeklySummaryScreen(controller: _week));
@@ -1074,22 +1236,27 @@ class _JarvisShellState extends State<JarvisShell> {
                 icon: const Icon(LucideIcons.listChecks),
                 label: tr('Tasks', 'Tugas'),
               ),
-              NavigationDestination(
-                key: const Key('nav_chat'),
-                icon: Container(
-                  width: 44,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: tokens.brandAccent,
-                    borderRadius: BorderRadius.circular(JarvisRadii.input),
+              // The name is as long as the user wants.
+              DefaultTextStyle.merge(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: NavigationDestination(
+                  key: const Key('nav_chat'),
+                  icon: Container(
+                    width: 44,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: tokens.brandAccent,
+                      borderRadius: BorderRadius.circular(JarvisRadii.input),
+                    ),
+                    child: Icon(
+                      LucideIcons.messageCircle,
+                      size: 20,
+                      color: tokens.brandOnAccent,
+                    ),
                   ),
-                  child: Icon(
-                    LucideIcons.messageCircle,
-                    size: 20,
-                    color: tokens.brandOnAccent,
-                  ),
+                  label: assistantName,
                 ),
-                label: 'JARVIS',
               ),
               NavigationDestination(
                 key: const Key('nav_habits'),
@@ -1146,4 +1313,7 @@ enum _PageKind {
   appLock,
   health,
   journal,
+  alarms,
+  cards,
+  achievements,
 }

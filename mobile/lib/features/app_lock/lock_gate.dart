@@ -45,7 +45,7 @@ class LockGate extends StatelessWidget {
           if (isShut && !lock.isLocked)
             ColoredBox(
               color: context.jarvis.bgCanvas,
-              child: const Center(child: JarvisMark()),
+              child: Center(child: JarvisMark(face: authController.face)),
             )
           else if (isShut)
             // Messages of the pages behind it do not show here.

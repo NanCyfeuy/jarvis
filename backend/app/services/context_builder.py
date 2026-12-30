@@ -13,6 +13,7 @@ from app.models.productivity import Task
 from app.services.calendar import list_calendar_events
 from app.services.class_schedule import list_classes
 from app.services.memory_retrieval import rank_memories
+from app.services.persona import introduce_with_style
 from app.services.preference import get_user_preferences
 from app.services.reminder import list_reminders
 from app.services.task import list_tasks
@@ -52,7 +53,7 @@ async def build_chat_messages(
     now_local = now_utc.astimezone(user_tz)
 
     system_instruction = (
-        "You are JARVIS, an autonomous personal AI executive assistant.\n"
+        f"{introduce_with_style(pref, 'an autonomous personal AI executive assistant')}\n"
         "Your communication is clear, proactive, honest, and concise.\n"
         "Never fabricate personal data or claim knowledge you do not possess.\n"
         "When modifying user data, always respect the autonomy framework and user preferences.\n"

@@ -1,4 +1,4 @@
-"""One search over tasks, notes, classes, grades, transactions and habits."""
+"""One search over tasks, notes, classes, grades, transactions, habits and flash cards."""
 
 from pathlib import Path
 from typing import Any
@@ -25,7 +25,7 @@ async def _search(client: AsyncClient, headers: dict[str, str], q: str, **more: 
 
 async def _totals(client: AsyncClient, headers: dict[str, str], q: str) -> list[int]:
     found = await _search(client, headers, q)
-    assert list(found)[: len(KINDS)] == KINDS
+    assert set(found) == {*KINDS, "debts", "subscriptions", "journal", "health", "decks", "cards"}
     return [found[kind]["total"] for kind in KINDS]
 
 
@@ -131,13 +131,57 @@ async def test_search_finds_grades_by_course_semester_and_letter(tmp_path: Path)
         assert (len(first["items"]), first["total"]) == (1, 3)
 
 
+async def _cards(
+    client: AsyncClient, headers: dict[str, str], q: str
+) -> tuple[list[str], list[str]]:
+    """The names of the decks and the questions that a search finds."""
+    found = await _search(client, headers, q)
+    return (
+        [item["name"] for item in found["decks"]["items"]],
+        [item["question"] for item in found["cards"]["items"]],
+    )
+
+
+async def test_search_finds_decks_and_cards(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "search.db", allow_signup=True):
+        headers, _uid = await _setup_owner(client)
+        other, _ = await _register_user(client, "other@example.com", "other")
+        assert (await _search(client, headers, "anova"))["cards"] == {"items": [], "total": 0}
+        deck = await _post(client, headers, "cards/decks", name="Uji Anova", course="Statistika")
+        await _post(client, headers, "cards/decks", name="Lain")
+        cards = [
+            {"question": "Rumus F", "answer": "kata " * 90 + "ANOVA_2 100% " + "kata " * 90},
+            {"question": "Apa itu anova?", "answer": "Uji rerata"},
+        ]
+        await _post(client, headers, f"cards/decks/{deck['id']}/cards", items=cards)
+
+        assert await _cards(client, headers, "AnOvA") == (
+            ["Uji Anova"],
+            ["Apa itu anova?", "Rumus F"],
+        )
+        # Every word has to be there, in the question or the answer.
+        assert await _cards(client, headers, "anova rerata") == ([], ["Apa itu anova?"])
+        assert await _cards(client, headers, "statistika uji") == (["Uji Anova"], [])
+        assert await _cards(client, headers, "_2 0%") == ([], ["Rumus F"])
+        assert await _cards(client, headers, "%%") == ([], [])
+
+        found = await _search(client, headers, "anova_2")
+        hit = found["cards"]["items"][0]
+        assert (hit["deck"], hit["deck_id"]) == ("Uji Anova", deck["id"])
+        assert hit["answer"] == cards[0]["answer"].strip()
+        assert "ANOVA_2" in hit["preview"] and len(hit["preview"]) < 170
+        found = await _search(client, headers, "anova", limit=1)
+        assert (len(found["cards"]["items"]), found["cards"]["total"]) == (1, 2)
+        assert (found["decks"]["items"][0]["cards"], found["decks"]["items"][0]["due"]) == (2, 2)
+        theirs = await _search(client, other, "anova")
+        assert theirs["cards"]["total"] == theirs["decks"]["total"] == 0
+
+
 async def test_search_orders_tasks_and_counts_beyond_its_limit(tmp_path: Path) -> None:
     async for client, _ in _make_client(tmp_path / "search.db"):
         headers, _uid = await _setup_owner(client)
         done = await _post(client, headers, "tasks", title="Baca a")
-        await client.patch(
-            f"/api/v1/tasks/{done['id']}", headers=headers, json={"status": "done"}
-        )
+        await client.patch(f"/api/v1/tasks/{done['id']}", headers=headers, json={"status": "done"})
         await _post(client, headers, "tasks", title="Lain", description="baca")
         await _post(client, headers, "tasks", title="Baca b")
         found = (await _search(client, headers, "baca"))["tasks"]

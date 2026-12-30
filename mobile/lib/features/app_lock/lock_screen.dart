@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/device/lock_device.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
@@ -146,15 +147,18 @@ class _LockScreenState extends State<LockScreen> {
                     Column(
                       children: [
                         SizedBox(height: _showsPad ? 0 : 88),
-                        SizedBox.square(
-                          dimension: _showsPad ? 52 : 84,
-                          child: const FittedBox(child: JarvisMark()),
+                        JarvisMark(
+                          face: widget.authController.face,
+                          size: _showsPad ? 52 : 84,
                         ),
                         const SizedBox(height: 20),
                         Semantics(
                           header: true,
                           child: Text(
-                            tr('JARVIS is locked', 'JARVIS terkunci'),
+                            tr(
+                              '$assistantName is locked',
+                              '$assistantName terkunci',
+                            ),
                             textAlign: TextAlign.center,
                             style: textTheme.headlineSmall?.copyWith(
                               fontSize: 24,
@@ -198,7 +202,10 @@ class _LockScreenState extends State<LockScreen> {
                             dimension: 112,
                             child: IconButton(
                               key: const Key('lock_ask'),
-                              tooltip: tr('Open JARVIS', 'Buka JARVIS'),
+                              tooltip: tr(
+                                'Open $assistantName',
+                                'Buka $assistantName',
+                              ),
                               onPressed: _lock.isAsking ? null : _ask,
                               style: IconButton.styleFrom(
                                 backgroundColor: tokens.brandAccentContainer,

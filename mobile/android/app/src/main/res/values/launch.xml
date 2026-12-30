@@ -3,4 +3,6 @@
 <resources>
     <color name="launch_canvas">#FFFFFFFF</color>
     <color name="launcher_background">#FFF4F1EA</color>
+    <color name="launcher_ink">#FF111214</color>
+    <color name="launcher_blue">#FF2456E6</color>
 </resources>

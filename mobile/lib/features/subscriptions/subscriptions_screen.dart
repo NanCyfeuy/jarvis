@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/subscription_models.dart';
 import '../../core/theme.dart';
@@ -211,10 +212,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             tr(
               'No subscriptions yet. Add what you pay every month or year, '
                   'such as internet or music. You mark each date as paid; '
-                  'JARVIS pays nothing by itself.',
+                  '$assistantName pays nothing by itself.',
               'Belum ada langganan. Tambahkan yang Anda bayar tiap bulan atau '
                   'tahun, misalnya internet atau musik. Anda yang menandai '
-                  'sudah dibayar; JARVIS tidak membayar apa pun sendiri.',
+                  'sudah dibayar; $assistantName tidak membayar apa pun sendiri.',
             ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -547,9 +548,9 @@ class SubscriptionScreen extends StatelessWidget {
       context,
       title: tr('Delete ${item.name}?', 'Hapus ${item.name}?'),
       text: tr(
-        'What was paid stays in your wallets. JARVIS does not cancel it with '
+        'What was paid stays in your wallets. $assistantName does not cancel it with '
             'the company.',
-        'Yang sudah dibayar tetap ada di dompet. JARVIS tidak menghentikan '
+        'Yang sudah dibayar tetap ada di dompet. $assistantName tidak menghentikan '
             'langganannya di penyedianya.',
       ),
       action: tr('Delete', 'Hapus'),

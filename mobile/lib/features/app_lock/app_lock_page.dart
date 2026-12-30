@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/device/lock_device.dart';
 import '../../core/l10n.dart';
 import '../../core/notifications/notification_privacy.dart';
@@ -163,7 +164,7 @@ class _AppLockPageState extends State<AppLockPage> {
             children: [
               SwitchRow(
                 switchKey: const Key('lock_switch'),
-                title: tr('Lock JARVIS', 'Kunci JARVIS'),
+                title: tr('Lock $assistantName', 'Kunci $assistantName'),
                 subtitle: tr(
                   'Asks for you each time it opens',
                   'Minta konfirmasi tiap kali dibuka',
@@ -224,7 +225,7 @@ class _AppLockPageState extends State<AppLockPage> {
                               'Kunci ini tidak pernah menghapus data.',
                         )
                 : tr(
-                    'Reminders and backups go on while JARVIS is locked. '
+                    'Reminders and backups go on while $assistantName is locked. '
                         'Widgets on the home screen keep showing their '
                         'contents.',
                     'Pengingat dan cadangan tetap berjalan saat terkunci. '

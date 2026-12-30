@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../assistant_name.dart';
 import '../l10n.dart';
 import '../models/domain_models.dart';
 import '../network/api_models.dart';
@@ -222,7 +223,10 @@ Future<ProactiveSyncOutcome> _syncRemindersAndBriefing({
     }
 
     final shown = await notificationScheduler.showBriefingNotification(
-      title: tr('Your day', 'Ringkasan hari ini'),
+      title: tr(
+        'Your day, from $assistantName',
+        'Ringkasan hari ini dari $assistantName',
+      ),
       body: summary,
       payload: 'briefing:${briefing.briefingDate}',
     );
@@ -388,6 +392,7 @@ void jarvisBackgroundCallbackDispatcher() {
     }
     final storage = SecureTokenStorage();
     await loadAppLanguage(storage);
+    await loadAssistantName(storage);
     await loadNotificationPrivacy(storage);
     final apiClient = JarvisApiClient(storage: storage);
     final scheduler = LocalReminderNotificationService();

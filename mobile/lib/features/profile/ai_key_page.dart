@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -279,10 +280,10 @@ class _AiKeyPageState extends State<AiKeyPage> {
           ),
         SettingsNote(
           tr(
-            'JARVIS fills in the address and the model '
+            '$assistantName fills in the address and the model '
                 '(${aiModelName(_service.provider, _model)}), and tries the key '
                 'with one small request. The key is stored locked.',
-            'JARVIS mengisi alamat dan modelnya '
+            '$assistantName mengisi alamat dan modelnya '
                 '(${aiModelName(_service.provider, _model)}), lalu mencoba kunci '
                 'dengan satu permintaan kecil. Kunci disimpan terkunci.',
           ),

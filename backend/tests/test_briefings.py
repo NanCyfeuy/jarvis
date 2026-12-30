@@ -440,6 +440,7 @@ async def test_preferences_rejects_incomplete_or_noop_active_quiet_hours(
 
 
 def test_briefing_prompt_includes_local_weekday_and_time() -> None:
+    from app.schemas.preference import UserPreferenceOut
     from app.services.briefing import _BriefingContext, _build_briefing_llm_messages
 
     ctx = _BriefingContext(
@@ -457,7 +458,15 @@ def test_briefing_prompt_includes_local_weekday_and_time() -> None:
         pending_approvals_count=0,
         insights=[],
     )
-    messages = _build_briefing_llm_messages(ctx, [])
+    preferences = UserPreferenceOut(
+        timezone="Asia/Makassar",
+        language="id",
+        autonomy_rules={},
+        quiet_hours=None,
+        proactivity_level="balanced",
+        updated_at=datetime.now(UTC),
+    )
+    messages = _build_briefing_llm_messages(ctx, [], preferences)
     assert "Tuesday, 2026-12-22 16:45 (Asia/Makassar)" in messages[1]["content"]
     assert "Match your greeting and weekday strictly" in messages[0]["content"]
 

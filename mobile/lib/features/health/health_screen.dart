@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/health_models.dart';
 import '../../core/theme.dart';
@@ -80,7 +81,7 @@ class _HealthScreenState extends State<HealthScreen> {
                   child: Text(
                     tr(
                       'You can also say: “I drank two glasses”',
-                      'Bisa juga: “JARVIS, saya minum dua gelas”',
+                      'Bisa juga: “$assistantName, saya minum dua gelas”',
                     ),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),

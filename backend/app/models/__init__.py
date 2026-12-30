@@ -1,7 +1,9 @@
 from app.core.database import Base
+from app.models.achievement import EarnedBadge
 from app.models.autonomy import ActionProposal, AuditLog
 from app.models.base import TimestampMixin, generate_uuid, utcnow
 from app.models.briefing import DailyBriefing
+from app.models.card import Card, CardDeck, CardSettings
 from app.models.class_schedule import Semester, WeeklyClass
 from app.models.conversation import Conversation, Message
 from app.models.debt import Bill, Debt, DebtPayment
@@ -38,12 +40,16 @@ __all__ = [
     "AuditLog",
     "Base",
     "Bill",
+    "Card",
+    "CardDeck",
+    "CardSettings",
     "Conversation",
     "CourseGrade",
     "DailyBriefing",
     "Debt",
     "DebtPayment",
     "EarlierSemester",
+    "EarnedBadge",
     "Exercise",
     "FinanceBudget",
     "FinanceCategory",

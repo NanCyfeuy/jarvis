@@ -468,9 +468,7 @@ async def test_the_assistant_keeps_debts(tmp_path: Path) -> None:
         async with build_session_factory(engine)() as db:
 
             async def call(tool: str, **arguments: Any) -> Any:
-                return await dispatch_tool_call(
-                    db, user_id, tool_name=tool, arguments=arguments
-                )
+                return await dispatch_tool_call(db, user_id, tool_name=tool, arguments=arguments)
 
             made = await call(
                 "create_debt", person="Dina", direction="lent", amount=100, wallet="bank"
@@ -484,9 +482,7 @@ async def test_the_assistant_keeps_debts(tmp_path: Path) -> None:
             assert (await call("list_debts")).output["totals"][0]["lent"] == 60
 
             # The debt has a payment by now, so its undo would lose something.
-            refused = await client.post(
-                f"/api/v1/actions/{made.proposal.id}/undo", headers=headers
-            )
+            refused = await client.post(f"/api/v1/actions/{made.proposal.id}/undo", headers=headers)
             assert _code(refused) == (409, "DEBT_HAS_PAYMENTS")
             await undo_action_proposal(db, user_id, paid.proposal.id)
             await undo_action_proposal(db, user_id, made.proposal.id)
@@ -531,7 +527,7 @@ def test_the_migration_keeps_transactions_and_reminders(tmp_path: Path) -> None:
 
     now = "2026-12-01 00:00:00"
     times = f"'{now}', '{now}'"
-    run("upgrade", "0015")
+    run("upgrade", "0018")
     query(
         "INSERT INTO users (id, username, email, password_hash, role, is_active, created_at,"
         f" updated_at) VALUES ('u', 'u', 'u@x.test', 'h', 'owner', 1, {times})",
@@ -545,7 +541,7 @@ def test_the_migration_keeps_transactions_and_reminders(tmp_path: Path) -> None:
         "INSERT INTO reminders (id, user_id, title, remind_at, status, created_at, updated_at)"
         f" VALUES ('r', 'u', 'R', '{now}', 'scheduled', {times})",
     )
-    run("upgrade", "0017")
+    run("upgrade", "0019")
     assert query("SELECT id, is_loan FROM finance_transactions") == [("t", 0)]
     query(
         "INSERT INTO debts (id, user_id, person, direction, amount, currency, occurred_on,"
@@ -555,7 +551,7 @@ def test_the_migration_keeps_transactions_and_reminders(tmp_path: Path) -> None:
         f" VALUES ('p', 'd', 1, '2026-12-01', '{now}')",
         "UPDATE reminders SET debt_id = 'd'",
     )
-    run("downgrade", "0015")
+    run("downgrade", "0018")
     assert query("SELECT id, amount FROM finance_transactions") == [("t", 5)]
     assert query("SELECT id FROM reminders") == [("r",)]
     run("upgrade", "head")

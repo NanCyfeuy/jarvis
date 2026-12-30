@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/journal_models.dart';
 import '../../core/theme.dart';
@@ -274,7 +275,7 @@ class _JournalScreenState extends State<JournalScreen> {
         if (data != null) EdgeToEdge(child: _buildMonth(context, data)),
         Text(
           tr(
-            'JARVIS sends nothing of this to the AI, unless you ask about your '
+            '$assistantName sends nothing of this to the AI, unless you ask about your '
                 'journal in the chat.',
             'Isinya tidak dikirim ke AI, kecuali Anda menanyakan jurnal di '
                 'chat.',

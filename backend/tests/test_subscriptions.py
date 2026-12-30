@@ -150,9 +150,7 @@ async def test_a_recurring_expense_becomes_a_subscription(tmp_path: Path) -> Non
         expense = await rule()
         salary = await rule(tx_type="income", description="Gaji")
         assert [c["name"] for c in (await _list(client, headers))["candidates"]] == ["Musik"]
-        refused = await client.post(
-            f"{BASE}/adopt", headers=headers, json={"recurring_id": salary}
-        )
+        refused = await client.post(f"{BASE}/adopt", headers=headers, json={"recurring_id": salary})
         assert _code(refused) == (400, "NOT_AN_EXPENSE")
         for _ in range(2):
             body = {"recurring_id": expense, "remind_days": 1}
@@ -200,9 +198,7 @@ async def test_totals_convert_every_period(tmp_path: Path) -> None:
         dollars = await client.post(
             f"{FINANCE}/wallets", headers=headers, json={"name": "USD", "currency": "USD"}
         )
-        await _add(
-            client, headers, amount=9.99, frequency="yearly", wallet_id=dollars.json()["id"]
-        )
+        await _add(client, headers, amount=9.99, frequency="yearly", wallet_id=dollars.json()["id"])
         assert (await _list(client, headers))["totals"][1] == {
             "currency": "USD",
             "per_year": 9.99,
@@ -439,7 +435,7 @@ def test_the_migration_keeps_the_payments(tmp_path: Path) -> None:
 
     now = "2026-12-01 00:00:00"
     times = f"'{now}', '{now}'"
-    run("upgrade", "0017")
+    run("upgrade", "0019")
     query(
         "INSERT INTO users (id, username, email, password_hash, role, is_active, created_at,"
         f" updated_at) VALUES ('u', 'u', 'u@x.test', 'h', 'owner', 1, {times})",
@@ -459,14 +455,14 @@ def test_the_migration_keeps_the_payments(tmp_path: Path) -> None:
         f" VALUES ('r', 'u', 'R', '{now}', 'scheduled', {times})",
     )
     paid = "SELECT id, recurring_id FROM finance_transactions"
-    run("upgrade", "0018")
+    run("upgrade", "0020")
     assert query(paid) == [("t", "s")]
     assert query("SELECT is_subscription FROM finance_recurring_transactions") == [(0,)]
     query(
         "UPDATE finance_recurring_transactions SET is_subscription = 1, remind_days = 1",
         "UPDATE reminders SET recurring_id = 's'",
     )
-    run("downgrade", "0017")
+    run("downgrade", "0019")
     assert query(paid) == [("t", "s")]
     assert query("SELECT id FROM reminders") == [("r",)]
     run("upgrade", "head")

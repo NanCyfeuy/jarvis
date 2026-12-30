@@ -30,6 +30,17 @@ Map<String, dynamic> _noteJson(String id, String title, {String? preview}) => {
   'updated_at': '2026-12-28T04:00:00Z',
 };
 
+Map<String, dynamic> _cardJson(String id, String question, String answer) => {
+  'id': id,
+  'deck_id': 'k',
+  'deck': 'Statistics',
+  'question': question,
+  'answer': answer,
+  'preview': answer,
+  'due_at': '2026-12-28T04:00:00Z',
+  'reviews': 0,
+};
+
 Map<String, dynamic> _paymentJson(String id, String description) => {
   'id': id,
   'tx_type': 'expense',
@@ -66,6 +77,13 @@ void main() {
         taskJson('d', 'Quiz', status: 'done', note: 'about\nanova'),
       ]),
       'notes': _group([_noteJson('n', 'Anova', preview: 'F = MSB / MSW')]),
+      'decks': _group([
+        {'id': 'k', 'name': 'Anova deck', 'course': null, 'cards': 2, 'due': 0},
+      ]),
+      'cards': _group([
+        _cardJson('q', 'What is anova?', 'A test of means'),
+        _cardJson('q2', 'Formula of F', 'F of anova'),
+      ]),
       'classes': _group([classJson('c', 'Anova lab', 1, place: 'Room 204')]),
       'grades': _group([
         {
@@ -105,7 +123,7 @@ void main() {
     WidgetTester tester, {
     SearchKind? kind,
     JarvisApiClient? client,
-    Size size = const Size(390, 1800),
+    Size size = const Size(390, 2100),
     double scale = 1,
   }) async {
     setView(tester, size, scale);
@@ -117,6 +135,9 @@ void main() {
           kind: kind,
           onOpenTask: (item) async => opened.add(item.title),
           onOpenNote: (item) async => opened.add(item.title),
+          onOpenDeck: (deck) async => opened.add(deck.name),
+          onOpenCard: (card, deckId) async =>
+              opened.add('${card.question} in $deckId'),
           onOpenClass: (item) async => opened.add(item.course),
           onOpenGrade: (id) async => opened.add('grade $id'),
           onOpenTransaction: (item) async => opened.add(item.description),
@@ -150,9 +171,11 @@ void main() {
     await type(tester, ' anova ');
     expect(server.reads.single.queryParameters, {'q': 'anova', 'limit': '50'});
     for (final label in [
-      'All 71',
+      'All 74',
       'Tasks 2',
       'Notes 1',
+      'Decks 1',
+      'Flash cards 2',
       'Classes 1',
       'Grades 2',
       'Money 60',
@@ -169,6 +192,9 @@ void main() {
     // What was found shows also when the title does not have it.
     expect(find.textContaining('about anova'), findsOneWidget);
     expect(find.textContaining('MSB'), findsNothing);
+    expect(find.text('2 cards'), findsOneWidget);
+    expect(find.textContaining('F of anova'), findsOneWidget);
+    expect(find.textContaining('A test of means'), findsNothing);
     expect(find.textContaining(RegExp('Mon.* · Room 204')), findsOneWidget);
     expect(find.textContaining(RegExp('45[.,]000')), findsNWidgets(5));
 
@@ -203,6 +229,8 @@ void main() {
     for (final id in [
       't',
       'n',
+      'k',
+      'q',
       'c',
       'g',
       'x0',
@@ -217,6 +245,8 @@ void main() {
     expect(opened, [
       'Anova drill',
       'Anova',
+      'Anova deck',
+      'What is anova? in k',
       'Anova lab',
       'grade g',
       'Anova book 0',
@@ -226,7 +256,7 @@ void main() {
       'health',
       'Read anova',
     ]);
-    expect(server.reads, hasLength(11));
+    expect(server.reads, hasLength(13));
   });
 
   testWidgets('finds nothing, fails and starts again', (tester) async {
@@ -344,7 +374,7 @@ void main() {
     await tap(tester, 'home_open_features');
     await tap(tester, 'features_search');
     await type(tester, 'anova');
-    for (final id in ['t', 'n', 'c', 'g', 'x0', 'h']) {
+    for (final id in ['t', 'n', 'k', 'q', 'c', 'g', 'x0', 'h']) {
       await tap(tester, 'hit_$id');
       expect(tester.takeException(), isNull, reason: id);
       expect(key('hit_$id').hitTestable(), findsNothing, reason: id);

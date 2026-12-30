@@ -1,24 +1,30 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:jarvis_mobile/core/assistant_name.dart';
 import 'package:jarvis_mobile/core/background/proactive_sync_service.dart';
 import 'package:jarvis_mobile/core/device/lock_device.dart';
+import 'package:jarvis_mobile/core/faces.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/notification_privacy.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/on_device/on_device_server.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/utils/pin_hash.dart';
+import 'package:jarvis_mobile/features/alarms/alarms_screen.dart';
 import 'package:jarvis_mobile/features/app_lock/app_lock.dart';
 import 'package:jarvis_mobile/features/app_lock/lock_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/cards/decks_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:jarvis_mobile/features/weekly_summary/weekly_summary_screen.dart';
 import 'package:jarvis_mobile/main.dart';
+import 'package:jarvis_mobile/shared/widgets/app_ui.dart';
 
 import 'support/fake_server.dart';
 
@@ -91,12 +97,45 @@ void main() {
     );
     now = DateTime(2028, 2, 29, 23, 59);
   });
-  tearDown(() => hidesNotificationContents.value = false);
+  tearDown(() {
+    hidesNotificationContents.value = false;
+    chosenAssistantName.value = kAppName;
+  });
 
   void pass(Duration time) {
     phone.sinceStart += time;
     now = now.add(time);
   }
+
+  test('every way into the app on Android leads to the lock', () {
+    // The lock stands before all pages of the one activity that shows any. The
+    // icons, widgets, notifications, shortcuts and the voice button start it.
+    const main = 'android/app/src/main';
+    final manifest = File('$main/AndroidManifest.xml').readAsStringSync();
+    String? value(String text, String name) =>
+        RegExp('android:$name="([^"]*)"').firstMatch(text)?[1];
+    for (final activity in RegExp(
+      r'<activity\s[^>]*>',
+    ).allMatches(manifest).map((match) => match[0]!)) {
+      if (value(activity, 'name') != '.AppActivity') {
+        expect(value(activity, 'theme'), '@android:style/Theme.NoDisplay');
+      }
+    }
+    final aliases = RegExp(r'<activity-alias\s[^>]*>').allMatches(manifest);
+    expect(aliases, isNotEmpty);
+    for (final alias in aliases) {
+      expect(value(alias[0]!, 'targetActivity'), '.AppActivity');
+    }
+    final activities = [
+      for (final file in Directory(
+        '$main/kotlin',
+      ).listSync(recursive: true).whereType<File>())
+        ...RegExp(
+          r'class (\w+) : Flutter\w*Activity\(',
+        ).allMatches(file.readAsStringSync()).map((match) => match[1]),
+    ];
+    expect(activities, ['AppActivity']);
+  });
 
   group('the hash of a PIN', () {
     test('is PBKDF2', () {
@@ -418,6 +457,33 @@ void main() {
       expect(key('nav_today').hitTestable(), findsOneWidget);
     });
 
+    testWidgets('carries the name and the face that were chosen', (
+      tester,
+    ) async {
+      phone.answer = PhoneAnswer.refused;
+      server.bodies['/preferences'] = {
+        'timezone': 'Asia/Jakarta',
+        'assistant_name': 'Friday',
+        'look': {'face': 'night'},
+        'updated_at': '2026-12-30T10:00:00Z',
+      };
+      server.bodies['/preferences'] = {
+        'timezone': 'Asia/Jakarta',
+        'assistant_name': 'Friday',
+        'look': {'face': 'night'},
+        'updated_at': '2026-12-30T10:00:00Z',
+      };
+      await storage.writeLook('{"values":{"face":"night"},"is_unsent":false}');
+      await storage.writeAssistantName('Friday');
+      await loadAssistantName(storage);
+      await start(tester, method: LockMethod.phone);
+      expect(find.text('Friday is locked'), findsOneWidget);
+      expect(
+        tester.widget<JarvisMark>(find.byType(JarvisMark)).face,
+        JarvisFace.night,
+      );
+    });
+
     testWidgets('locks again after a minute away, and keeps the page', (
       tester,
     ) async {
@@ -454,6 +520,28 @@ void main() {
       phone.answer = PhoneAnswer.accepted;
       await tap(tester, 'lock_ask');
       expect(find.byType(WeeklySummaryScreen).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('the page of the reminders lies behind the lock', (
+      tester,
+    ) async {
+      await start(tester, method: LockMethod.phone);
+      await tap(tester, 'home_open_features');
+      await tap(tester, 'feature_alarms');
+      expect(find.byType(AlarmsScreen), findsOneWidget);
+      phone.answer = PhoneAnswer.refused;
+      await leave(tester, const Duration(minutes: 1));
+      await comeBack(tester);
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(find.byType(AlarmsScreen), findsNothing);
+      // So does what the notification of the flash cards opens.
+      cardsAreWanted.value = true;
+      await tester.pumpAndSettle();
+      expect(find.byType(DecksScreen), findsNothing);
+      phone.answer = PhoneAnswer.accepted;
+      await tap(tester, 'lock_ask');
+      expect(find.byType(DecksScreen).hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('a spoken request waits for the lock', (tester) async {

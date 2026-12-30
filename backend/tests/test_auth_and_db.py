@@ -59,6 +59,10 @@ EXPECTED_CORE_TABLES = {
     "water_days",
     "weight_entries",
     "health_settings",
+    "card_settings",
+    "card_decks",
+    "cards",
+    "earned_badges",
 }
 
 

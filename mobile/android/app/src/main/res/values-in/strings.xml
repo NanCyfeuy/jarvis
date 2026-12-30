@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quick_voice">Suara cepat</string>
-    <string name="quick_voice_long">Bicara dengan JARVIS</string>
+    <string name="quick_voice_long">Bicara dengan asisten</string>
     <string name="widget_today">Hari ini</string>
     <string name="widget_today_about">Kuliah berikutnya, tugas terdekat, dan olahraga hari ini</string>
     <string name="widget_next_class">Kuliah berikutnya</string>

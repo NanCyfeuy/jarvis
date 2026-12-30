@@ -4,6 +4,7 @@ import '../models/domain_models.dart';
 import '../network/api_models.dart';
 import '../network/jarvis_api_client.dart';
 import '../storage/token_storage.dart';
+import 'alarm_plan.dart';
 
 const String kReminderDoneActionId = 'reminder_done';
 const String kReminderSnoozeActionId = 'reminder_snooze';
@@ -25,8 +26,11 @@ class ReminderPayload {
     if (text == null || text.isEmpty) {
       return null;
     }
-    final isSnoozed = text.startsWith(_snoozePrefix);
-    final content = isSnoozed ? text.substring(_snoozePrefix.length) : text;
+    final (:payload, time: _, repeat: _) = readAlarmTime(text);
+    final isSnoozed = payload.startsWith(_snoozePrefix);
+    final content = isSnoozed
+        ? payload.substring(_snoozePrefix.length)
+        : payload;
     final split = content.indexOf('\n');
     return ReminderPayload(
       reminderId: split < 0 ? content : content.substring(0, split),

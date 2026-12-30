@@ -21,14 +21,15 @@ from app.schemas.briefing import (
 from app.schemas.calendar import CalendarConflictItem, CalendarEventOut
 from app.schemas.class_schedule import ClassOut
 from app.schemas.finance import BudgetStatusOut
-from app.schemas.preference import ProactivityLevel
+from app.schemas.preference import ProactivityLevel, UserPreferenceOut
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.class_schedule import list_classes
 from app.services.common import resolve_timezone
 from app.services.finance import get_finance_summary
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
-from app.services.preference import get_or_create_preference
+from app.services.persona import introduce_with_style
+from app.services.preference import get_or_create_preference, get_user_preferences
 from app.services.reminder import find_upcoming_reminders
 
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -532,6 +533,7 @@ def _build_deterministic_summary(ctx: _BriefingContext) -> str:
 def _build_briefing_llm_messages(
     ctx: _BriefingContext,
     highlights: list[str],
+    preferences: UserPreferenceOut,
 ) -> list[dict[str, Any]]:
     is_id = ctx.language.lower().startswith("id")
     lang_instruction = (
@@ -560,7 +562,7 @@ def _build_briefing_llm_messages(
         {
             "role": "system",
             "content": (
-                "You are JARVIS, a personal productivity assistant. "
+                f"{introduce_with_style(preferences, 'a personal productivity assistant')}\n"
                 f"{lang_instruction} Match your greeting and weekday strictly to the "
                 "provided local date and time. Do not invent tasks or reminders not listed."
             ),
@@ -614,7 +616,8 @@ async def get_or_generate_today_briefing(
 
     resolved = await resolve_llm_slot(db, user_id, "fast", settings, fallback_to_smart=True)
     if resolved is not None:
-        messages = _build_briefing_llm_messages(ctx, highlights)
+        preferences = await get_user_preferences(db, user_id)
+        messages = _build_briefing_llm_messages(ctx, highlights, preferences)
         try:
             resp = await call_llm(resolved, messages)
             if resp.content and resp.content.strip():

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 
+import '../assistant_name.dart';
 import '../l10n.dart';
 
 const _channel = MethodChannel('jarvis/device');
@@ -81,7 +82,7 @@ class LockDevice {
         sensitiveTransaction: false,
         authMessages: [
           AndroidAuthMessages(
-            signInTitle: 'JARVIS',
+            signInTitle: assistantName,
             signInHint: '',
             cancelButton: tr('Cancel', 'Batal'),
           ),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/voice/voice_service.dart';
@@ -188,7 +189,7 @@ class QuickVoiceController extends ChangeNotifier {
     if (sent) {
       _setPhase(QuickVoicePhase.answered);
     } else {
-      _fail(chat.errorMessage ?? tr('JARVIS could not answer.', 'JARVIS tidak bisa menjawab.'));
+      _fail(chat.errorMessage ?? tr('$assistantName could not answer.', '$assistantName tidak bisa menjawab.'));
     }
   }
 

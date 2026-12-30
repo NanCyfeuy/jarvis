@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/debt_models.dart';
 import '../../core/theme.dart';
@@ -126,10 +127,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
             tr(
               'Nobody owes anything. Write down who borrowed money from you or '
                   'from whom you borrowed, or split a bill that you paid. '
-                  'JARVIS sends no message to these people.',
+                  '$assistantName sends no message to these people.',
               'Belum ada utang. Catat siapa yang meminjam uang Anda atau '
                   'kepada siapa Anda meminjam, atau bagi tagihan yang sudah '
-                  'Anda bayar. JARVIS tidak mengirim pesan kepada mereka.',
+                  'Anda bayar. $assistantName tidak mengirim pesan kepada mereka.',
             ),
             style: Theme.of(context).textTheme.bodySmall,
           ),

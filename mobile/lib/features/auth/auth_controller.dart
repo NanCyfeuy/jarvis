@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/background/proactive_sync_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/l10n.dart';
 import '../../core/device/device_time_zone.dart';
 import '../../core/device/home_widgets.dart';
+import '../../core/device/launcher_icon.dart';
+import '../../core/faces.dart';
+import '../../core/look.dart';
 import '../../core/network/api_models.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/jarvis_api_client.dart';
@@ -39,6 +43,7 @@ class AuthController extends ChangeNotifier {
     AutoBackup? autoBackup,
     AppLock? appLock,
     this.homeWidgets = const DeviceHomeWidgets(),
+    this.launcherIcon = const DeviceLauncherIcon(),
   }) : autoBackup =
            autoBackup ?? AutoBackup(apiClient: apiClient, storage: storage),
        appLock = appLock ?? AppLock(storage: storage),
@@ -51,7 +56,10 @@ class AuthController extends ChangeNotifier {
        _themeMode = initialThemeMode,
        _defaultServerUrl = defaultServerUrl.trim(),
        _deviceTimeZone = deviceTimeZone,
-       _onDeviceServer = onDeviceServer ?? createOnDeviceServer(storage);
+       _onDeviceServer = onDeviceServer ?? createOnDeviceServer(storage) {
+    _look.addListener(_safeNotify);
+    _look.addListener(_showIcon);
+  }
 
   /// Idle unless the data is on this phone.
   final AutoBackup autoBackup;
@@ -67,6 +75,7 @@ class AuthController extends ChangeNotifier {
   final Future<String?> Function() _deviceTimeZone;
   final OnDeviceServer _onDeviceServer;
   final HomeWidgets homeWidgets;
+  final LauncherIcon launcherIcon;
 
   JarvisApiClient get apiClient => _apiClient;
   ReminderNotificationScheduler get notificationScheduler =>
@@ -78,7 +87,9 @@ class AuthController extends ChangeNotifier {
   int _routineAlertTurn = 0;
   AuthFormMode _formMode = AuthFormMode.login;
   ThemeMode _themeMode;
-  JarvisAccent _accent = JarvisAccent.blue;
+  late final Look _look = Look(storage: _storage, apiClient: _apiClient);
+  UserPreferences? _usedPreferences;
+  String? _shownIcon;
   DisplaySize _displaySize = DisplaySize.medium;
   String? _serverUrl;
   HealthStatus? _healthStatus;
@@ -98,7 +109,8 @@ class AuthController extends ChangeNotifier {
   AuthPhase get phase => _phase;
   AuthFormMode get formMode => _formMode;
   ThemeMode get themeMode => _themeMode;
-  JarvisAccent get accent => _accent;
+  JarvisAccent get accent =>
+      JarvisAccent.values.asNameMap()[_look['accent']] ?? JarvisAccent.blue;
   DisplaySize get displaySize => _displaySize;
   String get defaultServerUrl => _defaultServerUrl;
   bool get hasPresetServerUrl => _defaultServerUrl.isNotEmpty;
@@ -151,6 +163,7 @@ class AuthController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     autoBackup.dispose();
+    _look.dispose();
     super.dispose();
   }
 
@@ -168,8 +181,8 @@ class AuthController extends ChangeNotifier {
     } else if (storedTheme == 'system') {
       _themeMode = ThemeMode.system;
     }
-    _accent =
-        JarvisAccent.values.asNameMap()[await _storage.readAccent()] ?? _accent;
+    await _look.load();
+    _showIcon();
     _displaySize =
         DisplaySize.values.asNameMap()[await _storage.readDisplaySize()] ??
         _displaySize;
@@ -232,13 +245,13 @@ class AuthController extends ChangeNotifier {
   }
 
   /// Keeps the data on this phone from now on.
-  Future<void> useOnDevice({String? username}) async {
+  Future<void> useOnDevice({String? username, String? assistantName}) async {
     _serverMode = ServerMode.onDevice;
     _phase = AuthPhase.checking;
     _authError = null;
     _bootstrapError = null;
     _safeNotify();
-    await _openOnDevice(username: username);
+    await _openOnDevice(username: username, assistantName: assistantName);
   }
 
   /// Shows the sign-in for a server elsewhere. The data on this phone stays and
@@ -257,6 +270,7 @@ class AuthController extends ChangeNotifier {
     _apiClient.appKey = null;
     _serverMode = ServerMode.remote;
     await _storage.writeServerMode(ServerMode.remote);
+    await _forgetChoices();
     _currentUser = null;
     _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
@@ -315,6 +329,7 @@ class AuthController extends ChangeNotifier {
       // They belong to the data that goes away.
       await _notificationScheduler.cancelAllReminders();
       await _clearHomeWidgets();
+      await _look.startOver();
     } catch (_) {}
     await restartApp();
   }
@@ -370,7 +385,7 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  Future<void> _openOnDevice({String? username}) async {
+  Future<void> _openOnDevice({String? username, String? assistantName}) async {
     _bootstrapErrorDetails = null;
     await forgetNextWakeUp();
     unawaited(clearRoutineAlerts());
@@ -386,6 +401,9 @@ class AuthController extends ChangeNotifier {
       _currentUser = pair.user ?? await _apiClient.getMe();
       if (status.needsSetup) {
         await _useDeviceTimeZone();
+      }
+      if (assistantName != null) {
+        await _sendAssistantName(assistantName);
       }
       await _storage.writeServerMode(ServerMode.onDevice);
       _backupDue = await _storage.readBackupDue();
@@ -411,6 +429,17 @@ class AuthController extends ChangeNotifier {
       _bootstrapErrorDetails = '${e.runtimeType}';
     }
     _safeNotify();
+  }
+
+  /// The app can be used without this. Settings can change the name later.
+  Future<void> _sendAssistantName(String name) async {
+    try {
+      await _apiClient.patchJson(
+        '/api/v1/preferences',
+        body: <String, dynamic>{'assistant_name': name},
+      );
+      await useAssistantName(_storage, name);
+    } catch (_) {}
   }
 
   /// Throws [ApiException] on failure; the form that calls this shows it.
@@ -513,13 +542,64 @@ class AuthController extends ChangeNotifier {
     _safeNotify();
   }
 
-  void setAccent(JarvisAccent accent) {
-    unawaited(_storage.writeAccent(accent.name).catchError((_) {}));
-    if (_accent == accent) {
+  /// The sign on the first screens.
+  JarvisFace get face =>
+      JarvisFace.values.asNameMap()[_look['face']] ?? JarvisFace.wink;
+
+  void setFace(JarvisFace face) => _look.choose('face', face.name);
+
+  void setAccent(JarvisAccent accent) => _look.choose('accent', accent.name);
+
+  /// The face on the home screen of the phone.
+  JarvisFace get icon =>
+      JarvisFace.values.asNameMap()[_look['launcher_icon']] ?? JarvisFace.wink;
+
+  void setIcon(JarvisFace icon) => _look.choose('launcher_icon', icon.name);
+
+  /// Also after a backup or another phone brought the choice.
+  void _showIcon() {
+    final name = _look['launcher_icon'];
+    if (name != null && name != _shownIcon) {
+      _shownIcon = name;
+      unawaited(launcherIcon.choose(name));
+    }
+  }
+
+  /// Takes over what the server knows about the name of the assistant and the
+  /// look, also on a phone that is new.
+  void usePreferences(UserPreferences preferences) {
+    if (identical(preferences, _usedPreferences)) {
       return;
     }
-    _accent = accent;
-    _safeNotify();
+    _usedPreferences = preferences;
+    _look.use(preferences);
+    unawaited(
+      useAssistantName(
+        _storage,
+        preferences.assistantName,
+      ).catchError((_) {}),
+    );
+  }
+
+  static const String _hiddenFeatures = 'hidden_features';
+
+  /// What the page with all features leaves out.
+  Set<String> get hiddenFeatures => {
+    for (final id in (_look[_hiddenFeatures] ?? '').split(','))
+      if (id.isNotEmpty) id,
+  };
+
+  /// Also keeps the ids that only another version of the app knows.
+  void setFeatureHidden(String id, {required bool isHidden}) {
+    final hidden = hiddenFeatures;
+    isHidden ? hidden.add(id) : hidden.remove(id);
+    _look.choose(_hiddenFeatures, hidden.join(','));
+  }
+
+  /// The next account, or the data on this phone, has choices of its own.
+  Future<void> _forgetChoices() async {
+    await _look.startOver(private: _hiddenFeatures);
+    await useAssistantName(_storage, null).catchError((_) {});
   }
 
   void setDisplaySize(DisplaySize size) {
@@ -837,6 +917,7 @@ class AuthController extends ChangeNotifier {
     _bootstrapError = null;
     _phase = AuthPhase.unauthenticated;
     _authError = null;
+    await _forgetChoices();
     await _clearHomeWidgets();
   }
 }

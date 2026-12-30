@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/device/lock_device.dart';
 import '../../core/l10n.dart';
 import '../../core/storage/token_storage.dart';
@@ -261,7 +262,7 @@ class AppLock extends ChangeNotifier {
     var answer = PhoneAnswer.refused;
     try {
       answer = await device.ask(
-        tr('Open JARVIS', 'Buka JARVIS'),
+        tr('Open $assistantName', 'Buka $assistantName'),
         fingerprintOnly: fingerprintOnly ?? _method == LockMethod.pin,
       );
     } finally {

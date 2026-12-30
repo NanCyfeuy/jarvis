@@ -280,6 +280,7 @@ void main() {
       'log_water',
       'log_sleep',
       'log_weight',
+      'add_cards',
       'save_memory_explicit',
       'save_memory_implicit',
       'delete_memory',
