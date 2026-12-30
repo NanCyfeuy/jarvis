@@ -59,13 +59,13 @@ class NoteServer {
   Map<String, dynamic> _shown(Map<String, dynamic> note) {
     final ticks = splitNote(
       '${note['body']}',
-    ).where((part) => part.isDone != null);
+    ).where((part) => part.kind.isTick);
     final title = '${note['title']}';
     return {
       ...note,
       'name': title.isEmpty ? '${note['body']}'.split('\n').first : title,
       'preview': note['body'],
-      'ticks_done': ticks.where((part) => part.isDone!).length,
+      'ticks_done': ticks.where((part) => part.kind == NoteLine.done).length,
       'ticks_total': ticks.length,
     };
   }
@@ -269,12 +269,14 @@ void main() {
 
   group('text', () {
     test('is split into lines to tick and the text between them', () {
-      const body = 'a\n\nb\n- [ ] one\n- [x] two\n\nend';
+      const body = 'a\n\nb\n- [ ] one\n- [x] two\n\nend\n# Part\nlast';
       expect(splitNote(body), [
-        (text: 'a\n\nb', isDone: null),
-        (text: 'one', isDone: false),
-        (text: 'two', isDone: true),
-        (text: '\nend', isDone: null),
+        (text: 'a\n\nb', kind: NoteLine.text),
+        (text: 'one', kind: NoteLine.open),
+        (text: 'two', kind: NoteLine.done),
+        (text: '\nend', kind: NoteLine.text),
+        (text: 'Part', kind: NoteLine.heading),
+        (text: 'last', kind: NoteLine.text),
       ]);
       expect(joinNote(splitNote(body)), body);
     });
@@ -288,10 +290,18 @@ void main() {
         '- [ ] a',
         'x\n\n\n- [x] a\n\n- [ ] b',
         '- not a tick\n-[ ] neither',
+        '#no heading\n## nor this\n # nor this\n#',
+        '# ',
+        '# a\n# b\n\n- [ ] # c',
       ]) {
         expect(joinNote(splitNote(body)), body, reason: jsonEncode(body));
+        expect(
+          hasSigns(body),
+          splitNote(body).any((part) => part.kind != NoteLine.text),
+          reason: jsonEncode(body),
+        );
       }
-      expect(splitNote(''), [(text: '', isDone: null)]);
+      expect(splitNote(''), [(text: '', kind: NoteLine.text)]);
       expect(joinNote(splitNote('* [X] a\n- [ ]')), '- [x] a\n- [ ] ');
     });
 
@@ -594,6 +604,83 @@ void main() {
     });
   });
 
+  group('headings', () {
+    testWidgets('are made of the line with the cursor and back', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: 'one\ntwo\nthree');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      tester.widget<TextField>(key('note_part_0')).controller!.selection =
+          const TextSelection.collapsed(offset: 5);
+      await tap(tester, 'note_heading');
+      expect(textOf(tester, 'note_part_1'), 'two');
+      expect(
+        tester
+            .widget<TextField>(key('note_part_1'))
+            .controller!
+            .selection
+            .baseOffset,
+        1,
+      );
+      expect(
+        tester.getSemantics(key('note_part_1')),
+        isSemantics(isHeader: true, isTextField: true),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(server.notes['a']!['body'], 'one\n# two\nthree');
+
+      await tap(tester, 'note_heading');
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'one\ntwo\nthree');
+    });
+
+    testWidgets('are typed with their sign, and Enter goes on below', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tester.enterText(key('note_part_0'), 'Intro\n# ');
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'note_part_0'), 'Intro');
+      await tester.enterText(key('note_part_1'), 'Asumsi');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      await tester.enterText(key('note_part_2'), 'Normal');
+      await leave(tester);
+      expect(server.notes['new1']!['body'], 'Intro\n# Asumsi\nNormal');
+    });
+
+    testWidgets('are added after a line to tick, pasted and removed', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: '- [ ] x');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      await tap(tester, 'note_heading');
+      await tester.enterText(key('note_part_1'), 'Part\ntext\n- [x] y\n# End');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(
+        server.notes['a']!['body'],
+        '- [ ] x\n# Part\ntext\n- [x] y\n# End',
+      );
+      await tester.showKeyboard(key('note_part_4'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'note_part_remove_4');
+      await leave(tester);
+      expect(server.notes['a']!['body'], '- [ ] x\n# Part\ntext\n- [x] y');
+    });
+
+    testWidgets('without words leave no new note', (tester) async {
+      await openNote(tester);
+      await tester.tap(key('note_part_0'));
+      await tap(tester, 'note_heading');
+      expect(find.text('Heading'), findsOneWidget);
+      await leave(tester);
+      expect(server.notes, isEmpty);
+    });
+  });
+
   group('photos', () {
     testWidgets('are added to a new note, opened and deleted', (tester) async {
       final picker = _Picker();
@@ -735,6 +822,11 @@ void main() {
     );
     await openNote(tester, id: 'a', size: const Size(320, 640), scale: 2);
     expect(tester.takeException(), isNull);
+    // The whole word is there, left of the buttons.
+    expect(
+      tester.getRect(find.text('Summarize')).right,
+      lessThan(tester.getRect(key('note_heading')).left),
+    );
     await tester.dragUntilVisible(
       key('note_photo_p'),
       find.byType(CustomScrollView),

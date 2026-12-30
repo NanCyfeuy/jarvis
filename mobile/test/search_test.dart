@@ -7,6 +7,7 @@ import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/utils/currency_formatter.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/search/search_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
@@ -38,6 +39,7 @@ Map<String, dynamic> _paymentJson(String id, String description) => {
   'description': description,
   'occurred_at': '2026-11-12T05:00:00Z',
   'notes': null,
+  'wallet_name': 'Dompet',
 };
 
 Map<String, dynamic> _group(List<Object> items, [int? total]) => {
@@ -142,12 +144,27 @@ void main() {
     expect(find.textContaining(RegExp('Mon.* · Room 204')), findsOneWidget);
     expect(find.textContaining(RegExp('45[.,]000')), findsNWidgets(5));
 
+    expect(find.text('12 Nov · Dompet'), findsNWidgets(5));
+
     await tap(tester, 'search_more_transactions');
     expect(find.textContaining(RegExp('45[.,]000')), findsNWidgets(9));
     expect(find.textContaining('51 more'), findsOneWidget);
     expect(key('hit_t'), findsNothing);
     await tap(tester, 'search_kind_all');
     expect(key('hit_t'), findsOneWidget);
+  });
+
+  testWidgets('amounts follow the eye', (tester) async {
+    addTearDown(() => amountsHidden.value = false);
+    await open(tester);
+    await type(tester, 'anova');
+    amountsHidden.value = true;
+    await tester.pumpAndSettle();
+    expect(find.textContaining(RegExp('45[.,]000')), findsNothing);
+    expect(find.textContaining(hiddenAmount), findsNWidgets(5));
+    amountsHidden.value = false;
+    await tester.pumpAndSettle();
+    expect(find.textContaining(RegExp('45[.,]000')), findsNWidgets(5));
   });
 
   testWidgets('opens each result and looks again after it', (tester) async {

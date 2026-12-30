@@ -10,6 +10,7 @@ import '../../core/models/habit_item.dart';
 import '../../core/models/note_item.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/theme.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../classes/class_labels.dart';
 import '../finance/activity_widgets.dart';
@@ -42,7 +43,7 @@ typedef _Hit = ({
   JarvisHue hue,
   String title,
   String subtitle,
-  String? amount,
+  String Function()? amount,
   Future<void> Function() open,
 });
 
@@ -248,8 +249,10 @@ class _SearchScreenState extends State<SearchScreen> {
           title: transaction.description,
           subtitle: describe(transaction.description, [
             formatShortDay(transaction.occurredAt.toLocal()),
+            '${json['wallet_name'] ?? ''}',
           ], transaction.notes),
-          amount: signedMoney(
+          // Read when it is drawn, as amounts can be hidden meanwhile.
+          amount: () => signedMoney(
             transaction.txType == 'income'
                 ? transaction.amount
                 : -transaction.amount,
@@ -324,7 +327,13 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
     ),
-    body: SafeArea(top: false, child: _buildResults(context)),
+    body: SafeArea(
+      top: false,
+      child: ListenableBuilder(
+        listenable: amountsHidden,
+        builder: (context, _) => _buildResults(context),
+      ),
+    ),
   );
 
   Widget _buildResults(BuildContext context) {
@@ -433,7 +442,7 @@ class _SearchScreenState extends State<SearchScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (hit.amount case final amount?) ...[
-                  Flexible(child: MutedText(amount)),
+                  Flexible(child: MutedText(amount())),
                   const SizedBox(width: 4),
                 ],
                 Icon(

@@ -35,6 +35,7 @@ MAX_PHOTO_BYTES_PER_USER = 50 * 1024 * 1024
 _PREVIEW_LENGTH = 200
 _NAME_LENGTH = 100
 _TICK = re.compile(r"^\s*[-*] \[([ xX])\](?: (.*))?$")
+_HEADING = re.compile(r"^# ", re.MULTILINE)
 # The app saves while the user writes. That is one change for the history.
 _SAME_EDIT = timedelta(minutes=10)
 
@@ -45,13 +46,14 @@ def _error(code: str, message: str, status_code: int, **details: object) -> HTTP
     )
 
 
+def _plain_line(line: str) -> str:
+    tick = _TICK.match(line)
+    return (tick[2] or "") if tick else line.removeprefix("# ")
+
+
 def plain_text(body: str) -> str:
-    """The text without the marks of the lines to tick."""
-    lines = (_TICK.match(line) for line in body.split("\n"))
-    return "\n".join(
-        (tick[2] or "") if tick else line
-        for tick, line in zip(lines, body.split("\n"), strict=True)
-    )
+    """The text without the marks of the lines to tick and of the headings."""
+    return "\n".join(_plain_line(line) for line in body.split("\n"))
 
 
 def _to_summary(note: Note, photo_ids: list[str], words: list[str] | None = None) -> NoteSummary:
@@ -60,7 +62,7 @@ def _to_summary(note: Note, photo_ids: list[str], words: list[str] | None = None
     first_line = ""
     for line in note.body.split("\n"):
         tick = _TICK.match(line)
-        content = ((tick[2] or "") if tick else line).strip()
+        content = _plain_line(line).strip()
         if tick:
             total += 1
             done += tick[1] != " "
@@ -125,7 +127,9 @@ async def list_notes(
     conditions = [Note.user_id == user_id]
     words = split_words(q or "")
     if words:
-        conditions.append(holds_words(words, Note.title, Note.body, Note.course))
+        # The sign of a heading is not a part of the text.
+        text = func.replace("\n" + Note.body, "\n# ", "\n")
+        conditions.append(holds_words(words, Note.title, text, Note.course))
     if course is not None and course.strip():
         conditions.append(func.lower(Note.course) == course.strip().lower())
     order: list[Any] = [Note.updated_at.desc(), Note.id]
@@ -298,7 +302,9 @@ async def summarize_note(
 ) -> NoteAiSummary:
     """Asks the AI model for the main points. Nothing is stored, and photos are not sent."""
     note = await find_note(db, user_id, note_id)
-    if not note.body.strip():
+    # The lines to tick keep their marks: what is done matters in a summary.
+    body = _HEADING.sub("", note.body)
+    if not body.strip():
         raise _error(
             "NOTE_WITHOUT_TEXT", "This note has no text to summarize", status.HTTP_400_BAD_REQUEST
         )
@@ -322,14 +328,14 @@ async def summarize_note(
         },
         {
             "role": "user",
-            "content": f"Title: {note.title or '-'}\nCourse: {note.course or '-'}\n\n{note.body}",
+            "content": f"Title: {note.title or '-'}\nCourse: {note.course or '-'}\n\n{body}",
         },
     ]
     try:
         answer = await call_llm(config, messages, allow_tool_calls=False, timeout=60.0)
     except LLMError as error:
         raise _error(error.code, error.message, status.HTTP_502_BAD_GATEWAY) from error
-    summary = answer.content.strip()
+    summary = _HEADING.sub("", answer.content).strip()
     if not summary:
         raise _error(
             "LLM_PROVIDER_ERROR", "The AI model gave no answer", status.HTTP_502_BAD_GATEWAY

@@ -3,10 +3,10 @@ from typing import Any
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.finance import FinanceTransaction
+from app.models.finance import FinanceTransaction, FinanceWallet
 from app.models.habit import Habit
 from app.models.productivity import Task
-from app.schemas.search import HabitHit, SearchGroup, SearchResponse
+from app.schemas.search import HabitHit, SearchGroup, SearchResponse, TransactionHit
 from app.schemas.task import TaskOut
 from app.services.class_schedule import list_classes
 from app.services.finance import to_transaction_out
@@ -52,6 +52,10 @@ async def search_everything(
         [FinanceTransaction.occurred_at.desc()],
         limit,
     )
+    wallets = await db.execute(
+        select(FinanceWallet.id, FinanceWallet.name).where(FinanceWallet.user_id == user_id)
+    )
+    wallet_names: dict[str, str] = {row.id: row.name for row in wallets}
     habits, habit_total = await _find(
         db, Habit, user_id, holds_words(words, Habit.name), [Habit.created_at], limit
     )
@@ -68,7 +72,14 @@ async def search_everything(
         notes=SearchGroup(items=notes.items, total=notes.total),
         classes=SearchGroup(items=classes[:limit], total=len(classes)),
         transactions=SearchGroup(
-            items=[to_transaction_out(t) for t in transactions], total=transaction_total
+            items=[
+                TransactionHit(
+                    **to_transaction_out(t).model_dump(),
+                    wallet_name=wallet_names.get(t.wallet_id, ""),
+                )
+                for t in transactions
+            ],
+            total=transaction_total,
         ),
         habits=SearchGroup(
             items=[

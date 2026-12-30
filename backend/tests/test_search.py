@@ -77,7 +77,11 @@ async def test_search_looks_everywhere(tmp_path: Path) -> None:
         assert {task["title"] for task in found["tasks"]["items"]} == {"Soal anova", "Lain"}
         assert found["notes"]["items"][0]["preview"] == "Anova satu arah"
         assert found["classes"]["items"][0]["place"] == "Lab_1"
-        assert found["transactions"]["items"][0]["amount"] == 45000
+        payment = found["transactions"]["items"][0]
+        wallets = await client.get("/api/v1/finance/wallets", headers=headers)
+        names = {wallet["id"]: wallet["name"] for wallet in wallets.json()["items"]}
+        assert payment["amount"] == 45000
+        assert payment["wallet_name"] == names[payment["wallet_id"]] != ""
         assert found["habits"]["items"][0]["name"] == "Latihan anova"
 
 

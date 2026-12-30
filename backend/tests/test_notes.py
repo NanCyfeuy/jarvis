@@ -161,6 +161,30 @@ async def test_a_hit_far_down_the_text_is_shown(tmp_path: Path) -> None:
         assert len(preview) <= 162
 
 
+async def test_the_sign_of_a_heading_is_no_text(tmp_path: Path) -> None:
+    async with _client(tmp_path / "notes.db") as (client, _):
+        headers, _uid = await _setup_owner(client)
+        body = "# Asumsi\n- [ ] Normal\nF#1 # 2\n# Hasil"
+        note = await _create(client, headers, body=body)
+        assert (note["name"], note["body"]) == ("Asumsi", body)
+        assert note["preview"] == "F#1 # 2\nHasil"
+        titled = await _create(client, headers, title="Uji", body="# Syarat\n#tag\n## Dua")
+        assert titled["preview"] == "Syarat\n#tag\n## Dua"
+        await _create(client, headers, title="Kosong", body="# ")
+        await _create(client, headers, title="Satu", body="# Satu")
+
+        for query, names in {
+            "asumsi": ["Asumsi"],
+            "hasil": ["Asumsi"],
+            "#": ["Uji", "Asumsi"],
+            "#tag": ["Uji"],
+        }.items():
+            found = (await client.get(BASE, headers=headers, params={"q": query})).json()
+            assert [item["name"] for item in found["items"]] == names, query
+        found = (await client.get(BASE, headers=headers, params={"q": "hasil"})).json()
+        assert found["items"][0]["preview"] == "Asumsi Normal F#1 # 2 Hasil"
+
+
 async def test_photos_belong_to_their_note(tmp_path: Path) -> None:
     async with _client(tmp_path / "notes.db") as (client, cfg):
         headers, _uid = await _setup_owner(client)
@@ -288,17 +312,17 @@ async def test_a_summary_uses_the_model_of_the_user(
         response = await client.post(f"{BASE}/{empty['id']}/summary", headers=headers)
         assert (response.status_code, _code(response)) == (400, "NOTE_WITHOUT_TEXT")
 
-        note = await _create(client, headers, title="Anova", body="SST = SSB + SSW")
+        note = await _create(client, headers, title="Anova", body="# Rumus\nSST = SSB + SSW")
         url = f"{BASE}/{note['id']}/summary"
         response = await client.post(url, headers=headers)
         assert (response.status_code, _code(response)) == (503, "LLM_NOT_CONFIGURED")
 
         await _configure_slot(client, headers, "openai")
-        stub = _VisionProviderStub(monkeypatch, " • Variance is split \n")
+        stub = _VisionProviderStub(monkeypatch, "# Isi\n • Variance is split \n")
         response = await client.post(url, headers=headers)
         assert response.status_code == 200, response.text
-        assert response.json()["summary"] == "• Variance is split"
-        assert "SST = SSB + SSW" in stub.bodies[0]["messages"][-1]["content"]
+        assert response.json()["summary"] == "Isi\n • Variance is split"
+        assert "\n\nRumus\nSST = SSB + SSW" in stub.bodies[0]["messages"][-1]["content"]
         # Nothing about the note changes until the user takes the summary over.
         assert (await client.get(f"{BASE}/{note['id']}", headers=headers)).json() == note
 

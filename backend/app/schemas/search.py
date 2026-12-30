@@ -19,9 +19,13 @@ class HabitHit(BaseModel):
     weekdays: list[int]
 
 
+class TransactionHit(TransactionOut):
+    wallet_name: str
+
+
 class SearchResponse(BaseModel):
     tasks: SearchGroup[TaskOut]
     notes: SearchGroup[NoteSummary]
     classes: SearchGroup[ClassOut]
-    transactions: SearchGroup[TransactionOut]
+    transactions: SearchGroup[TransactionHit]
     habits: SearchGroup[HabitHit]
