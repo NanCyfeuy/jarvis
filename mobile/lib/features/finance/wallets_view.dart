@@ -48,7 +48,7 @@ class WalletsView extends StatelessWidget {
     if (wallets.length < 2 || wallets.any((w) => w.currency != currency)) {
       return null;
     }
-    return formatMoney(
+    return shownMoney(
       wallets.fold<double>(0, (sum, wallet) => sum + wallet.balance),
       currency,
     );
@@ -161,7 +161,7 @@ class _Total extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    formatMoney(total.balance, total.currency),
+                    shownMoney(total.balance, total.currency),
                     maxLines: 1,
                     style:
                         (index == 0
@@ -243,7 +243,7 @@ class _WalletRow extends StatelessWidget {
     final target = wallet.targetAmount;
     final icon = ApiBubble(walletIconData(wallet.icon), wallet.color);
     final balance = Text(
-      formatMoney(wallet.balance, wallet.currency),
+      shownMoney(wallet.balance, wallet.currency),
       maxLines: 1,
       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
         fontWeight: FontWeight.w600,
@@ -268,7 +268,7 @@ class _WalletRow extends StatelessWidget {
     final tokens = context.jarvis;
     final part = (wallet.balance / target).clamp(0.0, 1.0);
     final isReached = part >= 1;
-    final amount = formatMoney(target, wallet.currency);
+    final amount = shownMoney(target, wallet.currency);
     // Never 100% before the target is reached.
     final percent = '${(part * 100).floor()}%';
     final date = wallet.targetDate;

@@ -280,7 +280,7 @@ class _Story extends StatelessWidget {
         ? [
             (
               tr('spent ', 'mengeluarkan '),
-              formatMoney(expenses.total, expenses.currency),
+              shownMoney(expenses.total, expenses.currency),
             ),
           ]
         : parts;
@@ -363,7 +363,7 @@ class _ExpensesOfWeek extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            formatMoney(expenses.total, currency),
+            shownMoney(expenses.total, currency),
             style: textTheme.headlineSmall,
           ),
           const SizedBox(height: 2),
@@ -384,7 +384,7 @@ class _ExpensesOfWeek extends StatelessWidget {
                   value: amount,
                 ),
             ],
-            format: (amount) => formatMoney(amount, currency),
+            format: (amount) => shownMoney(amount, currency),
           ),
         ],
       ),

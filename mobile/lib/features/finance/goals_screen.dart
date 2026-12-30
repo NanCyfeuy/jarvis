@@ -195,9 +195,9 @@ class _GoalsScreenState extends State<GoalsScreen> {
     final small = textTheme.bodySmall?.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final saved = formatMoney(goal.currentAmount, goal.currency);
-    final target = formatMoney(goal.targetAmount, goal.currency);
-    final left = formatMoney(remaining, goal.currency);
+    final saved = shownMoney(goal.currentAmount, goal.currency);
+    final target = shownMoney(goal.targetAmount, goal.currency);
+    final left = shownMoney(remaining, goal.currency);
     return Padding(
       key: Key('goal_row_${goal.id}'),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -702,7 +702,7 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
   Widget build(BuildContext context) {
     final goal = widget.goal;
     final small = Theme.of(context).textTheme.bodySmall;
-    final saved = formatMoney(goal.currentAmount, goal.currency);
+    final saved = shownMoney(goal.currentAmount, goal.currency);
     return SheetBody(
       title: goal.name,
       error: _error,

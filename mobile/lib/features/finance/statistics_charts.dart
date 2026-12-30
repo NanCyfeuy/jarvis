@@ -74,8 +74,8 @@ class _CategoryDonutState extends State<CategoryDonut> {
         '${total <= 0 ? 0 : (amount / total * 100).round()}%';
     final description = [
       tr(
-        '$title ${formatMoney(total, currency)} by category',
-        '$title ${formatMoney(total, currency)} per kategori',
+        '$title ${shownMoney(total, currency)} by category',
+        '$title ${shownMoney(total, currency)} per kategori',
       ),
       for (final slice in slices) '${slice.name} ${share(slice.total)}',
     ].join(', ');
@@ -150,7 +150,7 @@ class _CategoryDonutState extends State<CategoryDonut> {
                               fit: BoxFit.scaleDown,
                               child: Text(
                                 selected == null
-                                    ? formatMoney(total, currency)
+                                    ? shownMoney(total, currency)
                                     : share(selected.total),
                                 style: textTheme.headlineSmall?.copyWith(
                                   fontSize: 24,
@@ -162,7 +162,7 @@ class _CategoryDonutState extends State<CategoryDonut> {
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
-                                  formatMoney(selected.total, currency),
+                                  shownMoney(selected.total, currency),
                                   style: textTheme.bodySmall?.copyWith(
                                     fontFeatures: _tabular,
                                   ),
@@ -332,8 +332,8 @@ class _TrendChartState extends State<TrendChart> {
                       'Sentuh batang untuk melihat jumlahnya.',
                     )
                   : tr(
-                      '${_longLabel(context, selected.bucket)}\nExpense ${formatMoney(selected.expense, widget.currency)} · Income ${formatMoney(selected.income, widget.currency)}',
-                      '${_longLabel(context, selected.bucket)}\nPengeluaran ${formatMoney(selected.expense, widget.currency)} · Pemasukan ${formatMoney(selected.income, widget.currency)}',
+                      '${_longLabel(context, selected.bucket)}\nExpense ${shownMoney(selected.expense, widget.currency)} · Income ${shownMoney(selected.income, widget.currency)}',
+                      '${_longLabel(context, selected.bucket)}\nPengeluaran ${shownMoney(selected.expense, widget.currency)} · Pemasukan ${shownMoney(selected.income, widget.currency)}',
                     ),
               key: const Key('stats_trend_details'),
               style: small?.copyWith(

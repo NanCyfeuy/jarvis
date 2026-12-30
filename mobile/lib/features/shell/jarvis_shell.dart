@@ -6,6 +6,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
 import '../all_features/all_features_screen.dart';
@@ -104,6 +105,7 @@ class _JarvisShellState extends State<JarvisShell> {
     super.initState();
     _initTabControllers();
     openedClassAlerts.addListener(_showToday);
+    amountsHidden.addListener(_showAmounts);
     weeklySummaryIsWanted.addListener(_openWantedWeek);
     focusIsWanted.addListener(_openWantedFocus);
     // The notification may have started the app.
@@ -126,6 +128,8 @@ class _JarvisShellState extends State<JarvisShell> {
       _openFocus();
     }
   }
+
+  void _showAmounts() => rebuildTexts(context);
 
   void _showToday() {
     _closePages();
@@ -337,6 +341,7 @@ class _JarvisShellState extends State<JarvisShell> {
   @override
   void dispose() {
     openedClassAlerts.removeListener(_showToday);
+    amountsHidden.removeListener(_showAmounts);
     weeklySummaryIsWanted.removeListener(_openWantedWeek);
     focusIsWanted.removeListener(_openWantedFocus);
     _disposeTabControllers();
@@ -741,6 +746,7 @@ class _JarvisShellState extends State<JarvisShell> {
                       key: _financePage,
                       controller: finance,
                       initialEntry: FinanceEntryPoint.summary,
+                      onHideAmounts: widget.authController.setHideAmounts,
                     )
                   else
                     const SizedBox.shrink(),

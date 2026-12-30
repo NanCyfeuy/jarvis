@@ -12,8 +12,12 @@ import 'activity_controllers.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
 
-/// Short form for a calendar cell, for example `45K` or `1,2jt`.
+/// Short form for a calendar cell, for example `45K` or `1,2jt`; dots while
+/// amounts are hidden.
 String compactAmount(double amount) {
+  if (amountsHidden.value) {
+    return '•••';
+  }
   final units = appLanguage.value == AppLanguage.id
       ? const ['', 'rb', 'jt', 'M', 'T']
       : const ['', 'K', 'M', 'B', 'T'];
@@ -270,13 +274,13 @@ class _Totals extends StatelessWidget {
         context,
         'expense',
         tr('Expense', 'Pengeluaran'),
-        formatMoney(data.totalExpense, data.currency),
+        shownMoney(data.totalExpense, data.currency),
       ),
       _total(
         context,
         'income',
         tr('Income', 'Pemasukan'),
-        formatMoney(data.totalIncome, data.currency),
+        shownMoney(data.totalIncome, data.currency),
         context.jarvis.semanticSuccess,
       ),
       _total(
@@ -372,7 +376,9 @@ class _DayCell extends StatelessWidget {
               ),
               _line(
                 context,
-                income == 0 ? ' ' : '+${compactAmount(income)}',
+                income == 0
+                    ? ' '
+                    : '${amountsHidden.value ? '' : '+'}${compactAmount(income)}',
                 selected ? tokens.bgCanvas : tokens.semanticSuccess,
               ),
             ],

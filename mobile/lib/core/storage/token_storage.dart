@@ -67,6 +67,10 @@ abstract class TokenStorage {
 
   Future<void> writeDisplaySize(String size);
 
+  Future<bool> readHideAmounts();
+
+  Future<void> writeHideAmounts(bool hide);
+
   /// Whether a notification tells about the summary of the week.
   Future<bool> readWeeklyNotice();
 
@@ -122,6 +126,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _themeModeKey = 'jarvis_theme_mode';
   static const String _accentKey = 'jarvis_accent';
   static const String _displaySizeKey = 'jarvis_display_size';
+  static const String _hideAmountsKey = 'jarvis_hide_amounts';
   static const String _weeklyNoticeKey = 'jarvis_weekly_notice';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
@@ -228,6 +233,7 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _themeModeKey);
     await _storage.delete(key: _accentKey);
     await _storage.delete(key: _displaySizeKey);
+    await _storage.delete(key: _hideAmountsKey);
     await _storage.delete(key: _weeklyNoticeKey);
     await _storage.delete(key: _lastBriefingNotifiedDateKey);
     await _storage.delete(key: _workoutDraftsKey);
@@ -253,6 +259,14 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeDisplaySize(String size) =>
       _storage.write(key: _displaySizeKey, value: size);
+
+  @override
+  Future<bool> readHideAmounts() async =>
+      await _storage.read(key: _hideAmountsKey) == 'true';
+
+  @override
+  Future<void> writeHideAmounts(bool hide) =>
+      _storage.write(key: _hideAmountsKey, value: '$hide');
 
   @override
   Future<bool> readWeeklyNotice() async =>
@@ -349,6 +363,7 @@ class MemoryTokenStorage implements TokenStorage {
   String? _themeMode;
   String? _accent;
   String? _displaySize;
+  bool _hideAmounts = false;
   bool _weeklyNotice = false;
   String? _lastBriefingNotifiedDate;
 
@@ -427,6 +442,7 @@ class MemoryTokenStorage implements TokenStorage {
     _themeMode = null;
     _accent = null;
     _displaySize = null;
+    _hideAmounts = false;
     _weeklyNotice = false;
     _lastBriefingNotifiedDate = null;
     _workoutDrafts = null;
@@ -454,6 +470,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeDisplaySize(String size) async {
     _displaySize = size;
+  }
+
+  @override
+  Future<bool> readHideAmounts() async => _hideAmounts;
+
+  @override
+  Future<void> writeHideAmounts(bool hide) async {
+    _hideAmounts = hide;
   }
 
   @override
