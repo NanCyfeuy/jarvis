@@ -26,6 +26,8 @@ REST contract for the Finance module. All paths are relative to `/api/v1/finance
   "currency": "IDR",
   "initial_balance": 500000.0,
   "balance": 1250000.0,
+  "target_amount": null,
+  "target_date": null,
   "sort_order": 1,
   "is_default": false,
   "is_archived": false,
@@ -44,8 +46,8 @@ REST contract for the Finance module. All paths are relative to `/api/v1/finance
 | Method and path | Request | Response |
 |---|---|---|
 | `GET /wallets?include_archived=false` | – | `200` wallet list |
-| `POST /wallets` | `name` (required), `wallet_type`=`cash`, `icon`=`wallet`, `color`=`#2563EB`, `currency`=`IDR`, `initial_balance`=0 (may be negative) | `201` wallet |
-| `PATCH /wallets/{id}` | any of `name`, `wallet_type`, `icon`, `color`, `currency`, `initial_balance`, `is_archived`, `is_default` | `200` wallet |
+| `POST /wallets` | `name` (required), `wallet_type`=`cash`, `icon`=`wallet`, `color`=`#2563EB`, `currency`=`IDR`, `initial_balance`=0 (may be negative), `target_amount`, `target_date` | `201` wallet |
+| `PATCH /wallets/{id}` | any of `name`, `wallet_type`, `icon`, `color`, `currency`, `initial_balance`, `target_amount`, `target_date`, `is_archived`, `is_default` | `200` wallet |
 | `PUT /wallets/order` | `{"wallet_ids": ["…"]}` | `200` wallet list |
 | `DELETE /wallets/{id}` | – | `204` |
 
@@ -65,6 +67,7 @@ Wallet list:
 - `is_default: true` moves the default flag from the previous default wallet. `is_default: false` on the default wallet, and archiving or deleting it, return `409 WALLET_IS_DEFAULT`. An archived wallet cannot become the default (`409 WALLET_ARCHIVED`).
 - `currency` can change only while the wallet has no transactions or transfers (`409 WALLET_IN_USE`).
 - `DELETE` works only for a wallet without transactions or transfers (`409 WALLET_IN_USE`); archive it instead.
+- `target_amount` (above 0) is the balance that the wallet should reach, and `target_date` (`YYYY-MM-DD`) the day for it. Both may be `null`, which also removes them in a `PATCH`. Progress is `balance` divided by `target_amount`.
 - Unknown wallet: `404 WALLET_NOT_FOUND`.
 
 ## 3. Transfers
@@ -145,9 +148,16 @@ Transactions, budgets, and recurring rules refer to a category by `key` (lowerca
 
 `PUT /budgets`, `GET /budgets`, `DELETE /budgets/{id}`, and `GET /summary?month=&days=` keep their existing shape. `overall` is the budget key for all spending. `GET /summary` returns budget progress and covers only transactions in the default wallet's currency.
 
+A budget with a `wallet_id` counts only the spending from that wallet; without one it counts all wallets. Each category, and `overall`, can have one budget for all wallets and one for each wallet. `PUT /budgets` finds the budget to change by `category` and `wallet_id`.
+
+- A budget of a wallet takes the currency of the wallet. An explicitly sent, different `currency` returns `400 WALLET_CURRENCY_MISMATCH`.
+- Transfers between wallets are not spending.
+- An archived wallet cannot get a budget (`409 WALLET_ARCHIVED`), and its budgets are left out of the summary. Deleting a wallet deletes its budgets.
+- In the summary a budget has `wallet_id` and `wallet_name`, both `null` for all wallets.
+
 ### Savings goals
 
-A goal is a separate record: adding or withdrawing money does not change any wallet balance.
+A goal is a separate record: adding or withdrawing money does not change any wallet balance. A wallet that should reach a balance has a `target_amount` instead.
 
 | Method and path | Purpose |
 |---|---|

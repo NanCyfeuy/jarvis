@@ -105,6 +105,7 @@ class FakeFinanceServer {
         body['wallet_type'] as String? ?? 'cash',
         (body['initial_balance'] as num? ?? 0).toDouble(),
       );
+      wallets.last['target_amount'] = body['target_amount'];
       return _json(wallets.last, 201);
     }
     if (path == '/wallets/order') {
@@ -295,6 +296,39 @@ void main() {
     expect(server.lastBody()['initial_balance'], 250000);
     expect(find.byKey(const Key('wallet_form_save')), findsNothing);
     expect(find.byKey(const Key('wallet_card_w-new')), findsOneWidget);
+  });
+
+  testWidgets('a savings wallet gets a target and shows how far it is', (
+    tester,
+  ) async {
+    await openFinance(tester);
+    await tapKey(tester, 'finance_nav_wallets');
+    await tapKey(tester, 'wallets_add_btn');
+    expect(find.byKey(const Key('wallet_form_target')), findsNothing);
+    await enter(tester, 'wallet_form_name', 'Laptop');
+    await tapKey(tester, 'wallet_form_type_savings');
+    await enter(tester, 'wallet_form_balance', '2499999');
+    await enter(tester, 'wallet_form_target', '0');
+    await tapKey(tester, 'wallet_form_save');
+    expect(server.writes, isEmpty);
+    await enter(tester, 'wallet_form_target', '10000000');
+    await tapKey(tester, 'wallet_form_save');
+    expect(server.lastBody()['target_amount'], 10000000);
+    expect(server.lastBody().containsKey('target_date'), isFalse);
+    // 24.99999 percent is not rounded up.
+    expect(find.textContaining('24% of'), findsOneWidget);
+
+    await tapKey(tester, 'wallet_card_w-new');
+    await enter(tester, 'wallet_form_target', '2000000');
+    await tapKey(tester, 'wallet_form_save');
+    expect(server.lastBody(), {'target_amount': 2000000});
+    expect(find.textContaining('reached'), findsOneWidget);
+
+    await tapKey(tester, 'wallet_card_w-new');
+    await enter(tester, 'wallet_form_target', '');
+    await tapKey(tester, 'wallet_form_save');
+    expect(server.lastBody(), {'target_amount': null});
+    expect(find.byKey(const Key('wallet_target_w-new')), findsNothing);
   });
 
   testWidgets('server error keeps the wallet form open with its input', (

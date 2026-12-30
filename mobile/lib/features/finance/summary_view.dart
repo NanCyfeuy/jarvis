@@ -154,11 +154,16 @@ class _SpentCard extends StatelessWidget {
   final DateTime month;
 
   /// The overall budget counts when there is one, otherwise all categories.
+  /// The budgets of single wallets are part of those for all wallets, so they
+  /// count only when there are no others.
   double? get _left {
     final budgets = [
       for (final budget in data.budgets)
         if (budget.currency.isEmpty || budget.currency == data.currency) budget,
     ];
+    if (budgets.any((budget) => budget.walletId == null)) {
+      budgets.removeWhere((budget) => budget.walletId != null);
+    }
     final overall = budgets.where((budget) => budget.category == 'overall');
     final counted = overall.isEmpty ? budgets : overall;
     return counted.isEmpty
@@ -257,7 +262,7 @@ class _BudgetRow extends StatelessWidget {
     final spent = formatMoney(budget.spent, currency);
     final limit = formatMoney(budget.monthlyLimit, currency);
     return InkWell(
-      key: Key('summary_budget_${budget.category}'),
+      key: Key('summary_budget_${budget.rowKey}'),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -278,7 +283,9 @@ class _BudgetRow extends StatelessWidget {
                     spacing: 8,
                     children: [
                       Text(
-                        isOverall ? tr('Overall', 'Semua') : category.name,
+                        budget.label(
+                          isOverall ? tr('Overall', 'Semua') : category.name,
+                        ),
                         style: textTheme.bodyLarge,
                       ),
                       Text(

@@ -424,24 +424,17 @@ async def delete_category(
             .values(category=target_key)
         )
 
-        src_budget = (
+        budgets = (
             await db.execute(
                 select(FinanceBudget).where(
                     FinanceBudget.user_id == user_id,
-                    FinanceBudget.category == row.key,
+                    FinanceBudget.category.in_((row.key, target_key)),
                 )
             )
-        ).scalar_one_or_none()
-        if src_budget is not None:
-            target_budget = (
-                await db.execute(
-                    select(FinanceBudget).where(
-                        FinanceBudget.user_id == user_id,
-                        FinanceBudget.category == target_key,
-                    )
-                )
-            ).scalar_one_or_none()
-            if target_budget is not None:
+        ).scalars().all()
+        taken = {budget.wallet_id for budget in budgets if budget.category == target_key}
+        for src_budget in (budget for budget in budgets if budget.category == row.key):
+            if src_budget.wallet_id in taken:
                 await db.delete(src_budget)
             else:
                 src_budget.category = target_key

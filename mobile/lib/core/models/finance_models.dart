@@ -29,6 +29,8 @@ class WalletItem {
     required this.currency,
     required this.initialBalance,
     required this.balance,
+    this.targetAmount,
+    this.targetDate,
     required this.sortOrder,
     required this.isDefault,
     required this.isArchived,
@@ -44,6 +46,10 @@ class WalletItem {
       currency: (json['currency'] ?? 'IDR').toString(),
       initialBalance: _asDouble(json['initial_balance']),
       balance: _asDouble(json['balance']),
+      targetAmount: json['target_amount'] == null
+          ? null
+          : _asDouble(json['target_amount']),
+      targetDate: DateTime.tryParse('${json['target_date']}'),
       sortOrder: _asInt(json['sort_order']),
       isDefault: json['is_default'] == true,
       isArchived: json['is_archived'] == true,
@@ -58,6 +64,10 @@ class WalletItem {
   final String currency;
   final double initialBalance;
   final double balance;
+
+  /// The balance that the wallet should reach, and the day for it.
+  final double? targetAmount;
+  final DateTime? targetDate;
   final int sortOrder;
   final bool isDefault;
   final bool isArchived;

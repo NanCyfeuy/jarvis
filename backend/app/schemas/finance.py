@@ -136,6 +136,8 @@ class WalletCreate(BaseModel):
     color: str = "#2563EB"
     currency: str = Field(default="IDR", max_length=8)
     initial_balance: float = 0.0
+    target_amount: float | None = None
+    target_date: date | None = None
 
     @field_validator("name")
     @classmethod
@@ -167,6 +169,21 @@ class WalletCreate(BaseModel):
     def validate_initial_balance(cls, v: float) -> float:
         return _validate_finite_amount(v)
 
+    @field_validator("target_amount", mode="before")
+    @classmethod
+    def reject_bool_target_amount(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
+    @field_validator("target_amount")
+    @classmethod
+    def validate_target_amount(cls, v: float | None) -> float | None:
+        return None if v is None else _validate_positive_amount(v)
+
+    @field_validator("target_date")
+    @classmethod
+    def validate_target_date(cls, v: date | None) -> date | None:
+        return None if v is None else _validate_calendar_date(v, "Target date")
+
 
 class WalletUpdate(BaseModel):
     name: str | None = None
@@ -175,6 +192,8 @@ class WalletUpdate(BaseModel):
     color: str | None = None
     currency: str | None = Field(default=None, max_length=8)
     initial_balance: float | None = None
+    target_amount: float | None = None
+    target_date: date | None = None
     is_archived: bool | None = None
     is_default: bool | None = None
 
@@ -218,6 +237,21 @@ class WalletUpdate(BaseModel):
             return None
         return _validate_finite_amount(v)
 
+    @field_validator("target_amount", mode="before")
+    @classmethod
+    def reject_bool_target_amount(cls, v: object) -> object:
+        return _reject_bool_input(v)
+
+    @field_validator("target_amount")
+    @classmethod
+    def validate_target_amount(cls, v: float | None) -> float | None:
+        return None if v is None else _validate_positive_amount(v)
+
+    @field_validator("target_date")
+    @classmethod
+    def validate_target_date(cls, v: date | None) -> date | None:
+        return None if v is None else _validate_calendar_date(v, "Target date")
+
 
 class WalletOrderUpdate(BaseModel):
     wallet_ids: list[str]
@@ -232,6 +266,8 @@ class WalletOut(BaseModel):
     currency: str
     initial_balance: float
     balance: float
+    target_amount: float | None = None
+    target_date: date | None = None
     sort_order: int
     is_default: bool
     is_archived: bool
@@ -446,6 +482,7 @@ class TransactionListResponse(BaseModel):
 
 class BudgetUpsert(BaseModel):
     category: str = Field(..., max_length=64)
+    wallet_id: str | None = None
     monthly_limit: float
     currency: str = Field(default="IDR", max_length=8)
 
@@ -476,6 +513,7 @@ class BudgetOut(BaseModel):
     id: str
     user_id: str
     category: str
+    wallet_id: str | None = None
     monthly_limit: float
     currency: str
     created_at: datetime
@@ -485,6 +523,8 @@ class BudgetOut(BaseModel):
 class BudgetStatusOut(BaseModel):
     id: str
     category: str
+    wallet_id: str | None = None
+    wallet_name: str | None = None
     monthly_limit: float
     currency: str
     spent: float

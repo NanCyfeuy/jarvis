@@ -642,6 +642,8 @@ class ApprovalActionCard extends StatelessWidget {
               formatFinanceNumber(payload['amount'], currency),
               tabular: true,
             ),
+          if (payload['wallet_name'] case final String wallet)
+            buildRow(tr('Wallet', 'Dompet'), wallet),
           if (payload['monthly_limit'] != null)
             buildRow(
               tr('Monthly Limit', 'Batas per bulan'),

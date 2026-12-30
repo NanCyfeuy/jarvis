@@ -4,12 +4,13 @@ from datetime import UTC, datetime, tzinfo
 from decimal import Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import utcnow
 from app.models.finance import (
+    FinanceBudget,
     FinanceRecurringTransaction,
     FinanceTransaction,
     FinanceTransfer,
@@ -72,6 +73,8 @@ def to_wallet_out(row: FinanceWallet, balance: Decimal) -> WalletOut:
         currency=row.currency,
         initial_balance=float(_to_decimal(row.initial_balance)),
         balance=float(_to_decimal(balance)),
+        target_amount=None if row.target_amount is None else float(row.target_amount),
+        target_date=row.target_date,
         sort_order=row.sort_order,
         is_default=row.is_default,
         is_archived=row.is_archived,
@@ -420,6 +423,8 @@ async def create_wallet(
         color=req.color,
         currency=req.currency,
         initial_balance=initial_dec,
+        target_amount=None if req.target_amount is None else _to_decimal(req.target_amount),
+        target_date=req.target_date,
         sort_order=sort_order,
         is_default=False,
         is_archived=False,
@@ -556,6 +561,11 @@ async def update_wallet(
                 },
             )
         wallet.currency = req.currency
+        await db.execute(
+            update(FinanceBudget)
+            .where(FinanceBudget.wallet_id == wallet.id)
+            .values(currency=req.currency)
+        )
 
     if "name" in fields_set and req.name is not None:
         wallet.name = req.name
@@ -568,6 +578,12 @@ async def update_wallet(
         wallet.color = req.color
     if "initial_balance" in fields_set and req.initial_balance is not None:
         wallet.initial_balance = _to_decimal(req.initial_balance)
+    if "target_amount" in fields_set:
+        wallet.target_amount = (
+            None if req.target_amount is None else _to_decimal(req.target_amount)
+        )
+    if "target_date" in fields_set:
+        wallet.target_date = req.target_date
     if "is_archived" in fields_set and req.is_archived is not None:
         wallet.is_archived = req.is_archived
 
@@ -972,7 +988,7 @@ async def resolve_wallet_by_ref(
     return None, available
 
 
-async def _get_owned_wallet(
+async def get_owned_wallet(
     db: AsyncSession,
     user_id: str,
     wallet_id: str,
@@ -1005,8 +1021,8 @@ async def create_transfer(
     record_audit: bool = True,
     commit: bool = True,
 ) -> TransferOut:
-    from_wallet = await _get_owned_wallet(db, user_id, req.from_wallet_id)
-    to_wallet = await _get_owned_wallet(db, user_id, req.to_wallet_id)
+    from_wallet = await get_owned_wallet(db, user_id, req.from_wallet_id)
+    to_wallet = await get_owned_wallet(db, user_id, req.to_wallet_id)
 
     if from_wallet.id == to_wallet.id:
         raise HTTPException(
@@ -1168,8 +1184,8 @@ async def update_transfer(
         else transfer.to_wallet_id
     )
 
-    from_wallet = await _get_owned_wallet(db, user_id, new_from_id)
-    to_wallet = await _get_owned_wallet(db, user_id, new_to_id)
+    from_wallet = await get_owned_wallet(db, user_id, new_from_id)
+    to_wallet = await get_owned_wallet(db, user_id, new_to_id)
 
     if from_wallet.id == to_wallet.id:
         raise HTTPException(

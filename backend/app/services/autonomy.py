@@ -51,6 +51,7 @@ from app.services.finance import (
     delete_budget,
     delete_savings_goal,
     delete_transaction,
+    same_budget,
     to_budget_out,
     to_goal_out,
     to_transaction_out,
@@ -525,8 +526,7 @@ async def _execute_action_inner(
         existing_budget = (
             await db.execute(
                 select(FinanceBudget).where(
-                    FinanceBudget.user_id == user_id,
-                    FinanceBudget.category == req.category,
+                    *same_budget(user_id, req.category, req.wallet_id)
                 )
             )
         ).scalar_one_or_none()

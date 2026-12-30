@@ -23,6 +23,8 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
   late final TextEditingController _name;
   late final TextEditingController _balance;
   late final TextEditingController _currency;
+  late final TextEditingController _target;
+  DateTime? _targetDate;
   late String _type;
   late String _icon;
   late String _color;
@@ -41,6 +43,11 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
     _currency = TextEditingController(
       text: defaults.isEmpty ? 'IDR' : defaults.first.currency,
     );
+    final target = wallet?.targetAmount;
+    _target = TextEditingController(
+      text: target == null ? '' : _plainNumber(target),
+    );
+    _targetDate = wallet?.targetDate;
     _type = wallet?.walletType ?? 'cash';
     _icon = wallet?.icon ?? 'wallet';
     _color = wallet?.color ?? walletColors.first;
@@ -55,8 +62,13 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
     _name.dispose();
     _balance.dispose();
     _currency.dispose();
+    _target.dispose();
     super.dispose();
   }
+
+  /// Also for another kind of wallet that got a target before.
+  bool get _hasTarget =>
+      _type == 'savings' || widget.wallet?.targetAmount != null;
 
   Future<void> _save() async {
     if (_saving) {
@@ -67,6 +79,11 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
     final balanceText = _balance.text.trim();
     final balance = balanceText.isEmpty ? 0.0 : parseAmount(balanceText);
     final currency = _currency.text.trim().toUpperCase();
+    final targetText = _hasTarget ? _target.text.trim() : '';
+    final target = targetText.isEmpty ? null : parseAmount(targetText);
+    final targetDate = target == null || _targetDate == null
+        ? null
+        : DateUtils.dateOnly(_targetDate!).toIso8601String().substring(0, 10);
     String? invalid;
     if (name.isEmpty) {
       invalid = tr('Enter a wallet name.', 'Isi nama dompet.');
@@ -75,6 +92,11 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
           tr('Enter a valid starting balance, for example 150000 or -500.50.', 'Isi saldo awal yang benar, misalnya 150.000.');
     } else if (wallet == null && !RegExp(r'^[A-Z]{3}$').hasMatch(currency)) {
       invalid = tr('Enter a 3-letter currency code, for example IDR.', 'Isi kode mata uang 3 huruf, misalnya IDR.');
+    } else if (targetText.isNotEmpty && (target == null || target <= 0)) {
+      invalid = tr(
+        'Enter a target above zero, for example 5000000, or leave it empty.',
+        'Isi target lebih dari nol, misalnya 5.000.000, atau kosongkan.',
+      );
     }
     if (invalid != null) {
       setState(() => _error = invalid);
@@ -95,6 +117,8 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
         color: _color,
         currency: currency,
         initialBalance: balance!,
+        targetAmount: target,
+        targetDate: targetDate,
       );
     } else {
       final changes = <String, dynamic>{
@@ -103,6 +127,10 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
         if (_icon != wallet.icon) 'icon': _icon,
         if (_color != wallet.color) 'color': _color,
         if (balance != wallet.initialBalance) 'initial_balance': balance,
+        if (target != wallet.targetAmount) 'target_amount': target,
+        if (targetDate !=
+            wallet.targetDate?.toIso8601String().substring(0, 10))
+          'target_date': targetDate,
       };
       error = changes.isEmpty
           ? null
@@ -164,6 +192,28 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
             hintText: '0',
           ),
         ),
+        if (_hasTarget) ...[
+          const SizedBox(height: JarvisSpacing.sectionGap),
+          TextField(
+            key: const Key('wallet_form_target'),
+            controller: _target,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: tr('Target (optional)', 'Target (boleh kosong)'),
+              hintText: '5000000',
+            ),
+          ),
+          FieldLabel(
+            tr('Target date (optional)', 'Tanggal target (boleh kosong)'),
+          ),
+          TargetDateField(
+            keyName: 'wallet_form_target_date',
+            date: _targetDate,
+            onChanged: _saving
+                ? null
+                : (date) => setState(() => _targetDate = date),
+          ),
+        ],
         FieldLabel(tr('Icon', 'Ikon')),
         Wrap(
           spacing: JarvisSpacing.buttonGap,

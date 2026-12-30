@@ -134,6 +134,58 @@ class _TotalsCard extends StatelessWidget {
   }
 }
 
+/// How far the balance is on its way to [target].
+class _TargetProgress extends StatelessWidget {
+  const _TargetProgress({required this.wallet, required this.target});
+
+  final WalletItem wallet;
+  final double target;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final part = (wallet.balance / target).clamp(0.0, 1.0);
+    final isReached = part >= 1;
+    final amount = formatMoney(target, wallet.currency);
+    // Never 100% before the target is reached.
+    final percent = '${(part * 100).floor()}%';
+    final date = wallet.targetDate;
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: tokens.textSecondary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Column(
+      key: Key('wallet_target_${wallet.id}'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(JarvisRadii.pill),
+          child: LinearProgressIndicator(
+            value: part,
+            minHeight: 6,
+            backgroundColor: tokens.borderSubtle,
+            color: isReached ? tokens.semanticSuccess : tokens.brandAccent,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          isReached
+              ? tr('Target $amount reached', 'Target $amount tercapai')
+              : tr('$percent of $amount', '$percent dari $amount'),
+          style: style,
+        ),
+        if (date != null && !isReached)
+          Text(
+            tr('by ', 'sampai ') +
+                MaterialLocalizations.of(context).formatShortDate(date),
+            style: style,
+          ),
+      ],
+    );
+  }
+}
+
 class _WalletCard extends StatelessWidget {
   const _WalletCard({required this.wallet, required this.onTap});
 
@@ -181,6 +233,8 @@ class _WalletCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (wallet.targetAmount case final target?)
+                _TargetProgress(wallet: wallet, target: target),
               if (wallet.isDefault) ...[
                 const SizedBox(height: 6),
                 Container(

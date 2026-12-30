@@ -418,7 +418,9 @@ class ActionProposalItem {
 
     final category = payload['category']?.toString().trim();
     if (category != null && category.isNotEmpty && actionType == 'set_budget') {
-      return tr('Set budget "$category"', 'Atur anggaran "$category"');
+      final wallet = payload['wallet_name'];
+      final name = wallet == null ? category : '$category · $wallet';
+      return tr('Set budget "$name"', 'Atur anggaran "$name"');
     }
 
     return actionType.replaceAll('_', ' ');
@@ -1322,6 +1324,8 @@ class FinanceBudgetStatusItem {
   const FinanceBudgetStatusItem({
     required this.id,
     required this.category,
+    this.walletId,
+    this.walletName,
     required this.monthlyLimit,
     required this.currency,
     required this.spent,
@@ -1334,6 +1338,8 @@ class FinanceBudgetStatusItem {
     return FinanceBudgetStatusItem(
       id: (json['id'] ?? '').toString(),
       category: (json['category'] ?? '').toString(),
+      walletId: json['wallet_id']?.toString(),
+      walletName: json['wallet_name']?.toString(),
       monthlyLimit: _asDouble(json['monthly_limit']),
       currency: (json['currency'] ?? 'IDR').toString(),
       spent: _asDouble(json['spent']),
@@ -1345,12 +1351,22 @@ class FinanceBudgetStatusItem {
 
   final String id;
   final String category;
+
+  /// The only wallet that counts, or null for all wallets.
+  final String? walletId;
+  final String? walletName;
   final double monthlyLimit;
   final String currency;
   final double spent;
   final double remaining;
   final double percentUsed;
   final bool isOverBudget;
+
+  /// Tells this budget from the others in a list.
+  String get rowKey => walletId == null ? category : '${category}_$walletId';
+
+  /// [name] of the category, with the wallet when only one counts.
+  String label(String name) => walletId == null ? name : '$name · $walletName';
 }
 
 class FinanceGoalItem {

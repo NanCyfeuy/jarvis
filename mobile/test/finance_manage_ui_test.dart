@@ -302,11 +302,16 @@ class _ManageFakeServer {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final category = body['category'] as String;
       final limit = (body['monthly_limit'] as num).toDouble();
-      final idx = budgets.indexWhere((b) => b['category'] == category);
+      final walletId = body['wallet_id'];
+      final idx = budgets.indexWhere(
+        (b) => b['category'] == category && b['wallet_id'] == walletId,
+      );
       final spent = idx >= 0 ? (budgets[idx]['spent'] as num).toDouble() : 0.0;
       final item = {
         'id': idx >= 0 ? budgets[idx]['id'] : 'b-${++_seq}',
         'category': category,
+        'wallet_id': walletId,
+        'wallet_name': walletId == null ? null : 'BCA',
         'monthly_limit': limit,
         'currency': body['currency'] ?? 'IDR',
         'spent': spent,
@@ -718,7 +723,33 @@ void main() {
       expect(putBody['currency'], 'IDR');
       expect(find.text('Transport'), findsOneWidget);
 
+      // The same category for one wallet stands next to the one for all.
+      Future<void> tap(String key) async {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('budgets_add_btn');
+      await tap('budget_form_category_food');
+      await tap('budget_form_wallet_w-bca');
+      await tester.enterText(find.byKey(const Key('budget_form_limit')), '90000');
+      await tap('budget_form_save');
+      expect(find.byKey(const Key('budget_row_food')), findsOneWidget);
+      expect(find.text('Food · BCA'), findsOneWidget);
+
+      // Another wallet for a budget moves it instead of making a second one.
+      final moved = server.budgets.last['id'];
+      await tap('budget_menu_$moved');
+      await tap('budget_edit_$moved');
+      await tap('budget_form_category_bills');
+      await tap('budget_form_save');
+      expect(find.text('Food · BCA'), findsNothing);
+      expect(find.text('Bills · BCA'), findsOneWidget);
+
       // Delete budget with confirmation.
+      await tester.ensureVisible(find.byKey(const Key('budget_menu_b-food')));
       await tester.tap(find.byKey(const Key('budget_menu_b-food')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('budget_delete_b-food')));
