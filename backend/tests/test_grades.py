@@ -1,11 +1,12 @@
 from pathlib import Path
 from typing import Any
 
+import pytest
 from httpx import AsyncClient, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import build_engine, build_session_factory
-from app.schemas.grade import DEFAULT_LIMITS, Component
+from app.schemas.grade import DEFAULT_SCALE, Component
 from app.services.autonomy import approve_action_proposal
 from app.services.grade import simulate
 from app.services.tools import dispatch_tool_call
@@ -50,7 +51,6 @@ async def test_averages_are_weighted_by_credits(tmp_path: Path) -> None:
         headers, _ = await _setup_owner(client)
         empty = await _read(client, headers)
         assert (empty["average"], empty["credits"], empty["terms"]) == (None, 0, [])
-        assert empty["limits"] == DEFAULT_LIMITS
 
         fifth = await _semester(client, headers, "Semester 5", "2026-08-01")
         for course, credits, letter in (
@@ -135,6 +135,57 @@ async def test_a_grade_is_changed_and_deleted(tmp_path: Path) -> None:
         assert (await client.delete(url, headers=headers)).status_code == 404
 
 
+async def test_a_repeated_course_counts_once_with_its_best_letter(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "grades.db"):
+        headers, _ = await _setup_owner(client)
+        third = await _semester(client, headers, "Semester 3", "2025-08-01")
+        fifth = await _semester(client, headers, "Semester 5", "2026-08-01")
+        await _grade(client, headers, "Statistics", 3, "D", semester_id=third)
+        await _grade(client, headers, "Databases", 3, "B", semester_id=third)
+        await _grade(client, headers, "Ethics", 3, "A", semester_id=third)
+        assert (await _read(client, headers))["has_repeated_courses"] is False
+
+        await _grade(client, headers, "STATISTICS", 4, "B", semester_id=fifth)
+        # A worse letter does not take the place of the better one.
+        await _grade(client, headers, "ethics", 3, "C", semester_id=fifth)
+        grades = await _read(client, headers)
+        assert grades["has_repeated_courses"] is True
+        # (4 * 3 + 3 * 3 + 3 * 4) / 10
+        assert (grades["average"], grades["credits"]) == (3.3, 10)
+        # Each semester keeps its own average.
+        assert [(term["average"], term["credits"]) for term in grades["terms"]] == [
+            (2.57, 7),
+            (2.67, 9),
+        ]
+
+
+async def test_a_course_taken_again_does_not_add_its_credits_twice(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "grades.db"):
+        headers, _ = await _setup_owner(client)
+        fifth = await _semester(client, headers, "Semester 5", "2026-08-01")
+        sixth = await _semester(client, headers, "Semester 6", "2027-02-01")
+        await _grade(client, headers, "Databases", 3, "A")
+        await _grade(client, headers, "Statistics", 3, "D")
+        await _grade(client, headers, "statistics", 3, semester_id=fifth)
+        grades = await _read(client, headers)
+        assert (grades["average"], grades["credits"], grades["open_credits"]) == (2.5, 6, 3)
+        assert grades["has_repeated_courses"] is True
+        # Six credits in all: 3.5 * 6 - 12 = 9 points in the 3 that are taken again.
+        target = await _target(client, headers, average=3.5)
+        assert (target["credits"], target["state"], target["needed"]) == (3, "possible", 3.0)
+        assert (await _target(client, headers, average=4))["needed"] == 4.0
+        # The old letter stays if the new one is worse.
+        safe = await _target(client, headers, average=2.5)
+        assert (safe["state"], safe["needed"]) == ("safe", 0)
+        # A number of credits that the user entered is taken as it is.
+        asked = await _target(client, headers, average=3, credits=3)
+        assert (asked["credits"], asked["needed"]) == (3, 4.0)
+
+        # Open in two semesters, it is still one course.
+        await _grade(client, headers, "Statistics", 3, semester_id=sixth)
+        assert (await _read(client, headers))["open_credits"] == 3
+
+
 async def test_earlier_semesters_belong_to_one_user_and_exist_once(tmp_path: Path) -> None:
     async for client, _ in _make_client(tmp_path / "grades.db", allow_signup=True):
         headers, _ = await _setup_owner(client)
@@ -201,7 +252,7 @@ def _needed(*scores: tuple[float, float | None]) -> dict[str, tuple[str, float]]
     components = [Component(name="x", weight=weight, score=score) for weight, score in scores]
     return {
         item.letter: (item.state, item.score)
-        for item in simulate(components, DEFAULT_LIMITS)["needed"]
+        for item in simulate(components, DEFAULT_SCALE)["needed"]
     }
 
 
@@ -209,7 +260,8 @@ def test_the_simulation_tells_the_score_for_each_letter() -> None:
     needed = _needed((20, 85), (35, 78), (45, None))
     # 40.7 / 45 is 90.44: with 90.4 the A would be missed.
     assert needed["A"] == ("possible", 90.5)
-    assert needed["B+"] == ("possible", 79.4)
+    assert needed["A-"] == ("possible", 79.4)
+    assert needed["B+"] == ("possible", 68.3)
     assert needed["B"] == ("possible", 57.2)
     # Two open parts need this on average.
     assert _needed((40, 80), (30, None), (30, None))["B"] == ("possible", 63.4)
@@ -223,10 +275,10 @@ def test_the_simulation_tells_the_score_for_each_letter() -> None:
 def test_a_simulation_without_open_parts_is_the_result() -> None:
     result = simulate(
         [Component(name="a", weight=50, score=90), Component(name="b", weight=50, score=79.99)],
-        DEFAULT_LIMITS,
+        DEFAULT_SCALE,
     )
-    assert (result["final_score"], result["final_letter"], result["needed"]) == (85.0, "B+", [])
-    assert simulate([], DEFAULT_LIMITS)["final_letter"] is None
+    assert (result["final_score"], result["final_letter"], result["needed"]) == (85.0, "A-", [])
+    assert simulate([], DEFAULT_SCALE)["final_letter"] is None
 
 
 async def _store(
@@ -236,7 +288,7 @@ async def _store(
     return await client.patch(url, json={"components": components}, headers=headers)
 
 
-async def test_weights_and_limits_are_checked(tmp_path: Path) -> None:
+async def test_weights_are_checked(tmp_path: Path) -> None:
     async for client, _ in _make_client(tmp_path / "grades.db"):
         headers, _ = await _setup_owner(client)
         grade = await _grade(client, headers, "Statistics", 3)
@@ -251,16 +303,166 @@ async def test_weights_and_limits_are_checked(tmp_path: Path) -> None:
         assert thirds.json()["known_average"] == 75.0
         assert (await _store(client, headers, url)).json()["needed"] == []
 
-        limits = {"A": 80, "B+": 75, "B": 65, "C+": 60, "C": 50, "D": 35}
-        await _store(client, headers, url, (50, 80), (50, None))
-        changed = await client.put(f"{URL}/limits", json={"limits": limits}, headers=headers)
-        assert list(changed.json()["limits"].items()) == list(limits.items())
-        assert changed.json()["terms"][0]["grades"][0]["needed"][0]["score"] == 80.0
-        for wrong in ({**limits, "A": 75}, {**limits, "D": 0}, {"A": 80}, {**limits, "E": 1}):
-            resp = await client.put(f"{URL}/limits", json={"limits": wrong}, headers=headers)
-            assert resp.status_code == 422
-        reset = await client.put(f"{URL}/limits", json={"limits": None}, headers=headers)
-        assert reset.json()["limits"] == DEFAULT_LIMITS
+
+# Other universities have other letters.
+OTHER_SCALE = [
+    ("A", 4, 80),
+    ("AB", 3.5, 75),
+    ("B", 3, 65),
+    ("C+", 2.5, 60),
+    ("C", 2, 50),
+    ("D", 1, 35),
+    ("E", 0, 0),
+]
+
+
+async def _put_scale(
+    client: AsyncClient, headers: dict[str, str], scale: list[tuple[str, float, float]] | None
+) -> Response:
+    letters = scale and [
+        {"letter": letter, "points": points, "min_score": min_score}
+        for letter, points, min_score in scale
+    ]
+    return await client.put(f"{URL}/scale", json={"scale": letters}, headers=headers)
+
+
+def _letters(grades: dict) -> list[tuple[str, float, float]]:
+    return [(item["letter"], item["points"], item["min_score"]) for item in grades["scale"]]
+
+
+async def test_the_usual_scale_has_eight_letters(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "grades.db"):
+        headers, _ = await _setup_owner(client)
+        assert _letters(await _read(client, headers)) == [
+            ("A", 4, 85),
+            ("A-", 3.75, 80),
+            ("B+", 3.5, 75),
+            ("B", 3, 70),
+            ("B-", 2.75, 65),
+            ("C", 2, 50),
+            ("D", 1, 40),
+            ("E", 0, 0),
+        ]
+        # Lower case and the long minus of a phone keyboard are understood.
+        grade = await _grade(client, headers, "Statistics", 3, " a\N{EN DASH} ")
+        assert (grade["letter"], grade["points"]) == ("A-", 3.75)
+        await _grade(client, headers, "Ethics", 1, "B-")
+        assert (await _read(client, headers))["average"] == 3.5
+        for letter in ("C+", "AB"):
+            body = {"course": "Databases", "credits": 3, "letter": letter}
+            refused = await client.post(URL, json=body, headers=headers)
+            assert refused.status_code == 400
+            assert refused.json()["error"]["code"] == "GRADE_LETTER_UNKNOWN"
+        for field in ("letter", "target_letter"):
+            refused = await client.patch(
+                f"{URL}/{grade['id']}", json={field: "C+"}, headers=headers
+            )
+            assert refused.status_code == 400
+
+
+async def test_everything_follows_another_scale(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "grades.db", allow_signup=True):
+        headers, _ = await _setup_owner(client)
+        other, _ = await _register_user(client, "two@example.com", "two")
+        stored = await _put_scale(client, headers, OTHER_SCALE)
+        assert stored.status_code == 200, stored.text
+        assert _letters(stored.json()) == OTHER_SCALE
+        assert len((await _read(client, other))["scale"]) == 8
+
+        await _grade(client, headers, "Databases", 3, "ab")
+        ethics = await _grade(client, headers, "Ethics", 1, "C+")
+        assert (await _read(client, headers))["average"] == 3.25
+        open_one = await _grade(client, headers, "Statistics", 4)
+        parts = await _store(client, headers, f"{URL}/{open_one['id']}", (50, 80), (50, None))
+        assert [(item["letter"], item["score"]) for item in parts.json()["needed"]] == [
+            ("A", 80.0),
+            ("AB", 70.0),
+            ("B", 50.0),
+            ("C+", 40.0),
+            ("C", 20.0),
+            ("D", -10.0),
+        ]
+        done = await _store(client, headers, f"{URL}/{open_one['id']}", (50, 80), (50, 71))
+        assert done.json()["final_letter"] == "AB"
+
+        # The best that can be reached is what the first letter is worth.
+        assert (await _target(client, headers, average=3.6))["state"] == "possible"
+        lower = [("A", 3.8, 80), *OTHER_SCALE[1:]]
+        assert (await _put_scale(client, headers, lower)).status_code == 200
+        assert (await _target(client, headers, average=3.6))["state"] == "unreachable"
+
+        # A letter that a course has stays in the scale.
+        for scale in ([item for item in OTHER_SCALE if item[0] != "AB"], None):
+            kept = await _put_scale(client, headers, scale)
+            assert kept.status_code == 409
+            assert kept.json()["error"]["code"] == "GRADE_LETTER_IN_USE"
+            assert "Databases" in kept.json()["error"]["message"]
+        assert _letters(await _read(client, headers)) == lower
+        # One that is only wished for goes away with the wish.
+        databases = (await _read(client, headers))["terms"][0]["grades"][0]
+        for grade, fields in ((databases, {"letter": "A"}), (ethics, {"letter": "B"})):
+            url = f"{URL}/{grade['id']}"
+            assert (await client.patch(url, json=fields, headers=headers)).status_code == 200
+        await client.patch(f"{URL}/{open_one['id']}", json={"target_letter": "C+"}, headers=headers)
+        reset = await _put_scale(client, headers, None)
+        assert reset.status_code == 200, reset.text
+        assert [item["letter"] for item in reset.json()["scale"]] == [
+            item.letter for item in DEFAULT_SCALE
+        ]
+        assert [g["target_letter"] for g in reset.json()["terms"][0]["grades"]] == [None] * 3
+
+
+@pytest.mark.parametrize(
+    ("scale", "words"),
+    [
+        ([("A", 4.1, 80), ("E", 0, 0)], "A needs points from 0 to 4"),
+        ([("A", 4, 80), ("E", -1, 0)], "E needs points from 0 to 4"),
+        ([("A", 4, 101), ("E", 0, 0)], "A needs a lowest score from 0 to 100"),
+        ([("A", 4, 80), ("B", 4, 70), ("E", 0, 0)], "B needs fewer points than A"),
+        ([("A", 4, 80), ("B", 3, 80), ("E", 0, 0)], "B needs a lower score than A"),
+        ([("A", 4, 80), ("a", 3, 70), ("E", 0, 0)], "A is in the scale twice"),
+        ([("A", 4, 80), ("D", 1, 40)], "The lowest score of D must be 0"),
+        ([("A", 4, 0)], "at least two letters"),
+        ([], "at least two letters"),
+    ],
+)
+async def test_a_wrong_scale_is_refused(
+    tmp_path: Path, scale: list[tuple[str, float, float]], words: str
+) -> None:
+    async for client, _ in _make_client(tmp_path / "grades.db"):
+        headers, _ = await _setup_owner(client)
+        refused = await _put_scale(client, headers, scale)
+        assert refused.status_code == 422
+        assert refused.json()["error"]["code"] == "GRADE_SCALE_INVALID"
+        assert words in refused.json()["error"]["message"]
+        assert len((await _read(client, headers))["scale"]) == 8
+
+
+async def test_the_assistant_follows_the_scale(tmp_path: Path) -> None:
+    async for client, settings in _make_client(tmp_path / "grades.db"):
+        headers, user = await _setup_owner(client)
+        await _grade(client, headers, "Ethics", 2, "B")
+        engine = build_engine(settings)
+        try:
+            async with build_session_factory(engine)() as db:
+                # Refused at once, not after the approval.
+                unknown = await _ask(db, user, course="Ethics", letter="AB")
+                assert unknown.state == "failed" and unknown.proposal is None
+                assert "A-, B+, B, B-" in str(unknown.output) + unknown.summary
+                await db.rollback()
+
+                await _put_scale(client, headers, OTHER_SCALE)
+                asked = await _ask(db, user, course="Ethics", letter="ab")
+                await approve_action_proposal(db, user, asked.proposal.id, settings=settings)
+                assert (await _read(client, headers))["average"] == 3.5
+                # What was before is gone from the scale by now.
+                without = [item for item in OTHER_SCALE if item[0] != "B"]
+                assert (await _put_scale(client, headers, without)).status_code == 200
+                undo = f"/api/v1/actions/{asked.proposal.id}/undo"
+                assert (await client.post(undo, headers=headers)).status_code == 400
+                assert (await _read(client, headers))["average"] == 3.5
+        finally:
+            await engine.dispose()
 
 
 async def _ask(db: AsyncSession, user_id: str, **arguments: Any) -> Any:

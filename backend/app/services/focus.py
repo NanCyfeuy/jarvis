@@ -10,6 +10,7 @@ from app.models.focus import FocusSession, FocusSettings
 from app.models.productivity import Task
 from app.schemas.focus import (
     CourseTime,
+    DoneSession,
     FocusBucket,
     FocusKind,
     FocusLengths,
@@ -21,6 +22,7 @@ from app.schemas.focus import (
     FocusStep,
     FocusWork,
 )
+from app.services.audit import record_audit_log
 from app.services.reminder import get_user_zone
 
 ROUNDS = 4
@@ -260,6 +262,37 @@ async def remove_session(db: AsyncSession, user_id: str, session_id: str) -> Non
         await db.flush()
 
 
+async def delete_session(
+    db: AsyncSession, user_id: str, session_id: str, *, now: datetime | None = None
+) -> None:
+    """Deletes a session that is over, so that its time no longer counts."""
+    query = select(FocusSession).where(
+        FocusSession.id == session_id,
+        FocusSession.user_id == user_id,
+        FocusSession.kind == "focus",
+    )
+    session = (await db.execute(query)).scalar_one_or_none()
+    if session is None or _state(session, now or utcnow()) != "over":
+        raise _error(
+            "FOCUS_SESSION_NOT_FOUND",
+            "No finished session has this id",
+            status.HTTP_404_NOT_FOUND,
+        )
+    await record_audit_log(
+        db,
+        user_id,
+        actor="user",
+        action_type="delete_focus_session",
+        target_type="focus_session",
+        target_id=session.id,
+        status="success",
+        details={"minutes": session.minutes},
+        commit=False,
+    )
+    await db.delete(session)
+    await db.commit()
+
+
 async def set_lengths(db: AsyncSession, user_id: str, req: FocusLengths) -> None:
     """Counts from the next session on."""
     stored = await db.get(FocusSettings, user_id)
@@ -363,9 +396,11 @@ async def get_focus_stats(
         course.minutes += session.minutes
         done = work.setdefault(
             (day, session.title, key),
-            FocusWork(day=day, title=session.title, course=course.course, sessions=0, minutes=0),
+            FocusWork(day=day, title=session.title, course=course.course, sessions=[], minutes=0),
         )
-        done.sessions += 1
+        done.sessions.append(
+            DoneSession(id=session.id, started_at=session.started_at, minutes=session.minutes)
+        )
         done.minutes += session.minutes
     return FocusStats(
         period=period,

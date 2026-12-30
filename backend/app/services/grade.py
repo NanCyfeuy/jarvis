@@ -1,5 +1,7 @@
+from collections.abc import Iterable
 from datetime import datetime
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from itertools import pairwise
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -9,8 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.class_schedule import Semester
 from app.models.grade import CourseGrade, EarlierSemester, GradeSettings
 from app.schemas.grade import (
-    DEFAULT_LIMITS,
-    POINTS,
+    DEFAULT_SCALE,
     Component,
     EarlierSemesterFields,
     EarlierSemesterOut,
@@ -19,8 +20,9 @@ from app.schemas.grade import (
     GradesOut,
     GradeTarget,
     GradeUpdate,
-    LimitsIn,
     NeededScore,
+    ScaleIn,
+    ScaleLetter,
     SetGradePayload,
     TargetIn,
     Term,
@@ -29,7 +31,7 @@ from app.services.audit import record_audit_log
 from app.services.reminder import get_user_zone
 
 _CAN_BE_EMPTIED = {"semester_id", "letter", "target_letter"}
-_BEST = POINTS["A"]
+_MOST_POINTS = 4
 _CENT = Decimal("0.01")
 _TENTH = Decimal("0.1")
 
@@ -50,11 +52,7 @@ def _exact(value: float) -> Decimal:
     return Decimal(str(value))
 
 
-def _letter_for(score: Decimal, limits: dict[str, float]) -> str:
-    return next((letter for letter, limit in limits.items() if score >= _exact(limit)), "E")
-
-
-def simulate(components: list[Component], limits: dict[str, float]) -> dict[str, Any]:
+def simulate(components: list[Component], scale: list[ScaleLetter]) -> dict[str, Any]:
     """What the known components say about the whole score."""
     known = [item for item in components if item.score is not None]
     known_weight = sum((_exact(item.weight) for item in known), Decimal(0))
@@ -75,13 +73,16 @@ def simulate(components: list[Component], limits: dict[str, float]) -> dict[str,
     if open_weight == 0:
         score = reached / 100
         result["final_score"] = float(score.quantize(_CENT, ROUND_HALF_UP))
-        result["final_letter"] = _letter_for(score, limits)
+        result["final_letter"] = next(
+            item.letter for item in scale if score >= _exact(item.min_score)
+        )
         return result
-    for letter, limit in limits.items():
-        needed = (_exact(limit) * 100 - reached) / open_weight
+    # The last letter needs nothing.
+    for item in scale[:-1]:
+        needed = (_exact(item.min_score) * 100 - reached) / open_weight
         result["needed"].append(
             NeededScore(
-                letter=letter,  # type: ignore[arg-type]
+                letter=item.letter,
                 state="safe" if needed <= 0 else "unreachable" if needed > 100 else "possible",
                 score=float(needed.quantize(_TENTH, ROUND_CEILING)),
             )
@@ -89,7 +90,7 @@ def simulate(components: list[Component], limits: dict[str, float]) -> dict[str,
     return result
 
 
-def _grade_out(grade: CourseGrade, limits: dict[str, float]) -> GradeOut:
+def _grade_out(grade: CourseGrade, scale: list[ScaleLetter]) -> GradeOut:
     components = [Component.model_validate(item) for item in grade.components]
     return GradeOut.model_validate(
         {
@@ -98,29 +99,70 @@ def _grade_out(grade: CourseGrade, limits: dict[str, float]) -> GradeOut:
             "course": grade.course,
             "credits": grade.credits,
             "letter": grade.letter,
-            "points": float(POINTS[grade.letter]) if grade.letter else None,
+            "points": float(_worth(scale)[grade.letter]) if grade.letter else None,
             "target_letter": grade.target_letter,
             "components": components,
-            **simulate(components, limits),
+            **simulate(components, scale),
         }
     )
 
 
+def _worth(scale: list[ScaleLetter]) -> dict[str, Decimal]:
+    return {item.letter: _exact(item.points) for item in scale}
+
+
+def _by_course(grades: list[CourseGrade], worth: dict[str, Decimal]) -> dict[str, CourseGrade]:
+    """The one that counts of each course: the best letter, or else the most credits."""
+    chosen: dict[str, CourseGrade] = {}
+    for grade in sorted(
+        (item for item in grades if item.credits > 0),
+        key=lambda item: (worth[item.letter] if item.letter else 0, item.credits),
+    ):
+        chosen[grade.course.lower()] = grade
+    return chosen
+
+
+def _points(grades: Iterable[CourseGrade], worth: dict[str, Decimal]) -> Decimal:
+    return sum((worth[item.letter] * item.credits for item in grades if item.letter), Decimal(0))
+
+
+def _credits(grades: Iterable[CourseGrade]) -> int:
+    return sum(item.credits for item in grades)
+
+
 def _target_out(
-    settings: GradeSettings | None, points: Decimal, credits: int, open_credits: int
+    settings: GradeSettings | None,
+    worth: dict[str, Decimal],
+    points: Decimal,
+    credits: int,
+    done: dict[str, CourseGrade],
+    coming_courses: dict[str, CourseGrade],
 ) -> GradeTarget | None:
     if settings is None or settings.target_average is None:
         return None
     target = settings.target_average
     follows = settings.target_credits is None
-    coming = open_credits if settings.target_credits is None else settings.target_credits
+    # The new letter of a course that is taken again takes the place of the old one.
+    again = done.keys() & coming_courses.keys() if follows else set()
+    old = [done[name] for name in again]
+    new = [coming_courses[name] for name in again]
+    coming = (
+        _credits(coming_courses.values())
+        if settings.target_credits is None
+        else settings.target_credits
+    )
     needed: Decimal | None = None
     if coming == 0:
         is_reached = credits > 0 and points >= target * credits
         state = "reached" if is_reached else "no_credits"
     else:
-        needed = (target * (credits + coming) - points) / coming
-        state = "safe" if needed <= 0 else "unreachable" if needed > _BEST else "possible"
+        rest = credits - _credits(old)
+        needed = (target * (rest + coming) - (points - _points(old, worth))) / coming
+        # At worst the new courses add nothing, and the old letters stay.
+        if points >= target * (credits + coming - _credits(new)):
+            state, needed = "safe", min(needed, Decimal(0))
+        else:
+            state = "unreachable" if needed > max(worth.values()) else "possible"
     return GradeTarget(
         average=float(target),
         credits=coming,
@@ -137,15 +179,30 @@ async def _of_user[T: (CourseGrade, EarlierSemester, Semester)](
     return list((await db.execute(query)).scalars())
 
 
-def _limits(settings: GradeSettings | None) -> dict[str, float]:
-    # The keys of a stored JSON object can come back in another order.
-    stored = settings.limits if settings and settings.limits else DEFAULT_LIMITS
-    return {letter: stored[letter] for letter in DEFAULT_LIMITS}
+def _scale_of(settings: GradeSettings | None) -> list[ScaleLetter]:
+    if settings is None or settings.scale is None:
+        return DEFAULT_SCALE
+    return [ScaleLetter.model_validate(item) for item in settings.scale]
+
+
+async def _scale(db: AsyncSession, user_id: str) -> list[ScaleLetter]:
+    return _scale_of(await db.get(GradeSettings, user_id))
+
+
+async def check_letter(db: AsyncSession, user_id: str, letter: str | None) -> None:
+    letters = [item.letter for item in await _scale(db, user_id)]
+    if letter is not None and letter not in letters:
+        raise _error(
+            "GRADE_LETTER_UNKNOWN",
+            f"The scale has no letter {letter}. Its letters: {', '.join(letters)}",
+            status.HTTP_400_BAD_REQUEST,
+        )
 
 
 async def get_grades(db: AsyncSession, user_id: str) -> GradesOut:
     settings = await db.get(GradeSettings, user_id)
-    limits = _limits(settings)
+    scale = _scale_of(settings)
+    worth = _worth(scale)
     grades = await _of_user(db, CourseGrade, user_id)
     semesters = sorted(
         await _of_user(db, Semester, user_id), key=lambda item: item.start_day, reverse=True
@@ -154,16 +211,15 @@ async def get_grades(db: AsyncSession, user_id: str) -> GradesOut:
         await _of_user(db, EarlierSemester, user_id), key=lambda item: item.number, reverse=True
     )
 
+    done = _by_course([item for item in grades if item.letter], worth)
+    coming = _by_course([item for item in grades if item.letter is None], worth)
+    points, credits = _points(done.values(), worth), _credits(done.values())
     terms: list[Term] = []
-    points, credits = Decimal(0), 0
     for semester in [*semesters, None]:
         own = [item for item in grades if item.semester_id == (semester.id if semester else None)]
         if not own:
             continue
-        own_points = sum((POINTS[i.letter] * i.credits for i in own if i.letter), Decimal(0))
-        own_credits = sum(item.credits for item in own if item.letter)
-        points += own_points
-        credits += own_credits
+        own_credits = _credits(item for item in own if item.letter)
         terms.append(
             Term(
                 semester_id=semester.id if semester else None,
@@ -171,9 +227,9 @@ async def get_grades(db: AsyncSession, user_id: str) -> GradesOut:
                 name=semester.name if semester else None,
                 number=None,
                 start_day=semester.start_day if semester else None,
-                average=_average(own_points, own_credits),
+                average=_average(_points(own, worth), own_credits),
                 credits=own_credits,
-                grades=[_grade_out(item, limits) for item in own],
+                grades=[_grade_out(item, scale) for item in own],
             )
         )
     for item in earlier:
@@ -191,14 +247,14 @@ async def get_grades(db: AsyncSession, user_id: str) -> GradesOut:
                 grades=[],
             )
         )
-    open_credits = sum(item.credits for item in grades if item.letter is None)
     return GradesOut(
         average=_average(points, credits),
         credits=credits,
-        open_credits=open_credits,
+        open_credits=_credits(coming.values()),
+        has_repeated_courses=len(done | coming) < sum(item.credits > 0 for item in grades),
         terms=terms,
-        limits=limits,
-        target=_target_out(settings, points, credits, open_credits),
+        scale=scale,
+        target=_target_out(settings, worth, points, credits, done, coming),
     )
 
 
@@ -250,19 +306,23 @@ async def _check_course_is_new(
 async def create_grade(db: AsyncSession, user_id: str, req: GradeCreate) -> GradeOut:
     if req.semester_id is not None:
         await _check_semester(db, user_id, req.semester_id)
+    await check_letter(db, user_id, req.letter)
+    await check_letter(db, user_id, req.target_letter)
     await _check_course_is_new(db, user_id, req.semester_id, req.course)
     grade = CourseGrade(user_id=user_id, **req.model_dump())
     db.add(grade)
     await db.flush()
     await _audit(db, user_id, "create_grade", grade)
     await db.commit()
-    return _grade_out(grade, _limits(await db.get(GradeSettings, user_id)))
+    return _grade_out(grade, await _scale(db, user_id))
 
 
 async def update_grade(db: AsyncSession, user_id: str, grade_id: str, req: GradeUpdate) -> GradeOut:
     grade = await _find_grade(db, user_id, grade_id)
     if req.semester_id is not None:
         await _check_semester(db, user_id, req.semester_id)
+    await check_letter(db, user_id, req.letter)
+    await check_letter(db, user_id, req.target_letter)
     changes = {
         field: value
         for field, value in req.model_dump(exclude_unset=True).items()
@@ -280,7 +340,7 @@ async def update_grade(db: AsyncSession, user_id: str, grade_id: str, req: Grade
         setattr(grade, field, value)
     await _audit(db, user_id, "update_grade", grade)
     await db.commit()
-    return _grade_out(grade, _limits(await db.get(GradeSettings, user_id)))
+    return _grade_out(grade, await _scale(db, user_id))
 
 
 async def delete_grade(db: AsyncSession, user_id: str, grade_id: str) -> None:
@@ -297,6 +357,7 @@ async def set_grade(
 
     The caller commits.
     """
+    await check_letter(db, user_id, payload.letter)
     semester = await _semester_for(db, user_id, payload.semester)
     semester_id = semester.id if semester else None
     grade = await _same_course(db, user_id, semester_id, payload.course)
@@ -365,6 +426,8 @@ async def restore_grade(
     if before is None:
         await db.delete(grade)
     else:
+        # The scale may have changed since.
+        await check_letter(db, user_id, before["letter"])
         grade.letter = before["letter"]
         grade.credits = before["credits"]
     await db.flush()
@@ -425,8 +488,45 @@ async def _settings(db: AsyncSession, user_id: str) -> GradeSettings:
     return settings
 
 
-async def set_limits(db: AsyncSession, user_id: str, req: LimitsIn) -> None:
-    (await _settings(db, user_id)).limits = req.limits
+def _scale_problem(scale: list[ScaleLetter]) -> str | None:
+    letters = [item.letter for item in scale]
+    double = next((letter for letter in letters if letters.count(letter) > 1), None)
+    if double is not None:
+        return f"{double} is in the scale twice"
+    for item in scale:
+        if not 0 <= item.points <= _MOST_POINTS:
+            return f"{item.letter} needs points from 0 to {_MOST_POINTS}"
+        if not 0 <= item.min_score <= 100:
+            return f"{item.letter} needs a lowest score from 0 to 100"
+    for above, item in pairwise(scale):
+        if item.points >= above.points:
+            return f"{item.letter} needs fewer points than {above.letter}"
+        if item.min_score >= above.min_score:
+            return f"{item.letter} needs a lower score than {above.letter}"
+    if len(scale) < 2:
+        return "The scale needs at least two letters"
+    if scale[-1].min_score != 0:
+        return f"The lowest score of {letters[-1]} must be 0, so that every score has a letter"
+    return None
+
+
+async def set_scale(db: AsyncSession, user_id: str, req: ScaleIn) -> None:
+    problem = _scale_problem(req.scale) if req.scale is not None else None
+    if problem is not None:
+        raise _error("GRADE_SCALE_INVALID", problem, status.HTTP_422_UNPROCESSABLE_CONTENT)
+    letters = {item.letter for item in req.scale or DEFAULT_SCALE}
+    for grade in await _of_user(db, CourseGrade, user_id):
+        if grade.letter is not None and grade.letter not in letters:
+            raise _error(
+                "GRADE_LETTER_IN_USE",
+                f"{grade.course} has the letter {grade.letter}, which the scale would lose",
+                status.HTTP_409_CONFLICT,
+            )
+        if grade.target_letter not in letters:
+            grade.target_letter = None
+    (await _settings(db, user_id)).scale = (
+        None if req.scale is None else [item.model_dump() for item in req.scale]
+    )
     await db.commit()
 
 

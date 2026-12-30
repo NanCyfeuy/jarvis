@@ -5,35 +5,24 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-Letter = Literal["A", "B+", "B", "C+", "C", "D", "E"]
-
-POINTS: dict[str, Decimal] = {
-    "A": Decimal("4"),
-    "B+": Decimal("3.5"),
-    "B": Decimal("3"),
-    "C+": Decimal("2.5"),
-    "C": Decimal("2"),
-    "D": Decimal("1"),
-    "E": Decimal("0"),
-}
-DEFAULT_LIMITS: dict[str, float] = {"A": 85, "B+": 80, "B": 70, "C+": 65, "C": 55, "D": 40}
 MAX_COMPONENTS = 12
-
-
-def _check_limits(value: dict[str, float]) -> dict[str, float]:
-    if set(value) != set(DEFAULT_LIMITS):
-        raise ValueError(f"limits must have exactly the letters {', '.join(DEFAULT_LIMITS)}")
-    scores = [value[letter] for letter in DEFAULT_LIMITS]
-    if not all(0 < score <= 100 for score in scores):
-        raise ValueError("Each limit must be above 0 and at most 100")
-    if any(higher <= lower for higher, lower in zip(scores, scores[1:], strict=False)):
-        raise ValueError("Each limit must be lower than the one of the letter above it")
-    return dict(zip(DEFAULT_LIMITS, scores, strict=True))
 
 
 def _two_decimals(value: float) -> float:
     return round(value, 2)
 
+
+def _plain_minus(value: str) -> str:
+    return value.replace("\N{MINUS SIGN}", "-").replace("\N{EN DASH}", "-")
+
+
+# Which letters there are is up to the scale of the user.
+Letter = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^\S+$", max_length=3),
+    AfterValidator(_plain_minus),
+]
+TwoDecimals = Annotated[float, Field(allow_inf_nan=False), AfterValidator(_two_decimals)]
 
 Course = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -44,6 +33,30 @@ Weight = Annotated[
     float, Field(ge=0.01, le=100, allow_inf_nan=False), AfterValidator(_two_decimals)
 ]
 Average = Annotated[Decimal, Field(ge=0, le=4, decimal_places=2)]
+
+
+class ScaleLetter(BaseModel):
+    """A letter with what it is worth, and the lowest score that gives it."""
+
+    letter: Letter
+    points: TwoDecimals
+    min_score: TwoDecimals
+
+
+# The best letter first. Counts until the user stores another scale.
+DEFAULT_SCALE = [
+    ScaleLetter(letter=letter, points=points, min_score=min_score)
+    for letter, points, min_score in (
+        ("A", 4, 85),
+        ("A-", 3.75, 80),
+        ("B+", 3.5, 75),
+        ("B", 3, 70),
+        ("B-", 2.75, 65),
+        ("C", 2, 50),
+        ("D", 1, 40),
+        ("E", 0, 0),
+    )
+]
 
 
 class Component(BaseModel):
@@ -143,14 +156,17 @@ class GradeTarget(BaseModel):
 
 
 class GradesOut(BaseModel):
-    # Weighted by credits. Null while nothing counts.
+    # Weighted by credits. Null while nothing counts. Of a course in several semesters,
+    # the best letter counts, once.
     average: float | None
     credits: int
-    # Credits of the courses that have no letter yet.
+    # Credits of the courses that have no letter yet, also of those that are taken again.
     open_credits: int
+    has_repeated_courses: bool
     # The latest first.
     terms: list[Term]
-    limits: dict[str, float]
+    # The best letter first.
+    scale: list[ScaleLetter]
     target: GradeTarget | None
 
 
@@ -167,9 +183,9 @@ class EarlierSemesterOut(BaseModel):
     credits: int
 
 
-class LimitsIn(BaseModel):
-    # Null for the usual limits.
-    limits: Annotated[dict[str, float], AfterValidator(_check_limits)] | None
+class ScaleIn(BaseModel):
+    # The best letter first. Null for the usual scale.
+    scale: Annotated[list[ScaleLetter], Field(max_length=20)] | None
 
 
 class TargetIn(BaseModel):

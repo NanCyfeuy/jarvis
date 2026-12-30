@@ -279,9 +279,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_grades",
         "description": (
-            "List the user's grades by semester, with averages weighted by credits on a scale of "
-            "0 to 4, the average that is still needed for the target, and for courses with open "
-            "components the score that these need for each letter."
+            "List the user's grades by semester, the scale of letters with their points and lowest "
+            "scores, averages weighted by credits on a scale of 0 to 4, the average that is still "
+            "needed for the target, and for courses with open components the score that these "
+            "need for each letter."
         ),
         "parameters": {"type": "object", "properties": {}},
     },
@@ -292,7 +293,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "course": {"type": "string", "description": "Course name"},
-                "letter": {"type": "string", "enum": ["A", "B+", "B", "C+", "C", "D", "E"]},
+                "letter": {
+                    "type": "string",
+                    "description": "One of the letters in the scale of list_grades",
+                },
                 "credits": {
                     "type": "integer",
                     "description": "Credits (SKS); needed if list_grades does not have the course",

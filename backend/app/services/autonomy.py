@@ -71,7 +71,7 @@ from app.services.finance_wallets import (
 )
 from app.services.focus import remove_session, start_focus
 from app.services.gmail import execute_create_email_draft, execute_send_email
-from app.services.grade import restore_grade, set_grade
+from app.services.grade import check_letter, restore_grade, set_grade
 from app.services.habit import find_habit, set_habit_day, today_for
 from app.services.memory import _to_memory_out, create_memory, delete_memory
 from app.services.memory_retrieval import compute_local_embedding, find_similar_memory
@@ -1092,6 +1092,8 @@ async def propose_or_execute_action(
     clean_payload = _normalize_action_payload_times(action_type, clean_payload, user_tz)
     if action_type == "create_reminder":
         _validate_reminder_not_in_past(clean_payload.get("remind_at"))
+    if action_type == "set_grade":
+        await check_letter(db, user_id, SetGradePayload.model_validate(clean_payload).letter)
 
     if (require_approval or action_type in EXTERNAL_WRITE_ACTIONS) and level >= 4:
         level = 3

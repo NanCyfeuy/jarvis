@@ -8,7 +8,7 @@ from app.schemas.grade import (
     GradeOut,
     GradesOut,
     GradeUpdate,
-    LimitsIn,
+    ScaleIn,
     TargetIn,
 )
 from app.services import grade as service
@@ -26,9 +26,9 @@ async def post_grade(req: GradeCreate, current_user: CurrentUserDep, db: DbSessi
     return await service.create_grade(db, current_user.id, req)
 
 
-@router.put("/limits", response_model=GradesOut)
-async def put_limits(req: LimitsIn, current_user: CurrentUserDep, db: DbSessionDep) -> GradesOut:
-    await service.set_limits(db, current_user.id, req)
+@router.put("/scale", response_model=GradesOut)
+async def put_scale(req: ScaleIn, current_user: CurrentUserDep, db: DbSessionDep) -> GradesOut:
+    await service.set_scale(db, current_user.id, req)
     return await service.get_grades(db, current_user.id)
 
 

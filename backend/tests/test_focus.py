@@ -11,6 +11,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import build_engine, build_session_factory
+from app.models.base import utcnow
 from app.schemas.focus import FocusLengths, FocusStart
 from app.services import focus
 from app.services.tools import dispatch_tool_call
@@ -236,10 +237,10 @@ async def test_study_time_follows_the_local_day(tmp_path: Path) -> None:
             (22, 28, 110),
             (29, 31, 0),
         ]
-        assert [(str(w.day), w.sessions, w.minutes) for w in month.recent] == [
-            ("2026-12-28", 1, 60),
-            ("2026-12-28", 1, 25),
-            ("2026-12-27", 1, 25),
+        assert [(str(w.day), [s.minutes for s in w.sessions], w.minutes) for w in month.recent] == [
+            ("2026-12-28", [60], 60),
+            ("2026-12-28", [25], 25),
+            ("2026-12-27", [25], 25),
         ]
 
         none = await focus.get_focus_stats(db, user, "semester", now=now)
@@ -266,6 +267,73 @@ async def test_study_time_follows_the_local_day(tmp_path: Path) -> None:
             db, user, "semester", now=datetime(2027, 2, 20, tzinfo=UTC)
         )
         assert (between.semester, between.minutes) == ("Semester 5", 85)
+
+
+async def test_a_finished_session_can_be_deleted(tmp_path: Path) -> None:
+    async for client, settings in _make_client(tmp_path / "focus.db", allow_signup=True):
+        headers, user = await _setup_owner(client)
+        other, _ = await _register_user(client, "two@example.com", "two")
+        engine = build_engine(settings)
+        try:
+            async with build_session_factory(engine)() as db:
+                start = utcnow() - timedelta(minutes=100)
+                for minutes in (0, 30):
+                    await focus.start_focus(
+                        db,
+                        user,
+                        FocusStart(course="Ethics"),
+                        now=start + timedelta(minutes=minutes),
+                    )
+                await focus.start_focus(
+                    db, user, FocusStart(kind="break"), now=start + timedelta(minutes=55)
+                )
+                open_one = await focus.start_focus(db, user, FocusStart(course="Databases"))
+                stats = await focus.get_focus_stats(
+                    db, user, "week", now=start + timedelta(minutes=60)
+                )
+        finally:
+            await engine.dispose()
+        done = [session.id for work in stats.recent for session in work.sessions]
+        assert (len(done), stats.minutes) == (2, 50)
+
+        urls = [f"{URL}/sessions/{session_id}" for session_id in done]
+        assert (await client.delete(urls[0])).status_code == 401
+        for url, user_headers in (
+            (urls[0], other),
+            (f"{URL}/sessions/{open_one.id}", headers),
+            (f"{URL}/sessions/x", headers),
+        ):
+            refused = await client.delete(url, headers=user_headers)
+            assert refused.status_code == 404
+            assert refused.json()["error"]["code"] == "FOCUS_SESSION_NOT_FOUND"
+        # The open session goes on.
+        left = await client.delete(urls[0], headers=headers)
+        assert (left.status_code, left.json()["session"]["id"]) == (200, open_one.id)
+        assert (await client.delete(urls[0], headers=headers)).status_code == 404
+        assert (await client.delete(urls[1], headers=headers)).status_code == 200
+        week = (await client.get(f"{URL}/stats?period=month", headers=headers)).json()
+        assert (week["minutes"], week["courses"], week["recent"]) == (0, [], [])
+
+
+async def test_a_deleted_session_leaves_the_statistics_and_its_row(tmp_path: Path) -> None:
+    async with _owner(tmp_path / "focus.db") as (_, _, db, user):
+        for minutes, course in ((0, "Ethics"), (30, "Databases"), (60, "Ethics")):
+            await focus.start_focus(db, user, FocusStart(course=course), now=_later(minutes))
+        now = _later(90)
+        before = await focus.get_focus_stats(db, user, "week", now=now)
+        [latest, first] = before.recent[0].sessions
+        assert (latest.started_at, first.started_at) == (_later(60), NOON)
+        await focus.delete_session(db, user, latest.id, now=now)
+        after = await focus.get_focus_stats(db, user, "week", now=now)
+        assert after.minutes == sum(bucket.minutes for bucket in after.buckets) == 50
+        assert {item.course: item.minutes for item in after.courses} == {
+            "Ethics": 25,
+            "Databases": 25,
+        }
+        # The page goes on from the session before it.
+        present = await focus.get_focus(db, user, now=now)
+        assert present.session is not None and present.session.course == "Databases"
+        assert (present.next.kind, present.next.round) == ("break", 2)
 
 
 async def test_the_assistant_starts_a_session_and_takes_it_back(tmp_path: Path) -> None:

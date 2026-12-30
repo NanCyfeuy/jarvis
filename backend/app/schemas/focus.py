@@ -76,13 +76,20 @@ class CourseTime(BaseModel):
     minutes: int
 
 
+class DoneSession(BaseModel):
+    id: str
+    started_at: datetime
+    minutes: int
+
+
 class FocusWork(BaseModel):
     """What was worked on during a day."""
 
     day: date
     title: str | None
     course: str | None
-    sessions: int
+    # The latest first.
+    sessions: list[DoneSession]
     minutes: int
 
 

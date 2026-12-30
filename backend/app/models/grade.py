@@ -26,9 +26,9 @@ class CourseGrade(Base, TimestampMixin):
     )
     course: Mapped[str] = mapped_column(String(100), nullable=False)
     credits: Mapped[int] = mapped_column(Integer, nullable=False)
-    letter: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    letter: Mapped[str | None] = mapped_column(String(3), nullable=True)
     # The letter that the user wants to reach.
-    target_letter: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    target_letter: Mapped[str | None] = mapped_column(String(3), nullable=True)
     # Parts of the grade as {"name", "weight", "score"}. The score is null while it is unknown.
     components: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
 
@@ -53,15 +53,15 @@ class EarlierSemester(Base, TimestampMixin):
 
 
 class GradeSettings(Base, TimestampMixin):
-    """The limits of the letters and the average that the user wants to reach."""
+    """The scale of letters and the average that the user wants to reach."""
 
     __tablename__ = "grade_settings"
 
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
-    # Lowest score of each letter but E. Null for the usual limits.
-    limits: Mapped[dict[str, float] | None] = mapped_column(JSON, nullable=True)
+    # The best letter first, as {"letter", "points", "min_score"}. Null for the usual scale.
+    scale: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     target_average: Mapped[Decimal | None] = mapped_column(Numeric(3, 2), nullable=True)
     # In how many coming credits. Null means the courses that have no letter yet.
     target_credits: Mapped[int | None] = mapped_column(Integer, nullable=True)

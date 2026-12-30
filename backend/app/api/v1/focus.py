@@ -55,3 +55,11 @@ async def get_stats(
     current_user: CurrentUserDep, db: DbSessionDep, period: FocusPeriod = "week"
 ) -> FocusStats:
     return await service.get_focus_stats(db, current_user.id, period)
+
+
+@router.delete("/sessions/{session_id}", response_model=FocusOut)
+async def delete_session_by_id(
+    session_id: str, current_user: CurrentUserDep, db: DbSessionDep
+) -> FocusOut:
+    await service.delete_session(db, current_user.id, session_id)
+    return await service.get_focus(db, current_user.id)

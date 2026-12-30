@@ -77,8 +77,8 @@ def upgrade() -> None:
         ),
         sa.Column("course", sa.String(100), nullable=False),
         sa.Column("credits", sa.Integer(), nullable=False),
-        sa.Column("letter", sa.String(2), nullable=True),
-        sa.Column("target_letter", sa.String(2), nullable=True),
+        sa.Column("letter", sa.String(3), nullable=True),
+        sa.Column("target_letter", sa.String(3), nullable=True),
         sa.Column("components", sa.JSON(), nullable=False),
         *_timestamps(),
     )
@@ -98,7 +98,7 @@ def upgrade() -> None:
     op.create_table(
         "grade_settings",
         _user_id(primary_key=True),
-        sa.Column("limits", sa.JSON(), nullable=True),
+        sa.Column("scale", sa.JSON(), nullable=True),
         sa.Column("target_average", sa.Numeric(3, 2), nullable=True),
         sa.Column("target_credits", sa.Integer(), nullable=True),
         *_timestamps(),
