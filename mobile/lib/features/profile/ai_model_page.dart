@@ -295,8 +295,7 @@ List<Widget> _serviceList(
           'Anda buat.',
     ),
   ),
-  AppCard(
-    dividerIndent: 54,
+  AppCard(
     children: [
       for (final service in aiServices)
         AppRow(

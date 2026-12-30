@@ -87,7 +87,10 @@ class _GoalsScreenState extends State<GoalsScreen> {
             if (item is Map<String, dynamic>) FinanceGoalItem.fromJson(item),
         ];
       } else {
-        failure = tr('Unexpected response from the server', 'Jawaban server tidak bisa dibaca');
+        failure = tr(
+          'Unexpected response from the server',
+          'Jawaban server tidak bisa dibaca',
+        );
       }
     } on ApiException catch (e) {
       failure = e.message;
@@ -136,26 +139,16 @@ class _GoalsScreenState extends State<GoalsScreen> {
   }
 
   Future<void> _delete(FinanceGoalItem goal) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: dialogContext.jarvis.bgSurface,
-        title: Text(tr('Delete savings goal', 'Hapus target tabungan')),
-        content: Text(tr('Delete the savings goal "${goal.name}"?', 'Hapus target tabungan "${goal.name}"?')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(tr('Cancel', 'Batal')),
-          ),
-          FilledButton(
-            key: const Key('goal_delete_confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(tr('Delete', 'Hapus')),
-          ),
-        ],
+    final confirmed = await confirmDelete(
+      context,
+      title: tr('Delete savings goal', 'Hapus target tabungan'),
+      message: tr(
+        'Delete the savings goal "${goal.name}"?',
+        'Hapus target tabungan "${goal.name}"?',
       ),
+      confirmKey: const Key('goal_delete_confirm'),
     );
-    if (confirmed != true || !mounted) {
+    if (!confirmed || !mounted) {
       return;
     }
     await _run(() => _controller.deleteSavingsGoal(goal.id));
@@ -194,127 +187,148 @@ class _GoalsScreenState extends State<GoalsScreen> {
     final percent = goal.percentSaved;
     final remaining = goal.targetAmount - goal.currentAmount;
     final isCompleted = goal.status == 'completed';
-    final date = goal.targetDate;
-    final secondary = textTheme.bodySmall?.copyWith(
-      color: tokens.textSecondary,
+    final isPaused = goal.status == 'paused';
+    final date = goal.targetDate?.toLocal();
+    final day = date == null
+        ? null
+        : MaterialLocalizations.of(context).formatShortDate(date);
+    final small = textTheme.bodySmall?.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final badges = <Widget>[
-      if (isCompleted)
-        _StateBadge(
-          label: tr('Completed', 'Tercapai'),
-          icon: LucideIcons.circleCheck,
-          color: tokens.semanticSuccess,
-        ),
-      if (goal.status == 'paused')
-        _StateBadge(
-          label: tr('Paused', 'Dijeda'),
-          icon: LucideIcons.circlePause,
-          color: tokens.textSecondary,
-        ),
-      if (_isOverdue(goal))
-        _StateBadge(
-          label: tr('Overdue', 'Lewat tanggal'),
-          icon: LucideIcons.triangleAlert,
-          color: tokens.semanticWarning,
-        ),
-    ];
-
-    return Container(
+    final saved = formatMoney(goal.currentAmount, goal.currency);
+    final target = formatMoney(goal.targetAmount, goal.currency);
+    final left = formatMoney(remaining, goal.currency);
+    return Padding(
       key: Key('goal_row_${goal.id}'),
-      margin: const EdgeInsets.only(bottom: JarvisSpacing.sectionGap),
-      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: AppCard(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  goal.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyLarge,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        goal.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleSmall,
+                      ),
+                    ),
+                    PopupMenuButton<_GoalAction>(
+                      key: Key('goal_menu_${goal.id}'),
+                      tooltip: tr('Goal options', 'Pilihan target'),
+                      icon: const Icon(LucideIcons.ellipsisVertical, size: 20),
+                      enabled: !_busy,
+                      onSelected: (action) => _onAction(goal, action),
+                      itemBuilder: (_) => [
+                        _menuItem(goal, _GoalAction.edit, tr('Edit', 'Ubah')),
+                        if (goal.status == 'active')
+                          _menuItem(
+                            goal,
+                            _GoalAction.pause,
+                            tr('Pause', 'Jeda'),
+                          ),
+                        if (isPaused)
+                          _menuItem(
+                            goal,
+                            _GoalAction.resume,
+                            tr('Resume', 'Lanjutkan'),
+                          ),
+                        _menuItem(
+                          goal,
+                          _GoalAction.delete,
+                          tr('Delete', 'Hapus'),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: JarvisSpacing.buttonGap),
-              Text(
-                '$percent%',
-                style: textTheme.labelMedium?.copyWith(
-                  color: tokens.textPrimary,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                Padding(
+                  padding: const EdgeInsets.only(right: 12, bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          text: saved,
+                          children: [
+                            TextSpan(
+                              text: tr(' of $target', ' dari $target'),
+                              style: small,
+                            ),
+                          ],
+                        ),
+                        style: textTheme.titleLarge?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      QuietBar(
+                        part: percent / 100,
+                        height: 8,
+                        color: isCompleted
+                            ? tokens.semanticSuccess
+                            : isPaused
+                            ? tokens.borderStrong
+                            : null,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        runSpacing: 2,
+                        children: [
+                          Text('$percent%', style: small),
+                          Text(
+                            remaining > 0
+                                ? tr('$left remaining', 'Kurang $left')
+                                : tr('Target reached', 'Target tercapai'),
+                            style: small,
+                          ),
+                        ],
+                      ),
+                      if (day != null)
+                        Text(
+                          tr('Target date: $day', 'Tanggal target: $day'),
+                          style: small,
+                        ),
+                      if (isCompleted)
+                        _StateBadge(
+                          label: tr('Completed', 'Tercapai'),
+                          icon: LucideIcons.circleCheck,
+                          color: tokens.semanticSuccess,
+                        ),
+                      if (isPaused)
+                        _StateBadge(
+                          label: tr('Paused', 'Dijeda'),
+                          icon: LucideIcons.circlePause,
+                          color: tokens.textSecondary,
+                        ),
+                      if (_isOverdue(goal))
+                        _StateBadge(
+                          label: tr('Overdue', 'Lewat tanggal'),
+                          icon: LucideIcons.triangleAlert,
+                          color: tokens.semanticWarning,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              PopupMenuButton<_GoalAction>(
-                key: Key('goal_menu_${goal.id}'),
-                tooltip: tr('Goal options', 'Pilihan target'),
-                enabled: !_busy,
-                onSelected: (action) => _onAction(goal, action),
-                itemBuilder: (_) => [
-                  _menuItem(goal, _GoalAction.edit, tr('Edit', 'Ubah')),
-                  if (goal.status == 'active')
-                    _menuItem(goal, _GoalAction.pause, tr('Pause', 'Jeda')),
-                  if (goal.status == 'paused')
-                    _menuItem(goal, _GoalAction.resume, tr('Resume', 'Lanjutkan')),
-                  _menuItem(goal, _GoalAction.delete, tr('Delete', 'Hapus')),
-                ],
-              ),
-            ],
-          ),
-          if (badges.isNotEmpty) ...[
-            Wrap(
-              spacing: JarvisSpacing.buttonGap,
-              runSpacing: 4,
-              children: badges,
-            ),
-            const SizedBox(height: JarvisSpacing.buttonGap),
-          ],
-          Text(
-            tr('${formatMoney(goal.currentAmount, goal.currency)} of ${formatMoney(goal.targetAmount, goal.currency)}', '${formatMoney(goal.currentAmount, goal.currency)} dari ${formatMoney(goal.targetAmount, goal.currency)}'),
-            style: textTheme.bodyMedium?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            remaining > 0
-                ? tr('${formatMoney(remaining, goal.currency)} remaining', 'Kurang ${formatMoney(remaining, goal.currency)}')
-                : tr('Target reached', 'Target tercapai'),
-            style: secondary,
-          ),
-          if (date != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              tr('Target date: ${MaterialLocalizations.of(context).formatShortDate(date.toLocal())}', 'Tanggal target: ${MaterialLocalizations.of(context).formatShortDate(date.toLocal())}'),
-              style: secondary,
-            ),
-          ],
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(JarvisRadii.pill),
-            child: LinearProgressIndicator(
-              value: percent / 100,
-              minHeight: 6,
-              backgroundColor: tokens.bgSurfaceRaised,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                isCompleted ? tokens.semanticSuccess : tokens.brandAccent,
-              ),
-            ),
-          ),
-          const SizedBox(height: JarvisSpacing.buttonGap),
           Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: OutlinedButton.icon(
-              key: Key('goal_money_${goal.id}'),
-              onPressed: _busy ? null : () => _openMoney(goal),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-              icon: const Icon(LucideIcons.piggyBank, size: 18),
-              label: Text(tr('Add or withdraw', 'Tambah atau ambil')),
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: TextButton(
+                key: Key('goal_money_${goal.id}'),
+                onPressed: _busy ? null : () => _openMoney(goal),
+                child: Text(tr('Add or withdraw', 'Tambah atau ambil')),
+              ),
             ),
           ),
         ],
@@ -324,67 +338,29 @@ class _GoalsScreenState extends State<GoalsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
     final goals = _goals;
     final ordered = <FinanceGoalItem>[
       for (final status in _statusOrder)
         ...?goals?.where((goal) => goal.status == status),
     ];
-
-    return Scaffold(
-      appBar: SubPageBar(title: tr('Savings goals', 'Target tabungan'),
-        actions: [
-          TextButton.icon(
-            key: const Key('goals_add_btn'),
-            onPressed: _busy ? null : () => _openForm(),
-            icon: const Icon(LucideIcons.plus, size: 18),
-            label: Text(tr('Add', 'Tambah')),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        color: tokens.brandAccent,
-        onRefresh: () async {
-          await Future.wait([_controller.load(), _load()]);
-        },
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(JarvisSpacing.screenHorizontal),
-          children: [
-            if (_busy) const LinearProgressIndicator(minHeight: 2),
-            if (_actionError != null) ...[
-              ErrorText(_actionError),
-              const SizedBox(height: JarvisSpacing.sectionGap),
-            ],
-            if (_loadError != null)
-              RetryMessage(
-                message: _loadError!,
-                retryKey: const Key('goals_retry'),
-                onRetry: _load,
-              )
-            else if (_loading && goals == null)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (ordered.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Text(
-                  tr('No savings goals yet.', 'Belum ada target tabungan.'),
-                  key: const Key('goals_empty'),
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: tokens.textSecondary,
-                  ),
-                ),
-              )
-            else
-              for (final goal in ordered) _buildGoalCard(context, goal),
-          ],
-        ),
-      ),
+    return FinanceListPage(
+      title: tr('Savings goals', 'Target tabungan'),
+      id: 'goals',
+      addLabel: tr('Add savings goal', 'Tambah target tabungan'),
+      onAdd: _openForm,
+      onRefresh: () => Future.wait([_controller.load(), _load()]),
+      isBusy: _busy,
+      actionError: _actionError,
+      loadError: _loadError,
+      onRetry: _load,
+      isLoading: _loading && goals == null,
+      emptyText: ordered.isEmpty
+          ? tr(
+              'No savings goals yet. Add something that you save for, and see how far you are.',
+              'Belum ada target tabungan. Tambahkan sesuatu yang sedang Anda tabung untuk melihat kemajuannya.',
+            )
+          : null,
+      children: [for (final goal in ordered) _buildGoalCard(context, goal)],
     );
   }
 }
@@ -402,16 +378,22 @@ class _StateBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -485,12 +467,20 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
     if (name.isEmpty) {
       invalid = tr('Enter a name for the goal.', 'Isi nama target.');
     } else if (target == null || target <= 0) {
-      invalid =
-          tr('Enter a target amount above zero, for example 500000 or 250.50.', 'Isi target lebih dari nol, misalnya 500.000.');
+      invalid = tr(
+        'Enter a target amount above zero, for example 500000 or 250.50.',
+        'Isi target lebih dari nol, misalnya 500.000.',
+      );
     } else if (current == null || current < 0) {
-      invalid = tr('Enter the amount saved so far as zero or more.', 'Isi jumlah yang sudah terkumpul, nol atau lebih.');
+      invalid = tr(
+        'Enter the amount saved so far as zero or more.',
+        'Isi jumlah yang sudah terkumpul, nol atau lebih.',
+      );
     } else if (goal == null && widget.controller.wallets.isEmpty) {
-      invalid = tr('Wallets are not loaded yet. Try again in a moment.', 'Dompet belum dimuat. Coba sebentar lagi.');
+      invalid = tr(
+        'Wallets are not loaded yet. Try again in a moment.',
+        'Dompet belum dimuat. Coba sebentar lagi.',
+      );
     }
     if (invalid != null) {
       setState(() => _error = invalid);
@@ -560,50 +550,53 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
             _currency ??
             widget.controller.defaultCurrency;
         return SheetBody(
-          title: isNew ? tr('New savings goal', 'Target tabungan baru') : tr('Edit savings goal', 'Ubah target tabungan'),
+          title: isNew
+              ? tr('New savings goal', 'Target tabungan baru')
+              : tr('Edit savings goal', 'Ubah target tabungan'),
+          error: _error,
+          button: SaveButton(
+            key: const Key('goal_form_save'),
+            isSaving: _saving,
+            onPressed: _save,
+          ),
           children: [
+            AmountInput(
+              fieldKey: const Key('goal_form_target'),
+              controller: _target,
+              currency: currency,
+              label: tr('Target amount', 'Jumlah target'),
+            ),
+            const SizedBox(height: 12),
             TextField(
               key: const Key('goal_form_name'),
               controller: _name,
               maxLength: 120,
               textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(labelText: tr('Name', 'Nama')),
-            ),
-            const SizedBox(height: JarvisSpacing.sectionGap),
-            TextField(
-              key: const Key('goal_form_target'),
-              controller: _target,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: tr('Target amount ($currency)', 'Jumlah target ($currency)'),
-                hintText: '500000',
-              ),
+              decoration: sheetInput(context, tr('Name', 'Nama')),
             ),
             if (isNew) ...[
-              const SizedBox(height: JarvisSpacing.sectionGap),
+              const SizedBox(height: 12),
               TextField(
                 key: const Key('goal_form_current'),
                 controller: _current,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: InputDecoration(
-                  labelText: tr('Saved so far ($currency)', 'Sudah terkumpul ($currency)'),
-                  hintText: '0',
+                inputFormatters: [AmountFormatter(currency)],
+                decoration: sheetInput(
+                  context,
+                  tr('Saved so far ($currency)', 'Terkumpul ($currency)'),
+                  hint: '0',
                 ),
               ),
               if (currencies.length > 1) ...[
                 FieldLabel(tr('Currency', 'Mata uang')),
-                Wrap(
-                  spacing: JarvisSpacing.buttonGap,
+                ChipLine(
                   children: [
                     for (final code in currencies)
                       OptionChip(
                         key: Key('goal_form_currency_$code'),
                         label: code,
-                        icon: code == currency ? LucideIcons.check : null,
                         selected: code == currency,
                         onSelected: () => setState(() => _currency = code),
                       ),
@@ -611,18 +604,16 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
                 ),
               ],
             ],
-            FieldLabel(tr('Target date (optional)', 'Tanggal target (boleh kosong)')),
+            FieldLabel(
+              tr('Target date (optional)', 'Tanggal target (boleh kosong)'),
+            ),
+            const SizedBox(height: 4),
             TargetDateField(
               keyName: 'goal_form_date',
               date: date,
-              onChanged: _saving ? null : (date) => setState(() => _date = date),
-            ),
-            ErrorText(_error),
-            const SizedBox(height: JarvisSpacing.sectionGap),
-            FilledButton(
-              key: const Key('goal_form_save'),
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan')),
+              onChanged: _saving
+                  ? null
+                  : (date) => setState(() => _date = date),
             ),
           ],
         );
@@ -666,16 +657,20 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
     final amount = parseAmount(_amount.text);
     if (amount == null || amount <= 0) {
       setState(
-        () => _error =
-            tr('Enter an amount above zero, for example 500000 or 250.50.', 'Isi jumlah lebih dari nol, misalnya 500.000.'),
+        () => _error = tr(
+          'Enter an amount above zero, for example 500000 or 250.50.',
+          'Isi jumlah lebih dari nol, misalnya 500.000.',
+        ),
       );
       return;
     }
     if (_withdraw &&
         (amount * 100).round() > (goal.currentAmount * 100).round()) {
       setState(
-        () => _error =
-            tr('You can withdraw at most ${formatMoney(goal.currentAmount, goal.currency)}.', 'Paling banyak ${formatMoney(goal.currentAmount, goal.currency)} yang bisa diambil.'),
+        () => _error = tr(
+          'You can withdraw at most ${formatMoney(goal.currentAmount, goal.currency)}.',
+          'Paling banyak ${formatMoney(goal.currentAmount, goal.currency)} yang bisa diambil.',
+        ),
       );
       return;
     }
@@ -703,70 +698,53 @@ class _GoalMoneySheetState extends State<GoalMoneySheet> {
     });
   }
 
-  Widget _modeChip(String id, String label, IconData icon, bool withdraw) {
-    final selected = _withdraw == withdraw;
-    return OptionChip(
-      key: Key('goal_money_$id'),
-      label: label,
-      icon: selected ? LucideIcons.check : icon,
-      selected: selected,
-      onSelected: () => setState(() {
-        _withdraw = withdraw;
-        _error = null;
-      }),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
     final goal = widget.goal;
-    final secondary = textTheme.bodySmall?.copyWith(
-      color: tokens.textSecondary,
-    );
+    final small = Theme.of(context).textTheme.bodySmall;
+    final saved = formatMoney(goal.currentAmount, goal.currency);
     return SheetBody(
       title: goal.name,
+      error: _error,
+      button: SaveButton(
+        key: const Key('goal_money_save'),
+        isSaving: _saving,
+        label: _withdraw
+            ? tr('Withdraw money', 'Ambil uang')
+            : tr('Add money', 'Tambah uang'),
+        onPressed: _save,
+      ),
       children: [
-        Text(
-          tr('Saved: ${formatMoney(goal.currentAmount, goal.currency)}', 'Terkumpul: ${formatMoney(goal.currentAmount, goal.currency)}'),
-          style: secondary,
-        ),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        Wrap(
-          spacing: JarvisSpacing.buttonGap,
-          children: [
-            _modeChip('deposit', tr('Add', 'Tambah'), LucideIcons.plus, false),
-            _modeChip('withdraw', tr('Withdraw', 'Ambil'), LucideIcons.minus, true),
+        Text(tr('Saved: $saved', 'Terkumpul: $saved'), style: small),
+        const SizedBox(height: 12),
+        SegmentBar(
+          segments: [
+            (key: const Key('goal_money_deposit'), label: tr('Add', 'Tambah')),
+            (
+              key: const Key('goal_money_withdraw'),
+              label: tr('Withdraw', 'Ambil'),
+            ),
           ],
+          selected: _withdraw ? 1 : 0,
+          onSelect: (index) => setState(() {
+            _withdraw = index == 1;
+            _error = null;
+          }),
         ),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        TextField(
-          key: const Key('goal_money_amount'),
+        const SizedBox(height: 8),
+        AmountInput(
+          fieldKey: const Key('goal_money_amount'),
           controller: _amount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: tr('Amount (${goal.currency})', 'Jumlah (${goal.currency})'),
-            hintText: '500000',
-          ),
+          currency: goal.currency,
+          autofocus: true,
         ),
-        const SizedBox(height: JarvisSpacing.buttonGap),
+        const SizedBox(height: 8),
         Text(
-          tr('This only updates the goal. Wallet balances do not change.', 'Ini hanya mengubah target. Saldo dompet tidak berubah.'),
-          style: secondary,
-        ),
-        ErrorText(_error),
-        const SizedBox(height: JarvisSpacing.sectionGap),
-        FilledButton(
-          key: const Key('goal_money_save'),
-          onPressed: _saving ? null : _save,
-          child: Text(
-            _saving
-                ? tr('Saving…', 'Menyimpan…')
-                : _withdraw
-                ? tr('Withdraw money', 'Ambil uang')
-                : tr('Add money', 'Tambah uang'),
+          tr(
+            'This only updates the goal. Wallet balances do not change.',
+            'Ini hanya mengubah target. Saldo dompet tidak berubah.',
           ),
+          style: small,
         ),
       ],
     );

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../backup/backup_sheets.dart';
 import 'auth_controller.dart';
 
@@ -198,88 +200,89 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           : _nameController.text.trim(),
     );
 
+    final note = textTheme.bodySmall?.copyWith(color: tokens.textSecondary);
     return Scaffold(
       backgroundColor: tokens.bgCanvas,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: JarvisSpacing.topBarHorizontal,
-            vertical: 16,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildHeader(
-                tokens,
-                textTheme,
-                tr('Your personal assistant for tasks, reminders and money.', 'Asisten pribadi untuk tugas, pengingat, kebiasaan, dan keuangan.'),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
-                decoration: BoxDecoration(
-                  color: tokens.bgSurface,
-                  borderRadius: BorderRadius.circular(JarvisRadii.card),
-                  border: Border.all(color: tokens.borderSubtle),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 40, 24, 16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 56).clamp(
+                  0,
+                  double.infinity,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(tr('Use this phone', 'Pakai HP ini'), style: textTheme.titleMedium),
-                    const SizedBox(height: 6),
-                    Text(
-                      tr('Your data stays on this phone and works offline. Chat and connected accounts need the internet.', 'Data Anda tetap di HP ini dan bisa dipakai tanpa internet. Percakapan dan akun yang terhubung butuh internet.'),
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textSecondary,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildHeader(
+                    tokens,
+                    textTheme,
+                    tr('Your personal assistant for tasks, reminders and money.', 'Asisten pribadi untuk tugas, pengingat, kebiasaan, dan keuangan.'),
+                  ),
+                  const SizedBox(height: 40),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(tr('Use this phone', 'Pakai HP ini'), style: textTheme.titleLarge),
+                      const SizedBox(height: 6),
+                      Text(
+                        tr('Your data stays on this phone and works offline. Chat and connected accounts need the internet.', 'Data Anda tetap di HP ini dan bisa dipakai tanpa internet. Percakapan dan akun yang terhubung butuh internet.'),
+                        style: note,
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    _FieldLabel(
-                      label: tr('Your name (optional)', 'Nama Anda (boleh kosong)'),
-                      tokens: tokens,
-                      textTheme: textTheme,
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      key: const Key('on_device_name_field'),
-                      controller: _nameController,
-                      textCapitalization: TextCapitalization.words,
-                      textInputAction: TextInputAction.done,
-                      autocorrect: false,
-                      inputFormatters: [LengthLimitingTextInputFormatter(100)],
-                      onSubmitted: (_) => start(),
-                      decoration: const InputDecoration(hintText: 'Alex'),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      key: const Key('on_device_start_button'),
-                      onPressed: start,
-                      child: Text(tr('Start', 'Mulai')),
-                    ),
-                    const SizedBox(height: 4),
-                    TextButton(
-                      key: const Key('on_device_restore_button'),
-                      onPressed: () => startRestore(context, controller),
-                      child: Text(tr('Restore a backup', 'Pulihkan cadangan')),
-                    ),
-                  ],
-                ),
+                      const SizedBox(height: 20),
+                      _FieldLabel(
+                        label: tr('Your name (optional)', 'Nama Anda (boleh kosong)'),
+                        tokens: tokens,
+                        textTheme: textTheme,
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        key: const Key('on_device_name_field'),
+                        controller: _nameController,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.done,
+                        autocorrect: false,
+                        inputFormatters: [LengthLimitingTextInputFormatter(100)],
+                        onSubmitted: (_) => start(),
+                        decoration: const InputDecoration(hintText: 'Alex'),
+                      ),
+                      const SizedBox(height: 16),
+                      MainButton(
+                        key: const Key('on_device_start_button'),
+                        label: tr('Start', 'Mulai'),
+                        onPressed: start,
+                      ),
+                      const SizedBox(height: 4),
+                      TextButton(
+                        key: const Key('on_device_restore_button'),
+                        onPressed: () => startRestore(context, controller),
+                        child: Text(tr('Restore a backup', 'Pulihkan cadangan')),
+                      ),
+                      const SizedBox(height: 16),
+                      Divider(height: 1, color: tokens.borderSubtle),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        key: const Key('choose_remote_server_button'),
+                        onPressed: controller.useRemoteServer,
+                        style: TextButton.styleFrom(
+                          foregroundColor: tokens.textPrimary,
+                        ),
+                        child: Text(tr('Connect to a server', 'Hubungkan ke server')),
+                      ),
+                      Text(
+                        tr('For a JARVIS server that you run yourself.', 'Untuk server JARVIS yang Anda jalankan sendiri.'),
+                        style: note,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(height: JarvisSpacing.sectionGap),
-              OutlinedButton(
-                key: const Key('choose_remote_server_button'),
-                onPressed: controller.useRemoteServer,
-                child: Text(tr('Connect to a server', 'Hubungkan ke server')),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                tr('For a JARVIS server that you run yourself.', 'Untuk server JARVIS yang Anda jalankan sendiri.'),
-                style: textTheme.bodySmall?.copyWith(
-                  color: tokens.textSecondary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -294,30 +297,17 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: tokens.brandAccentContainer,
-                borderRadius: BorderRadius.circular(JarvisRadii.banner),
-                border: Border.all(color: tokens.brandAccent),
-              ),
-              child: Icon(
-                Icons.shield_outlined,
-                color: tokens.brandAccent,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text('JARVIS', style: textTheme.headlineSmall),
-          ],
-        ),
-        const SizedBox(height: 10),
+        const JarvisMark(),
+        const SizedBox(height: 20),
+        Text('JARVIS', style: textTheme.displaySmall),
+        const SizedBox(height: 8),
         Text(
           subtitle,
-          style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+          style: textTheme.titleLarge?.copyWith(
+            color: tokens.textSecondary,
+            fontWeight: FontWeight.w400,
+            height: 1.4,
+          ),
         ),
       ],
     );
@@ -343,7 +333,6 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
       ),
       child: Row(
         children: [
@@ -401,7 +390,6 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -442,7 +430,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                   onSubmitted: (_) => _handleCheckServer(),
                   decoration: const InputDecoration(
                     hintText: 'https://jarvis.home.lan:8000',
-                    prefixIcon: Icon(Icons.dns_outlined, size: 20),
+                    prefixIcon: Icon(LucideIcons.server, size: 20),
                   ),
                 ),
               ),
@@ -493,7 +481,6 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
       ),
       child: authStatus == null
           ? Column(
@@ -610,8 +597,8 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
               tooltip: _obscurePassword ? tr('Show password', 'Tampilkan kata sandi') : tr('Hide password', 'Sembunyikan kata sandi'),
               icon: Icon(
                 _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+                    ? LucideIcons.eye
+                    : LucideIcons.eyeOff,
                 size: 20,
               ),
             ),
@@ -665,11 +652,10 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       decoration: BoxDecoration(
         color: tokens.bgSurfaceRaised,
         borderRadius: BorderRadius.circular(JarvisRadii.banner),
-        border: Border.all(color: tokens.borderSubtle),
       ),
       child: Row(
         children: [
-          Icon(Icons.key_outlined, color: tokens.brandAccent, size: 20),
+          Icon(LucideIcons.keyRound, color: tokens.brandAccent, size: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -753,7 +739,7 @@ class _InlineErrorBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.error_outline, size: 18, color: tokens.semanticDanger),
+          Icon(LucideIcons.circleAlert, size: 18, color: tokens.semanticDanger),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

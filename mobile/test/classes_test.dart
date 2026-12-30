@@ -114,7 +114,15 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String key) async {
-    await tester.ensureVisible(find.byKey(Key(key)));
+    final target = find.byKey(Key(key));
+    if (target.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        target,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
+    await tester.ensureVisible(target);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key(key)));
     await tester.pumpAndSettle();
@@ -269,7 +277,9 @@ void main() {
     );
     expect(inDay(1, 'Calculus'), findsOneWidget);
     expect(inDay(1, 'Room 201'), findsOneWidget);
-    expect(inDay(1, '08:00–09:40'), findsOneWidget);
+    // The end stands below the start.
+    expect(inDay(1, '08:00'), findsOneWidget);
+    expect(inDay(1, '09:40'), findsOneWidget);
     expect(inDay(1, 'Today'), findsNothing);
     expect(inDay(6, 'Today'), findsOneWidget);
     expect(inDay(1, 'Ethics'), findsNothing);

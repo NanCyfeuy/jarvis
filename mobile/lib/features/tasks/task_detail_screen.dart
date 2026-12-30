@@ -98,7 +98,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       final task = _controller.taskById(widget.task.id) ?? widget.task;
       final note = task.description?.trim() ?? '';
       return SubPage(
-        title: task.title,
+        title: tr('Task', 'Tugas'),
         actions: [
           IconButton(
             key: const Key('task_edit'),
@@ -109,6 +109,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           const SizedBox(width: 4),
         ],
         children: [
+          Semantics(
+            header: true,
+            child: Text(
+              task.title,
+              textScaler: MediaQuery.textScalerOf(
+                context,
+              ).clamp(maxScaleFactor: 1.4),
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontSize: 24,
+              ),
+            ),
+          ),
           SegmentBar(
             segments: [
               for (final status in taskStatuses)
@@ -207,7 +219,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             key: Key('step_${step.id}'),
             minHeight: 48,
             padding: const EdgeInsets.fromLTRB(3, 0, 16, 0),
-            leadingGap: 6,
+            leadingGap: 1,
             leading: CircleButton(
               key: Key('step_check_${step.id}'),
               fill: step.isDone ? CircleFill.full : CircleFill.empty,

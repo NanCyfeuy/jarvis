@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/l10n.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/list_page.dart';
 import 'example_plan.dart';
 import 'workout_labels.dart';
 import 'workout_widgets.dart';
@@ -36,7 +37,7 @@ class _ExamplePlanScreenState extends State<ExamplePlanScreen> {
   Widget build(BuildContext context) {
     final exercises = exampleExercises();
     final problem = _problem;
-    return SubPage(
+    return ListPage(
       title: tr('Example plan', 'Contoh rencana'),
       button: ListenableBuilder(
         listenable: widget.controller,
@@ -48,16 +49,18 @@ class _ExamplePlanScreenState extends State<ExamplePlanScreen> {
         ),
       ),
       children: [
-        EmptyText(
+        Text(
           tr(
             'Five days with exercises you can do at home. You can change '
                 'everything afterwards.',
             'Lima hari dengan gerakan yang bisa dilakukan di rumah. Semuanya '
                 'bisa Anda ubah nanti.',
           ),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
         for (final workout in exampleWorkouts())
           AppCard(
+            isPlain: true,
             title: '${weekdayName(workout.weekday)}: ${workout.name}',
             children: [
               for (final MapEntry(:key, :value) in workout.exercises.entries)

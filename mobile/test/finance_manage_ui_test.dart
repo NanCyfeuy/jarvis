@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
@@ -779,7 +780,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Every 2 weeks'), findsOneWidget);
-      expect(find.text('Next: 2026-12-29'), findsOneWidget);
+      expect(
+        find.text('Next: ${formatDay(DateTime(2026, 12, 29))}'),
+        findsOneWidget,
+      );
       expect(find.text('Paused'), findsOneWidget);
       expect(find.text('Ended'), findsOneWidget);
 
@@ -877,7 +881,7 @@ void main() {
             .widget<TextField>(find.byKey(const Key('recurring_form_amount')))
             .controller
             ?.text,
-        '50000',
+        '50,000',
       );
       expect(
         tester

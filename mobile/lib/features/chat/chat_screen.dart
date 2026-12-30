@@ -8,6 +8,7 @@ import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/action_cards.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/markdown_message_text.dart';
+import '../tasks/confirm_delete_dialog.dart';
 import 'chat_controller.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -228,7 +229,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: true,
       builder: (sheetContext) {
         return SafeArea(
           child: ListenableBuilder(
@@ -239,7 +242,7 @@ class _ChatScreenState extends State<ChatScreen> {
               final hasMore = widget.controller.hasMoreConversations;
 
               return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,22 +252,18 @@ class _ChatScreenState extends State<ChatScreen> {
                         Expanded(
                           child: Text(
                             tr('Conversations', 'Percakapan'),
-                            style: textTheme.titleMedium,
+                            textScaler: MediaQuery.textScalerOf(
+                              context,
+                            ).clamp(maxScaleFactor: 1.3),
+                            style: textTheme.titleLarge,
                           ),
                         ),
-                        FilledButton(
+                        TextButton(
                           onPressed: () async {
                             Navigator.of(sheetContext).pop();
                             await widget.controller.createNewConversation();
                           },
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                          ),
-                          child: Text(tr('+ New Chat', 'Percakapan baru')),
+                          child: Text(tr('New', 'Buat baru')),
                         ),
                       ],
                     ),
@@ -295,7 +294,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         child: ListView.separated(
                           shrinkWrap: true,
                           itemCount: conversations.length + (hasMore ? 1 : 0),
-                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          separatorBuilder: (_, _) => const SizedBox.shrink(),
                           itemBuilder: (context, index) {
                             if (index == conversations.length) {
                               return _LoadMoreButton(
@@ -313,13 +312,9 @@ class _ChatScreenState extends State<ChatScreen> {
                             final item = conversations[index];
                             final isSelected = item.id == activeId;
                             return ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
+                              contentPadding: EdgeInsets.zero,
                               leading: Icon(
-                                isSelected
-                                    ? LucideIcons.messageCircle
-                                    : LucideIcons.messageCircle,
+                                LucideIcons.messageCircle,
                                 size: 18,
                                 color: isSelected
                                     ? tokens.brandAccent
@@ -336,15 +331,22 @@ class _ChatScreenState extends State<ChatScreen> {
                                 ),
                               ),
                               trailing: IconButton(
+                                tooltip: tr('Delete', 'Hapus'),
                                 icon: Icon(
                                   LucideIcons.trash2,
                                   size: 20,
                                   color: tokens.textMuted,
                                 ),
                                 onPressed: () async {
-                                  await widget.controller.deleteConversation(
-                                    item.id,
-                                  );
+                                  if (await confirmDelete(
+                                    context,
+                                    kind: tr('conversation', 'percakapan'),
+                                    name: _titleOf(item)!,
+                                  )) {
+                                    await widget.controller.deleteConversation(
+                                      item.id,
+                                    );
+                                  }
                                 },
                               ),
                               onTap: () async {

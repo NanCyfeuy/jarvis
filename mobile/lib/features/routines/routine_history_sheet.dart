@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
@@ -132,7 +133,7 @@ class _RoutineHistorySheetState extends State<RoutineHistorySheet> {
                     ),
                   ),
                   Icon(
-                    isOpen ? Icons.expand_less : Icons.expand_more,
+                    isOpen ? LucideIcons.chevronUp : LucideIcons.chevronDown,
                     color: tokens.textMuted,
                   ),
                 ],

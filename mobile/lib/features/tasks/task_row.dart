@@ -75,7 +75,7 @@ class TaskRow extends StatelessWidget {
     return AppRow(
       minHeight: 60,
       padding: const EdgeInsets.fromLTRB(3, 5, 16, 5),
-      leadingGap: 6,
+      leadingGap: 1,
       leading: CircleButton(
         key: Key('task_status_${task.id}'),
         fill: taskStatusFill(task.status),
@@ -119,24 +119,15 @@ class TaskRow extends StatelessWidget {
                 ],
               ),
             ),
-      trailing: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (due != null)
-            Text(
+      trailing: due == null
+          ? null
+          : Text(
               formatDue(due),
               style: textTheme.bodySmall?.copyWith(
                 color: isHot ? tokens.semanticDanger : null,
-                fontWeight: isHot ? FontWeight.w500 : null,
+                fontWeight: isHot ? FontWeight.w600 : null,
               ),
             ),
-          Text(
-            taskStatusLabel(task.status),
-            style: textTheme.bodySmall?.copyWith(fontSize: 13),
-          ),
-        ],
-      ),
       onTap: onTap,
     );
   }
@@ -161,7 +152,7 @@ class TodoRow extends StatelessWidget {
     return AppRow(
       minHeight: 48,
       padding: const EdgeInsets.fromLTRB(3, 0, 16, 0),
-      leadingGap: 6,
+      leadingGap: 1,
       leading: CircleButton(
         key: Key('todo_check_${task.id}'),
         fill: task.isDone ? CircleFill.full : CircleFill.empty,

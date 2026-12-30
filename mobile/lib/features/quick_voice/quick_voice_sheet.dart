@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
@@ -59,9 +60,9 @@ class QuickVoiceSheet extends StatelessWidget {
                 else
                   Icon(
                     switch (phase) {
-                      QuickVoicePhase.failed => Icons.error_outline,
-                      QuickVoicePhase.listening => Icons.mic,
-                      _ => Icons.check_circle_outline,
+                      QuickVoicePhase.failed => LucideIcons.circleAlert,
+                      QuickVoicePhase.listening => LucideIcons.mic,
+                      _ => LucideIcons.circleCheck,
                     },
                     size: 22,
                     color: phase == QuickVoicePhase.failed
@@ -92,7 +93,8 @@ class QuickVoiceSheet extends StatelessWidget {
                           ? tr('Say what JARVIS should do.', 'Ucapkan apa yang harus dikerjakan JARVIS.')
                           : '“$transcript”',
                       key: const Key('quick_voice_transcript'),
-                      style: textTheme.bodyLarge?.copyWith(
+                      style: textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w400,
                         color: transcript.isEmpty
                             ? tokens.textSecondary
                             : tokens.textPrimary,

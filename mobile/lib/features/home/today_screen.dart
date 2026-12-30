@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
@@ -13,6 +14,7 @@ import '../classes/classes_screen.dart';
 import '../habits/habit_labels.dart';
 import '../habits/habits_controller.dart';
 import '../habits/habits_screen.dart';
+import '../tasks/task_labels.dart';
 import '../tasks/task_row.dart';
 import '../tasks/tasks_controller.dart';
 import '../weekly_summary/weekly_summary_controller.dart';
@@ -120,7 +122,6 @@ class _TodayScreenState extends State<TodayScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
     return SafeArea(
       bottom: false,
       child: ListenableBuilder(
@@ -131,45 +132,124 @@ class _TodayScreenState extends State<TodayScreen> {
           classesController,
           workoutsController,
         ]),
-        builder: (context, _) => RefreshIndicator(
-          onRefresh: widget.onRefresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 16),
-            children: [
-              PageTitle(
-                tr('Today', 'Hari ini'),
-                subtitle: formatLongDay(DateTime.now()),
-                actions: [
-                  IconButton(
-                    key: const Key('home_open_settings'),
-                    tooltip: tr('Settings', 'Pengaturan'),
-                    onPressed: widget.onOpenSettings,
-                    icon: CircleAvatar(
-                      radius: 19,
-                      backgroundColor: tokens.brandAccentContainer,
-                      child: Icon(
-                        LucideIcons.user,
-                        size: 20,
-                        color: tokens.brandOnAccentContainer,
+        builder: (context, _) => Column(
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  _buildList(context),
+                  // Rows fade out instead of being cut off at the field.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 28,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [
+                              context.jarvis.bgCanvas,
+                              context.jarvis.bgCanvas.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
-              for (final card in [
-                _AskBox(onAsk: widget.onAsk, onSpeak: widget.onSpeak),
-                ..._buildCards(context),
-              ])
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: card,
-                ),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: _AskBox(onAsk: widget.onAsk, onSpeak: widget.onSpeak),
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  Widget _buildList(BuildContext context) => RefreshIndicator(
+    onRefresh: widget.onRefresh,
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 28),
+      children: [
+        PageTitle(
+          tr('Today', 'Hari ini'),
+          subtitle: formatLongDay(DateTime.now()),
+          actions: [
+            IconButton(
+              key: const Key('home_open_settings'),
+              tooltip: tr('Settings', 'Pengaturan'),
+              onPressed: widget.onOpenSettings,
+              icon: const Icon(LucideIcons.settings, size: 22),
+            ),
+          ],
+        ),
+        if (_brief() case final brief when brief.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: _Brief(brief),
+          ),
+        for (final card in _buildCards(context)) PageItem(child: card),
+      ],
+    ),
+  );
+
+  /// The day in a few words: what comes next, what is late or nearly due, and
+  /// what is still open.
+  List<({String lead, String text})> _brief() {
+    if (!tasksController.hasLoaded || !habitsController.hasLoaded) {
+      return const [];
+    }
+    final now = classesController.now;
+    final today = habitsController.today;
+    final next =
+        scheduleOf(
+              classesController.today,
+              controller.todayEvents,
+              classesController.classes,
+            )
+            .where(
+              (entry) =>
+                  (entry.lesson != null && !entry.lesson!.isOverAt(now)) ||
+                  (entry.event != null &&
+                      !entry.event!.allDay &&
+                      entry.event!.start.isAfter(DateTime.now())),
+            )
+            .firstOrNull;
+    final urgent = tasksController.nearestTasks.where(isDueSoon).length;
+    final open = habitsController
+        .dueOn(today)
+        .where((habit) => !habit.isDoneOn(today))
+        .length;
+    final workout = workoutsController.openToday.firstOrNull;
+    final brief = [
+      if (next?.lesson case final lesson?)
+        (lead: lesson.course, text: formatClassTime(lesson))
+      else if (next?.event case final event?)
+        (
+          lead: event.summary,
+          text: tr('at ', 'pukul ') + formatTime(event.start),
+        ),
+      if (urgent > 0)
+        (
+          lead: tr(urgent == 1 ? '1 task' : '$urgent tasks', '$urgent tugas'),
+          text: tr('nearly due or late', 'mendesak'),
+        ),
+      if (workout != null)
+        (lead: workout.name, text: tr('to train', 'untuk olahraga')),
+      if (open > 0)
+        (
+          lead: tr(open == 1 ? '1 habit' : '$open habits', '$open kebiasaan'),
+          text: tr('still open', 'belum ditandai'),
+        ),
+    ];
+    return brief;
   }
 
   List<Widget> _buildCards(BuildContext context) {
@@ -267,9 +347,9 @@ class _TodayScreenState extends State<TodayScreen> {
           children: [
             EmptyText(
               tr(
-                'Tell JARVIS above what you have to do, or add it in Tasks '
+                'Tell JARVIS below what you have to do, or add it in Tasks '
                     'and Habits.',
-                'Ceritakan ke JARVIS di atas apa yang harus Anda kerjakan, '
+                'Ceritakan ke JARVIS di bawah apa yang harus Anda kerjakan, '
                     'atau tambahkan di Tugas dan Kebiasaan.',
               ),
             ),
@@ -277,8 +357,8 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
       if (nearest.isNotEmpty)
         AppCard(
+          isPlain: true,
           title: tr('Nearest tasks', 'Tugas terdekat'),
-          dividerIndent: 41,
           children: [
             for (final task in nearest.take(TodayScreen._nearestTasks))
               TaskRow(
@@ -292,13 +372,13 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
       if (todos.isNotEmpty)
         AppCard(
+          isPlain: true,
           title: tr('To-do', 'To-do'),
           trailing: _CardLink(
             key: const Key('home_open_todos'),
             label: tr('See all', 'Lihat semua'),
             onPressed: widget.onOpenTodos,
           ),
-          dividerIndent: 41,
           children: [
             for (final todo in todos.take(TodayScreen._shownTodos))
               TodoRow(
@@ -310,8 +390,8 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
       if (workouts.isNotEmpty)
         AppCard(
+          isPlain: true,
           title: tr('Workout', 'Olahraga'),
-          dividerIndent: 50,
           children: [
             for (final workout in workouts)
               AppRow(
@@ -367,7 +447,10 @@ class _TodayScreenState extends State<TodayScreen> {
               '${proposals.length} actions wait for you',
               '${proposals.length} tindakan menunggu Anda',
             ),
-      subtitle: tr('JARVIS asks for your permission', 'JARVIS menunggu izin Anda'),
+      subtitle: tr(
+        'JARVIS asks for your permission',
+        'JARVIS menunggu izin Anda',
+      ),
       action: tr('Review', 'Tinjau'),
       actionKey: const Key('home_review'),
       onAction: () => showModalBottomSheet<void>(
@@ -388,6 +471,7 @@ class _TodayScreenState extends State<TodayScreen> {
       classesController.classes,
     );
     return AppCard(
+      isPlain: true,
       key: const Key('home_calendar_card'),
       title: tr('Schedule', 'Jadwal'),
       trailing: _CardLink(
@@ -395,7 +479,6 @@ class _TodayScreenState extends State<TodayScreen> {
         label: tr('Week', 'Minggu ini'),
         onPressed: widget.onOpenCalendar,
       ),
-      dividerIndent: 50,
       children: [
         if (canAddClasses)
           AppRow(
@@ -424,11 +507,8 @@ class _TodayScreenState extends State<TodayScreen> {
               key: Key('home_class_${lesson.id}'),
               item: lesson,
               isOver: lesson.isOverAt(now),
-              onTap: () => openClassForm(
-                context,
-                classesController,
-                item: lesson,
-              ),
+              onTap: () =>
+                  openClassForm(context, classesController, item: lesson),
             )
           else if (event != null)
             AppRow(
@@ -457,6 +537,7 @@ class _TodayScreenState extends State<TodayScreen> {
   ) {
     final done = habits.where((habit) => habit.isDoneOn(today)).length;
     return AppCard(
+      isPlain: true,
       title: tr('Habits', 'Kebiasaan'),
       trailing: _CardLink(
         key: const Key('home_open_habits'),
@@ -496,6 +577,43 @@ class _TodayScreenState extends State<TodayScreen> {
           },
         ),
       ],
+    );
+  }
+}
+
+/// The day as one sentence, in which the things themselves stand out.
+class _Brief extends StatelessWidget {
+  const _Brief(this.parts);
+
+  final List<({String lead, String text})> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    return Text.rich(
+      key: const Key('home_brief'),
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+      TextSpan(
+        children: [
+          for (final (index, part) in parts.indexed) ...[
+            TextSpan(
+              text: part.lead,
+              style: TextStyle(
+                color: tokens.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            TextSpan(
+              text: ' ${part.text}${index == parts.length - 1 ? '.' : ', '}',
+            ),
+          ],
+        ],
+      ),
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        color: tokens.textSecondary,
+        fontWeight: FontWeight.w400,
+        height: 1.4,
+      ),
     );
   }
 }
@@ -562,9 +680,12 @@ class _AskBoxState extends State<_AskBox> {
     final tokens = context.jarvis;
     return Material(
       color: tokens.bgSurface,
-      shape: const StadiumBorder(),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        side: BorderSide(color: tokens.borderSubtle),
+      ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 2, 2, 2),
+        padding: const EdgeInsets.fromLTRB(16, 2, 2, 2),
         child: Row(
           children: [
             Expanded(
@@ -633,44 +754,45 @@ class _HabitButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = habitIconOf(habit.icon);
+    final tokens = context.jarvis;
     return Semantics(
       label: habit.name,
       button: true,
       checked: isDone,
       excludeSemantics: true,
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
         borderRadius: BorderRadius.circular(JarvisRadii.card),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
           child: Column(
             children: [
-              SizedBox(
-                width: 56,
-                height: 50,
-                child: Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    IconBubble(icon.icon, icon.hue, size: 44),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: context.jarvis.bgSurface,
-                        ),
-                        child: CircleMark(
-                          isDone ? CircleFill.full : CircleFill.empty,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ],
+              AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isDone ? tokens.brandAccent : tokens.bgSurface,
+                  border: Border.all(
+                    color: isDone ? tokens.brandAccent : tokens.borderSubtle,
+                  ),
+                ),
+                child: Icon(
+                  isDone ? LucideIcons.check : icon.icon,
+                  size: 24,
+                  color: isDone
+                      ? tokens.brandOnAccent
+                      : icon.hue.foreground(context),
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               Text(
                 habit.name,
                 maxLines: 1,

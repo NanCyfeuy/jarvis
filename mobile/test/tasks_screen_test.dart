@@ -108,6 +108,25 @@ void main() {
       server.writesOf(method, '/api/v1/$path').single;
 
   group('list', () {
+    testWidgets('the add button leaves while the list is read', (tester) async {
+      await open(tester, size: const Size(390, 420));
+      final add = find.byKey(const Key('tasks_add'));
+      expect(add.hitTestable(), findsOneWidget);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(add.hitTestable(), findsNothing);
+      await tester.drag(find.byType(ListView).last, const Offset(0, 60));
+      await tester.pumpAndSettle();
+      expect(add.hitTestable(), findsOneWidget);
+
+      await tester.drag(find.byType(ListView).last, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, 400));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'tasks_tab_reminders');
+      expect(add.hitTestable(), findsOneWidget);
+    });
+
     setUp(() {
       server
         ..addTask('t-none', {'title': 'Portfolio'})

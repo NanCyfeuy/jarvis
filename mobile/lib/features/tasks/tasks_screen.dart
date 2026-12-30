@@ -82,9 +82,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _open(Widget page) => Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => page));
+  void _open(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   void _openTask(TaskItem task) =>
       _open(TaskDetailScreen(controller: _controller, task: task));
@@ -120,55 +119,54 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     builder: (context, _) {
       final tab = _controller.tab;
       final isSearching = _isSearching && tab == TasksTab.tasks;
-      return Scaffold(
-        floatingActionButton: tab == TasksTab.todos || isSearching
-            ? null
-            : FloatingActionButton(
-                key: const Key('tasks_add'),
-                heroTag: null,
-                tooltip: tab == TasksTab.tasks
-                    ? tr('New task', 'Tugas baru')
-                    : tr('New reminder', 'Pengingat baru'),
-                onPressed: _add,
-                child: const Icon(LucideIcons.plus),
-              ),
-        body: SafeArea(
-          bottom: false,
-          child: RefreshIndicator(
-            onRefresh: _controller.load,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 96),
-              children: [
-                if (isSearching) _buildSearch() else _buildTitle(tab),
-                if (!isSearching) ...[
-                  PageTabs(
-                    tabs: [
-                      (
-                        key: const Key('tasks_tab_tasks'),
-                        label: tr('Tasks', 'Tugas'),
-                      ),
-                      (key: const Key('tasks_tab_todos'), label: 'To-do'),
-                      (
-                        key: const Key('tasks_tab_reminders'),
-                        label: tr('Reminders', 'Pengingat'),
-                      ),
-                    ],
-                    selected: tab.index,
-                    onSelect: (index) =>
-                        _controller.setTab(TasksTab.values[index]),
-                  ),
-                  if (tab == TasksTab.tasks)
-                    _buildFilters()
-                  else
-                    const SizedBox(height: 12),
+      return AddButtonScope(
+        page: tab,
+        builder: (context, isShown) => Scaffold(
+          floatingActionButton: tab == TasksTab.todos || isSearching
+              ? null
+              : AddButton(
+                  key: const Key('tasks_add'),
+                  isShown: isShown,
+                  tooltip: tab == TasksTab.tasks
+                      ? tr('New task', 'Tugas baru')
+                      : tr('New reminder', 'Pengingat baru'),
+                  onPressed: _add,
+                ),
+          body: SafeArea(
+            bottom: false,
+            child: RefreshIndicator(
+              onRefresh: _controller.load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 96),
+                children: [
+                  if (isSearching) _buildSearch() else _buildTitle(tab),
+                  if (!isSearching) ...[
+                    PageTabs(
+                      tabs: [
+                        (
+                          key: const Key('tasks_tab_tasks'),
+                          label: tr('Tasks', 'Tugas'),
+                        ),
+                        (key: const Key('tasks_tab_todos'), label: 'To-do'),
+                        (
+                          key: const Key('tasks_tab_reminders'),
+                          label: tr('Reminders', 'Pengingat'),
+                        ),
+                      ],
+                      selected: tab.index,
+                      onSelect: (index) =>
+                          _controller.setTab(TasksTab.values[index]),
+                    ),
+                    if (tab == TasksTab.tasks)
+                      _buildFilters()
+                    else
+                      const SizedBox(height: 12),
+                  ],
+                  for (final card in _buildCards(tab, isSearching))
+                    PageItem(child: card),
                 ],
-                for (final card in _buildCards(tab, isSearching))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: card,
-                  ),
-              ],
+              ),
             ),
           ),
         ),
@@ -342,7 +340,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         )
       else
         AppCard(
-          dividerIndent: 41,
+          isPlain: true,
           children: [for (final task in found) _buildTask(task)],
         ),
     ];
@@ -359,9 +357,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     return [
       for (final group in groups)
         AppCard(
+          isPlain: true,
           title: group.title,
           trailing: MutedText('${group.tasks.length}'),
-          dividerIndent: 41,
           children: [for (final task in group.tasks) _buildTask(task)],
         ),
       if (groups.isEmpty)
@@ -405,9 +403,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     required Widget? trailing,
     required String empty,
   }) => AppCard(
+    isPlain: true,
     title: title,
     trailing: trailing,
-    dividerIndent: 41,
     children: [
       if (todos.isEmpty)
         EmptyText(empty)
@@ -524,8 +522,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       for (final (title, reminders) in groups)
         if (reminders.isNotEmpty)
           AppCard(
+            isPlain: true,
             title: title,
-            dividerIndent: 54,
             children: [
               for (final reminder in reminders)
                 ReminderRow(
@@ -537,8 +535,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           ),
       if (repeating.isNotEmpty || habits.isNotEmpty)
         AppCard(
+          isPlain: true,
           title: tr('Repeating', 'Berulang'),
-          dividerIndent: 54,
           children: [
             for (final reminder in repeating)
               ReminderRow(controller: _controller, reminder: reminder),

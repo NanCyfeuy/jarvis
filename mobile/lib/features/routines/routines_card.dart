@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/utils/action_labels.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_ui.dart';
 import '../home/home_controller.dart';
 import '../tasks/tasks_format.dart';
 import 'routine_form_sheet.dart';
@@ -32,7 +34,10 @@ class RoutinesCard extends StatelessWidget {
         backgroundColor: tokens.bgSurface,
         title: Text(tr('Delete Routine', 'Hapus rutinitas')),
         content: Text(
-          tr('Delete "${routine.name}"? Its run history will also be removed.', 'Hapus "${routine.name}"? Riwayatnya ikut terhapus.'),
+          tr(
+            'Delete "${routine.name}"? Its run history will also be removed.',
+            'Hapus "${routine.name}"? Riwayatnya ikut terhapus.',
+          ),
         ),
         actions: [
           TextButton(
@@ -76,107 +81,53 @@ class RoutinesCard extends StatelessWidget {
         .where((preset) => !installedSlugs.contains(preset.slug))
         .toList();
 
-    return Container(
+    return AppCard(
       key: const Key('home_routines_card'),
-      padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-        border: Border.all(color: tokens.borderSubtle),
+      title: tr('Routines', 'Rutinitas'),
+      trailing: TextButton(
+        key: const Key('home_routines_new_btn'),
+        style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
+        onPressed: isSubmitting ? null : () => _openForm(context),
+        child: Text(tr('+ New', 'Tambah')),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.auto_awesome_outlined,
-                size: 16,
+      children: [
+        for (final routine in routines)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+            child: _buildRow(context, routine),
+          ),
+        if (availablePresets.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Text(
+              tr('Quick Presets', 'Contoh siap pakai'),
+              style: textTheme.bodySmall,
+            ),
+          ),
+          for (final preset in availablePresets)
+            AppRow(
+              key: Key('home_routine_install_${preset.slug}'),
+              title: preset.name,
+              trailing: Icon(
+                LucideIcons.plus,
+                size: 20,
                 color: tokens.brandAccent,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  tr('Routines', 'Rutinitas'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.titleSmall,
-                ),
-              ),
-              const SizedBox(width: 6),
-              FilledButton(
-                key: const Key('home_routines_new_btn'),
-                onPressed: isSubmitting ? null : () => _openForm(context),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  visualDensity: VisualDensity.standard,
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                ),
-                child: Text(tr('+ New', 'Tambah')),
-              ),
-            ],
-          ),
-          if (routines.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            for (var i = 0; i < routines.length; i++) ...[
-              if (i > 0)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Divider(color: tokens.borderSubtle, height: 1),
-                ),
-              _buildRow(context, routines[i]),
-            ],
-          ],
-          if (availablePresets.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              tr('Quick Presets', 'Contoh siap pakai'),
-              style: textTheme.labelSmall?.copyWith(color: tokens.textMuted),
+              onTap: isSubmitting
+                  ? null
+                  : () => controller.installRoutinePreset(preset.slug),
             ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final preset in availablePresets)
-                  OutlinedButton(
-                    key: Key('home_routine_install_${preset.slug}'),
-                    onPressed: isSubmitting
-                        ? null
-                        : () => controller.installRoutinePreset(preset.slug),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      visualDensity: VisualDensity.standard,
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                    child: Text('+ ${preset.name}'),
-                  ),
-              ],
-            ),
-          ],
-          if (controller.hasRoutines &&
-              routines.isEmpty &&
-              availablePresets.isEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              tr('No routines configured yet.', 'Belum ada rutinitas.'),
-              style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-            ),
-          ],
-          if (lastRun != null) ...[
-            const SizedBox(height: 10),
-            _buildLastRunBanner(context, lastRun),
-          ],
         ],
-      ),
+        if (controller.hasRoutines &&
+            routines.isEmpty &&
+            availablePresets.isEmpty)
+          EmptyText(tr('No routines configured yet.', 'Belum ada rutinitas.')),
+        if (lastRun != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: _buildLastRunBanner(context, lastRun),
+          ),
+      ],
     );
   }
 
@@ -232,17 +183,11 @@ class RoutinesCard extends StatelessWidget {
         materialTapTargetSize: MaterialTapTargetSize.padded,
       ),
       const SizedBox(width: 4),
-      OutlinedButton(
+      TextButton(
         key: Key('home_routine_run_${routine.id}'),
         onPressed: (!routine.isEnabled || isBusy)
             ? null
             : () => controller.runRoutine(routine.id),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 34),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          visualDensity: VisualDensity.standard,
-          tapTargetSize: MaterialTapTargetSize.padded,
-        ),
         child: isBusy
             ? SizedBox(
                 width: 14,
@@ -259,7 +204,7 @@ class RoutinesCard extends StatelessWidget {
         key: Key('home_routine_delete_${routine.id}'),
         onPressed: isBusy ? null : () => _confirmDelete(context, routine),
         tooltip: tr('Delete routine', 'Hapus rutinitas'),
-        icon: Icon(Icons.delete_outline, size: 18, color: tokens.textMuted),
+        icon: Icon(LucideIcons.trash2, size: 20, color: tokens.textMuted),
         constraints: const BoxConstraints(
           minWidth: JarvisSpacing.minTouchTarget,
           minHeight: JarvisSpacing.minTouchTarget,
@@ -297,55 +242,29 @@ class RoutinesCard extends StatelessWidget {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final normalizedStatus = run.status.toUpperCase();
-    final (fg, bg, border) = switch (normalizedStatus) {
-      'FAILED' => (
-        tokens.semanticDanger,
-        tokens.semanticDangerSurface,
-        tokens.semanticDangerBorder,
-      ),
-      'PARTIAL' => (
-        tokens.semanticWarning,
-        tokens.semanticWarningSurface,
-        tokens.semanticWarningBorder,
-      ),
-      _ => (
-        tokens.semanticSuccess,
-        tokens.bgSurfaceRaised,
-        tokens.borderSubtle,
-      ),
+    final hue = switch (normalizedStatus) {
+      'FAILED' => JarvisHue.red,
+      'PARTIAL' => JarvisHue.orange,
+      _ => JarvisHue.green,
     };
 
-    return Container(
+    return SizedBox(
       key: const Key('home_routine_last_run_banner'),
       width: double.infinity,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(JarvisRadii.banner),
-        border: Border.all(color: border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(JarvisRadii.pill),
-                  border: Border.all(color: fg),
-                ),
-                child: Text(
-                  statusName(run.status),
-                  style: textTheme.labelSmall?.copyWith(color: fg),
-                ),
-              ),
+              HueTag(statusName(run.status), hue),
               if (run.proposalsCreated > 0) ...[
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tr('${run.proposalsCreated} proposal(s) created', '${run.proposalsCreated} usulan dibuat'),
+                    tr(
+                      '${run.proposalsCreated} proposal(s) created',
+                      '${run.proposalsCreated} usulan dibuat',
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelSmall?.copyWith(

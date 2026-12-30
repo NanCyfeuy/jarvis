@@ -307,6 +307,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   Widget build(BuildContext context) {
     final task = _task;
     final problem = _problem;
+    final textTheme = Theme.of(context).textTheme;
     return SubPage(
       title: task == null
           ? tr('Write down', 'Catat baru')
@@ -347,21 +348,25 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                   : 'todo',
             ),
           ),
-        AppCard(
-          title: tr('Title', 'Judul'),
-          children: [
-            CardField(
-              key: const Key('task_title'),
-              controller: _title,
-              autofocus: task == null,
-              maxLength: 255,
-              maxLines: null,
-              fontSize: 18,
-              hint: _isTodo
-                  ? tr('Buy milk', 'Beli susu')
-                  : tr('Lab report', 'Laporan praktikum'),
-            ),
-          ],
+        TextField(
+          key: const Key('task_title'),
+          controller: _title,
+          autofocus: task == null,
+          maxLength: 255,
+          maxLines: null,
+          textCapitalization: TextCapitalization.sentences,
+          style: textTheme.headlineSmall?.copyWith(fontSize: 24),
+          decoration: InputDecoration(
+            hintText: _isTodo
+                ? tr('What to do?', 'Apa yang dikerjakan?')
+                : tr('Name of the task', 'Nama tugas'),
+            filled: false,
+            counterText: '',
+            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+          ),
         ),
         if (problem != null)
           Semantics(

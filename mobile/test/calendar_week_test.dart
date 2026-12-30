@@ -11,6 +11,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
+import 'package:jarvis_mobile/features/classes/timetable.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 
 const _events = '/calendar/events';
@@ -192,8 +193,36 @@ void main() {
     expect(inDay('2026-12-25', 'No events'), findsOneWidget);
     expect(inDay('2026-12-26', 'No events'), findsNothing);
     expect(inDay('2026-12-26', 'Product sync'), findsOneWidget);
-    expect(inDay('2026-12-26', '09:00–10:30'), findsOneWidget);
+    // The end stands below the start.
+    expect(inDay('2026-12-26', '09:00'), findsOneWidget);
+    expect(inDay('2026-12-26', '10:30'), findsOneWidget);
     expect(inDay('2026-12-26', 'Room 4'), findsOneWidget);
+  });
+
+  testWidgets('a line marks the present time between the events', (
+    tester,
+  ) async {
+    server.bodies[_events] = _list([
+      _timed(
+        'a',
+        'Breakfast',
+        DateTime(2026, 12, 25, 8),
+        DateTime(2026, 12, 25, 9),
+      ),
+      _timed(
+        'b',
+        'Dinner',
+        DateTime(2026, 12, 25, 18),
+        DateTime(2026, 12, 25, 19),
+      ),
+    ]);
+    await openWeek(tester);
+    final line = find.byType(NowLine);
+    expect(line, findsOneWidget);
+    expect(inDay('2026-12-25', '12:00'), findsOneWidget);
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
+    expect(top(line), greaterThan(top(find.text('Breakfast'))));
+    expect(top(line), lessThan(top(find.text('Dinner'))));
   });
 
   testWidgets('both requests ask for local midnight to local midnight', (
@@ -255,7 +284,8 @@ void main() {
     expect(inDay('2026-12-27', 'All day'), findsOneWidget);
     expect(inDay('2026-12-28', 'Until 06:00'), findsOneWidget);
     expect(find.textContaining('Night train'), findsNWidgets(3));
-    expect(inDay('2026-12-29', '20:00–00:00'), findsOneWidget);
+    expect(inDay('2026-12-29', '20:00'), findsOneWidget);
+    expect(inDay('2026-12-29', '00:00'), findsOneWidget);
     expect(find.textContaining('Late shift'), findsOneWidget);
   });
 

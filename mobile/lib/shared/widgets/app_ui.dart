@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
@@ -22,7 +25,7 @@ class PageTitle extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final subtitle = this.subtitle;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
@@ -34,10 +37,27 @@ class PageTitle extends StatelessWidget {
                 children: [
                   Semantics(
                     header: true,
-                    child: Text(title, style: textTheme.headlineSmall),
+                    // Large already, so it grows less than the text below.
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.4,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          style: textTheme.headlineSmall,
+                        ),
+                      ),
+                    ),
                   ),
                   if (subtitle != null)
-                    Text(subtitle, style: textTheme.bodySmall),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall,
+                    ),
                 ],
               ),
             ),
@@ -146,7 +166,6 @@ class MainButton extends StatelessWidget {
       onPressed: isBusy ? null : onPressed,
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
-        shape: const StadiumBorder(),
         textStyle: Theme.of(context).textTheme.titleMedium,
       ),
       child: isBusy
@@ -159,14 +178,15 @@ class MainButton extends StatelessWidget {
   }
 }
 
-/// Group of rows with lines between them.
+/// Group of rows under a heading, on a surface of its own or [isPlain] on the
+/// page.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     this.title,
     this.trailing,
     required this.children,
-    this.dividerIndent = 0,
+    this.isPlain = false,
   });
 
   final String? title;
@@ -174,55 +194,87 @@ class AppCard extends StatelessWidget {
   /// Stands opposite the title: a count, or a link.
   final Widget? trailing;
   final List<Widget> children;
-  final double dividerIndent;
+
+  /// For the lists of the main pages. Its rows reach the sides of the page, so
+  /// a page places it with [PageItem].
+  final bool isPlain;
 
   @override
   Widget build(BuildContext context) {
     final title = this.title;
-    return Material(
-      color: context.jarvis.bgSurface,
-      borderRadius: BorderRadius.circular(JarvisRadii.card),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (title != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox(
-                    width: double.infinity,
-                    // Very large text moves the trailing part to its own line.
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            title,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
-                        ?trailing,
-                      ],
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (index, child) in children.indexed) ...[
+          if (index > 0 && !isPlain) const Divider(indent: 16, endIndent: 16),
+          child,
+        ],
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (title != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              isPlain ? 16 : 0,
+              8,
+              isPlain ? 16 : 0,
+              isPlain ? 2 : 6,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 32),
+              // Very large text moves the trailing part to its own line.
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
-                ),
+                  ?trailing,
+                ],
               ),
-            for (final (index, child) in children.indexed) ...[
-              if (index > 0)
-                Divider(indent: 16 + dividerIndent, endIndent: 16),
-              child,
-            ],
-          ],
-        ),
-      ),
+            ),
+          ),
+        if (isPlain)
+          Material(type: MaterialType.transparency, child: rows)
+        else
+          Material(
+            color: context.jarvis.bgSurface,
+            borderRadius: BorderRadius.circular(JarvisRadii.card),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: rows,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Places a part of a page: a plain list from side to side, anything else with
+/// the margin of the page.
+class PageItem extends StatelessWidget {
+  const PageItem({super.key, required this.child, this.gap = 16});
+
+  final Widget child;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = this.child;
+    final side = child is AppCard && child.isPlain ? 0.0 : 16.0;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(side, 0, side, gap),
+      child: child,
     );
   }
 }
@@ -362,7 +414,11 @@ class ValueRow extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(child: valueWidget ?? MutedText(value, color: valueColor)),
+            Flexible(
+              child:
+                  valueWidget ??
+                  MutedText(value, color: valueColor, maxLines: 2),
+            ),
             if (onClear != null)
               IconButton(
                 tooltip: '${tr('Clear', 'Kosongkan')} $label',
@@ -385,15 +441,16 @@ class ValueRow extends StatelessWidget {
 }
 
 class MutedText extends StatelessWidget {
-  const MutedText(this.text, {super.key, this.color});
+  const MutedText(this.text, {super.key, this.color, this.maxLines = 1});
 
   final String text;
   final Color? color;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) => Text(
     text,
-    maxLines: 1,
+    maxLines: maxLines,
     overflow: TextOverflow.ellipsis,
     textAlign: TextAlign.end,
     style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -403,27 +460,46 @@ class MutedText extends StatelessWidget {
   );
 }
 
-/// Round icon in the colour of what it stands for.
+/// The sign of JARVIS on the first screens.
+class JarvisMark extends StatelessWidget {
+  const JarvisMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 52,
+    height: 52,
+    decoration: BoxDecoration(
+      color: context.jarvis.brandAccent,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Icon(
+      LucideIcons.messageCircle,
+      color: context.jarvis.brandOnAccent,
+      size: 26,
+    ),
+  );
+}
+
+/// Icon in the colour of what it stands for.
 class IconBubble extends StatelessWidget {
   const IconBubble(this.icon, this.hue, {super.key, this.size = 40});
 
   final IconData icon;
   final JarvisHue hue;
+
+  /// Of the space around the icon, which is a little more than half as large.
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
+  Widget build(BuildContext context) => SizedBox(
+    width: size * 0.6,
     height: size,
-    decoration: BoxDecoration(
-      color: hue.background(context),
-      shape: BoxShape.circle,
-    ),
-    child: Icon(icon, size: size / 2, color: hue.foreground(context)),
+    child: Icon(icon, size: size * 0.58, color: hue.foreground(context)),
   );
 }
 
-/// Short label in the colour of what it stands for, such as a course.
+/// Short label with a dot in the colour of what it stands for, such as a
+/// course.
 class HueTag extends StatelessWidget {
   const HueTag(this.text, this.hue, {super.key});
 
@@ -431,20 +507,27 @@ class HueTag extends StatelessWidget {
   final JarvisHue hue;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-    decoration: BoxDecoration(
-      color: hue.background(context),
-      borderRadius: BorderRadius.circular(JarvisRadii.badge),
-    ),
-    child: Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(
-        context,
-      ).textTheme.labelMedium?.copyWith(color: hue.foreground(context)),
-    ),
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(
+          color: hue.foreground(context),
+          shape: BoxShape.circle,
+        ),
+      ),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    ],
   );
 }
 
@@ -460,32 +543,55 @@ class CircleMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
-    final isOpen = fill == CircleFill.empty;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: fill == CircleFill.full ? tokens.brandAccent : null,
-        gradient: fill == CircleFill.half
-            ? LinearGradient(
-                colors: [tokens.brandAccent, Colors.transparent],
-                stops: const [0.5, 0.5],
-              )
-            : null,
-        border: Border.all(
-          color: isOpen ? tokens.borderStrong : tokens.brandAccent,
-          width: 2,
+    final isFull = fill == CircleFill.full;
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      switchInCurve: Curves.easeOutBack,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) =>
+          ScaleTransition(scale: animation, child: child),
+      child: Container(
+        key: ValueKey(fill),
+        width: size,
+        height: size,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isFull ? tokens.brandAccent : null,
+          border: isFull
+              ? null
+              : Border.all(
+                  color: fill == CircleFill.half
+                      ? tokens.brandAccent
+                      : tokens.borderStrong,
+                  width: 1.75,
+                ),
         ),
-      ),
-      child: fill == CircleFill.full
-          ? Icon(
+        child: switch (fill) {
+          CircleFill.empty => null,
+          CircleFill.half => DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [
+                  tokens.brandAccent,
+                  tokens.brandAccent.withValues(alpha: 0),
+                ],
+                stops: const [0.5, 0.5],
+              ),
+            ),
+          ),
+          CircleFill.full => FittedBox(
+            child: Icon(
               LucideIcons.check,
-              size: size * 0.62,
               color: tokens.brandOnAccent,
               fontWeight: FontWeight.w700,
-            )
-          : null,
+            ),
+          ),
+        },
+      ),
     );
   }
 }
@@ -513,7 +619,12 @@ class CircleButton extends StatelessWidget {
     button: true,
     checked: fill == CircleFill.full,
     child: InkResponse(
-      onTap: onPressed,
+      onTap: onPressed == null
+          ? null
+          : () {
+              HapticFeedback.lightImpact();
+              onPressed!();
+            },
       radius: 24,
       child: SizedBox.square(
         dimension: JarvisSpacing.minTouchTarget,
@@ -543,12 +654,8 @@ class ChoicePill extends StatelessWidget {
       button: true,
       selected: isSelected,
       child: Material(
-        color: isSelected ? tokens.brandAccentContainer : Colors.transparent,
-        shape: StadiumBorder(
-          side: isSelected
-              ? BorderSide.none
-              : BorderSide(color: tokens.borderStrong),
-        ),
+        color: isSelected ? tokens.textPrimary : tokens.bgSurfaceRaised,
+        shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -561,7 +668,7 @@ class ChoicePill extends StatelessWidget {
                 child: Text(
                   label,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: isSelected ? tokens.brandOnAccentContainer : null,
+                    color: isSelected ? tokens.bgCanvas : null,
                   ),
                 ),
               ),
@@ -605,12 +712,10 @@ class MenuPill extends StatelessWidget {
             widthFactor: 1,
             child: DecoratedBox(
               decoration: ShapeDecoration(
-                color: isActive ? tokens.brandAccentContainer : null,
-                shape: StadiumBorder(
-                  side: isActive
-                      ? BorderSide.none
-                      : BorderSide(color: tokens.borderStrong),
-                ),
+                color: isActive
+                    ? tokens.brandAccentContainer
+                    : tokens.bgSurface,
+                shape: const StadiumBorder(),
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
@@ -637,7 +742,7 @@ class MenuPill extends StatelessWidget {
 }
 
 /// Parts of one page, side by side under its title.
-class PageTabs extends StatelessWidget {
+class PageTabs extends StatefulWidget {
   const PageTabs({
     super.key,
     required this.tabs,
@@ -650,8 +755,40 @@ class PageTabs extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   @override
+  State<PageTabs> createState() => _PageTabsState();
+}
+
+class _PageTabsState extends State<PageTabs> {
+  final GlobalKey _selectedKey = GlobalKey();
+
+  @override
+  void didUpdateWidget(covariant PageTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showSelected());
+    }
+  }
+
+  /// Large text can push a tab off the screen.
+  void _showSelected() {
+    final tab = _selectedKey.currentContext;
+    if (tab == null) {
+      return;
+    }
+    Scrollable.ensureVisible(
+      tab,
+      alignment: 0.5,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
+    final PageTabs(:tabs, :selected, :onSelect) = widget;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -659,37 +796,43 @@ class PageTabs extends StatelessWidget {
         children: [
           for (final (index, tab) in tabs.indexed)
             Semantics(
+              key: index == selected ? _selectedKey : null,
               button: true,
               selected: index == selected,
               child: InkWell(
                 key: tab.key,
                 onTap: () => onSelect(index),
-                child: Padding(
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minHeight: JarvisSpacing.minTouchTarget,
+                  ),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      minHeight: JarvisSpacing.minTouchTarget,
-                    ),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          width: 2,
-                          color: index == selected
-                              ? tokens.brandAccent
-                              : Colors.transparent,
+                  alignment: Alignment.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        tab.label,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: index == selected
+                                  ? tokens.textPrimary
+                                  : tokens.textSecondary,
+                              fontWeight: index == selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        width: 20,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: index == selected ? tokens.brandAccent : null,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                    ),
-                    child: Text(
-                      tab.label,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontSize: 15,
-                        color: index == selected
-                            ? tokens.brandAccent
-                            : tokens.textSecondary,
-                      ),
-                    ),
+                    ],
                   ),
                 ),
               ),
@@ -698,6 +841,108 @@ class PageTabs extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The round button that adds something to a list. It leaves while the list is
+/// scrolled down, so that it does not cover what is read.
+class AddButton extends StatelessWidget {
+  const AddButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+    required this.isShown,
+  });
+
+  final String tooltip;
+  final VoidCallback onPressed;
+  final ValueListenable<bool> isShown;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: isShown,
+    builder: (context, isShown, child) => IgnorePointer(
+      ignoring: !isShown,
+      child: AnimatedSlide(
+        offset: isShown ? Offset.zero : const Offset(0, 2),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        child: child,
+      ),
+    ),
+    child: FloatingActionButton(
+      heroTag: null,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      child: const Icon(LucideIcons.plus),
+    ),
+  );
+}
+
+/// Tells an [AddButton] when to leave and when to come back.
+class AddButtonScope extends StatefulWidget {
+  const AddButtonScope({super.key, required this.page, required this.builder});
+
+  /// The list that is shown. The button comes back with another one.
+  final Object page;
+
+  final Widget Function(BuildContext context, ValueListenable<bool> isShown)
+  builder;
+
+  @override
+  State<AddButtonScope> createState() => _AddButtonScopeState();
+}
+
+class _AddButtonScopeState extends State<AddButtonScope> {
+  final ValueNotifier<bool> _isShown = ValueNotifier<bool>(true);
+
+  @override
+  void didUpdateWidget(covariant AddButtonScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _isShown.value = true;
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _isShown.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (notification is UserScrollNotification) {
+      switch (notification.direction) {
+        case ScrollDirection.reverse:
+          // A list that fits has nowhere to go, so nothing is covered for long.
+          if (notification.metrics.maxScrollExtent > 0) {
+            _isShown.value = false;
+          }
+        case ScrollDirection.forward:
+          _isShown.value = true;
+        case ScrollDirection.idle:
+          if (notification.metrics.pixels <= 0) {
+            _isShown.value = true;
+          }
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: widget.builder(context, _isShown),
+      );
 }
 
 /// One choice out of a few, over the whole width.
@@ -719,8 +964,9 @@ class SegmentBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final onSelect = this.onSelect;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: tokens.bgSurface,
+      color: isDark ? tokens.bgSurface : tokens.bgSurfaceRaised,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -733,9 +979,11 @@ class SegmentBar extends StatelessWidget {
                   button: true,
                   selected: index == selected,
                   child: Material(
-                    color: index == selected
-                        ? tokens.brandAccentContainer
-                        : Colors.transparent,
+                    color: index != selected
+                        ? Colors.transparent
+                        : isDark
+                        ? tokens.bgSurfaceRaised
+                        : tokens.bgCanvas,
                     shape: const StadiumBorder(),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
@@ -749,10 +997,13 @@ class SegmentBar extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             segment.label,
+                            textScaler: MediaQuery.textScalerOf(
+                              context,
+                            ).clamp(maxScaleFactor: 1.1),
                             style: Theme.of(context).textTheme.labelLarge
                                 ?.copyWith(
                                   color: index == selected
-                                      ? tokens.brandOnAccentContainer
+                                      ? tokens.textPrimary
                                       : tokens.textSecondary,
                                 ),
                           ),
@@ -803,9 +1054,9 @@ class CardField extends StatelessWidget {
       maxLength: maxLength,
       maxLines: maxLines,
       textCapitalization: TextCapitalization.sentences,
-      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-        fontSize: fontSize,
-      ),
+      style: Theme.of(
+        context,
+      ).textTheme.bodyLarge?.copyWith(fontSize: fontSize),
       decoration: InputDecoration(
         hintText: hint,
         filled: false,

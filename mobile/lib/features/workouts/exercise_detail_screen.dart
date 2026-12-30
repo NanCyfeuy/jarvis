@@ -6,6 +6,7 @@ import '../../core/models/workout_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/list_page.dart';
 import 'exercise_form_screen.dart';
 import 'workout_labels.dart';
 import 'workouts_controller.dart';
@@ -97,7 +98,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       final results = _results;
       final error = _error;
       final technique = exercise.note;
-      return SubPage(
+      return ListPage(
         title: exercise.name,
         actions: [
           IconButton(
@@ -116,37 +117,20 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           const SizedBox(width: 4),
         ],
         children: [
-          AppCard(
-            children: [
-              ValueRow(
-                icon: LucideIcons.target,
-                label: 'Target',
-                value: formatTarget(
-                  exercise.target,
-                  unit: exercise.unit,
-                  perSide: exercise.perSide,
-                ),
-              ),
-              if (exercise.muscles.isNotEmpty)
-                AppRow(
-                  minHeight: 52,
-                  leading: const Icon(LucideIcons.bicepsFlexed, size: 22),
-                  title: tr('Trains', 'Melatih'),
-                  subtitle: exercise.muscles.map(muscleName).join(', '),
-                ),
-            ],
-          ),
+          _buildTarget(context, exercise),
           if (technique != null)
-            AppCard(
-              title: tr('Technique', 'Teknik'),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                Semantics(
+                  header: true,
                   child: Text(
-                    technique,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    tr('Technique', 'Teknik'),
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(technique, style: Theme.of(context).textTheme.bodyLarge),
               ],
             ),
           if (error != null)
@@ -169,6 +153,35 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       );
     },
   );
+
+  Widget _buildTarget(BuildContext context, Exercise exercise) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Target', style: textTheme.bodySmall),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            formatTarget(
+              exercise.target,
+              unit: exercise.unit,
+              perSide: exercise.perSide,
+            ),
+            style: textTheme.displaySmall,
+          ),
+        ),
+        if (exercise.muscles.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(tr('Trains', 'Melatih'), style: textTheme.bodySmall),
+          Text(
+            exercise.muscles.map(muscleName).join(', '),
+            style: textTheme.bodyLarge,
+          ),
+        ],
+      ],
+    );
+  }
 
   List<Widget> _buildProgress(
     BuildContext context,
@@ -196,21 +209,29 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         .toList(growable: false);
     final shown = _showsAll ? alike : alike.take(_shownAtFirst).toList();
     return [
-      AppCard(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _Number(tr('Best', 'Terbaik'), best),
-                _Number(tr('Latest', 'Terbaru'), alike.first),
-              ],
+          Semantics(
+            header: true,
+            child: Text(
+              tr('Progress', 'Kemajuan'),
+              style: Theme.of(context).textTheme.titleSmall,
             ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _number(tr('Best', 'Terbaik'), best)),
+              const SizedBox(width: 16),
+              Expanded(child: _number(tr('Latest', 'Terbaru'), alike.first)),
+            ],
           ),
         ],
       ),
       AppCard(
+        isPlain: true,
         key: const Key('exercise_progress'),
         title: unitName(exercise.unit, perSide: exercise.perSide),
         trailing: MutedText(tr('Newest first', 'Terbaru dulu')),
@@ -223,6 +244,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                   _ResultBar(
                     result: result,
                     share: result.amount / best.amount,
+                    isBest: identical(result, best),
                     today: widget.controller.today,
                   ),
               ],
@@ -247,42 +269,19 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   }
 }
 
-class _Number extends StatelessWidget {
-  const _Number(this.label, this.result);
-
-  final String label;
-  final ExerciseResult result;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Expanded(
-      child: Column(
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              '${result.sets} × '
-              '${formatAmount(result.amount, unit: result.unit, perSide: false)}',
-              style: textTheme.titleLarge?.copyWith(fontSize: 22),
-            ),
-          ),
-          Text(label, style: textTheme.bodySmall?.copyWith(fontSize: 13)),
-          Text(
-            formatShortDay(result.day),
-            style: textTheme.bodySmall?.copyWith(fontSize: 13),
-          ),
-        ],
-      ),
-    );
-  }
-}
+Widget _number(String label, ExerciseResult result) => Fact(
+  '${result.sets} × '
+  '${formatAmount(result.amount, unit: result.unit, perSide: false)}',
+  label,
+  detail: formatShortDay(result.day),
+);
 
 /// One result: its day, a bar as long as its amount, and the numbers.
 class _ResultBar extends StatelessWidget {
   const _ResultBar({
     required this.result,
     required this.share,
+    required this.isBest,
     required this.today,
   });
 
@@ -290,12 +289,14 @@ class _ResultBar extends StatelessWidget {
 
   /// Of the largest amount.
   final double share;
+  final bool isBest;
   final DateTime today;
 
   static const double _dayWidth = 52;
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final day = formatShortDay(result.day, now: today);
     final value =
@@ -303,6 +304,7 @@ class _ResultBar extends StatelessWidget {
         '${formatAmount(result.amount, unit: result.unit, perSide: false)}';
     final scale = MediaQuery.textScalerOf(context);
     final digits = textTheme.bodyMedium?.copyWith(
+      fontWeight: isBest ? FontWeight.w600 : null,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final note = result.note;
@@ -315,9 +317,11 @@ class _ResultBar extends StatelessWidget {
       child: FractionallySizedBox(
         widthFactor: share.clamp(0.02, 1),
         child: Container(
-          height: 12,
+          height: 10,
           decoration: BoxDecoration(
-            color: context.jarvis.brandAccent,
+            color: isBest
+                ? tokens.brandAccent
+                : Color.lerp(tokens.bgCanvas, tokens.brandAccent, 0.45),
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -327,7 +331,7 @@ class _ResultBar extends StatelessWidget {
       label: '$day, $value${note == null ? '' : ', $note'}',
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+        padding: const EdgeInsets.symmetric(vertical: 7),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

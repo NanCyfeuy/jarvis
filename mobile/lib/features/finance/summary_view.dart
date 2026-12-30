@@ -10,6 +10,7 @@ import 'activity_controllers.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
+import 'spending_chart.dart';
 
 /// What was spent in a month, what is left of the budgets, and the newest
 /// transactions.
@@ -49,14 +50,13 @@ class _SummaryViewState extends State<SummaryView> {
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+          padding: const EdgeInsets.fromLTRB(0, 4, 0, 96),
           children: [
             MonthBar(
               keyPrefix: 'summary',
               month: _summary.month,
               onShift: _summary.shiftMonth,
             ),
-            const SizedBox(height: 4),
             ..._buildCards(context),
           ],
         ),
@@ -70,10 +70,13 @@ class _SummaryViewState extends State<SummaryView> {
     const gap = SizedBox(height: JarvisSpacing.sectionGap);
     return [
       if (error != null) ...[
-        RetryMessage(
-          message: error,
-          retryKey: const Key('summary_retry'),
-          onRetry: _summary.reload,
+        PageItem(
+          gap: 0,
+          child: RetryMessage(
+            message: error,
+            retryKey: const Key('summary_retry'),
+            onRetry: _summary.reload,
+          ),
         ),
         gap,
       ],
@@ -84,12 +87,14 @@ class _SummaryViewState extends State<SummaryView> {
             child: Center(child: CircularProgressIndicator()),
           ),
       ] else ...[
-        _SpentCard(data: data, month: _summary.month),
-        gap,
+        _SpentCard(data: data, summary: _summary),
+        const SizedBox(height: 20),
         AppCard(
+          isPlain: true,
           title: tr('Budgets', 'Anggaran'),
           trailing: TextButton(
             key: const Key('summary_budgets'),
+            style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
             onPressed: widget.onOpenBudgets,
             child: Text(tr('Manage', 'Kelola')),
           ),
@@ -118,13 +123,14 @@ class _SummaryViewState extends State<SummaryView> {
         ),
         gap,
         AppCard(
+          isPlain: true,
           title: tr('Newest', 'Terbaru'),
           trailing: TextButton(
             key: const Key('summary_all'),
+            style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
             onPressed: widget.onOpenTransactions,
             child: Text(tr('See all', 'Lihat semua')),
           ),
-          dividerIndent: 54,
           children: [
             if (_summary.newest.isEmpty)
               EmptyText(
@@ -148,63 +154,51 @@ class _SummaryViewState extends State<SummaryView> {
 }
 
 class _SpentCard extends StatelessWidget {
-  const _SpentCard({required this.data, required this.month});
+  const _SpentCard({required this.data, required this.summary});
 
   final FinanceSummaryItem data;
-  final DateTime month;
-
-  /// The overall budget counts when there is one, otherwise all categories.
-  /// The budgets of single wallets are part of those for all wallets, so they
-  /// count only when there are no others.
-  double? get _left {
-    final budgets = [
-      for (final budget in data.budgets)
-        if (budget.currency.isEmpty || budget.currency == data.currency) budget,
-    ];
-    if (budgets.any((budget) => budget.walletId == null)) {
-      budgets.removeWhere((budget) => budget.walletId != null);
-    }
-    final overall = budgets.where((budget) => budget.category == 'overall');
-    final counted = overall.isEmpty ? budgets : overall;
-    return counted.isEmpty
-        ? null
-        : counted.fold<double>(
-            0,
-            (sum, budget) => sum + budget.monthlyLimit - budget.spent,
-          );
-  }
+  final SummaryController summary;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final tokens = context.jarvis;
+    final month = summary.month;
     final now = DateTime.now();
     final isCurrent = month.year == now.year && month.month == now.month;
-    final left = _left;
-    return AppCard(
-      title: isCurrent
-          ? tr('Spent this month', 'Pengeluaran bulan ini')
-          : tr(
-              'Spent in ${monthName(month.month)}',
-              'Pengeluaran ${monthName(month.month)}',
-            ),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  formatMoney(data.totalExpense, data.currency),
-                  key: const Key('summary_spent'),
-                  style: textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+    final left = budgetLeft(data.budgets, data.currency);
+    final pace = summary.pace;
+    final muted = textTheme.bodyMedium?.copyWith(color: tokens.textSecondary);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isCurrent
+                ? tr('Spent this month', 'Pengeluaran bulan ini')
+                : tr(
+                    'Spent in ${monthName(month.month)}',
+                    'Pengeluaran ${monthName(month.month)}',
                   ),
-                ),
+            style: muted,
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatMoney(data.totalExpense, data.currency),
+              key: const Key('summary_spent'),
+              style: textTheme.displaySmall?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              const SizedBox(height: 4),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
               if (left != null)
                 Text(
                   left < 0
@@ -216,25 +210,49 @@ class _SpentCard extends StatelessWidget {
                           '${formatMoney(left, data.currency)} of the budget left',
                           'Sisa anggaran ${formatMoney(left, data.currency)}',
                         ),
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: left < 0
-                        ? context.jarvis.semanticDanger
-                        : context.jarvis.textSecondary,
-                  ),
+                  style: left < 0
+                      ? muted?.copyWith(color: tokens.semanticDanger)
+                      : muted,
                 ),
               Text(
                 tr(
                   'Income ${formatMoney(data.totalIncome, data.currency)}',
                   'Pemasukan ${formatMoney(data.totalIncome, data.currency)}',
                 ),
-                style: textTheme.bodyMedium?.copyWith(
-                  color: context.jarvis.textSecondary,
-                ),
+                style: muted,
               ),
             ],
           ),
-        ),
-      ],
+          if (pace != null && pace.currency == data.currency && !pace.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: SpendingChart(pace: pace),
+            )
+          else if (pace == null && summary.isPaceLoading)
+            const SizedBox(height: 224)
+          else if (pace == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    tr(
+                      'The chart could not be loaded.',
+                      'Grafik belum bisa dimuat.',
+                    ),
+                    style: muted,
+                  ),
+                  TextButton(
+                    key: const Key('summary_chart_retry'),
+                    onPressed: summary.reload,
+                    child: Text(tr('Load again', 'Muat ulang')),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -261,52 +279,21 @@ class _BudgetRow extends StatelessWidget {
         : budget.currency;
     final spent = formatMoney(budget.spent, currency);
     final limit = formatMoney(budget.monthlyLimit, currency);
-    return InkWell(
+    return MeterRow(
       key: Key('summary_budget_${budget.rowKey}'),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          children: [
-            if (isOverall)
-              const IconBubble(LucideIcons.wallet, JarvisHue.blue)
-            else
-              ApiBubble(categoryIconData(category.icon), category.color),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    children: [
-                      Text(
-                        budget.label(
-                          isOverall ? tr('Overall', 'Semua') : category.name,
-                        ),
-                        style: textTheme.bodyLarge,
-                      ),
-                      Text(
-                        tr('$spent of $limit', '$spent dari $limit'),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: budget.isOverBudget
-                              ? tokens.semanticDanger
-                              : null,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  BudgetBar(budget: budget),
-                ],
-              ),
-            ),
-          ],
+      leading: isOverall
+          ? const IconBubble(LucideIcons.wallet, JarvisHue.grey)
+          : ApiBubble(categoryIconData(category.icon), category.color),
+      title: budget.label(isOverall ? tr('Overall', 'Semua') : category.name),
+      value: Text(
+        tr('$spent of $limit', '$spent dari $limit'),
+        style: textTheme.bodySmall?.copyWith(
+          color: budget.isOverBudget ? tokens.semanticDanger : null,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
+      bar: BudgetBar(budget: budget),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/l10n.dart';
@@ -364,7 +365,7 @@ class _RoutineFormSheetState extends State<RoutineFormSheet> {
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, JarvisSpacing.minTouchTarget),
               ),
-              icon: const Icon(Icons.history, size: 18),
+              icon: const Icon(LucideIcons.history, size: 18),
               label: Text(tr('Run history', 'Riwayat')),
             ),
           ),

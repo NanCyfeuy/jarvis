@@ -13,6 +13,7 @@ import 'package:jarvis_mobile/features/finance/calendar_view.dart';
 import 'package:jarvis_mobile/features/finance/finance_controller.dart';
 import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/finance/finance_ui.dart';
+import 'package:jarvis_mobile/features/finance/spending_chart.dart';
 
 String _month(DateTime day) =>
     '${day.year}-${day.month.toString().padLeft(2, '0')}';
@@ -22,6 +23,8 @@ class _Server {
   final months = <String>[];
   bool fails = false;
   bool hasOverall = false;
+  bool hasDays = false;
+  bool daysFail = false;
 
   Map<String, dynamic> _budget(String category, double limit, double spent) => {
     'id': 'b-$category',
@@ -57,6 +60,27 @@ class _Server {
             if (hasOverall) _budget('overall', 1000000, 1240000),
           ],
           'goals': [],
+        };
+      case 'calendar':
+        if (daysFail) {
+          return http.Response('{"detail": "Busy"}', 503);
+        }
+        body = {
+          'month': query['month'],
+          'currency': 'IDR',
+          'total_income': 0,
+          'total_expense': 0,
+          'net': 0,
+          'days': [
+            // 5,000 on the 1st of this month, 8,000 on that of the last one.
+            if (hasDays)
+              {
+                'date': '${query['month']}-01',
+                'income': 0,
+                'expense': isNow ? 5000 : 8000,
+                'net': 0,
+              },
+          ],
         };
       case 'transactions' when isNow:
         body = {
@@ -167,6 +191,62 @@ void main() {
     expect(find.text('IDR 1,240,000'), findsOneWidget);
   });
 
+  testWidgets('the chart compares with the month before and reads a day', (
+    tester,
+  ) async {
+    await _open(tester, _Server()..hasDays = true);
+    final now = DateTime.now();
+    final before = monthName(DateTime(now.year, now.month - 1).month);
+    final chart = find.byKey(const Key('summary_chart'));
+    expect(
+      find.text('IDR 3,000 less than at this point in $before'),
+      findsOneWidget,
+    );
+
+    final first = tester.getTopLeft(chart) + const Offset(2, 60);
+    await tester.tapAt(first);
+    await tester.pump();
+    final day = formatShortDay(DateTime(now.year, now.month));
+    final details = '$day · IDR 5,000 that day · IDR 5,000 in all';
+    expect(find.text(details), findsOneWidget);
+    final semantics = tester.getSemantics(find.byType(SpendingChart));
+    expect(semantics.label, startsWith('Spending by day.'));
+    expect(semantics.value, details);
+
+    // The same day again leads back to the comparison.
+    await tester.tapAt(first);
+    await tester.pump();
+    expect(find.text(details), findsNothing);
+  });
+
+  testWidgets('the summary stands without the chart when it cannot load', (
+    tester,
+  ) async {
+    final server = _Server()
+      ..hasDays = true
+      ..daysFail = true;
+    await _open(tester, server);
+    expect(find.text('IDR 1,240,000'), findsOneWidget);
+    expect(find.byType(SpendingChart), findsNothing);
+    server.daysFail = false;
+    await tester.tap(find.byKey(const Key('summary_chart_retry')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SpendingChart), findsOneWidget);
+  });
+
+  testWidgets('a screen reader hears the name of a budget first', (
+    tester,
+  ) async {
+    await _open(tester, _Server());
+    final budget = find.byKey(const Key('summary_budget_food'));
+    await tester.ensureVisible(budget);
+    await tester.pump();
+    expect(
+      tester.getSemantics(budget).label,
+      'Food\nIDR 720,000 of IDR 1,000,000',
+    );
+  });
+
   for (final language in AppLanguage.values) {
     testWidgets('every part fits a small screen in ${language.name}', (
       tester,
@@ -197,6 +277,34 @@ void main() {
     expect(find.text('Sisa anggaran Rp270.000'), findsOneWidget);
     expect(find.text('-Rp25.000'), findsOneWidget);
     expect(find.text('Makan'), findsOneWidget);
+  });
+
+  test('rupiah get their separators while they are typed', () {
+    TextEditingValue type(
+      String text, {
+      int? cursor,
+      String currency = 'IDR',
+    }) => AmountFormatter(currency).formatEditUpdate(
+      TextEditingValue.empty,
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: cursor ?? text.length),
+      ),
+    );
+    expect(type('45000').text, '45,000');
+    expect(type('45,0000').text, '450,000');
+    expect(type('-1500.5').text, '-1,500.5');
+    expect(type('4x').text, '4x');
+    expect(type('1500', currency: 'USD').text, '1500');
+    // The cursor stays before the same digits.
+    expect(type('1234567', cursor: 3).selection.end, 4);
+    // Behind a deleted separator the next delete takes a digit.
+    expect(type('1500', cursor: 1).selection.end, 1);
+
+    _useIndonesian();
+    expect(type('1500000').text, '1.500.000');
+    expect(type('1500,25').text, '1.500,25');
+    expect(parseAmount(type('1500000').text), 1500000);
   });
 
   test('amounts are written and read in the language of the app', () {
