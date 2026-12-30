@@ -364,6 +364,7 @@ void main() {
     }
 
     await open('settings_ai_model');
+    await open('ai_all_settings');
     expect(find.textContaining('gemini-2.5-flash'), findsOneWidget);
     expect(find.textContaining('****8899'), findsOneWidget);
 
@@ -386,8 +387,10 @@ void main() {
     expect(find.textContaining('142 ms'), findsOneWidget);
 
     // Toggle autonomy rule create_task from 4 -> 3
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
     await open('settings_permissions');
     await tester.ensureVisible(find.byKey(const Key('autonomy_rule_create_task')));
     await tester.tap(find.byKey(const Key('autonomy_rule_create_task')));

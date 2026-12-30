@@ -180,7 +180,7 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `GET` | `/api/v1/llm-configs` | Lists `fast` and `smart` slot status (provider, model, `base_url`, masked key, source `db\|env\|unconfigured`). |
 | `PUT` | `/api/v1/llm-configs/{slot}` | Saves/updates encrypted provider config for `fast` or `smart`. |
 | `DELETE` | `/api/v1/llm-configs/{slot}` | Removes DB override for slot (reverts to `.env` fallback). |
-| `POST` | `/api/v1/llm-configs/{slot}/test` | Executes a minimal ping prompt to verify connectivity and credentials. |
+| `POST` | `/api/v1/llm-configs/{slot}/test` | Executes a minimal ping prompt to verify connectivity and credentials, once and without retries. With a configuration in the body, that one is tried and not stored. A failure has a `reason`: `key`, `refused`, `quota`, `network`, `model`, `busy` or `other`. |
 
 ---
 

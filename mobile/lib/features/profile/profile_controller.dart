@@ -507,6 +507,7 @@ class ProfileController extends ChangeNotifier {
         '/api/v1/llm-configs/$slot',
         body: body,
       );
+      _forgetTest(slot);
       if (decoded is Map<String, dynamic>) {
         final updated = LlmSlotConfig.fromJson(decoded);
         final existingIdx = _llmSlots.indexWhere((item) => item.slot == slot);
@@ -538,6 +539,7 @@ class ProfileController extends ChangeNotifier {
 
     try {
       await _apiClient.delete('/api/v1/llm-configs/$slot');
+      _forgetTest(slot);
       final refreshed = await _apiClient.getJson('/api/v1/llm-configs');
       _llmSlots = _parseLlmSlots(refreshed);
       return true;
@@ -553,6 +555,106 @@ class ProfileController extends ChangeNotifier {
     }
   }
 
+  /// The server gives a service 15 seconds to answer.
+  static const _testTimeout = Duration(seconds: 25);
+
+  void _forgetTest(String slot) {
+    if (_lastTestResult?.slot == slot) {
+      _lastTestResult = null;
+    }
+  }
+
+  /// Tries a key with one small request and stores nothing. The reason is `app`
+  /// when JARVIS itself did not answer.
+  Future<LlmSlotTestResult> checkLlm({
+    required String provider,
+    required String modelName,
+    String? baseUrl,
+    required String apiKey,
+  }) async {
+    LlmSlotTestResult failed(String message) => LlmSlotTestResult(
+      ok: false,
+      slot: 'smart',
+      provider: provider,
+      modelName: modelName,
+      source: 'unconfigured',
+      latencyMs: 0,
+      message: message,
+      reason: 'app',
+    );
+    try {
+      final decoded = await _apiClient.postJson(
+        '/api/v1/llm-configs/smart/test',
+        body: <String, dynamic>{
+          'provider': provider,
+          'model_name': modelName,
+          'base_url': baseUrl,
+          'api_key': apiKey,
+        },
+        timeout: _testTimeout,
+      );
+      return LlmSlotTestResult.fromJson(decoded as Map<String, dynamic>);
+    } on ApiException catch (e) {
+      return failed(e.message);
+    } catch (e) {
+      return failed(e.toString());
+    }
+  }
+
+  /// Makes a service the main model. [checked] is the result of [checkLlm] for
+  /// the same values.
+  Future<bool> connectLlm({
+    required String provider,
+    required String modelName,
+    String? baseUrl,
+    required String apiKey,
+    LlmSlotTestResult? checked,
+  }) async {
+    final slots = {for (final slot in _llmSlots) slot.slot: slot};
+    final (main, fast) = (slots['smart'], slots['fast']);
+    // The fast model may use the key that is replaced here.
+    final sharesKey =
+        main != null &&
+        fast != null &&
+        main.source == 'db' &&
+        fast.source == 'db' &&
+        main.hasApiKey &&
+        main.provider == provider &&
+        fast.provider == provider &&
+        main.maskedApiKey == fast.maskedApiKey;
+    final isSaved =
+        await saveLlmSlot(
+          slot: 'smart',
+          provider: provider,
+          modelName: modelName,
+          baseUrl: baseUrl,
+          apiKey: apiKey,
+        ) &&
+        (!sharesKey ||
+            await saveLlmSlot(
+              slot: 'fast',
+              provider: provider,
+              modelName: fast.modelName,
+              baseUrl: fast.baseUrl,
+              apiKey: apiKey,
+            ));
+    if (isSaved) {
+      _lastTestResult = checked;
+      _safeNotify();
+    }
+    return isSaved;
+  }
+
+  /// Removes every stored key of a language model.
+  Future<bool> disconnectLlm() async {
+    for (final slot in _llmSlots.where((slot) => slot.source == 'db').toList()) {
+      if (!await resetLlmSlot(slot.slot)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Future<LlmSlotTestResult?> testLlmSlot(String slot) async {
     if (_testingSlot != null) {
       return null;
@@ -564,6 +666,7 @@ class ProfileController extends ChangeNotifier {
     try {
       final decoded = await _apiClient.postJson(
         '/api/v1/llm-configs/$slot/test',
+        timeout: _testTimeout,
       );
       if (decoded is Map<String, dynamic>) {
         _lastTestResult = LlmSlotTestResult.fromJson(decoded);

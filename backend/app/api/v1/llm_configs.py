@@ -54,5 +54,6 @@ async def test_llm_config_slot(
     current_user: CurrentUserDep,
     db: DbSessionDep,
     settings: SettingsDep,
+    candidate: LLMConfigUpsertRequest | None = None,
 ) -> LLMConfigTestResponse:
-    return await test_llm_config(db, current_user.id, slot, settings)
+    return await test_llm_config(db, current_user.id, slot, settings, candidate)

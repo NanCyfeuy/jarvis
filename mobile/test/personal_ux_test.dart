@@ -182,7 +182,7 @@ void main() {
   );
 
   testWidgets(
-    'JarvisShell tapping Set up on Today opens Settings with the AI models',
+    'JarvisShell tapping Set up on Today opens the list of AI services',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       final storage = MemoryTokenStorage(
@@ -271,7 +271,7 @@ void main() {
       await tester.tap(find.byKey(const Key('home_setup_ai')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('profile_edit_slot_smart')), findsOneWidget);
+      expect(find.byKey(const Key('ai_service_gemini')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

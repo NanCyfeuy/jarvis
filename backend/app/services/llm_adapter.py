@@ -7,10 +7,14 @@ from typing import Any
 
 import httpx
 
+from app.schemas.llm_config import LLMFailureReason
 from app.services.llm_config import ResolvedLLMConfig
 
 _RETRYABLE_HTTP_STATUSES: frozenset[int] = frozenset({429, 503, 529})
 _MAX_RETRY_AFTER_SECONDS: float = 10.0
+
+# OpenAI accepts tools for these models on chat completions only without reasoning.
+_OPENAI_TOOLS_WITHOUT_REASONING: tuple[str, ...] = ("gpt-6-luna", "gpt-5.6-")
 
 
 @dataclass
@@ -36,10 +40,11 @@ class LLMResponse:
 
 
 class LLMError(Exception):
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, reason: LLMFailureReason = "other") -> None:
         super().__init__(message)
         self.code = code
         self.message = message
+        self.reason: LLMFailureReason = reason
 
 
 def _sanitize(text: str, secret: str) -> str:
@@ -54,7 +59,39 @@ def _sanitize(text: str, secret: str) -> str:
 def _transport_error(exc: httpx.HTTPError, secret: str) -> LLMError:
     # Timeouts usually carry no text, so name the failure as well.
     detail = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
-    return LLMError("LLM_PROVIDER_ERROR", _sanitize(detail, secret))
+    reason: LLMFailureReason = "other"
+    if isinstance(exc, httpx.ReadTimeout):
+        reason = "busy"
+    elif isinstance(exc, (httpx.NetworkError, httpx.TimeoutException, httpx.ProxyError)):
+        reason = "network"
+    return LLMError("LLM_PROVIDER_ERROR", _sanitize(detail, secret), reason)
+
+
+def _failure_reason(status: int, body: str) -> LLMFailureReason:
+    text = body.lower()
+    # Gemini answers 400 for a wrong key.
+    if status == 401 or any(
+        part in text for part in ("api_key_invalid", "api key not valid", "api key expired")
+    ):
+        return "key"
+    # Anthropic answers 400 at a spend limit.
+    if status in (402, 429) or "credit balance" in text or "usage limits" in text:
+        return "quota"
+    if status == 403:
+        return "refused"
+    if status == 404:
+        return "model"
+    if status == 408 or status >= 500:
+        return "busy"
+    return "other"
+
+
+def _status_error(resp: httpx.Response, secret: str) -> LLMError:
+    return LLMError(
+        "LLM_PROVIDER_ERROR",
+        f"HTTP {resp.status_code}: {_sanitize(resp.text, secret)}",
+        _failure_reason(resp.status_code, resp.text),
+    )
 
 
 def _parse_retry_after(header_value: str | None) -> float | None:
@@ -180,6 +217,10 @@ async def call_llm(
             ]
             if not allow_tool_calls:
                 payload["tool_choice"] = "none"
+            if provider == "openai" and config.model_name.startswith(
+                _OPENAI_TOOLS_WITHOUT_REASONING
+            ):
+                payload["reasoning_effort"] = "none"
 
         resp = await _post_with_retry(
             url,
@@ -191,10 +232,7 @@ async def call_llm(
         )
 
         if resp.status_code >= 400:
-            raise LLMError(
-                "LLM_PROVIDER_ERROR",
-                f"HTTP {resp.status_code}: {_sanitize(resp.text, config.api_key)}",
-            )
+            raise _status_error(resp, config.api_key)
 
         data = resp.json()
         choice = data.get("choices", [{}])[0]
@@ -371,10 +409,7 @@ async def call_llm(
         )
 
         if resp.status_code >= 400:
-            raise LLMError(
-                "LLM_PROVIDER_ERROR",
-                f"HTTP {resp.status_code}: {_sanitize(resp.text, config.api_key)}",
-            )
+            raise _status_error(resp, config.api_key)
 
         data = resp.json()
         candidates = data.get("candidates") or []
@@ -541,10 +576,7 @@ async def call_llm(
         )
 
         if resp.status_code >= 400:
-            raise LLMError(
-                "LLM_PROVIDER_ERROR",
-                f"HTTP {resp.status_code}: {_sanitize(resp.text, config.api_key)}",
-            )
+            raise _status_error(resp, config.api_key)
 
         data = resp.json()
         content_blocks = data.get("content") or []

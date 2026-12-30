@@ -347,7 +347,11 @@ void main() {
         await tester.pumpAndSettle();
       }
       for (final (page, button) in [
-        ('ai_model', 'profile_edit_slot_smart'),
+        ('ai_model', 'ai_model'),
+        ('ai_model', 'ai_all_settings'),
+        ('ai_model', 'ai_replace_key'),
+        ('ai_model', 'ai_change_service'),
+        ('ai_model', 'ai_disconnect'),
         ('memory', 'profile_memory_m-1'),
       ]) {
         await tap(tester, 'settings_$page');
