@@ -47,7 +47,7 @@ class _SpendingChartState extends State<SpendingChart> {
       .round()
       .clamp(0, _pace.totals.length - 1);
 
-  String _money(double amount) => formatMoney(amount, _pace.currency);
+  String _money(double amount) => shownMoney(amount, _pace.currency);
 
   String _describe(int day) {
     final date = formatShortDay(

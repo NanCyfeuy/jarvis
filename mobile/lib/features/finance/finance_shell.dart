@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
 import 'activity_widgets.dart';
 import 'add_entry_sheet.dart';
@@ -32,11 +33,15 @@ class FinanceShell extends StatefulWidget {
     required this.controller,
     this.initialEntry = FinanceEntryPoint.transactions,
     this.shareCsvFile,
+    this.onHideAmounts,
   });
 
   final FinanceController controller;
   final FinanceEntryPoint initialEntry;
   final CsvShareCallback? shareCsvFile;
+
+  /// Keeps whether amounts are shown as dots; without it there is no switch.
+  final ValueChanged<bool>? onHideAmounts;
 
   @override
   State<FinanceShell> createState() => FinanceShellState();
@@ -135,6 +140,21 @@ class FinanceShellState extends State<FinanceShell> {
               PageTitle(
                 tr('Money', 'Keuangan'),
                 actions: [
+                  if (widget.onHideAmounts case final hide?)
+                    ValueListenableBuilder(
+                      valueListenable: amountsHidden,
+                      builder: (context, isHidden, _) => IconButton(
+                        key: const Key('finance_hide_amounts'),
+                        tooltip: isHidden
+                            ? tr('Show amounts', 'Tampilkan jumlah uang')
+                            : tr('Hide amounts', 'Sembunyikan jumlah uang'),
+                        onPressed: () => hide(!isHidden),
+                        icon: Icon(
+                          isHidden ? LucideIcons.eyeOff : LucideIcons.eye,
+                          size: 22,
+                        ),
+                      ),
+                    ),
                   IconButton(
                     key: const Key('finance_nav_calendar'),
                     tooltip: tr('Calendar', 'Kalender'),

@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The J of JARVIS, holding what was given to it. -->
+<!-- The J of JARVIS as nose and smile of a face that winks. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M38.5,58a15.5,15.5 0,0 0,31 0V34"
-        android:strokeWidth="10"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:pathData="M59,35V57.5C59,67.5 52.5,73.5 44,73.5C38.3,73.5 33.8,70.5 31,65.5"
+        android:strokeWidth="9"
+        android:strokeColor="#FF2456E6"
+        android:strokeLineCap="round" />
     <path
-        android:fillColor="#FFB4C8FF"
-        android:pathData="M54,33.5a6.5,6.5 0,1 0,0 13a6.5,6.5 0,1 0,0 -13z" />
+        android:fillColor="#FF111214"
+        android:pathData="M43,41a5,5 0,1 0,0 10a5,5 0,1 0,0 -10z" />
+    <path
+        android:pathData="M69,48C71,44 77,44 79,48"
+        android:strokeWidth="5"
+        android:strokeColor="#FF111214"
+        android:strokeLineCap="round" />
 </vector>

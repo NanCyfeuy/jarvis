@@ -11,7 +11,8 @@ All notable changes to JARVIS are documented in this file.
 - **Notes and search API:** `/api/v1/notes` and `/api/v1/search`. Migration `0015` adds notes, their photos and the note of a reminder.
 - **Display size:** small, medium, large or very large, in Settings. It changes everything at once: text, icons, spaces and buttons.
 - **Calendar by month:** the schedule opens as a month, with a dot for each class, event and task deadline, and the schedule of the touched day below. The list of seven days stays as a second view.
-- **App icon** of its own, also as a themed icon, and icons for each kind of notification.
+- **Hidden amounts:** the eye at the top of Money shows dots in place of every amount on the money pages, in the overview and in the summary of the week, until it is touched again.
+- **App icon** of its own, a J that winks, also as a themed icon, and icons for each kind of notification.
 
 ### Changed
 - The app is drawn smaller than before; *Large* is the size of 0.9.0.
