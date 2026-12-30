@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
@@ -27,10 +28,10 @@ class FailureCard extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      padding: const EdgeInsets.fromLTRB(16, 14, 4, 4),
       decoration: BoxDecoration(
-        color: tokens.semanticDangerSurface,
-        borderRadius: BorderRadius.circular(JarvisRadii.banner),
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,15 +39,15 @@ class FailureCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 18, color: tokens.semanticDanger),
+              Icon(LucideIcons.circleAlert, size: 20, color: tokens.semanticDanger),
               const SizedBox(width: JarvisSpacing.buttonGap),
-              Expanded(child: Text(title, style: textTheme.titleSmall)),
+              Expanded(child: Text(title, style: textTheme.bodyLarge)),
             ],
           ),
           const SizedBox(height: 4),
           Text(
             message,
-            style: textTheme.bodySmall?.copyWith(color: tokens.semanticDanger),
+            style: textTheme.bodySmall,
           ),
           Align(
             alignment: Alignment.centerRight,
