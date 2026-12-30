@@ -140,3 +140,16 @@ String formatTime(DateTime time) {
   final local = time.toLocal();
   return formatClock(local.hour, local.minute);
 }
+
+/// `every month`, `every 3 months`.
+String everyPeriod(String frequency, int interval) {
+  final (one, many) = switch (frequency) {
+    'daily' => (tr('day', 'hari'), tr('days', 'hari')),
+    'weekly' => (tr('week', 'minggu'), tr('weeks', 'minggu')),
+    'yearly' => (tr('year', 'tahun'), tr('years', 'tahun')),
+    _ => (tr('month', 'bulan'), tr('months', 'bulan')),
+  };
+  return interval <= 1
+      ? tr('every $one', 'tiap $one')
+      : tr('every $interval $many', 'tiap $interval $many');
+}

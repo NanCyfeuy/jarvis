@@ -220,7 +220,10 @@ async def list_recurring_transactions(
         (
             await db.execute(
                 select(FinanceRecurringTransaction)
-                .where(FinanceRecurringTransaction.user_id == user_id)
+                .where(
+                    FinanceRecurringTransaction.user_id == user_id,
+                    FinanceRecurringTransaction.is_subscription.is_(False),
+                )
                 .order_by(
                     FinanceRecurringTransaction.is_active.desc(),
                     FinanceRecurringTransaction.next_due_date.is_(None).asc(),
@@ -549,6 +552,7 @@ async def _run_single_rule_due(
                 if (
                     rule is None
                     or not rule.is_active
+                    or rule.is_subscription
                     or rule.next_due_date is None
                     or rule.next_due_date > today_local
                 ):
@@ -660,6 +664,7 @@ async def run_due_recurring_transactions(
         .where(
             FinanceRecurringTransaction.is_active.is_(True),
             FinanceRecurringTransaction.next_due_date.is_not(None),
+            FinanceRecurringTransaction.is_subscription.is_(False),
         )
         .order_by(
             FinanceRecurringTransaction.next_due_date.asc(),

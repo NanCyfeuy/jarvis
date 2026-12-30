@@ -157,6 +157,37 @@ Map<String, dynamic> debtJson(
   };
 }
 
+Map<String, dynamic> subscriptionJson(
+  String id,
+  String name,
+  double amount, {
+  String frequency = 'monthly',
+  int interval = 1,
+  String? due = '2027-01-05',
+  bool isActive = true,
+  int? remindDays = 1,
+  String? used,
+  String created = '2026-10-20',
+  bool needsLook = false,
+  String category = 'bills',
+}) => {
+  'id': id,
+  'name': name,
+  'amount': amount,
+  'currency': 'IDR',
+  'wallet_id': 'w1',
+  'category': category,
+  'frequency': frequency,
+  'interval': interval,
+  'next_due_on': due,
+  'is_active': isActive,
+  'remind_days': remindDays,
+  'last_used_on': used,
+  'created_on': created,
+  'needs_look': needsLook,
+  'per_month': frequency == 'yearly' ? amount / 12 : amount,
+};
+
 Map<String, dynamic> walletJson(
   String id,
   String name, {

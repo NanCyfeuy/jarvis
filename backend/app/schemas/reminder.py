@@ -68,6 +68,8 @@ class ReminderOut(BaseModel):
     task_id: str | None
     note_id: str | None
     debt_id: str | None
+    # The subscription whose next date it tells. The server keeps it.
+    recurring_id: str | None
     title: str
     remind_at: datetime
     status: ReminderStatus

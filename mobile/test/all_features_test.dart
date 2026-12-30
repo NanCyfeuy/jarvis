@@ -8,6 +8,7 @@ import 'package:jarvis_mobile/features/all_features/all_features_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
 import 'package:jarvis_mobile/features/debts/debts_screen.dart';
+import 'package:jarvis_mobile/features/subscriptions/subscriptions_screen.dart';
 import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/focus/focus_screen.dart';
 import 'package:jarvis_mobile/features/grades/grades_screen.dart';
@@ -57,6 +58,7 @@ void main() {
       ('tasks', TasksScreen),
       ('finance', FinanceShell),
       ('debts', DebtsScreen),
+      ('subscriptions', SubscriptionsScreen),
       ('habits', HabitsScreen),
       ('workouts', HabitsScreen),
       ('week', WeeklySummaryScreen),

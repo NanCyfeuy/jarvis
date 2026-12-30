@@ -274,6 +274,8 @@ void main() {
       'record_debt_payment',
       'split_bill',
       'delete_debt',
+      'create_subscription',
+      'mark_subscription',
       'save_memory_explicit',
       'save_memory_implicit',
       'delete_memory',

@@ -44,6 +44,10 @@ import 'app_ui.dart';
     'create_debt' ||
     'record_debt_payment' ||
     'split_bill' => (icon: LucideIcons.handCoins, hue: JarvisHue.orange),
+    'create_subscription' || 'mark_subscription' => (
+      icon: LucideIcons.calendarSync,
+      hue: JarvisHue.violet,
+    ),
     'start_focus' => (icon: LucideIcons.timer, hue: JarvisHue.blue),
     'set_grade' => (icon: LucideIcons.graduationCap, hue: JarvisHue.orange),
     'save_memory' => (icon: LucideIcons.brain, hue: JarvisHue.violet),
@@ -115,6 +119,7 @@ class ApprovalActionCard extends StatelessWidget {
     'note',
     'total',
     'promised_on',
+    'next_due_on',
   ];
 
   bool get _isEmailAction =>
@@ -170,6 +175,7 @@ class ApprovalActionCard extends StatelessWidget {
       'note' => tr('Note', 'Catatan'),
       'total' => tr('Whole bill', 'Seluruh tagihan'),
       'promised_on' => tr('Promised for', 'Janji kembali'),
+      'next_due_on' => tr('Next date', 'Tanggal berikutnya'),
       _ => key,
     };
   }
@@ -810,6 +816,8 @@ class ExecutedActionStrip extends StatelessWidget {
       'record_debt_payment' => tr('Payment Recorded', 'Pembayaran dicatat'),
       'split_bill' => tr('Bill Split', 'Tagihan dibagi'),
       'delete_debt' => tr('Debt Deleted', 'Utang dihapus'),
+      'create_subscription' => tr('Subscription Added', 'Langganan ditambah'),
+      'mark_subscription' => tr('Subscription Marked', 'Langganan ditandai'),
       'create_calendar_event' => tr('Calendar Event Created', 'Acara dibuat'),
       'update_calendar_event' => tr('Calendar Event Updated', 'Acara diubah'),
       'delete_calendar_event' => tr('Calendar Event Deleted', 'Acara dihapus'),

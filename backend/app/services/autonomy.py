@@ -88,6 +88,13 @@ from app.services.memory_retrieval import compute_local_embedding, find_similar_
 from app.services.note import add_text, create_note, delete_note, get_note, update_note
 from app.services.preference import get_user_preferences
 from app.services.reminder import create_reminder, delete_reminder
+from app.services.subscription_tools import (
+    SUBSCRIPTION_UNDO_ACTIONS,
+    SUBSCRIPTION_WRITE_TOOLS,
+    describe_subscription,
+    run_subscription_action,
+    undo_subscription_action,
+)
 from app.services.task import create_task, delete_task, update_task
 
 ACTION_RISK_LEVEL: dict[str, str] = {
@@ -122,6 +129,8 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "record_debt_payment": "low",
     "split_bill": "low",
     "delete_debt": "high",
+    "create_subscription": "low",
+    "mark_subscription": "low",
 }
 
 
@@ -249,6 +258,8 @@ def _infer_target_type(action_type: str) -> str:
         return "debt"
     if action_type == "split_bill":
         return "bill"
+    if "subscription" in action_type:
+        return "subscription"
     if "recurring" in action_type:
         return "finance_recurring_transaction"
     if "transaction" in action_type:
@@ -315,6 +326,8 @@ async def _execute_action_inner(
 ) -> tuple[dict[str, Any], dict[str, Any] | None, str, str | None]:
     if action_type in DEBT_WRITE_TOOLS:
         return await run_debt_action(db, user_id, action_type, payload)
+    if action_type in SUBSCRIPTION_WRITE_TOOLS:
+        return await run_subscription_action(db, user_id, action_type, payload)
 
     if action_type == "create_task":
         req = TaskCreate.model_validate(payload)
@@ -787,6 +800,9 @@ async def _recreate_reminder(db: AsyncSession, user_id: str, snap: dict[str, Any
     debt_id = snap.get("debt_id")
     if debt_id and await db.get(Debt, debt_id) is None:
         debt_id = None
+    recurring_id = snap.get("recurring_id")
+    if recurring_id and await db.get(FinanceRecurringTransaction, recurring_id) is None:
+        recurring_id = None
     remind_val = snap.get("remind_at")
     remind_dt = ensure_utc(datetime.fromisoformat(remind_val)) if remind_val else datetime.now(UTC)
     db.add(
@@ -796,6 +812,7 @@ async def _recreate_reminder(db: AsyncSession, user_id: str, snap: dict[str, Any
             task_id=snap.get("task_id"),
             note_id=note_id,
             debt_id=debt_id,
+            recurring_id=recurring_id,
             title=snap.get("title", "Reminder"),
             remind_at=remind_dt,
             recurrence_rule=snap.get("recurrence_rule"),
@@ -813,6 +830,8 @@ async def _perform_undo(
 
     if undo_action in DEBT_UNDO_ACTIONS:
         return await undo_debt_action(db, user_id, undo_payload)
+    if undo_action in SUBSCRIPTION_UNDO_ACTIONS:
+        return await undo_subscription_action(db, user_id, undo_payload)
 
     if undo_action == "delete_task":
         task_id = undo_payload.get("task_id")
@@ -1239,6 +1258,8 @@ async def propose_or_execute_action(
             clean_payload["photo_count"] = len(note.photo_ids)
     if action_type in DEBT_WRITE_TOOLS:
         clean_payload = await describe_debt(db, user_id, action_type, clean_payload)
+    if action_type in SUBSCRIPTION_WRITE_TOOLS:
+        clean_payload = await describe_subscription(db, user_id, action_type, clean_payload)
     if action_type == "set_grade":
         await check_letter(db, user_id, SetGradePayload.model_validate(clean_payload).letter)
 

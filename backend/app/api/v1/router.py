@@ -26,6 +26,7 @@ from app.api.v1.preferences import router as preferences_router
 from app.api.v1.reminders import router as reminders_router
 from app.api.v1.routines import router as routines_router
 from app.api.v1.search import router as search_router
+from app.api.v1.subscriptions import router as subscriptions_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.vision import router as vision_router
 from app.api.v1.weekly_summary import router as weekly_summary_router
@@ -54,6 +55,7 @@ api_v1_router.include_router(classes_router)
 api_v1_router.include_router(semesters_router)
 api_v1_router.include_router(notes_router)
 api_v1_router.include_router(debts_router)
+api_v1_router.include_router(subscriptions_router)
 api_v1_router.include_router(search_router)
 api_v1_router.include_router(workouts_router)
 api_v1_router.include_router(focus_router)

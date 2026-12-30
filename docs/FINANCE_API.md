@@ -286,6 +286,7 @@ Errors: `404 GOAL_NOT_FOUND`; `400 INVALID_AMOUNT` when `add_amount` would make 
 - `frequency`: `daily`, `weekly`, `monthly`, `yearly`. Dates are always computed from `start_date`, so a rule for the 31st falls on the last day of a shorter month and returns to the 31st afterwards. The same applies to 29 February.
 - The server scheduler creates due transactions without a separate request, regardless of quiet hours. Missed dates are created one by one, dated at the start of their local day. Each rule and date creates at most one transaction, including under concurrent runs. Deleting a created transaction does not create it again.
 - `next_due_date` is `null` once `end_date` has passed, and the rule becomes inactive. Reactivating a paused rule skips the dates missed while it was paused.
+- Subscriptions (`/api/v1/subscriptions`) are such rules as well. `GET /recurring` leaves them out and `run-due` does not record them, because the user marks each date as paid.
 - A transaction created by a rule carries `recurring_id`; it is `null` on other transactions.
 - Archiving a wallet used by an active rule returns `409 WALLET_HAS_ACTIVE_RECURRING`.
 - Creating or editing an active rule so that more than 1000 past transactions would be due returns `400 TOO_MANY_PAST_DATES`.

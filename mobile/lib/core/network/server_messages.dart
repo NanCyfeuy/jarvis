@@ -31,6 +31,7 @@ const _indonesian = <String, String>{
   'CONVERSATION_NOT_FOUND': 'Percakapan ini sudah tidak ada.',
   'DATE_IN_FUTURE': 'Hari ini belum tiba.',
   'DATE_OUT_OF_RANGE': 'Tanggal ini terlalu jauh.',
+  'DUE_DATE_TOO_OLD': 'Tanggal ini sudah terlalu lama lewat.',
   'DEBT_BELOW_PAID': 'Jumlahnya lebih kecil dari yang sudah dibayar.',
   'DEBT_HAS_PAYMENTS':
       'Sudah ada yang dibayar. Hapus lewat halaman utangnya.',
@@ -92,6 +93,7 @@ const _indonesian = <String, String>{
   'NOTE_TOO_LONG': 'Catatan ini terlalu panjang.',
   'NOTE_WITHOUT_TEXT': 'Catatan ini belum punya teks untuk diringkas.',
   'NOTION_PAGE_NOT_FOUND': 'Halaman Notion ini tidak ditemukan.',
+  'NOT_AN_EXPENSE': 'Hanya pengeluaran yang bisa menjadi langganan.',
   'OAUTH_NOT_CONFIGURED': 'Siapkan Google client dulu.',
   'OAUTH_TOKEN_EXCHANGE_FAILED': 'Google menolak sambungan ini. Coba lagi.',
   'PART_OF_BILL': 'Ini bagian dari sebuah patungan. Ubah lewat patungannya.',
@@ -112,6 +114,11 @@ const _indonesian = <String, String>{
   'TASK_NOT_FOUND': 'Tugas ini sudah tidak ada.',
   'TOO_MANY_PAST_DATES': 'Tanggal mulainya terlalu jauh ke belakang.',
   'TRANSACTION_NOT_FOUND': 'Transaksi ini sudah tidak ada.',
+  'SUBSCRIPTION_CHANGED':
+      'Tanggal berikutnya sudah berubah. Muat ulang dulu.',
+  'SUBSCRIPTION_DAY_PAID': 'Tanggal ini sudah dibayar.',
+  'SUBSCRIPTION_NOT_FOUND': 'Langganan ini sudah tidak ada.',
+  'SUBSCRIPTION_PAUSED': 'Langganan ini sedang dijeda.',
   'TRANSACTION_OF_DEBT':
       'Transaksi ini milik sebuah utang. Ubah lewat Utang dan patungan.',
   'TRANSFER_NOT_FOUND': 'Transfer ini sudah tidak ada.',

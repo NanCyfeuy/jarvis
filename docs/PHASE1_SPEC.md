@@ -146,7 +146,14 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `DELETE` | `/api/v1/debts/{id}/payments/{payment_id}` | Deletes a payment with its transaction. |
 | `POST` | `/api/v1/debts/bills` | Splits a bill that the user paid: `title`, `total`, `shares` (`person`, and `amount` for everybody or for nobody), `own_amount`. Equal parts are rounded down to whole units and the user carries the rest; own amounts must add up. |
 | `GET` / `DELETE` | `/api/v1/debts/bills/{id}` | Reads a bill with its `shares`, or deletes it with them; `delete_transactions` as above. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts and habits that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/subscriptions` | Lists the subscriptions, the next date first and paused ones last, per currency the `totals` (`per_month`, `per_year`), and the recurring expenses that can become one (`candidates`). `needs_look` is true 60 days after `last_used_on`, or after it was added. |
+| `POST` | `/api/v1/subscriptions` | Adds one: `name`, `amount`, `next_due_on`, optional `frequency`, `interval`, `wallet_id`, `category`, `remind_days` (0–30, rings at 9:00). The same optional `id` twice is one subscription. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/subscriptions/{id}` | Reads, changes or deletes one; `is_active` pauses it. Its payments stay in the wallets. |
+| `POST` | `/api/v1/subscriptions/{id}/paid`, `/skipped` | Settles the date `due_on` and goes on to the next one. *paid* writes the transaction. The same date twice is settled once; another date answers `409 SUBSCRIPTION_CHANGED`. |
+| `DELETE` | `/api/v1/subscriptions/{id}/periods/{due_on}` | Takes back the last payment, with its transaction, or the last skip. |
+| `POST` | `/api/v1/subscriptions/{id}/used` | Notes that the user still uses it. |
+| `POST` | `/api/v1/subscriptions/adopt` | Turns the recurring expense `recurring_id` into a subscription. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts, subscriptions and habits that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
@@ -250,6 +257,9 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `record_debt_payment` | Level 4 (Undo) | `debt_id`, `amount?`, `paid_on?`, `wallet?` | Records a payment, of all that is left without an amount. |
 | `split_bill` | Level 4 (Undo) | `title`, `total`, `shares`, `own_amount?`, `occurred_on?`, `wallet?` | Splits a bill that the user paid. |
 | `delete_debt` | Level 3 (Approve) | `debt_id`, `delete_transactions?`, `reason?` | Creates `pending` proposal. Asks first what happens with the transactions. Cannot be undone. |
+| `list_subscriptions` | Level 0 | — | Returns the subscriptions and their totals. |
+| `create_subscription` | Level 4 (Undo) | `name`, `amount`, `frequency`, `next_due_on`, `interval?`, `wallet?`, `remind_days?` | Adds a subscription. |
+| `mark_subscription` | Level 4 (Undo) | `subscription_id`, `action` (`paid`, `skipped`, `used`, `paused`, `resumed`) | Marks the next date, the use or a pause. |
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
 | `delete_memory` | Level 3 (Approve) | `memory_id`, `reason` | Creates `pending` proposal. |

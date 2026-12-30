@@ -31,6 +31,35 @@ String actionName(String action) => switch (action) {
     'Delete a payment of a debt',
     'Menghapus pembayaran utang',
   ),
+  'create_subscription' => tr('Add a subscription', 'Menambah langganan'),
+  'update_subscription' => tr(
+    'Change a subscription',
+    'Mengubah langganan',
+  ),
+  'delete_subscription' => tr(
+    'Delete a subscription',
+    'Menghapus langganan',
+  ),
+  'mark_subscription' => tr(
+    'Mark a subscription',
+    'Menandai langganan',
+  ),
+  'pay_subscription' => tr(
+    'Record a payment of a subscription',
+    'Mencatat pembayaran langganan',
+  ),
+  'skip_subscription' => tr(
+    'Skip a date of a subscription',
+    'Melewati tagihan langganan',
+  ),
+  'reopen_subscription' => tr(
+    'Take back a payment of a subscription',
+    'Membatalkan pembayaran langganan',
+  ),
+  'use_subscription' => tr(
+    'Mark a subscription as used',
+    'Menandai langganan masih dipakai',
+  ),
   'split_bill' => tr('Split a bill', 'Membagi tagihan'),
   'delete_bill' => tr('Delete a split bill', 'Menghapus patungan'),
   'save_memory_explicit' => tr(

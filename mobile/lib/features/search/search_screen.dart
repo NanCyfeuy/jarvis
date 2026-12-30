@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/l10n.dart';
 import '../../core/models/class_item.dart';
 import '../../core/models/debt_models.dart';
+import '../../core/models/subscription_models.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/models/note_item.dart';
@@ -28,6 +29,7 @@ enum SearchKind {
   grades,
   transactions,
   debts,
+  subscriptions,
   habits;
 
   String get label => switch (this) {
@@ -37,6 +39,7 @@ enum SearchKind {
     grades => tr('Grades', 'Nilai'),
     transactions => tr('Money', 'Uang'),
     debts => tr('Debts', 'Utang'),
+    subscriptions => tr('Subscriptions', 'Langganan'),
     habits => tr('Habits', 'Kebiasaan'),
   };
 }
@@ -65,6 +68,7 @@ class SearchScreen extends StatefulWidget {
     required this.onOpenGrade,
     required this.onOpenTransaction,
     required this.onOpenDebt,
+    required this.onOpenSubscription,
     required this.onOpenHabit,
     this.kind,
   });
@@ -79,6 +83,7 @@ class SearchScreen extends StatefulWidget {
   final Future<void> Function(FinanceTransactionItem transaction)
   onOpenTransaction;
   final Future<void> Function(String debtId) onOpenDebt;
+  final Future<void> Function(String subscriptionId) onOpenSubscription;
   final Future<void> Function(HabitItem habit) onOpenHabit;
 
   /// The only kind that is shown at first. Null shows all.
@@ -304,6 +309,24 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           open: () => widget.onOpenDebt(debt.id),
         );
+      case SearchKind.subscriptions:
+        final item = SubscriptionItem.fromJson(json);
+        final due = item.nextDueOn;
+        return (
+          id: item.id,
+          icon: LucideIcons.calendarSync,
+          hue: JarvisHue.violet,
+          title: item.name,
+          subtitle: [
+            if (!item.isActive)
+              tr('Paused', 'Dijeda')
+            else if (due != null)
+              formatShortDay(due),
+            everyPeriod(item.frequency, item.interval),
+          ].join(' · '),
+          amount: () => shownMoney(item.amount, item.currency),
+          open: () => widget.onOpenSubscription(item.id),
+        );
       case SearchKind.habits:
         final habit = HabitItem.fromJson(json);
         final icon = habitIconOf(habit.icon);
@@ -419,10 +442,10 @@ class _SearchScreenState extends State<SearchScreen> {
                     'Menemukan kata di semua catatan Anda.',
                   )
                 : tr(
-                    'Finds tasks, notes, classes, grades, transactions, debts '
-                        'and habits.',
+                    'Finds tasks, notes, classes, grades, transactions, '
+                        'debts, subscriptions and habits.',
                     'Menemukan tugas, catatan, jadwal, nilai, transaksi, '
-                        'utang, dan kebiasaan.',
+                        'utang, langganan, dan kebiasaan.',
                   ),
           )
         else if (shown.isEmpty)

@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 from uuid import UUID
@@ -27,13 +27,16 @@ from app.schemas.debt import (
 )
 from app.schemas.finance import TransactionCreate, TransactionType
 from app.services.audit import record_audit_log
+from app.services.common import moment_of_day
 from app.services.finance import create_transaction
-from app.services.finance_wallets import _to_decimal, resolve_wallet_for_transaction
+from app.services.finance_wallets import (
+    WHOLE_CURRENCIES,
+    _to_decimal,
+    resolve_wallet_for_transaction,
+)
 from app.services.reminder import get_user_zone
 
 _ZERO = Decimal("0.00")
-# Currencies without small change in daily use. Others are split to the cent.
-_WHOLE_CURRENCIES = {"IDR", "JPY", "KRW", "VND"}
 
 
 def _error(code: str, message: str, status_code: int, **details: object) -> HTTPException:
@@ -48,7 +51,7 @@ def split_evenly(total: Decimal, people: int, currency: str) -> tuple[Decimal, D
     The others pay equal parts, rounded down. The user, who paid the bill, carries what is left
     over, so that nobody is asked for more than an equal part and the parts add up to the bill.
     """
-    unit = Decimal(1) if currency in _WHOLE_CURRENCIES else Decimal("0.01")
+    unit = Decimal(1) if currency in WHOLE_CURRENCIES else Decimal("0.01")
     each = (total / people).quantize(unit, rounding=ROUND_DOWN)
     return total - each * (people - 1), each.quantize(_ZERO)
 
@@ -80,9 +83,6 @@ async def _move_money(
 ) -> str:
     """Record that money moved in a wallet. Returns the id of the transaction."""
     zone = await get_user_zone(db, user_id)
-    now = datetime.now(zone)
-    # An earlier day has no known time. Its noon stays on that day in the zones around.
-    moment = now if day == now.date() else datetime.combine(day, time(12), zone)
     out = await create_transaction(
         db,
         user_id,
@@ -93,7 +93,7 @@ async def _move_money(
             wallet_id=wallet_id,
             description=description,
             category="other" if is_loan else None,
-            occurred_at=moment.astimezone(UTC),
+            occurred_at=moment_of_day(day, zone),
         ),
         record_audit=False,
         commit=False,

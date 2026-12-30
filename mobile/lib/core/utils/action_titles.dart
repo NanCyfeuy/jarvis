@@ -47,6 +47,24 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
       );
     case 'delete_debt':
       return tr('Delete the debt of $person', 'Hapus utang $person');
+    case 'create_subscription':
+      final name = _text(payload['name']);
+      return tr(
+        '$name, ${money('amount')}',
+        '$name, ${money('amount')}',
+      );
+    case 'mark_subscription':
+      final name = _text(payload['subscription_name']);
+      return switch (payload['action']) {
+        'paid' => tr(
+          '$name paid, ${money('amount')}',
+          '$name dibayar, ${money('amount')}',
+        ),
+        'skipped' => tr('Skip $name once', 'Lewati $name sekali'),
+        'paused' => tr('Pause $name', 'Jeda $name'),
+        'resumed' => tr('Continue $name', 'Lanjutkan $name'),
+        _ => tr('$name is still used', '$name masih dipakai'),
+      };
   }
   return null;
 }
@@ -70,6 +88,20 @@ String? featureActionDetail(String actionType, Map<String, dynamic> payload) {
       if (_day(payload['promised_on']) case final day when day.isNotEmpty)
         tr('promised for $day', 'janji $day'),
       if (wallet.isNotEmpty) tr('recorded in $wallet', 'dicatat di $wallet'),
+    ],
+    'create_subscription' => [
+      everyPeriod(
+        _text(payload['frequency']),
+        (payload['interval'] as num?)?.toInt() ?? 1,
+      ),
+      if (_day(payload['next_due_on']) case final day when day.isNotEmpty)
+        tr('next on $day', 'berikutnya $day'),
+      if (wallet.isNotEmpty) tr('from $wallet', 'dari $wallet'),
+    ],
+    'mark_subscription' => [
+      if (payload['action'] == 'paid' || payload['action'] == 'skipped')
+        if (_day(payload['due_on']) case final day when day.isNotEmpty)
+          tr('the one of $day', 'tagihan $day'),
     ],
     'delete_debt' => [
       if (payload['debt_remaining'] case final num left)

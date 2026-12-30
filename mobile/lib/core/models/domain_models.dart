@@ -168,6 +168,7 @@ class ReminderItem {
     required this.taskId,
     this.noteId,
     this.debtId,
+    this.recurringId,
     required this.title,
     required this.remindAt,
     required this.status,
@@ -184,6 +185,7 @@ class ReminderItem {
       taskId: json['task_id']?.toString(),
       noteId: json['note_id']?.toString(),
       debtId: json['debt_id']?.toString(),
+      recurringId: json['recurring_id']?.toString(),
       title: (json['title'] ?? '').toString(),
       remindAt: _parseDateTime(json['remind_at']),
       status: (json['status'] ?? 'scheduled').toString(),
@@ -200,6 +202,9 @@ class ReminderItem {
   final String? taskId;
   final String? noteId;
   final String? debtId;
+
+  /// The subscription whose next date it tells.
+  final String? recurringId;
   final String title;
   final DateTime remindAt;
   final String status;

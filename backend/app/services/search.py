@@ -1,11 +1,11 @@
 from typing import Any
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.class_schedule import Semester
 from app.models.debt import Debt
-from app.models.finance import FinanceTransaction, FinanceWallet
+from app.models.finance import FinanceRecurringTransaction, FinanceTransaction, FinanceWallet
 from app.models.grade import CourseGrade
 from app.models.habit import Habit
 from app.models.productivity import Task
@@ -21,6 +21,7 @@ from app.services.class_schedule import list_classes
 from app.services.debt import debts_out
 from app.services.finance import to_transaction_out
 from app.services.note import list_notes
+from app.services.subscription import subscriptions_out
 from app.services.text_search import holds_words, split_words, text_holds
 
 
@@ -116,6 +117,17 @@ async def search_everything(
         [Debt.occurred_on.desc()],
         limit,
     )
+    subscriptions, subscription_total = await _find(
+        db,
+        FinanceRecurringTransaction,
+        user_id,
+        and_(
+            FinanceRecurringTransaction.is_subscription.is_(True),
+            holds_words(words, FinanceRecurringTransaction.description),
+        ),
+        [FinanceRecurringTransaction.is_active.desc(), FinanceRecurringTransaction.next_due_date],
+        limit,
+    )
     return SearchResponse(
         tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
         notes=SearchGroup(items=notes.items, total=notes.total),
@@ -138,4 +150,7 @@ async def search_everything(
             total=habit_total,
         ),
         debts=SearchGroup(items=await debts_out(db, debts), total=debt_total),
+        subscriptions=SearchGroup(
+            items=await subscriptions_out(db, user_id, subscriptions), total=subscription_total
+        ),
     )

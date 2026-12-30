@@ -37,6 +37,11 @@ from app.services.routine import (
     list_routines,
     resolve_routine_by_identifier,
 )
+from app.services.subscription_tools import (
+    SUBSCRIPTION_TOOLS,
+    SUBSCRIPTION_WRITE_TOOLS,
+    read_subscriptions,
+)
 from app.services.task import list_tasks
 
 _DATETIME_ADAPTER = TypeAdapter(datetime)
@@ -1106,6 +1111,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
         },
     },
     *DEBT_TOOLS,
+    *SUBSCRIPTION_TOOLS,
 ]
 
 
@@ -1137,6 +1143,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "transfer_between_wallets",
         "create_recurring_transaction",
         *DEBT_WRITE_TOOLS,
+        *SUBSCRIPTION_WRITE_TOOLS,
     }
 )
 
@@ -1289,6 +1296,16 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Found {len(debts['items'])} debt(s)",
                 output=debts,
+                proposal=None,
+            )
+
+        elif tool_name == "list_subscriptions":
+            subscriptions = await read_subscriptions(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {len(subscriptions['items'])} subscription(s)",
+                output=subscriptions,
                 proposal=None,
             )
 
@@ -1831,7 +1848,11 @@ async def dispatch_tool_call(
 
         elif tool_name in WRITE_TOOLS:
             action_payload = dict(clean_args)
-            if tool_name == "record_transaction" or tool_name in DEBT_WRITE_TOOLS:
+            if (
+                tool_name == "record_transaction"
+                or tool_name in DEBT_WRITE_TOOLS
+                or tool_name in SUBSCRIPTION_WRITE_TOOLS
+            ):
                 raw_wallet = action_payload.pop("wallet", None)
                 if raw_wallet is not None and str(raw_wallet).strip():
                     wallet_ref = str(raw_wallet).strip()

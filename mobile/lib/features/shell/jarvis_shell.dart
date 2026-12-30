@@ -50,6 +50,9 @@ import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_detail_screen.dart';
 import '../tasks/task_form_screen.dart';
 import '../tasks/task_labels.dart';
+import '../subscriptions/subscription_sheet.dart';
+import '../subscriptions/subscriptions_controller.dart';
+import '../subscriptions/subscriptions_screen.dart';
 import '../tasks/tasks_controller.dart';
 import '../tasks/tasks_format.dart';
 import '../tasks/tasks_screen.dart';
@@ -96,6 +99,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late WorkoutsController _workouts;
   late NotesController _notes;
   late DebtsController _debts;
+  late SubscriptionsController _subscriptions;
   late ProfileController _profile;
   late HomeWidgetsSync _homeWidgets;
   late WeeklySummaryController _week;
@@ -210,19 +214,26 @@ class _JarvisShellState extends State<JarvisShell> {
     );
     // Loaded when the page of the notes opens.
     final notes = NotesController(apiClient: auth.apiClient);
+    void reloadMoney() {
+      home.load();
+      _finance?.refresh();
+    }
+
     // Loaded when the page of the debts opens.
     final debts = DebtsController(
       apiClient: auth.apiClient,
-      onMoneyMoved: () {
-        home.load();
-        _finance?.refresh();
-      },
+      onMoneyMoved: reloadMoney,
       onRemindersChanged: () {
         // One that was paid no longer rings.
         if (tasks.reminders.any((reminder) => reminder.debtId != null)) {
           tasks.load();
         }
       },
+    );
+    final subscriptions = SubscriptionsController(
+      apiClient: auth.apiClient,
+      onMoneyMoved: reloadMoney,
+      onRemindersChanged: tasks.load,
     );
     final profile = ProfileController(
       apiClient: auth.apiClient,
@@ -252,6 +263,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _workouts = workouts;
     _notes = notes;
     _debts = debts;
+    _subscriptions = subscriptions;
     _profile = profile;
     _week = week;
     _focus = focus;
@@ -296,9 +308,8 @@ class _JarvisShellState extends State<JarvisShell> {
   /// Reloads the pages that load only when they open, after the assistant may
   /// have changed them.
   void _reloadOpened() {
-    if (_debts.debts != null) {
-      _debts.load();
-    }
+    _debts.reload();
+    _subscriptions.reload();
   }
 
   static const _maxTaskTitle = 255;
@@ -338,6 +349,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _workouts,
       _notes,
       _debts,
+      _subscriptions,
       _profile,
       _week,
       _focus,
@@ -514,6 +526,32 @@ class _JarvisShellState extends State<JarvisShell> {
     }
   }
 
+  /// A subscription is paid from a wallet.
+  SubscriptionTools get _subscriptionTools => (
+    subscriptions: _subscriptions,
+    finance: _finance ??= _createFinance(),
+  );
+
+  void _openSubscriptions() => _openPage(
+    _PageKind.subscriptions,
+    (_) => SubscriptionsScreen(tools: _subscriptionTools),
+  );
+
+  Future<void> _openSubscription(String id) async {
+    _dropFocus();
+    final subscriptions = _subscriptions;
+    if (subscriptions.byId(id) == null) {
+      await subscriptions.load();
+    }
+    final tools = _subscriptionTools;
+    if (!tools.finance.hasLoaded && !tools.finance.isLoading) {
+      tools.finance.load().ignore();
+    }
+    if (mounted && identical(subscriptions, _subscriptions)) {
+      await _push(SubscriptionScreen(tools: tools, id: id));
+    }
+  }
+
   void _openSearch() => _openPage(_PageKind.search, (_) => _buildSearch(null));
 
   Widget _buildSearch(SearchKind? kind) => SearchScreen(
@@ -525,6 +563,7 @@ class _JarvisShellState extends State<JarvisShell> {
     onOpenGrade: _openGrade,
     onOpenTransaction: _openTransaction,
     onOpenDebt: _openDebt,
+    onOpenSubscription: _openSubscription,
     onOpenHabit: (habit) =>
         _push(HabitDetailScreen(controller: _habits, habitId: habit.id)),
   );
@@ -748,6 +787,14 @@ class _JarvisShellState extends State<JarvisShell> {
       hue: JarvisHue.orange,
       name: tr('Debts', 'Utang'),
       open: _openDebts,
+    ),
+    AppFeature(
+      id: 'subscriptions',
+      group: FeatureGroup.money,
+      icon: LucideIcons.calendarSync,
+      hue: JarvisHue.violet,
+      name: tr('Subscriptions', 'Langganan'),
+      open: _openSubscriptions,
     ),
     AppFeature(
       id: 'habits',
@@ -1028,4 +1075,5 @@ enum _PageKind {
   notes,
   search,
   debts,
+  subscriptions,
 }
