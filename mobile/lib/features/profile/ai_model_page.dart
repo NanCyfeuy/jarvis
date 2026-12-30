@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -5,284 +7,351 @@ import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import 'ai_key_page.dart';
+import 'ai_services.dart';
+import 'ai_slots_page.dart';
 import 'profile_controller.dart';
-import 'profile_sheet.dart';
 import 'settings_page.dart';
 
-bool isModelReady(LlmSlotConfig slot) =>
-    slot.isActive && slot.source != 'unconfigured';
+LlmSlotConfig _mainSlot(ProfileController controller) =>
+    controller.llmSlots.firstWhere(
+      (slot) => slot.slot == 'smart',
+      orElse: () => LlmSlotConfig.unconfigured('smart'),
+    );
 
-String _slotName(String slot) => switch (slot) {
-  'smart' => tr('Main model', 'Model utama'),
-  'fast' => tr('Fast model', 'Model cepat'),
-  _ => slot,
-};
-
-/// The language models that JARVIS talks to.
-class AiModelPage extends StatelessWidget {
+/// The AI service that JARVIS uses, or the list to choose one from.
+class AiModelPage extends StatefulWidget {
   const AiModelPage({super.key, required this.controller});
 
   final ProfileController controller;
 
-  List<LlmSlotConfig> get _slots {
-    final slots = {for (final slot in controller.llmSlots) slot.slot: slot};
-    return [
-      for (final name in {'smart', 'fast', ...slots.keys})
-        slots[name] ?? LlmSlotConfig.unconfigured(name),
-    ];
+  @override
+  State<AiModelPage> createState() => _AiModelPageState();
+}
+
+class _AiModelPageState extends State<AiModelPage> {
+  ProfileController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    // Before the page listens, so that this does not build it during a build.
+    if (!controller.hasLoaded && !controller.isLoading) {
+      unawaited(controller.load());
+    }
   }
 
-  static String _keyText(LlmSlotConfig slot) {
-    if (slot.maskedApiKey.isNotEmpty) {
-      return slot.maskedApiKey;
+  LlmSlotConfig get _main => _mainSlot(controller);
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      final isKnown =
+          controller.hasLoaded &&
+          (controller.llmSlots.isNotEmpty || controller.errorMessage == null);
+      final isConnecting = isKnown && !isModelReady(_main);
+      return SettingsPage(
+        title: isConnecting
+            ? tr('Connect AI', 'Hubungkan AI')
+            : tr('AI model', 'Model AI'),
+        controller: controller,
+        builder: (context) => isConnecting
+            ? _serviceList(context, controller)
+            : _connection(),
+      );
+    },
+  );
+
+  Future<void> _chooseModel() async {
+    final slot = _main;
+    const other = '';
+    final service = aiServiceOf(slot.provider);
+    if (service == null) {
+      return showModelForm(context, controller, slot);
     }
-    if (slot.hasApiKey) {
-      return tr('Saved', 'Tersimpan');
+    final id = await showChoiceSheet(
+      context,
+      title: tr('Model', 'Model'),
+      options: {
+        for (final model in service.models) model.id: model.name,
+        slot.modelName: aiModelName(slot.provider, slot.modelName),
+        other: tr('Another model', 'Model lain'),
+      },
+      selected: slot.modelName,
+    );
+    if (id == null || id == slot.modelName || !mounted) {
+      return;
     }
-    return slot.provider == 'ollama'
-        ? tr('Not needed', 'Tidak perlu')
-        : tr('Not set', 'Belum diisi');
+    if (id == other) {
+      return showModelForm(context, controller, slot);
+    }
+    await controller.saveLlmSlot(
+      slot: slot.slot,
+      provider: slot.provider,
+      modelName: id,
+      baseUrl: slot.baseUrl,
+    );
   }
+
+  Future<void> _disconnect() async {
+    final name = aiServiceName(_main.provider);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Disconnect $name?', 'Putuskan $name?')),
+        content: Text(
+          tr(
+            'The stored key is deleted, and JARVIS cannot answer until you '
+                'connect a service again. The key itself stays valid on the '
+                'site of $name.',
+            'Kunci yang tersimpan dihapus, dan JARVIS tidak bisa menjawab '
+                'sampai Anda menghubungkan layanan lagi. Kuncinya sendiri tetap '
+                'berlaku di situs $name.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(tr('Cancel', 'Batal')),
+          ),
+          TextButton(
+            key: const Key('ai_disconnect_confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: context.jarvis.semanticDanger,
+            ),
+            child: Text(tr('Disconnect', 'Putuskan')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await controller.disconnectLlm();
+    }
+  }
+
+  List<Widget> _connection() {
+    final slot = _main;
+    if (!isModelReady(slot)) {
+      return const [];
+    }
+    final isOwn = slot.source == 'db';
+    final isTesting = controller.testingSlot == slot.slot;
+    void open(Widget page) => unawaited(openSettingsPage(context, page));
+    return [
+      AppCard(children: [_ConnectionState(slot, controller.lastTestResult)]),
+      AppCard(
+        children: [
+          ValueRow(
+            key: const Key('ai_model'),
+            icon: LucideIcons.cpu,
+            label: 'Model',
+            value: aiModelName(slot.provider, slot.modelName),
+            onTap: isOwn ? _chooseModel : null,
+          ),
+          ValueRow(
+            key: const Key('ai_test'),
+            icon: LucideIcons.activity,
+            label: isTesting
+                ? tr('Testing...', 'Menguji...')
+                : tr('Test the connection', 'Uji sambungan'),
+            onTap: controller.testingSlot != null
+                ? null
+                : () => controller.testLlmSlot(slot.slot),
+          ),
+          if (isOwn && slot.hasApiKey && aiServiceOf(slot.provider) != null)
+            ValueRow(
+              key: const Key('ai_replace_key'),
+              icon: LucideIcons.keyRound,
+              label: tr('Replace the key', 'Ganti kunci'),
+              onTap: () => open(
+                AiKeyPage(
+                  controller: controller,
+                  service: aiServiceOf(slot.provider)!,
+                  current: slot,
+                ),
+              ),
+            ),
+          ValueRow(
+            key: const Key('ai_change_service'),
+            icon: LucideIcons.arrowLeftRight,
+            label: tr('Change the service', 'Ganti layanan'),
+            onTap: () => open(_ServicePage(controller: controller)),
+          ),
+          if (isOwn)
+            ValueRow(
+              key: const Key('ai_disconnect'),
+              icon: LucideIcons.unplug,
+              label: tr('Disconnect', 'Putuskan'),
+              onTap: controller.isSubmitting ? null : _disconnect,
+            ),
+        ],
+      ),
+      AppCard(
+        children: [
+          ValueRow(
+            key: const Key('ai_all_settings'),
+            icon: LucideIcons.settings2,
+            label: tr('All settings', 'Semua pengaturan'),
+            onTap: () => open(AiSlotsPage(controller: controller)),
+          ),
+        ],
+      ),
+      SettingsNote(
+        isOwn
+            ? tr(
+                'The key is stored locked and is not shown again. All settings '
+                    'holds the server address and a second model for small jobs.',
+                'Kunci disimpan terkunci dan tidak ditampilkan lagi. Di Semua '
+                    'pengaturan ada alamat server dan model kedua untuk '
+                    'pekerjaan kecil.',
+              )
+            : tr(
+                'This model comes from the settings of your server. Change the '
+                    'service to use a key of your own.',
+                'Model ini berasal dari pengaturan server Anda. Ganti layanan '
+                    'untuk memakai kunci sendiri.',
+              ),
+      ),
+    ];
+  }
+}
+
+/// Whether the service answers, as far as it is known.
+class _ConnectionState extends StatelessWidget {
+  const _ConnectionState(this.slot, this.lastTest);
+
+  final LlmSlotConfig slot;
+  final LlmSlotTestResult? lastTest;
+
+  @override
+  Widget build(BuildContext context) {
+    final test = lastTest?.slot == slot.slot ? lastTest : null;
+    final name = aiServiceName(slot.provider);
+    final hasFailed = test?.ok == false;
+    return AppRow(
+      key: const Key('ai_state'),
+      minHeight: 72,
+      leading: IconBubble(
+        hasFailed ? LucideIcons.circleAlert : LucideIcons.circleCheck,
+        hasFailed ? JarvisHue.red : JarvisHue.green,
+      ),
+      title: switch (test?.ok) {
+        true => tr('$name is ready', '$name siap dipakai'),
+        false => tr('$name does not work yet', '$name belum bisa dipakai'),
+        null => tr('$name is connected', '$name terhubung'),
+      },
+      subtitleWidget: Semantics(
+        liveRegion: true,
+        child: Text(
+          switch (test) {
+            LlmSlotTestResult(ok: true) => tr(
+              'Tried just now, and it works',
+              'Baru saja dicoba dan berhasil',
+            ),
+            LlmSlotTestResult() => aiFailureText(
+              test.provider,
+              test.reason,
+              test.message,
+            ),
+            null => tr('The key is stored', 'Kuncinya sudah tersimpan'),
+          },
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+}
+
+/// Chooses another service while one is connected.
+class _ServicePage extends StatelessWidget {
+  const _ServicePage({required this.controller});
+
+  final ProfileController controller;
 
   @override
   Widget build(BuildContext context) => SettingsPage(
-    title: tr('AI model', 'Model AI'),
+    title: tr('Connect AI', 'Hubungkan AI'),
     controller: controller,
-    builder: (context) {
-      final result = controller.lastTestResult;
-      return [
-        for (final slot in _slots)
-          AppCard(
-            title: _slotName(slot.slot),
-            children: [
-              ValueRow(
-                key: Key('profile_edit_slot_${slot.slot}'),
-                label: isModelReady(slot)
-                    ? slot.modelName
-                    : tr('Set up', 'Atur model'),
-                value: isModelReady(slot) ? slot.provider : '',
-                onTap: () => showProfileSheet(
-                  context,
-                  (_) => _ModelSheet(controller: controller, slot: slot),
-                ),
-              ),
-              if (isModelReady(slot)) ...[
-                ValueRow(label: 'API key', value: _keyText(slot)),
-                AppRow(
-                  key: Key('profile_test_${slot.slot}_button'),
-                  title: controller.testingSlot == slot.slot
-                      ? tr('Testing...', 'Menguji...')
-                      : tr('Test the connection', 'Uji sambungan'),
-                  titleStyle: TextStyle(color: context.jarvis.brandAccent),
-                  subtitleWidget: result == null || result.slot != slot.slot
-                      ? null
-                      : _TestResult(result),
-                  onTap: controller.testingSlot != null
-                      ? null
-                      : () => controller.testLlmSlot(slot.slot),
-                ),
-              ],
-            ],
-          ),
-        SettingsNote(
-          tr(
-            'JARVIS uses your own API key, for example from Google AI Studio. '
-                'The fast model does small jobs; without one, the main model '
-                'does them.',
-            'JARVIS memakai API key milik Anda, misalnya dari Google AI '
-                'Studio. Model cepat untuk pekerjaan kecil; tanpa itu, model '
-                'utama yang mengerjakannya.',
-          ),
-        ),
-      ];
-    },
+    builder: (context) => _serviceList(
+      context,
+      controller,
+      onConnected: () => Navigator.of(context).pop(),
+    ),
   );
 }
 
-class _TestResult extends StatelessWidget {
-  const _TestResult(this.result);
-
-  final LlmSlotTestResult result;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    return Semantics(
-      liveRegion: true,
-      child: Text(
-        result.ok
-            ? tr(
-                'Works, answered in ${result.latencyMs} ms',
-                'Berhasil, dijawab dalam ${result.latencyMs} ms',
-              )
-            : result.message,
-        key: const Key('model_test_result'),
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: result.ok ? tokens.semanticSuccess : tokens.semanticDanger,
+List<Widget> _serviceList(
+  BuildContext context,
+  ProfileController controller, {
+  VoidCallback? onConnected,
+}) => [
+  SettingsNote(
+    tr(
+      'Step 1 of 2. Choose the service you have a key for, or want to make '
+          'one at.',
+      'Langkah 1 dari 2. Pilih layanan yang kuncinya Anda punya atau ingin '
+          'Anda buat.',
+    ),
+  ),
+  AppCard(
+    dividerIndent: 54,
+    children: [
+      for (final service in aiServices)
+        AppRow(
+          key: Key('ai_service_${service.provider}'),
+          leading: const IconBubble(LucideIcons.sparkles, JarvisHue.blue),
+          title: service.name,
+          subtitle: service.family(),
+          keepsTrailing: true,
+          trailing: const _Chevron(),
+          onTap: () async {
+            final isConnected = await Navigator.of(context).push(
+              MaterialPageRoute<bool>(
+                builder: (_) =>
+                    AiKeyPage(controller: controller, service: service),
+              ),
+            );
+            if (isConnected == true && context.mounted) {
+              onConnected?.call();
+            }
+          },
         ),
+    ],
+  ),
+  AppCard(
+    children: [
+      AppRow(
+        key: const Key('ai_service_other'),
+        leading: const IconBubble(LucideIcons.settings2, JarvisHue.grey),
+        title: tr('Another service', 'Layanan lain'),
+        subtitle: tr(
+          'Fill in the address and the model yourself',
+          'Isi alamat dan model sendiri',
+        ),
+        keepsTrailing: true,
+        trailing: const _Chevron(),
+        onTap: () async {
+          final slot = _mainSlot(controller);
+          await showModelForm(context, controller, slot);
+          final isChanged = !identical(slot, _mainSlot(controller));
+          if (isChanged && context.mounted) {
+            onConnected?.call();
+          }
+        },
       ),
-    );
-  }
-}
+    ],
+  ),
+];
 
-class _ModelSheet extends StatefulWidget {
-  const _ModelSheet({required this.controller, required this.slot});
-
-  final ProfileController controller;
-  final LlmSlotConfig slot;
+class _Chevron extends StatelessWidget {
+  const _Chevron();
 
   @override
-  State<_ModelSheet> createState() => _ModelSheetState();
-}
-
-class _ModelSheetState extends State<_ModelSheet> {
-  static const _providers = {
-    'gemini': 'Gemini',
-    'openai': 'OpenAI',
-    'anthropic': 'Anthropic',
-    'openrouter': 'OpenRouter',
-    'ollama': 'Ollama',
-  };
-
-  late final _model = TextEditingController(
-    text: widget.slot.source == 'unconfigured' ? '' : widget.slot.modelName,
+  Widget build(BuildContext context) => Icon(
+    LucideIcons.chevronRight,
+    size: 18,
+    color: context.jarvis.textSecondary,
   );
-  late final _baseUrl = TextEditingController(text: widget.slot.baseUrl);
-  final _apiKey = TextEditingController();
-  late String _provider = _providers.containsKey(widget.slot.provider)
-      ? widget.slot.provider
-      : 'gemini';
-  bool _isSaving = false;
-  bool _showsKey = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _model.dispose();
-    _baseUrl.dispose();
-    _apiKey.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit(Future<bool> Function() send) async {
-    if (_isSaving) {
-      return;
-    }
-    setState(() {
-      _isSaving = true;
-      _error = null;
-    });
-    final isDone = await send();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _isSaving = false;
-      _error = isDone ? null : widget.controller.errorMessage;
-    });
-    if (isDone) {
-      closeProfileSheet(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final slot = widget.slot;
-    return ProfileFormSheet(
-      title: _slotName(slot.slot),
-      fields: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final MapEntry(key: id, value: name) in _providers.entries)
-              ChoicePill(
-                key: Key('llm_provider_$id'),
-                label: name,
-                isSelected: _provider == id,
-                onTap: () => setState(() => _provider = id),
-              ),
-          ],
-        ),
-        TextField(
-          key: const Key('llm_model_field'),
-          controller: _model,
-          autocorrect: false,
-          decoration: InputDecoration(
-            labelText: tr('Model name', 'Nama model'),
-            hintText: _provider == 'gemini' ? 'gemini-3.5-flash-lite' : null,
-          ),
-        ),
-        TextField(
-          key: const Key('llm_api_key_field'),
-          controller: _apiKey,
-          obscureText: !_showsKey,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: 'API key',
-            suffixIcon: IconButton(
-              tooltip: _showsKey ? tr('Hide', 'Sembunyikan') : tr('Show', 'Tampilkan'),
-              onPressed: () => setState(() => _showsKey = !_showsKey),
-              icon: Icon(
-                _showsKey ? LucideIcons.eyeOff : LucideIcons.eye,
-                size: 20,
-              ),
-            ),
-            helperMaxLines: 2,
-            helperText: slot.hasApiKey
-                ? tr(
-                    'Leave empty to keep ${slot.maskedApiKey}',
-                    'Kosongkan untuk tetap memakai ${slot.maskedApiKey}',
-                  )
-                : _provider == 'ollama'
-                ? tr('Not needed for Ollama', 'Tidak perlu untuk Ollama')
-                : null,
-          ),
-        ),
-        TextField(
-          key: const Key('llm_base_url_field'),
-          controller: _baseUrl,
-          autocorrect: false,
-          keyboardType: TextInputType.url,
-          decoration: InputDecoration(
-            labelText: tr('Server address (optional)', 'Alamat server (opsional)'),
-            helperMaxLines: 2,
-            helperText: tr(
-              'Only for a server of your own',
-              'Hanya untuk server milik sendiri',
-            ),
-          ),
-        ),
-      ],
-      error: _error,
-      errorKey: const Key('llm_error'),
-      saveKey: const Key('llm_save_button'),
-      saveLabel: tr('Save', 'Simpan'),
-      saving: _isSaving,
-      onSave: () => _submit(
-        () => widget.controller.saveLlmSlot(
-          slot: slot.slot,
-          provider: _provider,
-          modelName: _model.text,
-          baseUrl: _baseUrl.text,
-          apiKey: _apiKey.text,
-        ),
-      ),
-      secondaryAction: slot.source == 'db'
-          ? TextButton(
-              key: const Key('llm_delete_button'),
-              onPressed: _isSaving
-                  ? null
-                  : () => _submit(
-                      () => widget.controller.resetLlmSlot(slot.slot),
-                    ),
-              style: TextButton.styleFrom(
-                foregroundColor: context.jarvis.semanticDanger,
-              ),
-              child: Text(tr('Remove this model', 'Hapus model ini')),
-            )
-          : null,
-    );
-  }
 }

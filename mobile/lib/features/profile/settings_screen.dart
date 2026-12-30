@@ -13,6 +13,7 @@ import '../backup/backup_card.dart';
 import '../quick_voice/quick_voice_card.dart';
 import 'account_page.dart';
 import 'ai_model_page.dart';
+import 'ai_slots_page.dart';
 import 'audit_log_page.dart';
 import 'connections_page.dart';
 import 'memory_page.dart';

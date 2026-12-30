@@ -312,3 +312,102 @@ async def test_connection_test_does_not_run_requested_tools(
         tested = await client.post("/api/v1/llm-configs/smart/test", headers=headers)
         assert tested.json()["ok"] is True
         assert (await client.get("/api/v1/tasks", headers=headers)).json()["total"] == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("provider", "status", "message", "reason"),
+    [
+        ("gemini", 400, "API key not valid. Please pass a valid API key.", "key"),
+        ("openai", 401, "Incorrect API key provided", "key"),
+        ("gemini", 403, "Your project has been denied access", "refused"),
+        ("openai", 429, "Rate limit reached for requests", "quota"),
+        ("openrouter", 402, "Insufficient credits", "quota"),
+        ("anthropic", 400, "You have reached your API usage limits", "quota"),
+        ("anthropic", 404, "model: stub-model", "model"),
+        ("anthropic", 529, "Overloaded", "busy"),
+        ("openai", 400, "Unknown parameter", "other"),
+        ("gemini", None, "", "network"),
+    ],
+)
+async def test_a_key_is_checked_with_one_request_before_it_is_saved(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    provider: str,
+    status: int | None,
+    message: str,
+    reason: str,
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def _fail(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if status is None:
+            raise httpx.ConnectError("no route", request=request)
+        return httpx.Response(status, json={"error": {"message": message}})
+
+    original_client = httpx.AsyncClient
+    candidate = {"provider": provider, "model_name": "stub-model", "api_key": "demo-new-key"}
+    async for client, _cfg in _make_client(tmp_path / "check.db"):
+        headers, _uid = await _setup_owner(client)
+        await _configure(client, headers, "ollama")
+        monkeypatch.setattr(
+            httpx,
+            "AsyncClient",
+            lambda **_kwargs: original_client(transport=httpx.MockTransport(_fail)),
+        )
+        tested = await client.post(
+            "/api/v1/llm-configs/smart/test", headers=headers, json=candidate
+        )
+        assert tested.status_code == 200
+        assert (tested.json()["ok"], tested.json()["reason"]) == (False, reason)
+        assert len(requests) == 1
+        stored = (await client.get("/api/v1/llm-configs", headers=headers)).json()["items"][0]
+        assert stored["provider"] == "ollama"
+
+
+@pytest.mark.anyio
+async def test_a_check_needs_something_that_can_be_a_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async for client, _cfg in _make_client(tmp_path / "nokey.db"):
+        headers, _uid = await _setup_owner(client)
+        api = _Provider(monkeypatch, [])
+        candidate = {"provider": "gemini", "model_name": "stub-model"}
+        url = "/api/v1/llm-configs/smart/test"
+        missing = await client.post(url, headers=headers, json=candidate)
+        assert missing.status_code == 400
+        assert missing.json()["error"]["code"] == "API_KEY_REQUIRED"
+        text = await client.post(
+            url, headers=headers, json={**candidate, "api_key": "two words\nand a line"}
+        )
+        assert text.json()["reason"] == "key"
+        assert "two words" not in text.text
+        assert api.urls == []
+        good = await client.post(url, headers=headers, json={**candidate, "api_key": "demo-key"})
+        assert good.json()["ok"] is True
+        assert good.json()["reason"] is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("provider", "model", "effort"),
+    [
+        ("openai", "gpt-6-luna", "none"),
+        ("openai", "gpt-5.6-terra", "none"),
+        ("openai", "other-model", None),
+        ("openrouter", "gpt-6-luna", None),
+    ],
+)
+async def test_openai_models_that_refuse_tools_while_reasoning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str, model: str, effort: str | None
+) -> None:
+    async for client, _cfg in _make_client(tmp_path / "effort.db"):
+        headers, _uid = await _setup_owner(client)
+        api = _Provider(monkeypatch, [])
+        await client.post(
+            "/api/v1/llm-configs/smart/test",
+            headers=headers,
+            json={"provider": provider, "model_name": model, "api_key": "demo-key"},
+        )
+        assert api.bodies[0].get("reasoning_effort") == effort

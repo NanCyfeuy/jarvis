@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 LLMSlot = Literal["smart", "fast"]
 LLMProvider = Literal["gemini", "openai", "anthropic", "openrouter", "ollama"]
 LLMConfigSource = Literal["db", "env", "unconfigured"]
+LLMFailureReason = Literal["key", "refused", "quota", "network", "model", "busy", "other"]
 
 
 class LLMConfigUpsertRequest(BaseModel):
@@ -38,3 +39,4 @@ class LLMConfigTestResponse(BaseModel):
     source: LLMConfigSource
     latency_ms: int
     message: str
+    reason: LLMFailureReason | None = None

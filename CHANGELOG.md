@@ -20,6 +20,8 @@ All notable changes to JARVIS are documented in this file.
 - **Class schedule:** the classes of the week are entered once, on one or more days, with a place, a note, a reminder up to an hour before, and the last day of the term. They appear on Today and in the week between the calendar events, also without a connected calendar. Their courses are offered in tasks, the daily summary counts them, and JARVIS can answer what classes a day has.
 - **Semesters:** a semester has a name, a first and a last day, and a reminder that all its classes follow. Its classes can be entered long before it starts; they appear on its first day and stop after its last. Earlier semesters stay as an archive.
 - **Classes API:** `/api/v1/classes`, `/api/v1/semesters`, and the read-only assistant tool `list_classes`.
+- **Connecting an AI service in two steps:** choose Google, OpenAI, Anthropic or OpenRouter, paste a key, and JARVIS fills in the address and a model, tries the key with one small request and stores it. A wrong key, a used-up quota, a model that is not offered and a missing connection are told apart. The model, the key and the service can be changed later; every other setting stays available, also for a server of your own.
+- **LLM test API:** `POST /api/v1/llm-configs/{slot}/test` accepts a configuration in its body and tries it without storing it, sends at most one request, and names the kind of failure in `reason`.
 
 ### Changed
 - **Tasks:** three states in one touch of the circle, coloured courses, and groups by deadline, with the tasks without a deadline last.
@@ -36,6 +38,7 @@ All notable changes to JARVIS are documented in this file.
 - Actions that JARVIS carried out are undone or edited in the chat, no longer on the first page.
 
 ### Fixed
+- Chat with GPT-6 Luna and the GPT-5.6 models of OpenAI, which accept tools only while reasoning is off.
 - The ready-made routines and the results of a routine are written in the chosen language.
 - The keyboard no longer rises again after closing a page, sheet or dialog that was opened over a text field.
 

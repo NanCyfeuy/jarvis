@@ -1,3 +1,4 @@
+import re
 import time
 from dataclasses import dataclass
 
@@ -142,6 +143,17 @@ async def list_llm_configs(
     return LLMConfigListResponse(items=items)
 
 
+def _api_key_required(provider: str, slot: LLMSlot) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail={
+            "code": "API_KEY_REQUIRED",
+            "message": f"API key is required for provider '{provider}'",
+            "details": {"provider": provider, "slot": slot},
+        },
+    )
+
+
 async def upsert_llm_config(
     db: AsyncSession,
     user_id: str,
@@ -159,14 +171,7 @@ async def upsert_llm_config(
 
     if req.provider != "ollama":
         if not has_new_key and not (req.api_key is None and has_existing_key):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={
-                    "code": "API_KEY_REQUIRED",
-                    "message": f"API key is required for provider '{req.provider}'",
-                    "details": {"provider": req.provider, "slot": slot},
-                },
-            )
+            raise _api_key_required(req.provider, slot)
 
     if req.api_key is not None:
         if req.api_key.strip() == "":
@@ -215,16 +220,35 @@ async def delete_llm_config(
     return await get_slot_status(db, user_id, slot, settings)
 
 
+def _resolve_candidate(slot: LLMSlot, req: LLMConfigUpsertRequest) -> ResolvedLLMConfig:
+    api_key = (req.api_key or "").strip()
+    if req.provider != "ollama" and not api_key:
+        raise _api_key_required(req.provider, slot)
+    return ResolvedLLMConfig(
+        slot=slot,
+        provider=req.provider,
+        model_name=req.model_name,
+        base_url=req.base_url,
+        api_key=api_key,
+        source="unconfigured",
+    )
+
+
 async def test_llm_config(
     db: AsyncSession,
     user_id: str,
     slot: LLMSlot,
     settings: Settings,
+    candidate: LLMConfigUpsertRequest | None = None,
 ) -> LLMConfigTestResponse:
+    """Sends one request with the stored configuration, or with a candidate before it is saved."""
     from app.services.llm_adapter import LLMError, call_llm
     from app.services.tools import ASSISTANT_TOOLS
 
-    resolved = await resolve_llm_slot(db, user_id, slot, settings, fallback_to_smart=False)
+    if candidate is not None:
+        resolved = _resolve_candidate(slot, candidate)
+    else:
+        resolved = await resolve_llm_slot(db, user_id, slot, settings, fallback_to_smart=False)
     if resolved is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -238,11 +262,14 @@ async def test_llm_config(
     start_time = time.perf_counter()
     tools = ASSISTANT_TOOLS if slot == "smart" else None
     try:
+        if resolved.api_key and not re.fullmatch(r"[!-~]+", resolved.api_key):
+            raise LLMError("LLM_PROVIDER_ERROR", "This is not an API key", "key")
         await call_llm(
             resolved,
             [{"role": "user", "content": "ping"}],
             tools=tools,
             timeout=15.0,
+            max_retries=0,
         )
         latency_ms = max(0, int((time.perf_counter() - start_time) * 1000))
         return LLMConfigTestResponse(
@@ -265,6 +292,7 @@ async def test_llm_config(
             source=resolved.source,
             latency_ms=latency_ms,
             message=safe_msg,
+            reason=exc.reason,
         )
     except Exception as exc:
         latency_ms = max(0, int((time.perf_counter() - start_time) * 1000))
@@ -277,4 +305,5 @@ async def test_llm_config(
             source=resolved.source,
             latency_ms=latency_ms,
             message=safe_msg,
+            reason="other",
         )

@@ -769,6 +769,7 @@ class LlmSlotTestResult {
     required this.source,
     required this.latencyMs,
     required this.message,
+    this.reason,
   });
 
   factory LlmSlotTestResult.fromJson(Map<String, dynamic> json) {
@@ -780,6 +781,7 @@ class LlmSlotTestResult {
       source: (json['source'] ?? 'unconfigured').toString(),
       latencyMs: _asInt(json['latency_ms']),
       message: (json['message'] ?? '').toString(),
+      reason: json['reason']?.toString(),
     );
   }
 
@@ -790,6 +792,9 @@ class LlmSlotTestResult {
   final String source;
   final int latencyMs;
   final String message;
+
+  /// The kind of a failure, such as `key` or `quota`.
+  final String? reason;
 }
 
 class UserPreferences {
