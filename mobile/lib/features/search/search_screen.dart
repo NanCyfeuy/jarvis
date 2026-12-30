@@ -6,6 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/l10n.dart';
 import '../../core/models/card_item.dart';
 import '../../core/models/class_item.dart';
+import '../../core/models/debt_models.dart';
+import '../../core/models/subscription_models.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/models/note_item.dart';
@@ -17,6 +19,8 @@ import '../cards/card_labels.dart';
 import '../classes/class_labels.dart';
 import '../finance/activity_widgets.dart';
 import '../habits/habit_labels.dart';
+import '../health/health_labels.dart';
+import '../../core/utils/moods.dart';
 import '../notes/note_text.dart';
 import '../notes/notes_controller.dart';
 import '../tasks/task_labels.dart';
@@ -30,6 +34,10 @@ enum SearchKind {
   classes,
   grades,
   transactions,
+  debts,
+  subscriptions,
+  journal,
+  health,
   habits;
 
   String get label => switch (this) {
@@ -40,6 +48,10 @@ enum SearchKind {
     classes => tr('Classes', 'Jadwal'),
     grades => tr('Grades', 'Nilai'),
     transactions => tr('Money', 'Uang'),
+    debts => tr('Debts', 'Utang'),
+    subscriptions => tr('Subscriptions', 'Langganan'),
+    journal => tr('Journal', 'Jurnal'),
+    health => tr('Health', 'Kesehatan'),
     habits => tr('Habits', 'Kebiasaan'),
   };
 }
@@ -57,8 +69,7 @@ typedef _Hit = ({
 
 typedef _Group = ({List<_Hit> hits, int total});
 
-/// One field that finds tasks, notes, flash cards, classes, grades, transactions
-/// and habits.
+/// One field that finds what the user has written down.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
     super.key,
@@ -70,6 +81,10 @@ class SearchScreen extends StatefulWidget {
     required this.onOpenClass,
     required this.onOpenGrade,
     required this.onOpenTransaction,
+    required this.onOpenDebt,
+    required this.onOpenSubscription,
+    required this.onOpenJournal,
+    required this.onOpenHealth,
     required this.onOpenHabit,
     this.kind,
   });
@@ -85,6 +100,10 @@ class SearchScreen extends StatefulWidget {
   final Future<void> Function(String gradeId) onOpenGrade;
   final Future<void> Function(FinanceTransactionItem transaction)
   onOpenTransaction;
+  final Future<void> Function(String debtId) onOpenDebt;
+  final Future<void> Function(String subscriptionId) onOpenSubscription;
+  final Future<void> Function(DateTime day) onOpenJournal;
+  final Future<void> Function() onOpenHealth;
   final Future<void> Function(HabitItem habit) onOpenHabit;
 
   /// The only kind that is shown at first. Null shows all.
@@ -316,6 +335,88 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           open: () => widget.onOpenTransaction(transaction),
         );
+      case SearchKind.debts:
+        final debt = DebtItem.fromJson(json);
+        return (
+          id: debt.id,
+          icon: LucideIcons.handCoins,
+          hue: JarvisHue.orange,
+          title: debt.person,
+          subtitle: describe(debt.person, [
+            debt.isLent ? tr('Lent', 'Dipinjam orang') : tr('Borrowed', 'Saya pinjam'),
+            formatShortDay(debt.occurredOn),
+            if (debt.isSettled) tr('Paid', 'Lunas'),
+          ], debt.note),
+          amount: () => signedMoney(
+            debt.isLent ? debt.amount : -debt.amount,
+            debt.currency,
+          ),
+          open: () => widget.onOpenDebt(debt.id),
+        );
+      case SearchKind.subscriptions:
+        final item = SubscriptionItem.fromJson(json);
+        final due = item.nextDueOn;
+        return (
+          id: item.id,
+          icon: LucideIcons.calendarSync,
+          hue: JarvisHue.violet,
+          title: item.name,
+          subtitle: [
+            if (!item.isActive)
+              tr('Paused', 'Dijeda')
+            else if (due != null)
+              formatShortDay(due),
+            everyPeriod(item.frequency, item.interval),
+          ].join(' · '),
+          amount: () => shownMoney(item.amount, item.currency),
+          open: () => widget.onOpenSubscription(item.id),
+        );
+      case SearchKind.journal:
+        final day = DateTime.parse('${json['day']}');
+        final mood = json['mood'];
+        return (
+          id: dateOnly(day),
+          icon: LucideIcons.bookHeart,
+          hue: JarvisHue.orange,
+          title: [
+            formatShortDay(day),
+            if (mood is int) moodLabel(mood),
+          ].join(' · '),
+          subtitle: '${json['excerpt'] ?? ''}',
+          amount: null,
+          open: () => widget.onOpenJournal(day),
+        );
+      case SearchKind.health:
+        final value = (json['value'] as num).toDouble();
+        final (icon, hue, title, amount) = switch (json['kind']) {
+          'sleep' => (
+            LucideIcons.moon,
+            JarvisHue.violet,
+            tr('Sleep', 'Tidur'),
+            formatLength(value.round()),
+          ),
+          'water' => (
+            LucideIcons.droplet,
+            JarvisHue.cyan,
+            tr('Water', 'Air minum'),
+            formatGlasses(value.round()),
+          ),
+          _ => (
+            LucideIcons.scale,
+            JarvisHue.green,
+            tr('Weight', 'Berat badan'),
+            '${formatKg(value)} kg',
+          ),
+        };
+        return (
+          id: '${json['kind']}',
+          icon: icon,
+          hue: hue,
+          title: title,
+          subtitle: '$amount · ${formatShortDay(DateTime.parse('${json['day']}'))}',
+          amount: null,
+          open: widget.onOpenHealth,
+        );
       case SearchKind.habits:
         final habit = HabitItem.fromJson(json);
         final icon = habitIconOf(habit.icon);
@@ -431,10 +532,10 @@ class _SearchScreenState extends State<SearchScreen> {
                     'Menemukan kata di semua catatan Anda.',
                   )
                 : tr(
-                    'Finds tasks, notes, flash cards, classes, grades, '
-                        'transactions and habits.',
-                    'Menemukan tugas, catatan, kartu hafalan, jadwal, nilai, '
-                        'transaksi, dan kebiasaan.',
+                    'Finds tasks, notes, flash cards, classes, grades, transactions, '
+                        'debts, subscriptions, habits, health and your journal.',
+                    'Menemukan tugas, catatan, kartu hafalan, jadwal, nilai, transaksi, '
+                        'utang, langganan, kebiasaan, kesehatan, dan jurnal.',
                   ),
           )
         else if (shown.isEmpty)

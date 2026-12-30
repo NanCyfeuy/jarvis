@@ -171,15 +171,23 @@ class EntryRow extends StatelessWidget {
     Color? amountColor;
     if (transaction != null) {
       final category = categoryFor(finance.categories, transaction.category);
-      icon = ApiBubble(categoryIconData(category.icon), category.color);
+      icon = transaction.isLoan
+          ? const IconBubble(LucideIcons.handCoins, JarvisHue.grey)
+          : ApiBubble(categoryIconData(category.icon), category.color);
       title = transaction.description;
-      subtitle = '${_walletName(transaction.walletId)} · $time';
+      subtitle = [
+        if (transaction.isLoan) tr('Debt', 'Utang'),
+        _walletName(transaction.walletId),
+        time,
+      ].join(' · ');
       final isIncome = transaction.txType == 'income';
       amount = signedMoney(
         isIncome ? transaction.amount : -transaction.amount,
         transaction.currency,
       );
-      if (isIncome) {
+      if (transaction.isLoan) {
+        amountColor = tokens.textSecondary;
+      } else if (isIncome) {
         amountColor = tokens.semanticSuccess;
       }
     } else {

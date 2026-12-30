@@ -18,6 +18,8 @@ import '../habits/habits_controller.dart';
 import '../home/home_controller.dart';
 import '../profile/profile_controller.dart';
 import '../routines/routine_form_sheet.dart';
+import '../subscriptions/subscription_labels.dart';
+import '../subscriptions/subscriptions_controller.dart';
 import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_labels.dart';
 import '../tasks/tasks_controller.dart';
@@ -64,12 +66,15 @@ class AlarmSources {
     required this.workouts,
     required this.week,
     required this.cards,
+    required this.subscriptions,
     required this.home,
     required this.profile,
     required this.ringsForRoutines,
     required this.onOpenFocus,
     required this.onOpenWeek,
     required this.onOpenCards,
+    required this.onOpenDebt,
+    required this.onOpenSubscription,
   });
 
   final TasksController tasks;
@@ -78,6 +83,7 @@ class AlarmSources {
   final WorkoutsController workouts;
   final WeeklySummaryController week;
   final CardsController cards;
+  final SubscriptionsController subscriptions;
   final HomeController home;
   final ProfileController profile;
 
@@ -87,6 +93,8 @@ class AlarmSources {
   final VoidCallback onOpenFocus;
   final VoidCallback onOpenWeek;
   final VoidCallback onOpenCards;
+  final void Function(String id) onOpenDebt;
+  final void Function(String id) onOpenSubscription;
 
   Listenable get changes => Listenable.merge([
     tasks,
@@ -95,6 +103,7 @@ class AlarmSources {
     workouts,
     week,
     cards,
+    subscriptions,
     home,
     profile,
   ]);
@@ -105,7 +114,8 @@ class AlarmSources {
       habits.errorMessage != null ||
       classes.errorMessage != null ||
       workouts.errorMessage != null ||
-      cards.errorMessage != null;
+      cards.errorMessage != null ||
+      subscriptions.loadError != null;
 
   /// The alarms of routines. They are set when the user leaves the app, which
   /// runs the routines by itself while it is open.
@@ -302,6 +312,25 @@ class AlarmSources {
     );
   }
 
+  /// The server makes this reminder from the days that the subscription holds.
+  AlarmOwner _subscription(String id) {
+    final days = subscriptions.byId(id)?.remindDays;
+    return AlarmOwner(
+      icon: LucideIcons.calendarSync,
+      hue: JarvisHue.violet,
+      details: [
+        tr('Subscription', 'Langganan'),
+        if (days != null) remindLabel(days),
+      ],
+      open: () => onOpenSubscription(id),
+      setOn: days == null
+          ? null
+          : (isOn) =>
+                subscriptions.save({'remind_days': isOn ? days : null}, id: id),
+      error: () => subscriptions.errorMessage,
+    );
+  }
+
   AlarmOwner _reminder(BuildContext context, String payload, String? repeat) {
     final about = ReminderPayload.parse(payload);
     final reminder = tasks.reminders
@@ -313,22 +342,37 @@ class AlarmSources {
     final rule = reminder?.recurrenceRule;
     final isRepeating = reminder?.isRepeating ?? false;
     final course = task?.projectTag?.trim() ?? '';
+    final debtId = reminder?.debtId;
+    final subscriptionId = reminder?.recurringId;
+    if (subscriptionId != null && !isSnoozed) {
+      return _subscription(subscriptionId);
+    }
     return AlarmOwner(
       icon: taskId != null
           ? LucideIcons.listChecks
           : reminder?.noteId != null
           ? LucideIcons.notebookPen
+          : debtId != null
+          ? LucideIcons.handCoins
+          : subscriptionId != null
+          ? LucideIcons.calendarSync
           : LucideIcons.bell,
-      hue: taskId != null
+      hue: taskId != null || debtId != null
           ? JarvisHue.orange
           : reminder?.noteId != null
           ? JarvisHue.green
+          : subscriptionId != null
+          ? JarvisHue.violet
           : JarvisHue.blue,
       details: [
         if (taskId != null)
           task == null || task.kind == 'task' ? tr('Task', 'Tugas') : 'To-do'
         else if (reminder?.noteId != null)
           tr('Note', 'Catatan')
+        else if (debtId != null)
+          tr('Debt', 'Utang')
+        else if (subscriptionId != null)
+          tr('Subscription', 'Langganan')
         else
           tr('Reminder', 'Pengingat'),
         if (course.isNotEmpty) course,
@@ -341,6 +385,8 @@ class AlarmSources {
       ],
       open: reminder == null
           ? null
+          : debtId != null && !isSnoozed
+          ? () => onOpenDebt(debtId)
           : () => showTasksSheet(
               context,
               ReminderFormSheet(controller: tasks, reminder: reminder),

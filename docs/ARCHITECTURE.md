@@ -124,10 +124,19 @@ All domain entities include `id` (UUID string), `user_id` (UUID FK to `users.id`
 | `messages` | `id`, `conversation_id`, `user_id`, `role` (`user\|assistant\|tool`), `content`, `metadata_json` | Message history including tool call traces and linked action cards. |
 | `memories` | `id`, `user_id`, `category` (`profile\|persistent\|contextual`), `content`, `tags_json`, `is_active`, `source_message_id`, `embedding_json` (nullable; `vector` column in Postgres Phase 2) | Controlled personal memory with explicit lifecycle management. |
 | `tasks` | `id`, `user_id`, `title`, `description`, `status` (`todo\|in_progress\|done\|archived`), `priority` (`low\|medium\|high\|urgent`), `due_at`, `project_tag`, `parent_task_id` | Productivity and task tracking, supporting milestone breakdowns. |
-| `reminders` | `id`, `user_id`, `task_id` (nullable), `note_id` (nullable), `title`, `remind_at`, `status` (`scheduled\|sent\|dismissed\|completed`), `recurrence_rule` | Scheduled reminders synced to Android local alarms; `recurrence_rule` repeats them daily, weekly, or monthly. |
+| `reminders` | `id`, `user_id`, `task_id` (nullable), `note_id` (nullable), `debt_id` (nullable), `recurring_id` (nullable), `title`, `remind_at`, `status` (`scheduled\|sent\|dismissed\|completed`), `recurrence_rule` | Scheduled reminders synced to Android local alarms; `recurrence_rule` repeats them daily, weekly, or monthly. |
 | `classes` | `id`, `user_id`, `course`, `weekday` (1–7), `start_time`, `end_time` (local `HH:MM`), `place`, `note`, `remind_minutes`, `until` | Weekly classes shown between the calendar events; their reminders are local Android alarms. |
 | `notes` | `id`, `user_id`, `title`, `body`, `course`, `is_pinned` | Notes as plain text, in which a line `- [ ]` can be ticked and a line `# ` is a heading. |
 | `note_photos` | `id`, `note_id`, `mime_type`, `size`, `content` | Photos of a note. They lie in the database, so a backup of it holds them. |
+| `bills` | `id`, `user_id`, `title`, `total`, `own_amount`, `currency`, `occurred_on`, `transaction_id` (nullable) | A bill that the user paid and split. The parts of the others are `debts`. |
+| `debts` | `id`, `user_id`, `bill_id` (nullable), `person`, `direction` (`lent\|borrowed`), `amount`, `currency`, `note`, `occurred_on`, `promised_on`, `transaction_id` (nullable) | Money that somebody owes the user, or that the user owes. |
+| `debt_payments` | `id`, `debt_id`, `amount`, `paid_on`, `transaction_id` (nullable) | What was given back. A debt is settled when the payments reach its amount. |
+| `journal_entries` | `id`, `user_id`, `day` (unique per user), `mood` (1–5, nullable), `text` | How a day was. A day with neither has no row. The text is left out of briefings, notifications and widgets, and `read_journal` works only in a chat that speaks about the journal. |
+| `sleep_entries` | `id`, `user_id`, `day` (unique per user), `start_time`, `end_time`, `minutes` | A night, on the day the user woke up. The times are local; `minutes` is counted when it is written, with the change of the clock in it. |
+| `water_days` | `id`, `user_id`, `day` (unique per user), `glasses` | Glasses of a day, changed in one statement so that two requests at once both count. |
+| `weight_entries` | `id`, `user_id`, `day` (unique per user), `kg` | One weight a day. |
+| `health_settings` | `user_id`, `water_goal`, `weight_target` (nullable) | What the user aims for. Without a row the goal is 8 glasses and there is no target. |
+| `finance_recurring_transactions` | `id`, `user_id`, `wallet_id`, `tx_type`, `amount`, `frequency`, `interval`, `start_date`, `next_due_date`, `is_active`, `is_subscription`, `remind_days` (nullable), `last_used_on` (nullable), … | Rules that write a transaction on every date. A subscription uses the same dates, but is written only when the user marks it as paid. |
 | `card_decks` | `id`, `user_id`, `name`, `course` | Decks of flash cards. |
 | `cards` | `id`, `deck_id`, `note_id` (nullable), `question`, `answer`, `due_at`, `reviews`, `reviewed_at`, `step`, `stability`, `difficulty`, `is_relearning` | Flash cards with what the FSRS schedule knows about each (`app/services/fsrs.py`). |
 | `card_settings` | `user_id`, `remind_time` | When to remind of cards that wait. |
@@ -190,6 +199,7 @@ JARVIS enforces five autonomy levels across all tool invocations:
 3. **Secrets at Rest:** User-supplied LLM API keys are encrypted with Fernet using `JARVIS_ENCRYPTION_KEY` from server environment. API responses return only a masked suffix (e.g. `****7890`).
 4. **Input & Tool Guardrails:** All tool arguments are validated against strict Pydantic schemas; `user_id` is injected exclusively from the verified JWT context (never trusted from LLM tool arguments).
 5. **Auditability:** Every action execution, approval, rejection, and undo writes an immutable entry in `audit_logs`.
+6. **App Lock:** An optional cover above the navigator of the Flutter app (`features/app_lock`). It hides the pages and does not encrypt them; the work behind it goes on. Every start is locked, and the time out of sight is the longest of three clocks, one of them `SystemClock.elapsedRealtime`. The PIN is stored as PBKDF2-HMAC-SHA256 with 100,000 rounds and a random salt in the secure storage, beside the number of wrong tries, which is written before a try is checked. The lock belongs to the phone and is not part of a backup.
 
 ---
 

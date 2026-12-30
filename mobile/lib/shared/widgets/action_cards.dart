@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../core/utils/action_titles.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../features/tasks/tasks_format.dart' show formatRepeat;
 import 'app_ui.dart';
@@ -39,6 +40,17 @@ import 'app_ui.dart';
     'create_note' || 'update_note' => (
       icon: LucideIcons.notebookPen,
       hue: JarvisHue.green,
+    ),
+    'create_debt' ||
+    'record_debt_payment' ||
+    'split_bill' => (icon: LucideIcons.handCoins, hue: JarvisHue.orange),
+    'write_journal' => (icon: LucideIcons.bookHeart, hue: JarvisHue.orange),
+    'log_water' => (icon: LucideIcons.droplet, hue: JarvisHue.cyan),
+    'log_sleep' => (icon: LucideIcons.moon, hue: JarvisHue.violet),
+    'log_weight' => (icon: LucideIcons.scale, hue: JarvisHue.green),
+    'create_subscription' || 'mark_subscription' => (
+      icon: LucideIcons.calendarSync,
+      hue: JarvisHue.violet,
     ),
     'start_focus' => (icon: LucideIcons.timer, hue: JarvisHue.blue),
     'add_cards' => (icon: LucideIcons.layers, hue: JarvisHue.violet),
@@ -109,6 +121,12 @@ class ApprovalActionCard extends StatelessWidget {
     'target_amount',
     'currency',
     'name',
+    'person',
+    'note',
+    'total',
+    'promised_on',
+    'next_due_on',
+    'text',
   ];
 
   /// Whether the user has to see the whole text before it is stored.
@@ -121,6 +139,7 @@ class ApprovalActionCard extends StatelessWidget {
   bool get _isFinal =>
       actionType == 'send_email' ||
       actionType == 'delete_calendar_event' ||
+      actionType == 'delete_debt' ||
       (actionType == 'delete_note' && payload['photo_count'] != null);
   bool get _isCalendarAction =>
       actionType == 'create_calendar_event' ||
@@ -163,6 +182,12 @@ class ApprovalActionCard extends StatelessWidget {
       'target_amount' => tr('Target Amount', 'Target'),
       'currency' => tr('Currency', 'Mata uang'),
       'name' => tr('Name', 'Nama'),
+      'person' => tr('Who', 'Siapa'),
+      'note' => tr('Note', 'Catatan'),
+      'total' => tr('Whole bill', 'Seluruh tagihan'),
+      'promised_on' => tr('Promised for', 'Janji kembali'),
+      'next_due_on' => tr('Next date', 'Tanggal berikutnya'),
+      'text' => tr('Text', 'Isi'),
       _ => key,
     };
   }
@@ -219,6 +244,10 @@ class ApprovalActionCard extends StatelessWidget {
 
   /// The text that is to be stored.
   String? _extractStoredText() {
+    final own = featureActionDetail(actionType, payload);
+    if (own != null) {
+      return own;
+    }
     final cards = payload['cards'];
     if (actionType == 'add_cards' && cards is List) {
       return [
@@ -285,7 +314,9 @@ class ApprovalActionCard extends StatelessWidget {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final taskTitles = _extractTaskTitles();
-    final reason = _extractReason();
+    final reason = featureActionDetail(actionType, payload) == null
+        ? _extractReason()
+        : null;
     final storedText = _extractStoredText();
     final repeatRule = actionType == 'create_reminder'
         ? payload['recurrence_rule']?.toString().trim() ?? ''
@@ -801,6 +832,16 @@ class ExecutedActionStrip extends StatelessWidget {
       'add_cards' => tr('Flash Cards Added', 'Kartu hafalan ditambahkan'),
       'update_note' => tr('Note Changed', 'Catatan diubah'),
       'delete_note' => tr('Note Deleted', 'Catatan dihapus'),
+      'create_debt' => tr('Debt Written Down', 'Utang dicatat'),
+      'record_debt_payment' => tr('Payment Recorded', 'Pembayaran dicatat'),
+      'split_bill' => tr('Bill Split', 'Tagihan dibagi'),
+      'delete_debt' => tr('Debt Deleted', 'Utang dihapus'),
+      'write_journal' => tr('Journal Written', 'Jurnal ditulis'),
+      'log_water' => tr('Water Recorded', 'Air minum dicatat'),
+      'log_sleep' => tr('Sleep Recorded', 'Tidur dicatat'),
+      'log_weight' => tr('Weight Recorded', 'Berat dicatat'),
+      'create_subscription' => tr('Subscription Added', 'Langganan ditambah'),
+      'mark_subscription' => tr('Subscription Marked', 'Langganan ditandai'),
       'create_calendar_event' => tr('Calendar Event Created', 'Acara dibuat'),
       'update_calendar_event' => tr('Calendar Event Updated', 'Acara diubah'),
       'delete_calendar_event' => tr('Calendar Event Deleted', 'Acara dihapus'),

@@ -20,6 +20,64 @@ String actionName(String action) => switch (action) {
   'create_note' => tr('Write a note', 'Membuat catatan'),
   'update_note' => tr('Change a note', 'Mengubah catatan'),
   'delete_note' => tr('Delete a note', 'Menghapus catatan'),
+  'create_debt' => tr('Write down a debt', 'Mencatat utang'),
+  'update_debt' => tr('Change a debt', 'Mengubah utang'),
+  'delete_debt' => tr('Delete a debt', 'Menghapus utang'),
+  'record_debt_payment' => tr(
+    'Record a payment of a debt',
+    'Mencatat pembayaran utang',
+  ),
+  'delete_debt_payment' => tr(
+    'Delete a payment of a debt',
+    'Menghapus pembayaran utang',
+  ),
+  'create_subscription' => tr('Add a subscription', 'Menambah langganan'),
+  'update_subscription' => tr(
+    'Change a subscription',
+    'Mengubah langganan',
+  ),
+  'delete_subscription' => tr(
+    'Delete a subscription',
+    'Menghapus langganan',
+  ),
+  'mark_subscription' => tr(
+    'Mark a subscription',
+    'Menandai langganan',
+  ),
+  'pay_subscription' => tr(
+    'Record a payment of a subscription',
+    'Mencatat pembayaran langganan',
+  ),
+  'skip_subscription' => tr(
+    'Skip a date of a subscription',
+    'Melewati tagihan langganan',
+  ),
+  'reopen_subscription' => tr(
+    'Take back a payment of a subscription',
+    'Membatalkan pembayaran langganan',
+  ),
+  'use_subscription' => tr(
+    'Mark a subscription as used',
+    'Menandai langganan masih dipakai',
+  ),
+  'log_water' => tr('Record glasses of water', 'Mencatat air minum'),
+  'log_sleep' => tr('Record sleep', 'Mencatat tidur'),
+  'log_weight' => tr('Record weight', 'Mencatat berat badan'),
+  'delete_health_entry' => tr(
+    'Delete a night or a weight',
+    'Menghapus catatan tidur atau berat',
+  ),
+  'update_health_settings' => tr(
+    'Change the goals of the health log',
+    'Mengubah target kesehatan',
+  ),
+  'write_journal' => tr('Write in the journal', 'Menulis jurnal'),
+  'delete_journal' => tr(
+    'Delete a day of the journal',
+    'Menghapus jurnal sehari',
+  ),
+  'split_bill' => tr('Split a bill', 'Membagi tagihan'),
+  'delete_bill' => tr('Delete a split bill', 'Menghapus patungan'),
   'save_memory_explicit' => tr(
     'Remember what you ask it to',
     'Mengingat yang Anda minta',

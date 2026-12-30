@@ -25,7 +25,7 @@ async def _search(client: AsyncClient, headers: dict[str, str], q: str, **more: 
 
 async def _totals(client: AsyncClient, headers: dict[str, str], q: str) -> list[int]:
     found = await _search(client, headers, q)
-    assert list(found) == [*KINDS, "decks", "cards"]
+    assert set(found) == {*KINDS, "debts", "subscriptions", "journal", "health", "decks", "cards"}
     return [found[kind]["total"] for kind in KINDS]
 
 
@@ -181,9 +181,7 @@ async def test_search_orders_tasks_and_counts_beyond_its_limit(tmp_path: Path) -
     async for client, _ in _make_client(tmp_path / "search.db"):
         headers, _uid = await _setup_owner(client)
         done = await _post(client, headers, "tasks", title="Baca a")
-        await client.patch(
-            f"/api/v1/tasks/{done['id']}", headers=headers, json={"status": "done"}
-        )
+        await client.patch(f"/api/v1/tasks/{done['id']}", headers=headers, json={"status": "done"})
         await _post(client, headers, "tasks", title="Lain", description="baca")
         await _post(client, headers, "tasks", title="Baca b")
         found = (await _search(client, headers, "baca"))["tasks"]

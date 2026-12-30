@@ -211,10 +211,10 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           children: [
             EmptyText(
               tr(
-                'Set a reminder in a task, a note, a habit, a class or a '
-                    'workout, or ask $assistantName.',
+                'Set a reminder in a task, a note, a habit, a class, a '
+                    'workout, a debt or a subscription, or ask $assistantName.',
                 'Pasang pengingat di tugas, catatan, kebiasaan, jadwal '
-                    'kuliah, atau olahraga, atau minta ke $assistantName.',
+                    'kuliah, olahraga, utang, atau langganan, atau minta ke $assistantName.',
               ),
             ),
           ],

@@ -6,6 +6,7 @@ import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/note_item.dart';
 import '../../core/network/api_models.dart';
+import '../../core/notifications/notification_privacy.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -18,6 +19,7 @@ import '../achievements/achievements_screen.dart';
 import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
+import '../app_lock/app_lock_page.dart';
 import '../calendar/calendar_week_screen.dart';
 import '../cards/card_form_screen.dart';
 import '../cards/cards_controller.dart';
@@ -28,6 +30,10 @@ import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../classes/classes_controller.dart';
 import '../classes/classes_screen.dart';
+import '../debts/debt_detail_screen.dart';
+import '../debts/debt_sheets.dart';
+import '../debts/debts_controller.dart';
+import '../debts/debts_screen.dart';
 import '../finance/add_entry_sheet.dart';
 import '../finance/finance_controller.dart';
 import '../finance/finance_shell.dart';
@@ -40,10 +46,14 @@ import '../grades/grades_controller.dart';
 import '../grades/grades_screen.dart';
 import '../habits/habits_controller.dart';
 import '../habits/habits_screen.dart';
+import '../health/health_controller.dart';
+import '../health/health_screen.dart';
 import '../home/home_controller.dart';
 import '../home/overview_screen.dart';
 import '../home/today_screen.dart';
 import '../home_widgets/home_widgets_sync.dart';
+import '../journal/journal_controller.dart';
+import '../journal/journal_screen.dart';
 import '../notes/note_screen.dart';
 import '../notes/notes_controller.dart';
 import '../notes/notes_screen.dart';
@@ -56,6 +66,9 @@ import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_detail_screen.dart';
 import '../tasks/task_form_screen.dart';
 import '../tasks/task_labels.dart';
+import '../subscriptions/subscription_sheet.dart';
+import '../subscriptions/subscriptions_controller.dart';
+import '../subscriptions/subscriptions_screen.dart';
 import '../tasks/tasks_controller.dart';
 import '../tasks/tasks_format.dart';
 import '../tasks/tasks_screen.dart';
@@ -101,6 +114,10 @@ class _JarvisShellState extends State<JarvisShell> {
   late ClassesController _classes;
   late WorkoutsController _workouts;
   late NotesController _notes;
+  late DebtsController _debts;
+  late SubscriptionsController _subscriptions;
+  late JournalController _journal;
+  late HealthController _health;
   late ProfileController _profile;
   late HomeWidgetsSync _homeWidgets;
   late WeeklySummaryController _week;
@@ -128,6 +145,8 @@ class _JarvisShellState extends State<JarvisShell> {
     _initTabControllers();
     openedClassAlerts.addListener(_showToday);
     amountsHidden.addListener(_showAmounts);
+    hidesNotificationContents.addListener(_resetAlarms);
+    chosenAssistantName.addListener(_renameAlarms);
     weeklySummaryIsWanted.addListener(_openWantedWeek);
     focusIsWanted.addListener(_openWantedFocus);
     cardsAreWanted.addListener(_openWantedCards);
@@ -161,6 +180,28 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 
   void _showAmounts() => rebuildTexts(context);
+
+  /// An alarm keeps the text that it was set with.
+  void _resetAlarms() {
+    _refreshAlarms().ignore();
+  }
+
+  /// The name stands in the place of contents that are hidden.
+  void _renameAlarms() {
+    if (hidesNotificationContents.value) {
+      _resetAlarms();
+    }
+  }
+
+  /// Loads everything that has alarms, which also sets them.
+  Future<void> _refreshAlarms() async {
+    await Future.wait([
+      _refreshToday(),
+      _focus.load(),
+      _cards.load(),
+      _week.refreshAlert(),
+    ]);
+  }
 
   void _showToday() {
     _closePages();
@@ -202,6 +243,7 @@ class _JarvisShellState extends State<JarvisShell> {
         if (grades.grades != null) {
           grades.load();
         }
+        _reloadOpened();
       },
     );
     tasks = TasksController(
@@ -230,6 +272,27 @@ class _JarvisShellState extends State<JarvisShell> {
     );
     // Loaded when the page of the notes opens.
     final notes = NotesController(apiClient: auth.apiClient);
+    void reloadMoney() {
+      home.load();
+      _finance?.refresh();
+    }
+
+    // Loaded when the page of the debts opens.
+    final debts = DebtsController(
+      apiClient: auth.apiClient,
+      onMoneyMoved: reloadMoney,
+      onRemindersChanged: () {
+        // One that was paid no longer rings.
+        if (tasks.reminders.any((reminder) => reminder.debtId != null)) {
+          tasks.load();
+        }
+      },
+    );
+    final subscriptions = SubscriptionsController(
+      apiClient: auth.apiClient,
+      onMoneyMoved: reloadMoney,
+      onRemindersChanged: tasks.load,
+    );
     final profile = ProfileController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () => home.load(),
@@ -248,6 +311,7 @@ class _JarvisShellState extends State<JarvisShell> {
         if (grades.grades != null) {
           grades.load();
         }
+        _reloadOpened();
       },
     );
     _home = home;
@@ -257,6 +321,10 @@ class _JarvisShellState extends State<JarvisShell> {
     _classes = classes;
     _workouts = workouts;
     _notes = notes;
+    _debts = debts;
+    _subscriptions = subscriptions;
+    _journal = JournalController(apiClient: auth.apiClient);
+    _health = HealthController(apiClient: auth.apiClient);
     _profile = profile;
     _week = week;
     _focus = focus;
@@ -305,6 +373,15 @@ class _JarvisShellState extends State<JarvisShell> {
     );
   }
 
+  /// Reloads the pages that load only when they open, after the assistant may
+  /// have changed them.
+  void _reloadOpened() {
+    _debts.reload();
+    _subscriptions.reload();
+    _journal.reload();
+    _health.reload();
+  }
+
   static const _maxTaskTitle = 255;
 
   /// The next spoken request may come before the server has answered.
@@ -348,6 +425,10 @@ class _JarvisShellState extends State<JarvisShell> {
       _classes,
       _workouts,
       _notes,
+      _debts,
+      _subscriptions,
+      _journal,
+      _health,
       _profile,
       _week,
       _focus,
@@ -399,6 +480,8 @@ class _JarvisShellState extends State<JarvisShell> {
   void dispose() {
     openedClassAlerts.removeListener(_showToday);
     amountsHidden.removeListener(_showAmounts);
+    hidesNotificationContents.removeListener(_resetAlarms);
+    chosenAssistantName.removeListener(_renameAlarms);
     weeklySummaryIsWanted.removeListener(_openWantedWeek);
     focusIsWanted.removeListener(_openWantedFocus);
     cardsAreWanted.removeListener(_openWantedCards);
@@ -505,6 +588,73 @@ class _JarvisShellState extends State<JarvisShell> {
     );
   }
 
+  /// The debts can also move money in the wallets and set a reminder.
+  DebtTools get _debtTools => (
+    debts: _debts,
+    finance: _finance ??= _createFinance(),
+    tasks: _tasks,
+  );
+
+  void _openDebts() => _openPage(
+    _PageKind.debts,
+    (_) => DebtsScreen(tools: _debtTools),
+  );
+
+  Future<void> _openDebt(String id) async {
+    _dropFocus();
+    final debts = _debts;
+    if (debts.debtById(id) == null) {
+      await debts.load();
+    }
+    if (mounted && identical(debts, _debts)) {
+      await _push(DebtDetailScreen(tools: _debtTools, debtId: id));
+    }
+  }
+
+  /// A subscription is paid from a wallet.
+  SubscriptionTools get _subscriptionTools => (
+    subscriptions: _subscriptions,
+    finance: _finance ??= _createFinance(),
+  );
+
+  void _openAppLock() => _openPage(
+    _PageKind.appLock,
+    (_) => AppLockPage(authController: widget.authController),
+  );
+
+  void _openHealth() => _openPage(_PageKind.health, (_) => _buildHealth());
+
+  Widget _buildHealth() => HealthScreen(controller: _health);
+
+  void _openJournal() =>
+      _openPage(_PageKind.journal, (_) => _buildJournal(null));
+
+  Widget _buildJournal(DateTime? day) => JournalScreen(
+    controller: _journal,
+    day: day,
+    onSearch: _openSearch,
+  );
+
+  void _openSubscriptions() => _openPage(
+    _PageKind.subscriptions,
+    (_) => SubscriptionsScreen(tools: _subscriptionTools),
+  );
+
+  Future<void> _openSubscription(String id) async {
+    _dropFocus();
+    final subscriptions = _subscriptions;
+    if (subscriptions.byId(id) == null) {
+      await subscriptions.load();
+    }
+    final tools = _subscriptionTools;
+    if (!tools.finance.hasLoaded && !tools.finance.isLoading) {
+      tools.finance.load().ignore();
+    }
+    if (mounted && identical(subscriptions, _subscriptions)) {
+      await _push(SubscriptionScreen(tools: tools, id: id));
+    }
+  }
+
   void _openSearch() => _openPage(_PageKind.search, (_) => _buildSearch(null));
 
   Widget _buildSearch(SearchKind? kind) => SearchScreen(
@@ -520,6 +670,10 @@ class _JarvisShellState extends State<JarvisShell> {
     onOpenClass: (item) => openClassForm(context, _classes, item: item),
     onOpenGrade: _openGrade,
     onOpenTransaction: _openTransaction,
+    onOpenDebt: _openDebt,
+    onOpenSubscription: _openSubscription,
+    onOpenJournal: (day) => _push(_buildJournal(day)),
+    onOpenHealth: () => _push(_buildHealth()),
     onOpenHabit: (habit) =>
         _push(HabitDetailScreen(controller: _habits, habitId: habit.id)),
   );
@@ -751,6 +905,22 @@ class _JarvisShellState extends State<JarvisShell> {
       open: () => _showTab(_Tab.finance),
     ),
     AppFeature(
+      id: 'debts',
+      group: FeatureGroup.money,
+      icon: LucideIcons.handCoins,
+      hue: JarvisHue.orange,
+      name: tr('Debts', 'Utang'),
+      open: _openDebts,
+    ),
+    AppFeature(
+      id: 'subscriptions',
+      group: FeatureGroup.money,
+      icon: LucideIcons.calendarSync,
+      hue: JarvisHue.violet,
+      name: tr('Subscriptions', 'Langganan'),
+      open: _openSubscriptions,
+    ),
+    AppFeature(
       id: 'habits',
       group: FeatureGroup.self,
       icon: LucideIcons.repeat,
@@ -771,6 +941,30 @@ class _JarvisShellState extends State<JarvisShell> {
         _habits.setTab(HabitsTab.workouts);
         _showTab(_Tab.habits);
       },
+    ),
+    AppFeature(
+      id: 'journal',
+      group: FeatureGroup.self,
+      icon: LucideIcons.bookHeart,
+      hue: JarvisHue.orange,
+      name: tr('Journal', 'Jurnal'),
+      open: _openJournal,
+    ),
+    AppFeature(
+      id: 'health',
+      group: FeatureGroup.self,
+      icon: LucideIcons.heartPulse,
+      hue: JarvisHue.cyan,
+      name: tr('Health', 'Kesehatan'),
+      open: _openHealth,
+    ),
+    AppFeature(
+      id: 'lock',
+      group: FeatureGroup.self,
+      icon: LucideIcons.lockKeyhole,
+      hue: JarvisHue.grey,
+      name: tr('App lock', 'Kunci'),
+      open: _openAppLock,
     ),
     AppFeature(
       id: 'week',
@@ -843,18 +1037,22 @@ class _JarvisShellState extends State<JarvisShell> {
           week: _week,
           home: _home,
           cards: _cards,
+          subscriptions: _subscriptions,
           profile: _profile,
           ringsForRoutines: auth.isOnDevice,
           onOpenFocus: _openFocus,
           onOpenWeek: _openPresentWeek,
           onOpenCards: _openCards,
+          onOpenDebt: _openDebt,
+          onOpenSubscription: _openSubscription,
         ),
-        onRefresh: () => Future.wait([
-          _refreshToday(),
-          _focus.load(),
-          _cards.load(),
-          _week.refreshAlert(),
-        ]),
+        onRefresh: () async {
+          await _refreshAlarms();
+          if (_tasks.reminders.any((item) => item.recurringId != null)) {
+            // They hold the switch of their reminders.
+            await _subscriptions.load();
+          }
+        },
       ),
     );
   }
@@ -1110,6 +1308,11 @@ enum _PageKind {
   grades,
   notes,
   search,
+  debts,
+  subscriptions,
+  appLock,
+  health,
+  journal,
   alarms,
   cards,
   achievements,

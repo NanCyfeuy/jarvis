@@ -18,6 +18,7 @@ class ReminderCreate(BaseModel):
     remind_at: datetime
     task_id: str | None = None
     note_id: str | None = None
+    debt_id: str | None = None
     recurrence_rule: str | None = Field(default=None, max_length=255)
 
     @field_validator("title")
@@ -40,6 +41,7 @@ class ReminderUpdate(BaseModel):
     status: ReminderStatus | None = None
     task_id: str | None = None
     note_id: str | None = None
+    debt_id: str | None = None
     recurrence_rule: str | None = Field(default=None, max_length=255)
 
     @field_validator("title")
@@ -65,6 +67,9 @@ class ReminderOut(BaseModel):
     user_id: str
     task_id: str | None
     note_id: str | None
+    debt_id: str | None
+    # The subscription whose next date it tells. The server keeps it.
+    recurring_id: str | None
     title: str
     remind_at: datetime
     status: ReminderStatus

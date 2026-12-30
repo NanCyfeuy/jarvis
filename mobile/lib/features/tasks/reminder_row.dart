@@ -66,11 +66,16 @@ class ReminderRow extends StatelessWidget {
       if (task != null)
         task.kind == 'task' ? tr('Task', 'Tugas') : 'To-do',
       if (reminder.noteId != null) tr('Note', 'Catatan'),
+      if (reminder.debtId != null) tr('Debt', 'Utang'),
+      if (reminder.recurringId != null) tr('Subscription', 'Langganan'),
       if (due != null)
         '${tr('due', 'tenggat')} ${formatDay(due.toLocal())}',
       if (rule != null && reminder.isRepeating)
         formatRepeat(rule)
-      else if (task == null && reminder.noteId == null)
+      else if (task == null &&
+          reminder.noteId == null &&
+          reminder.debtId == null &&
+          reminder.recurringId == null)
         tr('Once', 'Sekali'),
       if (reminder.isMissed)
         '${tr('due since', 'berbunyi')} '
@@ -81,7 +86,10 @@ class ReminderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isNote = reminder.noteId != null;
-    final isLinked = isNote || reminder.taskId != null;
+    final isDebt = reminder.debtId != null;
+    final isSubscription = reminder.recurringId != null;
+    final isLinked =
+        isNote || isDebt || isSubscription || reminder.taskId != null;
     final next = reminder.nextTime;
     final isToday = daysBetween(DateTime.now(), next.toLocal()) == 0;
     final hasRung =
@@ -96,6 +104,10 @@ class ReminderRow extends StatelessWidget {
             ? LucideIcons.repeat
             : isNote
             ? LucideIcons.notebookPen
+            : isDebt
+            ? LucideIcons.handCoins
+            : isSubscription
+            ? LucideIcons.calendarSync
             : isLinked
             ? LucideIcons.listChecks
             : LucideIcons.bell,

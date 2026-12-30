@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jarvis_mobile/core/assistant_name.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
+import 'package:jarvis_mobile/core/models/card_item.dart';
 import 'package:jarvis_mobile/core/models/domain_models.dart';
 import 'package:jarvis_mobile/core/models/habit_item.dart';
 import 'package:jarvis_mobile/core/notifications/alarm_plan.dart';
+import 'package:jarvis_mobile/core/notifications/notification_privacy.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_actions.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/notifications/routine_alerts.dart';
@@ -16,10 +19,13 @@ import 'package:jarvis_mobile/features/all_features/all_features_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/cards/decks_screen.dart';
 import 'package:jarvis_mobile/features/classes/class_form_screen.dart';
+import 'package:jarvis_mobile/features/debts/debt_detail_screen.dart';
 import 'package:jarvis_mobile/features/habits/habit_detail_screen.dart';
 import 'package:jarvis_mobile/features/profile/suggestions_page.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
+import 'package:jarvis_mobile/features/subscriptions/subscriptions_screen.dart';
 import 'package:jarvis_mobile/features/tasks/reminder_form_sheet.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'support/fake_server.dart';
 
@@ -33,10 +39,14 @@ Map<String, dynamic> _reminderJson(
   List<DateTime> times, {
   String? rule,
   String? task,
+  String? debt,
+  String? subscription,
 }) => {
   'id': id,
   'title': 'Reminder $id',
   'task_id': task,
+  'debt_id': debt,
+  'recurring_id': subscription,
   'remind_at': times.first.toUtc().toIso8601String(),
   'status': 'scheduled',
   'recurrence_rule': rule,
@@ -322,6 +332,57 @@ void main() {
       );
     });
 
+    test('hidden contents are read by the user, not on the phone', () async {
+      hidesNotificationContents.value = true;
+      chosenAssistantName.value = 'Friday';
+      addTearDown(() {
+        hidesNotificationContents.value = false;
+        chosenAssistantName.value = kAppName;
+      });
+      final now = DateTime.now();
+      final service = LocalReminderNotificationService();
+      await service.syncReminders([
+        _reminder('a', [soon]),
+      ]);
+      final day = DateTime(now.year, now.month, now.day + 1);
+      await service.setCardAlerts(
+        planCardAlerts(
+          CardOverview.fromJson({
+            'timezone': 'UTC',
+            'remind_time': '19:30',
+            'due': 3,
+            'days': [
+              {'day': isoDay(day), 'due': 3},
+            ],
+            'items': <Object>[],
+          }),
+          now,
+        ),
+      );
+      await service.setWeeklyAlerts([
+        RepeatingAlert(
+          payload: '${kWeeklyAlertPayloadPrefix}w',
+          name: 'Your week: 3 tasks',
+          weekday: null,
+          firstTime: tz.TZDateTime.utc(2099, 12, 6),
+          repeats: false,
+          body: 'Rent paid',
+        ),
+      ]);
+      expect(pending, hasLength(3));
+      for (final alarm in pending.values) {
+        expect(alarm['title'], 'Friday');
+        expect('${alarm['body']}', isNot(matches('3 cards|Rent')));
+      }
+      final names = [
+        for (final alarm in (await service.readPlan()).alarms) alarm.name,
+      ];
+      expect(names, containsAll(['Reminder a', '3 cards to review']));
+      // After a restart without the server, the reminder still has its name.
+      final later = await LocalReminderNotificationService().readPlan();
+      expect(later.alarms.map((alarm) => alarm.name), contains('Reminder a'));
+    });
+
     test('says when the phone does not tell', () async {
       final service = LocalReminderNotificationService();
       await service.syncReminders([
@@ -445,6 +506,103 @@ void main() {
         Navigator.of(tester.element(find.byType(page))).pop();
         await tester.pumpAndSettle();
       }
+      await close(tester);
+    });
+
+    testWidgets('knows the reminders of debts and subscriptions', (
+      tester,
+    ) async {
+      useTallView(tester);
+      Map<String, dynamic> subscription(int? days) => {
+        'id': 's1',
+        'name': 'Music',
+        'amount': 55000,
+        'currency': 'IDR',
+        'wallet_id': 'w',
+        'frequency': 'monthly',
+        'next_due_on': isoDay(at(3, 0)),
+        'remind_days': days,
+      };
+      final debtReminder = _reminderJson('rd', [at(1, 9)], debt: 'd1');
+      server
+        ..bodies['/reminders'] = {
+          'items': [
+            debtReminder,
+            _reminderJson('rs', [at(2, 9)], subscription: 's1'),
+          ],
+          'total': 2,
+        }
+        ..bodies['/debts'] = {
+          'today': isoDay(now),
+          'items': [
+            {
+              'id': 'd1',
+              'person': 'Dina',
+              'direction': 'lent',
+              'amount': 120000,
+              'paid': 0,
+              'remaining': 120000,
+              'currency': 'IDR',
+              'occurred_on': isoDay(at(-2, 0)),
+              'payments': <Object>[],
+            },
+          ],
+          'bills': <Object>[],
+          'totals': <Object>[],
+        }
+        ..bodies['/subscriptions'] = {
+          'today': isoDay(now),
+          'items': [subscription(1)],
+          'totals': <Object>[],
+          'candidates': <Object>[],
+        };
+      final phone = InMemoryReminderNotificationScheduler();
+      await open(tester, phone);
+      expect(find.text('Debt'), findsOneWidget);
+      expect(find.text('Subscription · 1 day before'), findsOneWidget);
+      for (final (payload, page) in [
+        ('rd', DebtDetailScreen),
+        ('rs', SubscriptionScreen),
+      ]) {
+        await tester.tap(row(payload));
+        await tester.pumpAndSettle();
+        expect(find.byType(page), findsOneWidget, reason: payload);
+        Navigator.of(tester.element(find.byType(page))).pop();
+        await tester.pumpAndSettle();
+      }
+
+      // The subscription holds its days, from which the server makes the
+      // reminder of every period.
+      server.bodies['/subscriptions'] = {
+        'today': isoDay(now),
+        'items': [subscription(null)],
+        'totals': <Object>[],
+        'candidates': <Object>[],
+      };
+      server.bodies['PATCH /subscriptions/s1'] = subscription(null);
+      server.bodies['/reminders'] = {
+        'items': [debtReminder],
+        'total': 1,
+      };
+      await tester.tap(switchOf('rs'));
+      await tester.pumpAndSettle();
+      expect(server.changes.last.call, 'PATCH /subscriptions/s1');
+      expect(server.changes.last.body, {'remind_days': null});
+      expect(row('rs'), findsNothing);
+      expect(phone.scheduled.keys, ['rd']);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(server.changes.last.body, {'remind_days': 1});
+
+      server.bodies['PATCH /reminders/rd'] = {
+        ...debtReminder,
+        'status': 'dismissed',
+      };
+      await tester.tap(switchOf('rd'));
+      await tester.pumpAndSettle();
+      expect(server.changes.last.call, 'PATCH /reminders/rd');
+      expect(server.changes.last.body, {'status': 'dismissed'});
+      expect(phone.scheduled, isEmpty);
       await close(tester);
     });
 
