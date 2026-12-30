@@ -332,7 +332,7 @@ def test_tools_for_studying_are_offered_and_ask_as_they_should() -> None:
     assert len(names) == len(set(names))
     assert set(names) >= WRITE_TOOLS
     readers = {"get_study_time", "list_grades", "list_notes", "read_note"}
-    readers |= {"list_card_decks", "read_card_deck", "get_achievements"}
+    readers |= {"list_card_decks", "read_card_deck", "get_achievements", "get_statistics"}
     assert readers <= set(names) - WRITE_TOOLS
     levels = {"start_focus": 4, "create_note": 4, "update_note": 4, "set_grade": 3}
     levels |= {"delete_note": 3, "add_cards": 3}

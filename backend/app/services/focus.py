@@ -304,7 +304,7 @@ async def set_lengths(db: AsyncSession, user_id: str, req: FocusLengths) -> None
     await db.commit()
 
 
-async def _started_semester(db: AsyncSession, user_id: str, today: date) -> Semester | None:
+async def started_semester(db: AsyncSession, user_id: str, today: date) -> Semester | None:
     """The semester that runs, or else the last one."""
     query = (
         select(Semester)
@@ -354,7 +354,7 @@ async def get_focus_stats(
     elif period == "month":
         start, end = today.replace(day=1), _month_end(today)
     else:
-        semester = await _started_semester(db, user_id, today)
+        semester = await started_semester(db, user_id, today)
         if semester is None:
             return FocusStats(
                 period=period,
