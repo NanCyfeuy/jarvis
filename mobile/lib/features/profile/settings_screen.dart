@@ -9,7 +9,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../auth/auth_controller.dart';
-import '../backup/backup_card.dart';
+import '../backup/backup_page.dart';
 import '../quick_voice/quick_voice_card.dart';
 import 'account_page.dart';
 import 'ai_model_page.dart';
@@ -98,7 +98,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: authController,
+    listenable: Listenable.merge([authController, authController.autoBackup]),
     builder: (context, _) => SettingsPage(
       title: tr('Settings', 'Pengaturan'),
       controller: controller,
@@ -235,20 +235,14 @@ class SettingsScreen extends StatelessWidget {
                   key: const Key('settings_backup'),
                   icon: LucideIcons.hardDriveDownload,
                   label: tr('Backup', 'Cadangan'),
-                  value: auth.isBackupOverdue
+                  value: auth.autoBackup.failure != null
+                      ? tr('Failed', 'Gagal')
+                      : auth.autoBackup.isOn
+                      ? tr('Automatic', 'Otomatis')
+                      : auth.isBackupOverdue
                       ? tr('Due now', 'Perlu dibuat')
                       : '',
-                  onTap: () => open(
-                    SubPage(
-                      title: tr('Backup', 'Cadangan'),
-                      children: [
-                        ListenableBuilder(
-                          listenable: auth,
-                          builder: (_, _) => BackupCard(authController: auth),
-                        ),
-                      ],
-                    ),
-                  ),
+                  onTap: () => open(BackupPage(authController: auth)),
                 ),
               ValueRow(
                 key: const Key('settings_connections'),

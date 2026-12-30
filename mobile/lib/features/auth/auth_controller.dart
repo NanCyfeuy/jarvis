@@ -15,6 +15,7 @@ import '../../core/notifications/routine_alerts.dart';
 import '../../core/on_device/on_device_server.dart';
 import '../../core/storage/token_storage.dart';
 import '../../core/theme.dart';
+import '../backup/auto_backup.dart';
 
 enum AuthPhase { checking, unauthenticated, authenticated }
 
@@ -30,7 +31,10 @@ class AuthController extends ChangeNotifier {
     String defaultServerUrl = kDefaultServerUrl,
     Future<String?> Function() deviceTimeZone = readDeviceTimeZone,
     OnDeviceServer? onDeviceServer,
-  }) : _apiClient = apiClient,
+    AutoBackup? autoBackup,
+  }) : autoBackup =
+           autoBackup ?? AutoBackup(apiClient: apiClient, storage: storage),
+       _apiClient = apiClient,
        _storage = storage,
        _notificationScheduler =
            notificationScheduler ?? LocalReminderNotificationService(),
@@ -40,6 +44,9 @@ class AuthController extends ChangeNotifier {
        _defaultServerUrl = defaultServerUrl.trim(),
        _deviceTimeZone = deviceTimeZone,
        _onDeviceServer = onDeviceServer ?? createOnDeviceServer(storage);
+
+  /// Idle unless the data is on this phone.
+  final AutoBackup autoBackup;
 
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
@@ -129,6 +136,7 @@ class AuthController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    autoBackup.dispose();
     super.dispose();
   }
 
@@ -219,6 +227,7 @@ class AuthController extends ChangeNotifier {
   /// is back after [useOnDevice].
   Future<void> useRemoteServer() async {
     if (isOnDevice) {
+      autoBackup.close();
       await _notificationScheduler.cancelAllReminders();
       await _backgroundSyncScheduler.cancelAll();
       await _storage.clearTokens();
@@ -254,6 +263,15 @@ class AuthController extends ChangeNotifier {
     await _storage.writeBackupDue(due);
   }
 
+  /// Remembers that a backup with the data of [of] was handed to another app.
+  Future<void> noteCopySent({required DateTime of}) async {
+    await autoBackup.noteCopySent(of: of);
+    final after = of.add(_backupInterval).difference(DateTime.now());
+    if (!after.isNegative) {
+      await planNextBackup(after: after);
+    }
+  }
+
   /// Replaces the data on this phone with a backup and starts the app again.
   /// Throws [ApiException] or [OnDeviceStartException]; nothing changed then.
   Future<void> restoreBackup(Uint8List backup, String password) async {
@@ -264,6 +282,7 @@ class AuthController extends ChangeNotifier {
       backup: backup,
       password: password,
     );
+    autoBackup.close();
     // The backup waits for the next start now, so a failure from here on must
     // not look like a backup that was refused.
     try {
@@ -351,6 +370,7 @@ class AuthController extends ChangeNotifier {
       }
       _bootstrapError = null;
       _phase = AuthPhase.authenticated;
+      unawaited(autoBackup.open());
       unawaited(
         _backgroundSyncScheduler
             .schedulePeriodicSync(onDevice: true)

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import '../../core/on_device/on_device_server.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_sheet.dart';
+import 'auto_backup.dart';
 
 /// Hands a backup to the phone. False means that the user cancelled.
 typedef BackupExport = Future<bool> Function(Uint8List bytes, String filename);
@@ -23,7 +26,7 @@ Future<bool> _saveToPhone(Uint8List bytes, String filename) async =>
     ).invokeMethod<bool>('saveFile', {'name': filename, 'bytes': bytes}) ??
     false;
 
-Future<bool> _share(Uint8List bytes, String filename) async {
+Future<bool> shareBackup(Uint8List bytes, String filename) async {
   final result = await SharePlus.instance.share(
     ShareParams(
       files: [XFile.fromData(bytes, mimeType: 'application/octet-stream')],
@@ -34,7 +37,7 @@ Future<bool> _share(Uint8List bytes, String filename) async {
 }
 
 /// The date is the one on the phone; the server works in UTC.
-String _filename() {
+String backupFilename() {
   final date = DateTime.now().toIso8601String().substring(0, 10);
   return 'jarvis-$date.jarvisbackup';
 }
@@ -74,6 +77,16 @@ Future<void> startRestore(
   }
 }
 
+String? _passwordProblem(String password, String confirmation) =>
+    password.runes.length < 8
+    ? tr(
+        'The password must be at least 8 characters.',
+        'Kata sandi minimal 8 karakter.',
+      )
+    : password != confirmation
+    ? tr('The passwords do not match.', 'Kedua kata sandi tidak sama.')
+    : null;
+
 Widget _passwordField({
   required Key key,
   required String label,
@@ -102,12 +115,16 @@ class BackupSheet extends StatefulWidget {
     super.key,
     required this.authController,
     this.saveToPhone = _saveToPhone,
-    this.share = _share,
+    this.share = shareBackup,
+    this.isCopy = false,
   });
 
   final AuthController authController;
   final BackupExport saveToPhone;
   final BackupExport share;
+
+  /// Offers only to send the file to another app.
+  final bool isCopy;
 
   @override
   State<BackupSheet> createState() => _BackupSheetState();
@@ -127,17 +144,13 @@ class _BackupSheetState extends State<BackupSheet> {
     super.dispose();
   }
 
-  Future<void> _saveBackup() => _make(widget.saveToPhone);
+  Future<void> _saveBackup() => _make(isShared: widget.isCopy);
 
-  Future<void> _make(BackupExport export) async {
+  Future<void> _make({required bool isShared}) async {
     if (_saving) {
       return;
     }
-    final problem = _password.text.runes.length < 8
-        ? tr('The password must be at least 8 characters.', 'Kata sandi minimal 8 karakter.')
-        : _password.text != _confirm.text
-        ? tr('The passwords do not match.', 'Kedua kata sandi tidak sama.')
-        : null;
+    final problem = _passwordProblem(_password.text, _confirm.text);
     setState(() {
       _error = problem;
       _saving = problem == null;
@@ -147,13 +160,17 @@ class _BackupSheetState extends State<BackupSheet> {
     }
     final auth = widget.authController;
     final messenger = ScaffoldMessenger.of(context);
+    final export = isShared ? widget.share : widget.saveToPhone;
     String? failure;
     var exported = false;
     try {
       final file = await auth.apiClient.createBackup(_password.text);
-      exported = await export(file.bytes, _filename());
+      final madeAt = DateTime.now();
+      exported = await export(file.bytes, backupFilename());
       if (exported) {
-        await auth.planNextBackup();
+        await (isShared
+            ? auth.noteCopySent(of: madeAt)
+            : auth.planNextBackup());
       }
     } on ApiException catch (e) {
       failure = e.message;
@@ -171,7 +188,14 @@ class _BackupSheetState extends State<BackupSheet> {
       closeProfileSheet(context);
       messenger.showSnackBar(
         SnackBar(
-          content: Text(tr('Backup made. Keep a copy outside this phone.', 'Cadangan dibuat. Simpan salinannya di luar HP ini.')),
+          content: Text(
+            isShared
+                ? tr('Backup handed over.', 'Cadangan diteruskan.')
+                : tr(
+                    'Backup made. Keep a copy outside this phone.',
+                    'Cadangan dibuat. Simpan salinannya di luar HP ini.',
+                  ),
+          ),
         ),
       );
     }
@@ -179,7 +203,9 @@ class _BackupSheetState extends State<BackupSheet> {
 
   @override
   Widget build(BuildContext context) => ProfileFormSheet(
-    title: tr('Back Up Data', 'Buat cadangan'),
+    title: widget.isCopy
+        ? tr('Send a copy', 'Kirim salinan')
+        : tr('Back Up Data', 'Buat cadangan'),
     fields: [
       Text(
         tr('Makes one encrypted file with everything on this phone. Without the password nobody can open it, and a forgotten password cannot be recovered.', 'Membuat satu berkas terenkripsi berisi semua data di HP ini. Tanpa kata sandinya tidak ada yang bisa membukanya, dan kata sandi yang lupa tidak bisa dipulihkan.'),
@@ -207,18 +233,167 @@ class _BackupSheetState extends State<BackupSheet> {
     error: _error,
     errorKey: const Key('backup_error'),
     saveKey: const Key('backup_save'),
-    saveLabel: tr('Save Backup', 'Simpan cadangan'),
+    saveLabel: widget.isCopy
+        ? tr('Choose where to send it', 'Pilih tujuan')
+        : tr('Save Backup', 'Simpan cadangan'),
     saving: _saving,
     onSave: _saveBackup,
-    secondaryAction: TextButton(
-      key: const Key('backup_share'),
-      onPressed: _saving ? null : () => _make(widget.share),
-      style: TextButton.styleFrom(
-        minimumSize: const Size(double.infinity, JarvisSpacing.minTouchTarget),
-      ),
-      child: Text(tr('Share Instead', 'Bagikan saja')),
-    ),
+    secondaryAction: widget.isCopy
+        ? null
+        : TextButton(
+            key: const Key('backup_share'),
+            onPressed: _saving ? null : () => _make(isShared: true),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(
+                double.infinity,
+                JarvisSpacing.minTouchTarget,
+              ),
+            ),
+            child: Text(tr('Share Instead', 'Bagikan saja')),
+          ),
   );
+}
+
+/// Sets the password of the automatic backups, and their folder when there is
+/// none yet.
+class AutoBackupSheet extends StatefulWidget {
+  const AutoBackupSheet({super.key, required this.autoBackup});
+
+  final AutoBackup autoBackup;
+
+  @override
+  State<AutoBackupSheet> createState() => _AutoBackupSheetState();
+}
+
+class _AutoBackupSheetState extends State<AutoBackupSheet> {
+  final TextEditingController _password = TextEditingController();
+  final TextEditingController _confirm = TextEditingController();
+  bool _visible = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) {
+      return;
+    }
+    final problem = _passwordProblem(_password.text, _confirm.text);
+    setState(() {
+      _error = problem;
+      _saving = problem == null;
+    });
+    if (problem != null) {
+      return;
+    }
+    final auto = widget.autoBackup;
+    String? failure;
+    var folder = auto.folder;
+    try {
+      folder ??= await auto.pickFolder();
+      if (folder == null) {
+        failure = tr(
+          'Choose a folder for the files.',
+          'Pilih folder untuk berkasnya.',
+        );
+      }
+    } catch (_) {
+      failure = tr(
+        'This folder cannot be used.',
+        'Folder ini tidak bisa dipakai.',
+      );
+    }
+    if (folder != null) {
+      // The page shows how the first backup goes.
+      unawaited(auto.turnOn(password: _password.text, folder: folder));
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _error = failure;
+    });
+    if (failure == null) {
+      closeProfileSheet(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isOn = widget.autoBackup.isOn;
+    final needsFolder = widget.autoBackup.folder == null;
+    return ProfileFormSheet(
+      title: isOn
+          ? tr('New password', 'Kata sandi baru')
+          : tr('Back up automatically', 'Cadangkan otomatis'),
+      fields: [
+        Text(
+          isOn
+              ? tr(
+                  'The next files get this password. Files that exist already '
+                      'keep the old one. Write both down.',
+                  'Berkas berikutnya memakai kata sandi ini. Berkas yang sudah '
+                      'ada tetap memakai yang lama. Catat keduanya.',
+                )
+              : tr(
+                  'JARVIS makes an encrypted file when you open it and a backup '
+                      'is due. Without this password nobody can open the file, '
+                      'and JARVIS cannot tell you the password later. Write it '
+                      'down outside this phone.',
+                  'JARVIS membuat berkas terenkripsi saat Anda membukanya dan '
+                      'sudah waktunya. Tanpa kata sandi ini tidak ada yang bisa '
+                      'membuka berkasnya, dan JARVIS tidak bisa memberitahukannya '
+                      'nanti. Catat di luar HP ini.',
+                ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: context.jarvis.textSecondary),
+        ),
+        _passwordField(
+          key: const Key('auto_backup_password_field'),
+          label: tr('Password for the backups', 'Kata sandi cadangan'),
+          controller: _password,
+          visible: _visible,
+          helper: tr('Use at least 8 characters.', 'Minimal 8 karakter.'),
+        ),
+        _passwordField(
+          key: const Key('auto_backup_confirm_field'),
+          label: tr('Confirm password', 'Ulangi kata sandi'),
+          controller: _confirm,
+          visible: _visible,
+          onDone: _save,
+        ),
+        if (needsFolder)
+          Text(
+            tr(
+              'Next, make or choose a folder, such as Documents/JARVIS. Android '
+                  'does not allow the Download folder itself.',
+              'Setelah ini, buat atau pilih folder, misalnya Documents/JARVIS. '
+                  'Android tidak mengizinkan folder Download itu sendiri.',
+            ),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: context.jarvis.textSecondary,
+            ),
+          ),
+      ],
+      showSecrets: _visible,
+      onToggleSecrets: () => setState(() => _visible = !_visible),
+      error: _error,
+      errorKey: const Key('auto_backup_error'),
+      saveKey: const Key('auto_backup_save'),
+      saveLabel: needsFolder
+          ? tr('Choose the folder', 'Pilih folder')
+          : tr('Save', 'Simpan'),
+      saving: _saving,
+      onSave: _save,
+    );
+  }
 }
 
 /// Replaces the data on this phone with [backup].
