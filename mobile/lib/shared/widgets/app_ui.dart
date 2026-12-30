@@ -406,7 +406,11 @@ class ValueRow extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(child: valueWidget ?? MutedText(value, color: valueColor)),
+            Flexible(
+              child:
+                  valueWidget ??
+                  MutedText(value, color: valueColor, maxLines: 2),
+            ),
             if (onClear != null)
               IconButton(
                 tooltip: '${tr('Clear', 'Kosongkan')} $label',
@@ -429,15 +433,16 @@ class ValueRow extends StatelessWidget {
 }
 
 class MutedText extends StatelessWidget {
-  const MutedText(this.text, {super.key, this.color});
+  const MutedText(this.text, {super.key, this.color, this.maxLines = 1});
 
   final String text;
   final Color? color;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) => Text(
     text,
-    maxLines: 1,
+    maxLines: maxLines,
     overflow: TextOverflow.ellipsis,
     textAlign: TextAlign.end,
     style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -709,7 +714,7 @@ class MenuPill extends StatelessWidget {
 }
 
 /// Parts of one page, side by side under its title.
-class PageTabs extends StatelessWidget {
+class PageTabs extends StatefulWidget {
   const PageTabs({
     super.key,
     required this.tabs,
@@ -722,8 +727,40 @@ class PageTabs extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   @override
+  State<PageTabs> createState() => _PageTabsState();
+}
+
+class _PageTabsState extends State<PageTabs> {
+  final GlobalKey _selectedKey = GlobalKey();
+
+  @override
+  void didUpdateWidget(covariant PageTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showSelected());
+    }
+  }
+
+  /// Large text can push a tab off the screen.
+  void _showSelected() {
+    final tab = _selectedKey.currentContext;
+    if (tab == null) {
+      return;
+    }
+    Scrollable.ensureVisible(
+      tab,
+      alignment: 0.5,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
+    final PageTabs(:tabs, :selected, :onSelect) = widget;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -731,6 +768,7 @@ class PageTabs extends StatelessWidget {
         children: [
           for (final (index, tab) in tabs.indexed)
             Semantics(
+              key: index == selected ? _selectedKey : null,
               button: true,
               selected: index == selected,
               child: InkWell(
@@ -931,6 +969,9 @@ class SegmentBar extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             segment.label,
+                            textScaler: MediaQuery.textScalerOf(
+                              context,
+                            ).clamp(maxScaleFactor: 1.1),
                             style: Theme.of(context).textTheme.labelLarge
                                 ?.copyWith(
                                   color: index == selected

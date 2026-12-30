@@ -594,50 +594,54 @@ class _JarvisShellState extends State<JarvisShell> {
           BackupNotice(authController: widget.authController),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        height: JarvisSpacing.navBarHeight,
-        backgroundColor: tokens.bgNav,
-        selectedIndex: _tab.index,
-        onDestinationSelected: (index) => _select(_Tab.values[index]),
-        destinations: [
-          NavigationDestination(
-            key: const Key('nav_today'),
-            icon: const Icon(LucideIcons.house),
-            label: tr('Today', 'Hari ini'),
-          ),
-          NavigationDestination(
-            key: const Key('nav_tasks'),
-            icon: const Icon(LucideIcons.listChecks),
-            label: tr('Tasks', 'Tugas'),
-          ),
-          NavigationDestination(
-            key: const Key('nav_chat'),
-            icon: Container(
-              width: 44,
-              height: 32,
-              decoration: BoxDecoration(
-                color: tokens.brandAccent,
-                borderRadius: BorderRadius.circular(JarvisRadii.input),
-              ),
-              child: Icon(
-                LucideIcons.messageCircle,
-                size: 20,
-                color: tokens.brandOnAccent,
-              ),
+      bottomNavigationBar: MediaQuery.withClampedTextScaling(
+        // Five names side by side; on a narrow screen larger ones would break.
+        maxScaleFactor: MediaQuery.sizeOf(context).width < 380 ? 1 : 1.15,
+        child: NavigationBar(
+          height: JarvisSpacing.navBarHeight,
+          backgroundColor: tokens.bgNav,
+          selectedIndex: _tab.index,
+          onDestinationSelected: (index) => _select(_Tab.values[index]),
+          destinations: [
+            NavigationDestination(
+              key: const Key('nav_today'),
+              icon: const Icon(LucideIcons.house),
+              label: tr('Today', 'Hari ini'),
             ),
-            label: 'JARVIS',
-          ),
-          NavigationDestination(
-            key: const Key('nav_habits'),
-            icon: const Icon(LucideIcons.repeat),
-            label: tr('Habits', 'Kebiasaan'),
-          ),
-          NavigationDestination(
-            key: const Key('nav_finance'),
-            icon: const Icon(LucideIcons.wallet),
-            label: tr('Money', 'Keuangan'),
-          ),
-        ],
+            NavigationDestination(
+              key: const Key('nav_tasks'),
+              icon: const Icon(LucideIcons.listChecks),
+              label: tr('Tasks', 'Tugas'),
+            ),
+            NavigationDestination(
+              key: const Key('nav_chat'),
+              icon: Container(
+                width: 44,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: tokens.brandAccent,
+                  borderRadius: BorderRadius.circular(JarvisRadii.input),
+                ),
+                child: Icon(
+                  LucideIcons.messageCircle,
+                  size: 20,
+                  color: tokens.brandOnAccent,
+                ),
+              ),
+              label: 'JARVIS',
+            ),
+            NavigationDestination(
+              key: const Key('nav_habits'),
+              icon: const Icon(LucideIcons.repeat),
+              label: tr('Habits', 'Kebiasaan'),
+            ),
+            NavigationDestination(
+              key: const Key('nav_finance'),
+              icon: const Icon(LucideIcons.wallet),
+              label: tr('Money', 'Keuangan'),
+            ),
+          ],
+        ),
       ),
     );
   }

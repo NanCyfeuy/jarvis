@@ -113,6 +113,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             header: true,
             child: Text(
               task.title,
+              textScaler: MediaQuery.textScalerOf(
+                context,
+              ).clamp(maxScaleFactor: 1.4),
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontSize: 24,
               ),

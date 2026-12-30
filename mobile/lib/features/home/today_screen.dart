@@ -592,6 +592,7 @@ class _Brief extends StatelessWidget {
     final tokens = context.jarvis;
     return Text.rich(
       key: const Key('home_brief'),
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
       TextSpan(
         children: [
           for (final (index, part) in parts.indexed) ...[
