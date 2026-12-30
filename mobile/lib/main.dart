@@ -63,7 +63,10 @@ class _JarvisAppState extends State<JarvisApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onHide: () => _controller.prepareForBackground(),
-      onShow: () => _controller.clearRoutineAlerts(),
+      onShow: () {
+        _controller.clearRoutineAlerts();
+        _controller.autoBackup.resume();
+      },
     );
     appLanguage.addListener(_showLanguage);
     _initController();

@@ -88,10 +88,15 @@ Losing or resetting the phone loses the data unless there is a backup file.
 
 - **Export:** Settings → Backup writes one `.jarvisbackup` file to a place chosen in Android's save dialog, or hands it to the share sheet. It holds a consistent copy of the database and the encryption key, encrypted with a password the user chooses (Argon2 key derivation, authenticated encryption). A forgotten password cannot be recovered.
 - **Restore:** offered on the first screen and in Settings. The file is checked completely before anything is replaced, and the current data is kept until the restored server has started. Backups from older versions are migrated; backups from newer versions are refused with a message.
-- **Reminder:** the app shows a notice when the last backup is older than 30 days.
+- **Reminder:** the app shows a notice when the last backup that the user made or sent is older than 30 days. Automatic backups do not count, because they stay on the phone.
+- **Automatic backup:** off until the user sets a password and picks a folder with Android's folder picker (`ACTION_OPEN_DOCUMENT_TREE`). The app keeps the access to that folder (`takePersistableUriPermission`), so it needs no storage permission. When the app is opened or comes back to the front and a backup is due (daily, weekly or monthly, by the calendar), it writes one a few seconds later. A closed app makes none, because background work is not reliable on phones (section 7). After a failure it tries again at the earliest an hour later, when the app is opened.
+- **Files of the automatic backup:** `jarvis-auto-<date>-<time>.jarvisbackup`, the newest five in the chosen folder. The app deletes only names that it remembers having written there. The files stay after an uninstall, but the app then no longer knows the folder or the password. A lost or reset phone takes them along.
+- **Copies outside the phone:** *Send a copy* opens the share sheet. The app remembers the date of the data in the newest copy that was handed over; it cannot check that the copy arrived, and says so. A file saved with the save dialog does not count as such a copy.
 - **Moving from a server:** `uv run python scripts/make_backup.py <database> <new file>`, run in `backend/`, creates the same file from a SQLite server database that has exactly one account.
 
 The file is encrypted with AES-256-GCM and an Argon2id key; `backend/app/services/backup.py` describes the layout. Sessions are left out. A restored backup is stored next to the database as `jarvis.db.restore`, and the next start swaps it in. The replaced data stays as `jarvis.db.replaced` until that start has succeeded and comes back if it fails. API keys and account credentials are encrypted again with the key of the new phone.
+
+The password, the folder and the list of files of the automatic backup are one entry in the secure storage of the app, outside the database, so no backup holds them. Switching the automatic backup off deletes the password.
 
 ## 9. Online services
 

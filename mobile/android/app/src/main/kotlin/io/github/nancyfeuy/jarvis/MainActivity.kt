@@ -17,10 +17,12 @@ class MainActivity : FlutterActivity() {
 
     private var pendingSave: PendingSave? = null
     private var quickVoice: QuickVoice? = null
+    private var backupFolder: BackupFolder? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         quickVoice = QuickVoice(this, flutterEngine.dartExecutor.binaryMessenger)
+        backupFolder = BackupFolder(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jarvis/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -67,6 +69,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (backupFolder?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
         if (requestCode != SAVE_FILE_REQUEST) {
             super.onActivityResult(requestCode, resultCode, data)
             return

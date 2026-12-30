@@ -32,6 +32,12 @@ abstract class TokenStorage {
 
   Future<void> writeBackupDue(DateTime time);
 
+  /// The settings, password and state of the automatic backups. Kept by
+  /// [clearTokens] and [clearAll], like the data on this phone.
+  Future<String?> readAutoBackup();
+
+  Future<void> writeAutoBackup(String settings);
+
   Future<String?> readServerUrl();
 
   Future<void> writeServerUrl(String url);
@@ -100,6 +106,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _encryptionKeyKey = 'jarvis_on_device_encryption_key';
   static const String _nextWakeUpKey = 'jarvis_on_device_next_wake_up';
   static const String _backupDueKey = 'jarvis_on_device_backup_due';
+  static const String _autoBackupKey = 'jarvis_on_device_auto_backup';
   static const String _serverUrlKey = 'jarvis_server_url';
   static const String _accessTokenKey = 'jarvis_access_token';
   static const String _refreshTokenKey = 'jarvis_refresh_token';
@@ -164,6 +171,13 @@ class SecureTokenStorage implements TokenStorage {
     key: _backupDueKey,
     value: time.toUtc().toIso8601String(),
   );
+
+  @override
+  Future<String?> readAutoBackup() => _storage.read(key: _autoBackupKey);
+
+  @override
+  Future<void> writeAutoBackup(String settings) =>
+      _storage.write(key: _autoBackupKey, value: settings);
 
   @override
   Future<String?> readServerUrl() => _storage.read(key: _serverUrlKey);
@@ -299,6 +313,7 @@ class MemoryTokenStorage implements TokenStorage {
   ServerKeys? _serverKeys;
   DateTime? _nextWakeUp;
   DateTime? _backupDue;
+  String? _autoBackup;
   String? _serverUrl;
   String? _accessToken;
   String? _refreshToken;
@@ -332,6 +347,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeBackupDue(DateTime time) async {
     _backupDue = time;
+  }
+
+  @override
+  Future<String?> readAutoBackup() async => _autoBackup;
+
+  @override
+  Future<void> writeAutoBackup(String settings) async {
+    _autoBackup = settings;
   }
 
   @override
