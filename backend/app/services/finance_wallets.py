@@ -32,6 +32,9 @@ from app.services.audit import record_audit_log
 from app.services.common import ensure_utc, resolve_timezone
 from app.services.preference import get_or_create_preference
 
+# Currencies without small change in daily use. Others are rounded to the cent.
+WHOLE_CURRENCIES = {"IDR", "JPY", "KRW", "VND"}
+
 _MONTH_RE = re.compile(r"^((?:19|20|21)\d{2})-(0[1-9]|1[0-2])$")
 
 

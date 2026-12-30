@@ -116,7 +116,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `PATCH` | `/api/v1/tasks/{id}` | Updates fields or transitions status. Finishing a task completes its reminders that do not repeat; reopening it sets those that are still to come again. |
 | `DELETE` | `/api/v1/tasks/{id}` | Deletes task (and unlinks/deletes child reminders). |
 | `GET` | `/api/v1/reminders` | Lists reminders filterable by `status`, time range, and `upcoming_hours`. |
-| `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id` or `note_id`, optional `recurrence_rule`). |
+| `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id`, `note_id` or `debt_id`, optional `recurrence_rule`). |
 | `GET` | `/api/v1/reminders/{id}` | Gets a single reminder, shaped like a list item including `next_occurrences`. `404 REMINDER_NOT_FOUND` when it is missing or belongs to another user. |
 | `PATCH` | `/api/v1/reminders/{id}` | Updates time, title, repeat rule, or status (`dismissed`/`completed`). |
 | `DELETE` | `/api/v1/reminders/{id}` | Deletes reminder. |
@@ -140,7 +140,28 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/notes/{id}/photos` | Adds a photo (`image_base64`, `mime_type`: JPEG, PNG or WebP). At most 2 MB each, 20 for a note and 50 MB for a user. |
 | `GET` / `DELETE` | `/api/v1/notes/{id}/photos/{photo_id}` | Returns the picture itself, or deletes it. |
 | `POST` | `/api/v1/notes/{id}/summary` | Summarizes the text with the `fast` slot, or `smart` without one. Nothing is stored. `503 LLM_NOT_CONFIGURED` without a model. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, habits, `decks` (by name and course) and `cards` (by question and answer) that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/debts` | Lists the debts (`direction` `lent` or `borrowed`, `amount`, `paid`, `remaining`, `payments`), open ones first, the `bills`, and per currency the `totals` still open. `today` is the day of the user. |
+| `POST` | `/api/v1/debts` | Writes a debt down: `person`, `direction`, `amount`, optional `note`, `occurred_on`, `promised_on` and `wallet_id`. With a wallet the money also moves in it, as a transaction with `is_loan`. The same optional `id` twice is one debt. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/debts/{id}` | Reads, changes or deletes a debt. When it has transactions, deleting needs `delete_transactions` (`true` or `false`), or it answers `409 DEBT_HAS_TRANSACTIONS`. The parts of a bill go with the bill. |
+| `POST` | `/api/v1/debts/{id}/payments` | Records what was given back: `amount` (all that is left without one), `paid_on`, `wallet_id`, `id`. Never more than what is left. |
+| `DELETE` | `/api/v1/debts/{id}/payments/{payment_id}` | Deletes a payment with its transaction. |
+| `POST` | `/api/v1/debts/bills` | Splits a bill that the user paid: `title`, `total`, `shares` (`person`, and `amount` for everybody or for nobody), `own_amount`. Equal parts are rounded down to whole units and the user carries the rest; own amounts must add up. |
+| `GET` / `DELETE` | `/api/v1/debts/bills/{id}` | Reads a bill with its `shares`, or deletes it with them; `delete_transactions` as above. |
+| `GET` | `/api/v1/subscriptions` | Lists the subscriptions, the next date first and paused ones last, per currency the `totals` (`per_month`, `per_year`), and the recurring expenses that can become one (`candidates`). `needs_look` is true 60 days after `last_used_on`, or after it was added. |
+| `POST` | `/api/v1/subscriptions` | Adds one: `name`, `amount`, `next_due_on`, optional `frequency`, `interval`, `wallet_id`, `category`, `remind_days` (0–30, rings at 9:00). The same optional `id` twice is one subscription. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/subscriptions/{id}` | Reads, changes or deletes one; `is_active` pauses it. Its payments stay in the wallets. |
+| `POST` | `/api/v1/subscriptions/{id}/paid`, `/skipped` | Settles the date `due_on` and goes on to the next one. *paid* writes the transaction. The same date twice is settled once; another date answers `409 SUBSCRIPTION_CHANGED`. |
+| `DELETE` | `/api/v1/subscriptions/{id}/periods/{due_on}` | Takes back the last payment, with its transaction, or the last skip. |
+| `POST` | `/api/v1/subscriptions/{id}/used` | Notes that the user still uses it. |
+| `POST` | `/api/v1/subscriptions/adopt` | Turns the recurring expense `recurring_id` into a subscription. |
+| `GET` | `/api/v1/journal?month=YYYY-MM` | The days of a month that have an entry (`mood`, `has_text`), `good_days` (a mood of 4 or 5) and `workouts_help`. That is true when, in the last 90 days, there are at least 10 days with a workout and 10 without, and the share of good days is at least 20 points higher with one. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/journal/{day}` | Reads a day with `habits_done` and `tasks_done`, changes its `mood`, its `text` or both, or deletes its entry. A day to come answers `400 DATE_IN_FUTURE`. |
+| `GET` | `/api/v1/health-log` | The nights of the last 30 days, the water of today with its `goal`, the weights of the last 365 days, `weight_target`, and `weight_change`: the latest weight against the one closest to 30 days before it, from 15 to 45 days, or `null`. |
+| `POST` | `/api/v1/health-log/water` | Adds `change` glasses (1, or below zero to take some off) to `day` (today). A day holds 0 to 99, otherwise `400 TOO_MANY_GLASSES`. |
+| `PUT` / `DELETE` | `/api/v1/health-log/sleep/{day}` | Writes the night that ended on this day with `start` and `end` as `HH:MM`, or deletes it. Equal times answer `400 SLEEP_WITHOUT_LENGTH`. |
+| `PUT` / `DELETE` | `/api/v1/health-log/weight/{day}` | Writes `kg` (20 to 500) for this day, or deletes it. |
+| `PATCH` | `/api/v1/health-log/settings` | Sets `water_goal` (1 to 30) or `weight_target`, which `null` takes away. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts, subscriptions, habits, days of the journal, `decks` (by name and course) and `cards` (by question and answer) that hold every word of `q`, whatever its case. In `health` it finds the latest night, water and weight by their names. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 | `GET` | `/api/v1/cards/decks` | Lists the decks of flash cards with the number of `cards` in each and of those `due` today, the `remind_time`, and in `days` how many cards wait on each of the next seven days if none is answered. |
 | `POST` | `/api/v1/cards/decks` | Creates a deck: `name` and `course?`. |
 | `GET` / `PATCH` / `DELETE` | `/api/v1/cards/decks/{id}` | Reads a deck with its cards, changes it, or deletes it with its cards. |
@@ -243,13 +264,27 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `set_grade` | Level 3 (Approve) | `course`, `letter`, `credits?`, `semester?` | Stores the letter of a course, which must be in the scale. |
 | `list_classes` | Level 0 | `day?` | Returns the weekly classes, or those that take place on a day. |
 | `list_reminders` | Level 0 | `status?`, `upcoming_hours?` | Returns scheduled reminders. |
-| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `note_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
+| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `note_id?`, `debt_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
 | `delete_reminder` | Level 3 (Approve) | `reminder_id`, `reason` | Creates `pending` proposal. |
 | `list_notes` | Level 0 | `query?`, `course?`, `limit?` | Returns matching notes with a short part of their text. |
 | `read_note` | Level 0 | `note_id` | Returns the text of a note, at most 20,000 characters. |
 | `create_note` | Level 4 (Undo) | `title`, `body?`, `course?`, `is_pinned?` | Writes a note. |
 | `update_note` | Level 4 (Undo) | `note_id`, `add_text?`, `title?`, `course?`, `is_pinned?` | Adds text at the end or changes the other fields; it cannot replace the text. |
 | `delete_note` | Level 3 (Approve) | `note_id`, `reason` | Creates `pending` proposal. A note that had photos cannot be brought back. |
+| `list_debts` | Level 0 | `include_settled?` | Returns the debts, bills and totals. |
+| `create_debt` | Level 4 (Undo) | `person`, `direction`, `amount`, `note?`, `occurred_on?`, `promised_on?`, `wallet?` | Writes a debt down. Nobody gets a message. |
+| `record_debt_payment` | Level 4 (Undo) | `debt_id`, `amount?`, `paid_on?`, `wallet?` | Records a payment, of all that is left without an amount. |
+| `split_bill` | Level 4 (Undo) | `title`, `total`, `shares`, `own_amount?`, `occurred_on?`, `wallet?` | Splits a bill that the user paid. |
+| `delete_debt` | Level 3 (Approve) | `debt_id`, `delete_transactions?`, `reason?` | Creates `pending` proposal. Asks first what happens with the transactions. Cannot be undone. |
+| `list_subscriptions` | Level 0 | — | Returns the subscriptions and their totals. |
+| `create_subscription` | Level 4 (Undo) | `name`, `amount`, `frequency`, `next_due_on`, `interval?`, `wallet?`, `remind_days?` | Adds a subscription. |
+| `mark_subscription` | Level 4 (Undo) | `subscription_id`, `action` (`paid`, `skipped`, `used`, `paused`, `resumed`) | Marks the next date, the use or a pause. |
+| `read_journal` | Level 0 | `start?`, `end?` | Returns moods and texts of at most 31 days. Offered and carried out only when one of the last three messages of the user speaks about the journal or the mood. |
+| `write_journal` | Level 4 (Undo) | `day?`, `mood?`, `text?` | Sets the mood and adds the text below what is there, without returning that. |
+| `get_health` | Level 0 | none | Returns two weeks of sleep, the water of today and the last ten weights, with the target of the user. The model is told to add no judgment, advice or target. |
+| `log_water` | Level 4 (Undo) | `glasses?` | Adds glasses to today. |
+| `log_sleep` | Level 4 (Undo) | `start`, `end`, `day?` | Writes a night in place of the one that is there. |
+| `log_weight` | Level 4 (Undo) | `kg`, `day?` | Writes a weight in place of the one that is there. |
 | `list_card_decks` | Level 0 | none | Returns the decks of flash cards and how many cards are due. |
 | `read_card_deck` | Level 0 | `deck_id`, `limit?` | Returns the cards of a deck, at most 200. |
 | `add_cards` | Level 3 (Approve) | `deck`, `cards`, `course?`, `note_id?` | Adds cards to the deck of this name, which is made if there is none. The proposal holds the cards. |

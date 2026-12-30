@@ -60,12 +60,14 @@ async def _configure(
     assert resp.status_code == 200, resp.text
 
 
-async def _chat(client: Any, headers: dict[str, str]) -> str:
+async def _chat(
+    client: Any, headers: dict[str, str], text: str = "Apa saja tugas dan pengingat saya?"
+) -> str:
     conv = (await client.post("/api/v1/conversations", headers=headers, json={})).json()
     resp = await client.post(
         f"/api/v1/conversations/{conv['id']}/messages",
         headers=headers,
-        json={"content": "Apa saja tugas dan pengingat saya?"},
+        json={"content": text},
     )
     assert "event: done" in resp.text, resp.text
     detail = (await client.get(f"/api/v1/conversations/{conv['id']}", headers=headers)).json()
@@ -237,7 +239,8 @@ async def test_connection_test_sends_the_same_request_shape_as_chat(
         headers, _uid = await _setup_owner(client)
         await _configure(client, headers, provider, base_url=base_url)
         api = _Provider(monkeypatch, [])
-        await _chat(client, headers)
+        # Only a chat about the journal gets every tool.
+        await _chat(client, headers, "Apa isi jurnal saya?")
         tested = await client.post("/api/v1/llm-configs/smart/test", headers=headers)
         assert tested.json()["ok"] is True
 

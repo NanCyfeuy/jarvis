@@ -6,6 +6,7 @@ from app.models.briefing import DailyBriefing
 from app.models.card import Card, CardDeck, CardSettings
 from app.models.class_schedule import Semester, WeeklyClass
 from app.models.conversation import Conversation, Message
+from app.models.debt import Bill, Debt, DebtPayment
 from app.models.finance import (
     FinanceBudget,
     FinanceCategory,
@@ -18,7 +19,9 @@ from app.models.finance import (
 from app.models.focus import FocusSession, FocusSettings
 from app.models.grade import CourseGrade, EarlierSemester, GradeSettings
 from app.models.habit import Habit, HabitCheck
+from app.models.health import HealthSettings, SleepEntry, WaterDay, WeightEntry
 from app.models.integration import IntegrationConnection
+from app.models.journal import JournalEntry
 from app.models.memory import Memory
 from app.models.note import Note, NotePhoto
 from app.models.productivity import Reminder, Task
@@ -36,12 +39,15 @@ __all__ = [
     "ActionProposal",
     "AuditLog",
     "Base",
+    "Bill",
     "Card",
     "CardDeck",
     "CardSettings",
     "Conversation",
     "CourseGrade",
     "DailyBriefing",
+    "Debt",
+    "DebtPayment",
     "EarlierSemester",
     "EarnedBadge",
     "Exercise",
@@ -59,6 +65,11 @@ __all__ = [
     "HabitCheck",
     "IntegrationConnection",
     "LLMConfig",
+    "JournalEntry",
+    "HealthSettings",
+    "SleepEntry",
+    "WaterDay",
+    "WeightEntry",
     "Memory",
     "Message",
     "Note",

@@ -8,12 +8,17 @@ import 'package:jarvis_mobile/features/alarms/alarms_screen.dart';
 import 'package:jarvis_mobile/features/achievements/achievements_screen.dart';
 import 'package:jarvis_mobile/features/all_features/all_features_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/app_lock/app_lock_page.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
 import 'package:jarvis_mobile/features/cards/decks_screen.dart';
+import 'package:jarvis_mobile/features/debts/debts_screen.dart';
+import 'package:jarvis_mobile/features/subscriptions/subscriptions_screen.dart';
 import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/focus/focus_screen.dart';
 import 'package:jarvis_mobile/features/grades/grades_screen.dart';
 import 'package:jarvis_mobile/features/habits/habits_screen.dart';
+import 'package:jarvis_mobile/features/health/health_screen.dart';
+import 'package:jarvis_mobile/features/journal/journal_screen.dart';
 import 'package:jarvis_mobile/features/notes/notes_screen.dart';
 import 'package:jarvis_mobile/features/search/search_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
@@ -117,7 +122,8 @@ void main() {
   testWidgets('everything can be hidden and shown again', (tester) async {
     const ids = [
       'focus', 'grades', 'notes', 'cards', 'calendar', 'tasks', //
-      'finance', 'habits', 'workouts', 'week', 'alarms', 'achievements',
+      'finance', 'debts', 'subscriptions', 'habits', 'workouts', 'journal',
+      'health', 'lock', 'week', 'alarms', 'achievements',
     ];
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1;
@@ -163,8 +169,13 @@ void main() {
       ('calendar', CalendarWeekScreen),
       ('tasks', TasksScreen),
       ('finance', FinanceShell),
+      ('debts', DebtsScreen),
+      ('subscriptions', SubscriptionsScreen),
       ('habits', HabitsScreen),
       ('workouts', HabitsScreen),
+      ('journal', JournalScreen),
+      ('health', HealthScreen),
+      ('lock', AppLockPage),
       ('week', WeeklySummaryScreen),
       ('alarms', AlarmsScreen),
     ]) {

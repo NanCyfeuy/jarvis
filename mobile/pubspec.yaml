@@ -52,6 +52,9 @@ dependencies:
   lucide_icons_flutter: ^4.0.5
   flutter_localizations:
     sdk: flutter
+  local_auth: ^3.0.2
+  local_auth_android: ^2.0.8
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

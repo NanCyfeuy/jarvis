@@ -42,6 +42,8 @@ from app.services.preference import get_or_create_preference
 logger = logging.getLogger(__name__)
 
 _MAX_PAST_OCCURRENCES = 1000
+# So that a sheet that adds up the expenses leaves lent money out.
+_LOAN_TYPES = {"expense": "debt_out", "income": "debt_in"}
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _CSV_HEADER = (
     "date",
@@ -218,7 +220,10 @@ async def list_recurring_transactions(
         (
             await db.execute(
                 select(FinanceRecurringTransaction)
-                .where(FinanceRecurringTransaction.user_id == user_id)
+                .where(
+                    FinanceRecurringTransaction.user_id == user_id,
+                    FinanceRecurringTransaction.is_subscription.is_(False),
+                )
                 .order_by(
                     FinanceRecurringTransaction.is_active.desc(),
                     FinanceRecurringTransaction.next_due_date.is_(None).asc(),
@@ -547,6 +552,7 @@ async def _run_single_rule_due(
                 if (
                     rule is None
                     or not rule.is_active
+                    or rule.is_subscription
                     or rule.next_due_date is None
                     or rule.next_due_date > today_local
                 ):
@@ -658,6 +664,7 @@ async def run_due_recurring_transactions(
         .where(
             FinanceRecurringTransaction.is_active.is_(True),
             FinanceRecurringTransaction.next_due_date.is_not(None),
+            FinanceRecurringTransaction.is_subscription.is_(False),
         )
         .order_by(
             FinanceRecurringTransaction.next_due_date.asc(),
@@ -784,6 +791,8 @@ async def export_finance_csv(
     tx_query = select(FinanceTransaction).where(FinanceTransaction.user_id == user_id)
     if wid is not None:
         tx_query = tx_query.where(FinanceTransaction.wallet_id == wid)
+    if tx_type is not None or cat_norm is not None:
+        tx_query = tx_query.where(FinanceTransaction.is_loan.is_(False))
     if tx_type is not None:
         tx_query = tx_query.where(FinanceTransaction.tx_type == tx_type)
     if cat_norm is not None:
@@ -825,7 +834,7 @@ async def export_finance_csv(
                 [
                     local_dt.strftime("%Y-%m-%d"),
                     local_dt.strftime("%H:%M:%S"),
-                    tx.tx_type,
+                    _LOAN_TYPES[tx.tx_type] if tx.is_loan else tx.tx_type,
                     f"{_to_decimal(tx.amount):.2f}",
                     _sanitize_csv_cell(tx.currency),
                     _sanitize_csv_cell(tx.category),

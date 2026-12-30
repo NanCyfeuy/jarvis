@@ -341,6 +341,7 @@ async def get_finance_stats(
             FinanceTransaction.currency == resolved_currency,
             FinanceTransaction.occurred_at >= start_utc,
             FinanceTransaction.occurred_at < end_utc,
+            FinanceTransaction.is_loan.is_(False),
         )
     )
     if resolved_wallet_id is not None:
@@ -360,6 +361,7 @@ async def get_finance_stats(
             FinanceTransaction.currency == resolved_currency,
             FinanceTransaction.occurred_at >= prev_start_utc,
             FinanceTransaction.occurred_at < prev_end_utc,
+            FinanceTransaction.is_loan.is_(False),
         )
         .group_by(FinanceTransaction.tx_type)
     )
@@ -514,6 +516,7 @@ async def get_finance_calendar(
         FinanceTransaction.currency == resolved_currency,
         FinanceTransaction.occurred_at >= start_utc,
         FinanceTransaction.occurred_at < end_utc,
+        FinanceTransaction.is_loan.is_(False),
     )
     if resolved_wallet_id is not None:
         tx_query = tx_query.where(FinanceTransaction.wallet_id == resolved_wallet_id)

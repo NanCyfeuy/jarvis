@@ -16,6 +16,7 @@ from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.card import get_deck_cards, get_overview
 from app.services.class_schedule import list_classes
+from app.services.debt_tools import DEBT_TOOLS, DEBT_WRITE_TOOLS, read_debts
 from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.finance import get_finance_summary, list_transactions
 from app.services.finance_categories import resolve_category_key
@@ -30,6 +31,13 @@ from app.services.gmail import (
 )
 from app.services.grade import get_grades
 from app.services.habit import list_habits
+from app.services.health_tools import HEALTH_TOOLS, HEALTH_WRITE_TOOLS, read_health
+from app.services.journal_tools import (
+    JOURNAL_TOOLS,
+    READ_JOURNAL,
+    WRITE_JOURNAL,
+    read_journal,
+)
 from app.services.memory import list_memories, search_memories
 from app.services.note import get_note, list_notes
 from app.services.notion import read_notion_page, search_notion_pages
@@ -38,6 +46,11 @@ from app.services.routine import (
     execute_routine,
     list_routines,
     resolve_routine_by_identifier,
+)
+from app.services.subscription_tools import (
+    SUBSCRIPTION_TOOLS,
+    SUBSCRIPTION_WRITE_TOOLS,
+    read_subscriptions,
 )
 from app.services.task import list_tasks
 
@@ -351,6 +364,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
                 "task_id": {"type": "string", "description": "Optional associated task ID"},
                 "note_id": {"type": "string", "description": "Optional associated note ID"},
+                "debt_id": {"type": "string", "description": "Optional associated debt ID"},
                 "recurrence_rule": {
                     "type": "string",
                     "description": (
@@ -1170,6 +1184,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "required": ["routine"],
         },
     },
+    *DEBT_TOOLS,
+    *SUBSCRIPTION_TOOLS,
+    *JOURNAL_TOOLS,
+    *HEALTH_TOOLS,
 ]
 
 
@@ -1201,6 +1219,10 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "delete_transaction",
         "transfer_between_wallets",
         "create_recurring_transaction",
+        *DEBT_WRITE_TOOLS,
+        *SUBSCRIPTION_WRITE_TOOLS,
+        WRITE_JOURNAL,
+        *HEALTH_WRITE_TOOLS,
     }
 )
 
@@ -1239,6 +1261,7 @@ async def dispatch_tool_call(
     arguments: Any,
     require_approval: bool = False,
     settings: Settings | None = None,
+    is_journal_open: bool = False,
 ) -> ToolExecutionResult:
     if not isinstance(arguments, dict):
         return ToolExecutionResult(
@@ -1343,6 +1366,58 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Found {res.total} reminder(s)",
                 output={"reminders": items, "total": res.total},
+                proposal=None,
+            )
+
+        elif tool_name == "list_debts":
+            debts = await read_debts(db, user_id, clean_args)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {len(debts['items'])} debt(s)",
+                output=debts,
+                proposal=None,
+            )
+
+        elif tool_name == "list_subscriptions":
+            subscriptions = await read_subscriptions(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {len(subscriptions['items'])} subscription(s)",
+                output=subscriptions,
+                proposal=None,
+            )
+
+        elif tool_name == READ_JOURNAL and is_journal_open:
+            raw_days = (clean_args.get("start"), clean_args.get("end"))
+            start, end = (_DATE_ADAPTER.validate_python(raw) if raw else None for raw in raw_days)
+            entries = await read_journal(db, user_id, start, end)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Read {len(entries)} day(s) of the journal",
+                output={"entries": entries},
+                proposal=None,
+            )
+
+        elif tool_name == READ_JOURNAL:
+            message = "The journal is private. It is read only when the user asks about it."
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="failed",
+                summary=message,
+                output={"error": message},
+                proposal=None,
+            )
+
+        elif tool_name == "get_health":
+            health = await read_health(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary="Read sleep, water and weight",
+                output=health,
                 proposal=None,
             )
 
@@ -1922,7 +1997,11 @@ async def dispatch_tool_call(
 
         elif tool_name in WRITE_TOOLS:
             action_payload = dict(clean_args)
-            if tool_name == "record_transaction":
+            if (
+                tool_name == "record_transaction"
+                or tool_name in DEBT_WRITE_TOOLS
+                or tool_name in SUBSCRIPTION_WRITE_TOOLS
+            ):
                 raw_wallet = action_payload.pop("wallet", None)
                 if raw_wallet is not None and str(raw_wallet).strip():
                     wallet_ref = str(raw_wallet).strip()

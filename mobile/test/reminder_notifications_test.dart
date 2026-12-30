@@ -8,11 +8,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/models/domain_models.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
+import 'package:jarvis_mobile/core/notifications/notification_privacy.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
+import 'package:jarvis_mobile/core/notifications/routine_alerts.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
+
+import 'package:timezone/timezone.dart' as tz;
 
 const _channel = MethodChannel('dexterous.com/flutter/local_notifications');
 
@@ -24,6 +28,7 @@ class _FakeAndroid {
   final Set<int> failingIds = <int>{};
   final Map<int, Map<Object?, Object?>> alarms = {};
   final List<String> calls = <String>[];
+  final List<Object?> shown = [];
 
   int count(String method) => calls.where((call) => call == method).length;
 
@@ -46,6 +51,9 @@ class _FakeAndroid {
           throw PlatformException(code: 'schedule_failed');
         }
         alarms[id] = args;
+        return null;
+      case 'show':
+        shown.add(call.arguments);
         return null;
       case 'cancel':
         alarms.remove((call.arguments as Map<Object?, Object?>)['id']);
@@ -109,6 +117,41 @@ void main() {
 
     expect(android.count('requestNotificationsPermission'), 1);
     expect(service.syncedCount, 0);
+  });
+
+  test('hidden contents leave only what kind it is', () async {
+    hidesNotificationContents.value = true;
+    addTearDown(() => hidesNotificationContents.value = false);
+    final service = LocalReminderNotificationService();
+
+    await service.syncReminders([_reminder('a')]);
+    await service.setHabitAlerts([
+      RepeatingAlert(
+        payload: '${kHabitAlertPayloadPrefix}h',
+        name: 'Take the pills',
+        weekday: null,
+        firstTime: tz.TZDateTime.utc(2099, 12, 6),
+        body: 'Two of them',
+      ),
+    ]);
+    expect(
+      [
+        for (final alarm in android.alarms.values)
+          (alarm['title'], alarm['body']),
+      ],
+      [('JARVIS', 'Open JARVIS to see it'), ('JARVIS', 'Time for your habit')],
+    );
+    await service.showBriefingNotification(title: 'Your day', body: 'Pay Dina');
+    expect('${android.shown}', isNot(contains('Dina')));
+    expect('${android.shown}', contains('Open JARVIS'));
+
+    // The alarm is set again with its text once that is allowed.
+    hidesNotificationContents.value = false;
+    await service.syncReminders([_reminder('a')]);
+    expect(
+      [for (final alarm in android.alarms.values) alarm['title']],
+      contains('Reminder a'),
+    );
   });
 
   test('permission is not requested without an upcoming reminder', () async {

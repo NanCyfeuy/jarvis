@@ -1,15 +1,18 @@
 from typing import Any
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card, CardDeck
 from app.models.class_schedule import Semester
-from app.models.finance import FinanceTransaction, FinanceWallet
+from app.models.debt import Debt
+from app.models.finance import FinanceRecurringTransaction, FinanceTransaction, FinanceWallet
 from app.models.grade import CourseGrade
 from app.models.habit import Habit
+from app.models.journal import JournalEntry
 from app.models.productivity import Task
 from app.schemas.card import CardOut
+from app.schemas.journal import JournalHit
 from app.schemas.search import (
     CardHit,
     GradeHit,
@@ -21,8 +24,11 @@ from app.schemas.search import (
 from app.schemas.task import TaskOut
 from app.services.card import get_overview
 from app.services.class_schedule import list_classes
+from app.services.debt import debts_out
 from app.services.finance import to_transaction_out
+from app.services.health import search_health
 from app.services.note import list_notes
+from app.services.subscription import subscriptions_out
 from app.services.text_search import excerpt, holds_words, split_words, text_holds
 
 
@@ -140,6 +146,34 @@ async def search_everything(
         reverse=True,
     )
     grades = await _find_grades(db, user_id, words)
+    debts, debt_total = await _find(
+        db,
+        Debt,
+        user_id,
+        holds_words(words, Debt.person, Debt.note),
+        [Debt.occurred_on.desc()],
+        limit,
+    )
+    subscriptions, subscription_total = await _find(
+        db,
+        FinanceRecurringTransaction,
+        user_id,
+        and_(
+            FinanceRecurringTransaction.is_subscription.is_(True),
+            holds_words(words, FinanceRecurringTransaction.description),
+        ),
+        [FinanceRecurringTransaction.is_active.desc(), FinanceRecurringTransaction.next_due_date],
+        limit,
+    )
+    entries, entry_total = await _find(
+        db,
+        JournalEntry,
+        user_id,
+        holds_words(words, JournalEntry.text),
+        [JournalEntry.day.desc()],
+        limit,
+    )
+    health = await search_health(db, user_id, words)
     overview = await get_overview(db, user_id)
     decks = [deck for deck in overview.items if text_holds(words, deck.name, deck.course)]
     return SearchResponse(
@@ -163,6 +197,18 @@ async def search_everything(
             ],
             total=habit_total,
         ),
+        debts=SearchGroup(items=await debts_out(db, debts), total=debt_total),
+        subscriptions=SearchGroup(
+            items=await subscriptions_out(db, user_id, subscriptions), total=subscription_total
+        ),
+        journal=SearchGroup(
+            items=[
+                JournalHit(day=row.day, mood=row.mood, excerpt=excerpt(row.text, words))
+                for row in entries
+            ],
+            total=entry_total,
+        ),
+        health=SearchGroup(items=health[:limit], total=len(health)),
         decks=SearchGroup(items=decks[:limit], total=len(decks)),
         cards=await _find_cards(db, user_id, words, limit),
     )

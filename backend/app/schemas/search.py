@@ -2,9 +2,13 @@ from pydantic import BaseModel
 
 from app.schemas.card import CardOut, DeckOut
 from app.schemas.class_schedule import ClassOut
+from app.schemas.debt import DebtOut
 from app.schemas.finance import TransactionOut
 from app.schemas.grade import Letter
+from app.schemas.health import HealthHit
+from app.schemas.journal import JournalHit
 from app.schemas.note import NoteSummary
+from app.schemas.subscription import SubscriptionOut
 from app.schemas.task import TaskOut
 
 
@@ -47,5 +51,9 @@ class SearchResponse(BaseModel):
     grades: SearchGroup[GradeHit]
     transactions: SearchGroup[TransactionHit]
     habits: SearchGroup[HabitHit]
+    debts: SearchGroup[DebtOut]
+    subscriptions: SearchGroup[SubscriptionOut]
+    journal: SearchGroup[JournalHit]
+    health: SearchGroup[HealthHit]
     decks: SearchGroup[DeckOut]
     cards: SearchGroup[CardHit]

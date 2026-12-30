@@ -11,6 +11,7 @@ import '../l10n.dart';
 import '../models/domain_models.dart';
 import '../storage/token_storage.dart';
 import 'alarm_plan.dart';
+import 'notification_privacy.dart';
 import 'reminder_actions.dart';
 import 'routine_alerts.dart';
 
@@ -54,6 +55,7 @@ Future<void> onReminderAction(NotificationResponse response) async {
   final storage = SecureTokenStorage();
   await loadAppLanguage(storage);
   await loadAssistantName(storage);
+  await loadNotificationPrivacy(storage);
   await handleReminderAction(
     response,
     LocalReminderNotificationService(),
@@ -227,6 +229,17 @@ class LocalReminderNotificationService
       ],
     ),
   );
+
+  static String _shownTitle(String title) =>
+      hidesNotificationContents.value ? assistantName : title;
+
+  /// Stands for the contents that are hidden.
+  static String? get _hint => hidesNotificationContents.value
+      ? tr(
+          'Open $assistantName to see it',
+          'Buka $assistantName untuk melihatnya',
+        )
+      : null;
 
   static bool _tzInitialized = false;
   static int _cancelEpoch = 0;
@@ -423,7 +436,7 @@ class LocalReminderNotificationService
       try {
         pending = {
           for (final request in await _plugin.pendingNotificationRequests())
-            request.payload ?? '': request.title ?? '',
+            request.payload ?? '': _nameOf(request),
         };
       } catch (_) {
         // Said by [AlarmPlan.isReadable].
@@ -445,6 +458,13 @@ class LocalReminderNotificationService
           _wantedReminders.values.fold(0, (sum, alarms) => sum + alarms.length) >
           kMaxReminderAlarms,
     );
+  }
+
+  /// The title may stand for contents that are hidden from others.
+  static String _nameOf(PendingNotificationRequest request) {
+    final reminder = ReminderPayload.parse(request.payload);
+    final name = reminder?.title ?? '';
+    return name.isEmpty ? request.title ?? '' : name;
   }
 
   Future<AndroidScheduleMode> _resolveScheduleMode() async {
@@ -474,7 +494,8 @@ class LocalReminderNotificationService
       scheduledDate: tz.TZDateTime.from(time, tz.UTC),
       notificationDetails: _reminderDetails,
       androidScheduleMode: await _resolveScheduleMode(),
-      title: reminder.title,
+      title: _shownTitle(reminder.title),
+      body: _hint,
       payload: markAlarmTime(
         ReminderPayload(
           reminderId: reminder.reminderId,
@@ -508,7 +529,8 @@ class LocalReminderNotificationService
         scheduledDate: tz.TZDateTime.from(alarm.time, tz.UTC),
         notificationDetails: _reminderDetails,
         androidScheduleMode: scheduleMode,
-        title: alarm.reminder.title,
+        title: _shownTitle(alarm.reminder.title),
+        body: _hint,
         payload: markAlarmTime(
           _payloadOf(alarm.reminder),
           alarm.time,
@@ -841,8 +863,8 @@ class LocalReminderNotificationService
             : alert.weekday == null
             ? DateTimeComponents.time
             : DateTimeComponents.dayOfWeekAndTime,
-        title: alert.name,
-        body: alert.body ?? body,
+        title: _shownTitle(alert.name),
+        body: hidesNotificationContents.value ? body : alert.body ?? body,
         payload: markAlarmTime(alert.payload, alert.firstTime, alert.repeat),
       );
     }
@@ -937,11 +959,12 @@ class LocalReminderNotificationService
     if (status != ReminderNotificationPermissionStatus.granted) {
       return false;
     }
+    final shownBody = _hint ?? body;
     try {
       await _plugin.show(
         id: kDailyBriefingNotificationId,
-        title: title,
-        body: body,
+        title: _shownTitle(title),
+        body: shownBody,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _briefingChannelId,
@@ -953,7 +976,7 @@ class LocalReminderNotificationService
             icon: 'ic_notify_summary',
             color: _brand,
             // Opens to the whole text.
-            styleInformation: BigTextStyleInformation(body),
+            styleInformation: BigTextStyleInformation(shownBody),
             importance: Importance.defaultImportance,
             priority: Priority.defaultPriority,
           ),

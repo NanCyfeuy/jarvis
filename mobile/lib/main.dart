@@ -13,10 +13,13 @@ import 'core/background/proactive_sync_service.dart';
 import 'core/device/quick_voice_device.dart';
 import 'core/l10n.dart';
 import 'core/network/jarvis_api_client.dart';
+import 'core/notifications/notification_privacy.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme.dart';
 import 'core/utils/keyboard_observer.dart';
 import 'core/voice/voice_service.dart';
+import 'features/app_lock/app_lock.dart';
+import 'features/app_lock/lock_gate.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_gate_screen.dart';
 import 'features/quick_voice/quick_voice_controller.dart';
@@ -30,23 +33,32 @@ Future<void> main() async {
       'Geist',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
-  await loadAppLanguage(SecureTokenStorage());
-  await loadAssistantName(SecureTokenStorage());
+  final storage = SecureTokenStorage();
+  await loadAppLanguage(storage);
+  await loadAssistantName(storage);
+  await loadNotificationPrivacy(storage);
+  // Before the first picture of the app.
+  final appLock = AppLock(storage: storage);
+  await appLock.load();
   unawaited(
     WorkmanagerBackgroundSyncScheduler().initialize().catchError((_) {}),
   );
-  runApp(const JarvisApp());
+  runApp(JarvisApp(appLock: appLock));
 }
 
 class JarvisApp extends StatefulWidget {
   const JarvisApp({
     super.key,
     this.authController,
+    this.appLock,
     this.themeMode,
     this.voiceService,
   });
 
   final AuthController? authController;
+
+  /// Already loaded. Used unless there is an [authController], which has its own.
+  final AppLock? appLock;
   final ThemeMode? themeMode;
   final VoiceInteractionService? voiceService;
 
@@ -54,7 +66,7 @@ class JarvisApp extends StatefulWidget {
   State<JarvisApp> createState() => _JarvisAppState();
 }
 
-class _JarvisAppState extends State<JarvisApp> {
+class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
   late AuthController _controller;
   JarvisApiClient? _ownedApiClient;
   bool _ownsController = false;
@@ -64,6 +76,10 @@ class _JarvisAppState extends State<JarvisApp> {
   late final VoiceInteractionService _voice =
       widget.voiceService ?? DeviceVoiceInteractionService();
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+  final GlobalKey<NavigatorState> _lockNavigator = GlobalKey<NavigatorState>();
+
+  /// A spoken request that came while the app was locked.
+  bool _isSpeechWanted = false;
   final _keyboard = KeyboardObserver();
   final QuickVoiceDevice _quickVoiceDevice = const QuickVoiceDevice();
   QuickVoiceHost? _quickVoiceHost;
@@ -72,9 +88,15 @@ class _JarvisAppState extends State<JarvisApp> {
   @override
   void initState() {
     super.initState();
+    // Before the navigator of the app, which would go back behind the lock.
+    WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
-      onHide: () => _controller.prepareForBackground(),
+      onHide: () {
+        _controller.appLock.hide();
+        _controller.prepareForBackground();
+      },
       onShow: () {
+        _controller.appLock.show();
         _controller.clearRoutineAlerts();
         _controller.autoBackup.resume();
       },
@@ -94,8 +116,36 @@ class _JarvisAppState extends State<JarvisApp> {
     );
   }
 
-  /// Listens in a sheet above whatever the app shows, also while it starts.
+  bool get _isShut => LockGate.isShut(_controller.appLock, _controller);
+
+  /// Back closes what is above the lock, and then leaves the app.
+  @override
+  Future<bool> didPopRoute() async {
+    if (!_isShut) {
+      return false;
+    }
+    if (!(await _lockNavigator.currentState?.maybePop() ?? false)) {
+      await _quickVoiceDevice.leaveApp();
+    }
+    return true;
+  }
+
+  void _onLockChanged() {
+    if (_isSpeechWanted && !_isShut) {
+      _isSpeechWanted = false;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _startQuickVoice())
+        ..ensureVisualUpdate();
+    }
+  }
+
+  /// Listens in a sheet above whatever the app shows, also while it starts. A
+  /// locked app waits until it is open.
   Future<void> _startQuickVoice() async {
+    if (_isShut) {
+      _isSpeechWanted = true;
+      return;
+    }
     final running = _quickVoice;
     if (running != null) {
       await running.listen();
@@ -165,6 +215,7 @@ class _JarvisAppState extends State<JarvisApp> {
   void _initController() {
     if (widget.authController != null) {
       _controller = widget.authController!;
+      _controller.appLock.addListener(_onLockChanged);
       _ownsController = false;
       _ownedApiClient = null;
       return;
@@ -176,8 +227,13 @@ class _JarvisAppState extends State<JarvisApp> {
       storage: storage,
       onSessionExpired: () => controller.handleSessionExpired(),
     );
-    controller = AuthController(apiClient: apiClient, storage: storage);
+    controller = AuthController(
+      apiClient: apiClient,
+      storage: storage,
+      appLock: widget.appLock,
+    );
     _controller = controller;
+    controller.appLock.addListener(_onLockChanged);
     _ownedApiClient = apiClient;
     _ownsController = true;
   }
@@ -187,6 +243,7 @@ class _JarvisAppState extends State<JarvisApp> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.authController != widget.authController) {
       _controller.removeListener(_checkQuickVoice);
+      _controller.appLock.removeListener(_onLockChanged);
       if (_ownsController) {
         _controller.dispose();
         _ownedApiClient?.close();
@@ -210,6 +267,8 @@ class _JarvisAppState extends State<JarvisApp> {
     appLanguage.removeListener(_showTexts);
     chosenAssistantName.removeListener(_showTexts);
     _lifecycle.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _controller.appLock.removeListener(_onLockChanged);
     _quickVoiceDevice.stopListening();
     _controller.removeListener(_checkQuickVoice);
     _quickVoice?.dispose();
@@ -236,7 +295,12 @@ class _JarvisAppState extends State<JarvisApp> {
           themeMode: effectiveThemeMode,
           builder: (context, child) => DisplayScale(
             scale: _controller.displaySize.scale,
-            child: child!,
+            child: LockGate(
+              lock: _controller.appLock,
+              authController: _controller,
+              navigatorKey: _lockNavigator,
+              child: child!,
+            ),
           ),
           locale: Locale(appLanguage.value.name),
           supportedLocales: [

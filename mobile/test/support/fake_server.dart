@@ -117,6 +117,95 @@ Map<String, dynamic> exerciseJson(
   'last_result': last,
 };
 
+/// [payments] are amounts, given back on [day].
+Map<String, dynamic> debtJson(
+  String id,
+  String person,
+  double amount, {
+  bool isLent = true,
+  String? note,
+  String day = '2026-12-18',
+  String? promised,
+  String? bill,
+  bool inWallet = false,
+  List<double> payments = const [],
+}) {
+  final paid = payments.fold(0.0, (sum, payment) => sum + payment);
+  return {
+    'id': id,
+    'person': person,
+    'direction': isLent ? 'lent' : 'borrowed',
+    'amount': amount,
+    'paid': paid,
+    'remaining': amount - paid,
+    'currency': 'IDR',
+    'note': note,
+    'occurred_on': day,
+    'promised_on': promised,
+    'bill_id': bill,
+    'transaction_id': inWallet ? 'x$id' : null,
+    'payments': [
+      for (final (index, payment) in payments.indexed)
+        {
+          'id': '${id}p$index',
+          'amount': payment,
+          'paid_on': day,
+          'transaction_id': inWallet ? 'x$id$index' : null,
+        },
+    ],
+    'created_at': '2026-12-18T04:00:00Z',
+  };
+}
+
+Map<String, dynamic> subscriptionJson(
+  String id,
+  String name,
+  double amount, {
+  String frequency = 'monthly',
+  int interval = 1,
+  String? due = '2027-01-05',
+  bool isActive = true,
+  int? remindDays = 1,
+  String? used,
+  String created = '2026-10-20',
+  bool needsLook = false,
+  String category = 'bills',
+}) => {
+  'id': id,
+  'name': name,
+  'amount': amount,
+  'currency': 'IDR',
+  'wallet_id': 'w1',
+  'category': category,
+  'frequency': frequency,
+  'interval': interval,
+  'next_due_on': due,
+  'is_active': isActive,
+  'remind_days': remindDays,
+  'last_used_on': used,
+  'created_on': created,
+  'needs_look': needsLook,
+  'per_month': frequency == 'yearly' ? amount / 12 : amount,
+};
+
+Map<String, dynamic> walletJson(
+  String id,
+  String name, {
+  String currency = 'IDR',
+  bool isDefault = false,
+}) => {
+  'id': id,
+  'name': name,
+  'wallet_type': 'cash',
+  'icon': 'cash',
+  'color': '#16A34A',
+  'currency': currency,
+  'initial_balance': 0,
+  'balance': 100000,
+  'is_default': isDefault,
+  'is_archived': false,
+};
+
 /// [exercises] are ids, with a target of its own or null.
 Map<String, dynamic> workoutJson(
   String id,

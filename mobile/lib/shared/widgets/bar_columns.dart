@@ -7,9 +7,18 @@ import '../../core/theme.dart';
 /// Bars side by side over the whole width. The highest one tells the scale, the
 /// others tell their value when they are touched.
 class BarColumns extends StatelessWidget {
-  const BarColumns({super.key, required this.bars, required this.format});
+  const BarColumns({
+    super.key,
+    required this.bars,
+    required this.format,
+    this.height = 112,
+    this.color,
+  });
 
-  static const double _height = 112;
+  final double height;
+
+  /// The accent of the app without one.
+  final Color? color;
 
   /// The name is the long form of the label.
   final List<({String label, String name, double value})> bars;
@@ -18,6 +27,7 @@ class BarColumns extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
+    final accent = color ?? tokens.brandAccent;
     final textTheme = Theme.of(context).textTheme;
     final highest = bars.fold(0.0, (most, bar) => math.max(most, bar.value));
     final top = bars.indexWhere((bar) => bar.value == highest);
@@ -56,22 +66,22 @@ class BarColumns extends StatelessWidget {
                     children: [
                       // The whole column can be touched, not only its bar.
                       Container(
-                        height: _height,
+                        height: height,
                         color: Colors.transparent,
                         alignment: Alignment.bottomCenter,
                         child: Container(
                           height: math.max(
                             3,
-                            highest == 0 ? 0 : _height * bar.value / highest,
+                            highest == 0 ? 0 : height * bar.value / highest,
                           ),
                           decoration: BoxDecoration(
                             color: bar.value == 0
                                 ? tokens.bgSurfaceRaised
                                 : bar.value == highest
-                                ? tokens.brandAccent
+                                ? accent
                                 : Color.lerp(
                                     tokens.bgCanvas,
-                                    tokens.brandAccent,
+                                    accent,
                                     0.4,
                                   ),
                             borderRadius: BorderRadius.circular(

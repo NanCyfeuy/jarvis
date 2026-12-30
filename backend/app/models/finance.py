@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -135,6 +136,13 @@ class FinanceRecurringTransaction(Base, TimestampMixin):
     next_due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     last_run_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # The user says when one is paid; it is not recorded by itself.
+    is_subscription: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    # Days before the next date on which a reminder rings. Null for none.
+    remind_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_used_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class FinanceTransaction(Base, TimestampMixin):
@@ -180,6 +188,10 @@ class FinanceTransaction(Base, TimestampMixin):
     description: Mapped[str] = mapped_column(String(500), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False, default=utcnow)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Money lent, borrowed or paid back. It moves the balance but is no income and no spending.
+    is_loan: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class FinanceCategory(Base, TimestampMixin):

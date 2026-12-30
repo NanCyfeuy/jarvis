@@ -99,7 +99,9 @@ Errors: `400 TRANSFER_SAME_WALLET`, `400 WALLET_CURRENCY_MISMATCH`, `409 WALLET_
 
 ## 4. Transactions
 
-The transaction object has `wallet_id` in addition to `id`, `user_id`, `tx_type` (`expense` or `income`), `amount`, `currency`, `category`, `description`, `occurred_at`, `notes`, `created_at`, `updated_at`.
+The transaction object has `wallet_id` in addition to `id`, `user_id`, `tx_type` (`expense` or `income`), `amount`, `currency`, `category`, `description`, `occurred_at`, `notes`, `is_loan`, `created_at`, `updated_at`.
+
+`is_loan` marks money that is lent, borrowed or given back. `/api/v1/debts` writes such transactions; they cannot be created here. They change the balance of the wallet, but they are neither income nor spending: the summary, budgets, statistics and the calendar leave them out, and so does a list or an export that is filtered by type or category. While the debt exists, `amount`, `tx_type`, `currency` and `wallet_id` cannot be changed here (`409 TRANSACTION_OF_DEBT`).
 
 | Method and path | Request | Response |
 |---|---|---|
@@ -284,6 +286,7 @@ Errors: `404 GOAL_NOT_FOUND`; `400 INVALID_AMOUNT` when `add_amount` would make 
 - `frequency`: `daily`, `weekly`, `monthly`, `yearly`. Dates are always computed from `start_date`, so a rule for the 31st falls on the last day of a shorter month and returns to the 31st afterwards. The same applies to 29 February.
 - The server scheduler creates due transactions without a separate request, regardless of quiet hours. Missed dates are created one by one, dated at the start of their local day. Each rule and date creates at most one transaction, including under concurrent runs. Deleting a created transaction does not create it again.
 - `next_due_date` is `null` once `end_date` has passed, and the rule becomes inactive. Reactivating a paused rule skips the dates missed while it was paused.
+- Subscriptions (`/api/v1/subscriptions`) are such rules as well. `GET /recurring` leaves them out and `run-due` does not record them, because the user marks each date as paid.
 - A transaction created by a rule carries `recurring_id`; it is `null` on other transactions.
 - Archiving a wallet used by an active rule returns `409 WALLET_HAS_ACTIVE_RECURRING`.
 - Creating or editing an active rule so that more than 1000 past transactions would be due returns `400 TOO_MANY_PAST_DATES`.
@@ -294,6 +297,6 @@ Errors: `404 GOAL_NOT_FOUND`; `400 INVALID_AMOUNT` when `add_amount` would make 
 `GET /export.csv?start_date=&end_date=&wallet_id=&tx_type=&category=&include_transfers=true`
 
 - Returns `text/csv; charset=utf-8` with a UTF-8 byte order mark and a `Content-Disposition` attachment filename `finance-<start>-<end>.csv`. Dates are inclusive local dates; omitting them exports everything.
-- Columns: `date,time,type,amount,currency,category,wallet,to_wallet,description,notes`. Date and time are local. `type` is `expense`, `income`, or `transfer`. Amounts are positive with 2 decimals.
+- Columns: `date,time,type,amount,currency,category,wallet,to_wallet,description,notes`. Date and time are local. `type` is `expense`, `income`, `transfer`, or for the money of a debt `debt_out` and `debt_in`. Amounts are positive with 2 decimals.
 - Transfers are left out when `tx_type` or `category` is set.
 - Text cells that start with `=`, `+`, `-`, `@`, tab, or carriage return are prefixed with `'`, so spreadsheets do not evaluate them as formulas.

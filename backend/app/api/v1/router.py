@@ -12,13 +12,16 @@ from app.api.v1.classes import router as classes_router
 from app.api.v1.classes import semesters_router
 from app.api.v1.conversations import router as conversations_router
 from app.api.v1.dashboard import router as dashboard_router
+from app.api.v1.debts import router as debts_router
 from app.api.v1.drive import router as drive_router
 from app.api.v1.finance import router as finance_router
 from app.api.v1.focus import router as focus_router
 from app.api.v1.gmail import router as gmail_router
 from app.api.v1.grades import router as grades_router
 from app.api.v1.habits import router as habits_router
+from app.api.v1.health_log import router as health_log_router
 from app.api.v1.integrations import router as integrations_router
+from app.api.v1.journal import router as journal_router
 from app.api.v1.llm_configs import router as llm_configs_router
 from app.api.v1.memories import router as memories_router
 from app.api.v1.notes import router as notes_router
@@ -27,6 +30,7 @@ from app.api.v1.preferences import router as preferences_router
 from app.api.v1.reminders import router as reminders_router
 from app.api.v1.routines import router as routines_router
 from app.api.v1.search import router as search_router
+from app.api.v1.subscriptions import router as subscriptions_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.vision import router as vision_router
 from app.api.v1.weekly_summary import router as weekly_summary_router
@@ -54,6 +58,10 @@ api_v1_router.include_router(habits_router)
 api_v1_router.include_router(classes_router)
 api_v1_router.include_router(semesters_router)
 api_v1_router.include_router(notes_router)
+api_v1_router.include_router(debts_router)
+api_v1_router.include_router(subscriptions_router)
+api_v1_router.include_router(journal_router)
+api_v1_router.include_router(health_log_router)
 api_v1_router.include_router(cards_router)
 api_v1_router.include_router(achievements_router)
 api_v1_router.include_router(search_router)

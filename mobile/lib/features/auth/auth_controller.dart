@@ -15,12 +15,14 @@ import '../../core/look.dart';
 import '../../core/network/api_models.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/notifications/notification_privacy.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/notifications/routine_alerts.dart';
 import '../../core/on_device/on_device_server.dart';
 import '../../core/storage/token_storage.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../app_lock/app_lock.dart';
 import '../backup/auto_backup.dart';
 import '../home_widgets/home_widget_snapshot.dart';
 
@@ -39,10 +41,12 @@ class AuthController extends ChangeNotifier {
     Future<String?> Function() deviceTimeZone = readDeviceTimeZone,
     OnDeviceServer? onDeviceServer,
     AutoBackup? autoBackup,
+    AppLock? appLock,
     this.homeWidgets = const DeviceHomeWidgets(),
     this.launcherIcon = const DeviceLauncherIcon(),
   }) : autoBackup =
            autoBackup ?? AutoBackup(apiClient: apiClient, storage: storage),
+       appLock = appLock ?? AppLock(storage: storage),
        _apiClient = apiClient,
        _storage = storage,
        _notificationScheduler =
@@ -59,6 +63,9 @@ class AuthController extends ChangeNotifier {
 
   /// Idle unless the data is on this phone.
   final AutoBackup autoBackup;
+
+  /// Covers the app while the user is away. Off by default.
+  final AppLock appLock;
 
   final JarvisApiClient _apiClient;
   final TokenStorage _storage;
@@ -609,6 +616,11 @@ class AuthController extends ChangeNotifier {
     amountsHidden.value = hide;
   }
 
+  void setHideNotificationContents(bool hide) {
+    unawaited(_storage.writeHideNotifications(hide).catchError((_) {}));
+    hidesNotificationContents.value = hide;
+  }
+
   void setAppLanguage(AppLanguage language) {
     unawaited(_storage.writeAppLanguage(language.name).catchError((_) {}));
     appLanguage.value = language;
@@ -725,6 +737,8 @@ class AuthController extends ChangeNotifier {
         password: password,
       );
       _currentUser = pair.user ?? await _apiClient.getMe();
+      // The password shows more than the lock of the app asks for.
+      appLock.open();
       _phase = AuthPhase.authenticated;
       _authError = null;
       unawaited(
@@ -816,6 +830,28 @@ class AuthController extends ChangeNotifier {
     try {
       await send().timeout(const Duration(seconds: 5));
     } catch (_) {}
+  }
+
+  /// Signs in again, which shows that the user knows the password. Throws
+  /// [ApiException] when not, or when the server cannot be reached.
+  Future<void> checkPassword(String password) async {
+    final serverUrl = _serverUrl;
+    final user = _currentUser;
+    if (serverUrl == null || user == null) {
+      throw ApiException(
+        statusCode: 0,
+        code: 'NOT_CONNECTED',
+        message: tr(
+          'The server has to be reached for this. Try again with a connection.',
+          'Perlu tersambung ke server. Coba lagi saat ada koneksi.',
+        ),
+      );
+    }
+    await _apiClient.login(
+      serverUrl: serverUrl,
+      identifier: user.username,
+      password: password,
+    );
   }
 
   /// Throws [ApiException] on failure; the form that calls this shows it.

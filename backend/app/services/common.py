@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, date, datetime, time, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.input_guard import to_utc
@@ -19,3 +19,11 @@ def resolve_timezone(tz_name: str | None) -> tuple[tzinfo, str]:
     except (ZoneInfoNotFoundError, KeyError, ValueError, OSError):
         # OSError: a name such as "America" is a directory in the zone database.
         return UTC, "UTC"
+
+
+def moment_of_day(day: date, zone: tzinfo) -> datetime:
+    """When something happened of which only the day is known."""
+    now = datetime.now(zone)
+    # An earlier day has no known time. Its noon stays on that day in the zones around.
+    moment = now if day == now.date() else datetime.combine(day, time(12), zone)
+    return moment.astimezone(UTC)
