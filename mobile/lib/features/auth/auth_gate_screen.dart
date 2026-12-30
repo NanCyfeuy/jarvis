@@ -317,7 +317,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const JarvisMark(),
+        JarvisMark(face: widget.controller.face),
         const SizedBox(height: 20),
         Text('JARVIS', style: textTheme.displaySmall),
         const SizedBox(height: 8),

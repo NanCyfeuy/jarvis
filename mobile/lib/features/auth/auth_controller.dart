@@ -9,6 +9,7 @@ import '../../core/config/app_config.dart';
 import '../../core/l10n.dart';
 import '../../core/device/device_time_zone.dart';
 import '../../core/device/home_widgets.dart';
+import '../../core/faces.dart';
 import '../../core/look.dart';
 import '../../core/network/api_models.dart';
 import '../../core/models/domain_models.dart';
@@ -527,6 +528,10 @@ class AuthController extends ChangeNotifier {
     _themeMode = mode;
     _safeNotify();
   }
+
+  /// The sign on the first screens.
+  JarvisFace get face =>
+      JarvisFace.values.asNameMap()[_look['face']] ?? JarvisFace.wink;
 
   void setAccent(JarvisAccent accent) => _look.choose('accent', accent.name);
 

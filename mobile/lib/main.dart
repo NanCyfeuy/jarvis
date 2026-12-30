@@ -287,7 +287,7 @@ class _BootstrapLoadingView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const JarvisMark(),
+                  JarvisMark(face: controller.face),
                   const SizedBox(height: 16),
                   if (bootstrapError == null) ...[
                     SizedBox(

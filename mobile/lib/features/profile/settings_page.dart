@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
+import '../../core/faces.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import 'profile_controller.dart';
@@ -119,6 +120,19 @@ class SettingsNote extends StatelessWidget {
     ),
   );
 }
+
+/// Asks for one of the faces.
+Future<JarvisFace?> showFaceSheet(
+  BuildContext context, {
+  required String title,
+  required JarvisFace selected,
+}) => showChoiceSheet(
+  context,
+  title: title,
+  options: {for (final face in JarvisFace.values) face: face.label},
+  selected: selected,
+  leadingOf: (face) => JarvisMark(face: face, size: 36),
+);
 
 /// A row that is switched on and off.
 class SwitchRow extends StatelessWidget {

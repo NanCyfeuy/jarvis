@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/faces.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 
@@ -489,58 +490,35 @@ class MutedText extends StatelessWidget {
   );
 }
 
-/// The sign of JARVIS on the first screens.
+/// The sign of JARVIS.
 class JarvisMark extends StatelessWidget {
-  const JarvisMark({super.key});
+  const JarvisMark({super.key, this.face = JarvisFace.wink, this.size = 52});
+
+  final JarvisFace face;
+  final double size;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 52,
-    height: 52,
+    width: size,
+    height: size,
     decoration: BoxDecoration(
-      color: JarvisMarkColors.ground,
-      borderRadius: BorderRadius.circular(16),
+      color: face.ground,
+      borderRadius: BorderRadius.circular(size * 4 / 13),
     ),
-    child: const CustomPaint(painter: _MarkPainter()),
+    child: CustomPaint(painter: _FacePainter(face)),
   );
 }
 
-/// The J of the app icon: nose and smile of a face that winks.
-class _MarkPainter extends CustomPainter {
-  const _MarkPainter();
+class _FacePainter extends CustomPainter {
+  const _FacePainter(this.face);
+
+  final JarvisFace face;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    // Drawn on the 72 units of the app icon that every phone shows.
-    canvas.scale(size.width / 72);
-    Paint line(Color color, double width) => Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(
-      Path()
-        ..moveTo(41, 17)
-        ..lineTo(41, 39.5)
-        ..cubicTo(41, 49.5, 34.5, 55.5, 26, 55.5)
-        ..cubicTo(20.3, 55.5, 15.8, 52.5, 13, 47.5),
-      line(JarvisMarkColors.letter, 9),
-    );
-    canvas.drawCircle(
-      const Offset(25, 28),
-      5,
-      Paint()..color = JarvisMarkColors.eyes,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(51, 30)
-        ..cubicTo(53, 26, 59, 26, 61, 30),
-      line(JarvisMarkColors.eyes, 5),
-    );
-  }
+  void paint(Canvas canvas, Size size) => face.paint(canvas, size.width);
 
   @override
-  bool shouldRepaint(_MarkPainter oldDelegate) => false;
+  bool shouldRepaint(_FacePainter oldDelegate) => oldDelegate.face != face;
 }
 
 /// Icon in the colour of what it stands for.
