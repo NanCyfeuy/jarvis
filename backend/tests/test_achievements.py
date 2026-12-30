@@ -16,7 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import build_engine, build_session_factory
 from app.models.achievement import EarnedBadge
-from app.models.finance import FinanceGoal
+from app.models.finance import (
+    FinanceGoal,
+    FinanceTransaction,
+    FinanceTransfer,
+    FinanceWallet,
+)
 from app.models.focus import FocusSession
 from app.models.grade import CourseGrade
 from app.models.habit import Habit, HabitCheck
@@ -245,6 +250,77 @@ async def test_workouts_focus_and_goals(tmp_path: Path) -> None:
         assert (out.points, out.week_points) == (40 + 10 + 100, 30)
         assert (out.level, out.level_points, out.next_level_points) == (3, 150, 300)
         assert _earned(out) == {"goals_1": week_ago.date()}
+
+
+async def test_the_target_of_a_wallet_counts_from_the_day_it_was_reached(tmp_path: Path) -> None:
+    async with _owner(tmp_path / "a.db", "Asia/Makassar") as (_client, _headers, db, uid):
+
+        def wallet(name: str, start: int, target: int | None) -> FinanceWallet:
+            return FinanceWallet(
+                user_id=uid,
+                name=name,
+                normalized_name=name,
+                initial_balance=Decimal(start),
+                target_amount=None if target is None else Decimal(target),
+            )
+
+        async def goals() -> tuple[int, int, date | None]:
+            out = await get_achievements(db, uid, now=NOON)
+            badge = next(badge for badge in out.badges if badge.key == "goals_1")
+            return out.points, _counts(out).get("goals", 0), badge.earned_on
+
+        laptop, full, cash = (
+            wallet("laptop", 10, 100),
+            wallet("full", 100, 100),
+            wallet("c", 0, None),
+        )
+        db.add_all([laptop, full, cash])
+        await db.flush()
+
+        def money(kind: str, amount: int, moment: datetime, to: FinanceWallet) -> None:
+            db.add(
+                FinanceTransaction(
+                    user_id=uid,
+                    wallet_id=to.id,
+                    tx_type=kind,
+                    amount=Decimal(amount),
+                    category="other",
+                    description="M",
+                    occurred_at=moment,
+                )
+            )
+
+        # In the wallet for an hour only, and money that has yet to come.
+        money("income", 95, NOON - timedelta(days=20), laptop)
+        money("expense", 60, NOON - timedelta(days=20, hours=-1), laptop)
+        money("income", 500, NOON + timedelta(days=1), laptop)
+        money("income", 500, NOON - timedelta(days=20), cash)
+        # It was full from the start: nobody knows since when.
+        money("income", 5, NOON - timedelta(days=3), full)
+        await db.commit()
+        assert await goals() == (0, 0, None)
+
+        # 28 December in Makassar, the first day of the week.
+        moment = datetime(2026, 12, 27, 17, tzinfo=UTC)
+        db.add(
+            FinanceTransfer(
+                user_id=uid,
+                from_wallet_id=cash.id,
+                to_wallet_id=laptop.id,
+                amount=Decimal(55),
+                occurred_at=moment,
+            )
+        )
+        await db.commit()
+        assert await goals() == (100, 1, date(2026, 12, 28))
+        # The laptop is bought. What was saved stays saved.
+        money("expense", 100, NOON - timedelta(hours=1), laptop)
+        await db.commit()
+        assert await goals() == (100, 1, date(2026, 12, 28))
+        # Without the target there is nothing to reach.
+        laptop.target_amount = None
+        await db.commit()
+        assert await goals() == (0, 0, date(2026, 12, 28))
 
 
 async def test_the_week_begins_at_midnight_in_the_zone_of_the_user(tmp_path: Path) -> None:

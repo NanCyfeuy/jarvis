@@ -4,9 +4,11 @@ Points are computed from the stored data each time, so there is no counter that 
 what is undone or deleted gives its points back. Nothing is taken away for doing nothing.
 """
 
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -15,7 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.achievement import EarnedBadge
 from app.models.base import utcnow
-from app.models.finance import FinanceGoal
+from app.models.finance import (
+    FinanceGoal,
+    FinanceTransaction,
+    FinanceTransfer,
+    FinanceWallet,
+)
 from app.models.focus import FocusSession
 from app.models.habit import Habit, HabitCheck
 from app.models.productivity import Task
@@ -41,7 +48,7 @@ POINTS: dict[PointKind, int] = {
     "workouts": 20,
     # A full hour of focus, of all sessions together.
     "focus_hours": 10,
-    # A savings goal whose amount is reached.
+    # A savings goal whose amount is reached, or the target of a wallet.
     "goals": 100,
 }
 
@@ -182,6 +189,59 @@ async def _goals(db: AsyncSession, user_id: str, zone: tzinfo) -> list[date]:
     return [updated_at.astimezone(zone).date() for (updated_at,) in rows]
 
 
+async def _wallet_targets(
+    db: AsyncSession, user_id: str, zone: tzinfo, now: datetime
+) -> list[date]:
+    """The first day at whose end each wallet held its target, whatever was spent later.
+
+    A wallet that held it from the start does not count: that was not saved here, and the day is
+    not known.
+    """
+    query = select(FinanceWallet).where(
+        FinanceWallet.user_id == user_id, FinanceWallet.target_amount > 0
+    )
+    wallets = list((await db.execute(query)).scalars())
+    if not wallets:
+        return []
+    # What came in and went out of each wallet on each day.
+    changes: dict[str, dict[date, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    transactions = await db.execute(
+        select(
+            FinanceTransaction.wallet_id,
+            FinanceTransaction.occurred_at,
+            FinanceTransaction.tx_type,
+            FinanceTransaction.amount,
+        ).where(FinanceTransaction.user_id == user_id, FinanceTransaction.occurred_at <= now)
+    )
+    for wallet_id, moment, tx_type, amount in transactions:
+        day = moment.astimezone(zone).date()
+        changes[wallet_id][day] += amount if tx_type == "income" else -amount
+    transfers = await db.execute(
+        select(
+            FinanceTransfer.from_wallet_id,
+            FinanceTransfer.to_wallet_id,
+            FinanceTransfer.occurred_at,
+            FinanceTransfer.amount,
+        ).where(FinanceTransfer.user_id == user_id, FinanceTransfer.occurred_at <= now)
+    )
+    for from_id, to_id, moment, amount in transfers:
+        day = moment.astimezone(zone).date()
+        changes[from_id][day] -= amount
+        changes[to_id][day] += amount
+
+    reached: list[date] = []
+    for wallet in wallets:
+        balance, target = wallet.initial_balance, wallet.target_amount
+        if target is None or balance >= target:
+            continue
+        for day, change in sorted(changes[wallet.id].items()):
+            balance += change
+            if balance >= target:
+                reached.append(day)
+                break
+    return reached
+
+
 async def _store(db: AsyncSession, user_id: str, earned: Iterable[tuple[str, date]]) -> None:
     for key, day in earned:
         try:
@@ -207,7 +267,10 @@ async def get_achievements(
         "habit_days": habit_days,
         "workouts": await _workouts(db, user_id),
         "focus_hours": await _focus_hours(db, user_id, zone, now),
-        "goals": await _goals(db, user_id, zone),
+        "goals": [
+            *await _goals(db, user_id, zone),
+            *await _wallet_targets(db, user_id, zone, now),
+        ],
     }
     reached: dict[BadgeKind, list[date]] = {"habit_streak": streak}
     for kind, own in days.items():
