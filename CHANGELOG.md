@@ -4,7 +4,12 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+JARVIS becomes a planner for the whole day: habits, workouts, classes and to-dos beside tasks and money, in a new look, and in Indonesian.
+
 ### Upgrading from 0.8.0
+- **Android:** install the new APK over the old one; the data stays, and the database is updated at the first start.
 - **Server:** migration `0009` adds habits and new fields of a task, `0010` the weekly classes, `0011` workouts, exercises and trainings, `0012` semesters, and `0013` budgets of a wallet and targets of wallets.
 
 ### Added
