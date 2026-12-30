@@ -162,7 +162,7 @@ class _ManageWalletsSheetState extends State<ManageWalletsSheet> {
                 ),
                 Text(
                   [
-                    formatMoney(wallet.balance, wallet.currency),
+                    shownMoney(wallet.balance, wallet.currency),
                     if (wallet.isDefault) tr('Default', 'Utama'),
                   ].join(' · '),
                   maxLines: 2,

@@ -238,17 +238,17 @@ class _OverviewScreenState extends State<OverviewScreen> {
           children: [
             ValueRow(
               label: tr('Spent', 'Keluar'),
-              value: formatMoney(finance.totalExpense, currency),
+              value: shownMoney(finance.totalExpense, currency),
               valueColor: tokens.textPrimary,
             ),
             ValueRow(
               label: tr('Income', 'Masuk'),
-              value: formatMoney(finance.totalIncome, currency),
+              value: shownMoney(finance.totalIncome, currency),
               valueColor: tokens.semanticSuccess,
             ),
             ValueRow(
               label: tr('Net', 'Selisih'),
-              value: formatMoney(finance.netCashflow, currency),
+              value: shownMoney(finance.netCashflow, currency),
               valueColor: finance.netCashflow >= 0
                   ? tokens.semanticSuccess
                   : tokens.semanticDanger,
@@ -300,7 +300,9 @@ class _OverviewScreenState extends State<OverviewScreen> {
             title: tr('Savings goals', 'Target tabungan'),
             trailing: TextButton(
               key: const Key('home_goals_open'),
-              style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.only(left: 12),
+              ),
               onPressed: () => open(FinanceEntryPoint.goals),
               child: Text(tr('Manage', 'Atur')),
             ),
@@ -386,7 +388,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
           : '',
       detailColor: color,
       amount:
-          '${formatMoney(budget.spent, currency)} / ${formatMoney(budget.monthlyLimit, currency)}',
+          '${shownMoney(budget.spent, currency)} / ${shownMoney(budget.monthlyLimit, currency)}',
       part: (budget.percentUsed / 100).clamp(0, 1),
       color: color,
     );

@@ -14,7 +14,8 @@ import 'finance_ui.dart';
 
 /// `+IDR 5,000` for gains, `-IDR 5,000` for losses.
 String signedMoney(double amount, String currency) =>
-    '${amount > 0 ? '+' : ''}${formatMoney(amount, currency)}';
+    '${amount > 0 && !amountsHidden.value ? '+' : ''}'
+    '${shownMoney(amount, currency)}';
 
 /// The period that is shown, with the steps to the ones around it.
 class PeriodBar extends StatelessWidget {
@@ -187,7 +188,7 @@ class EntryRow extends StatelessWidget {
           '${_walletName(transfer!.fromWalletId)} → '
           '${_walletName(transfer.toWalletId)}';
       subtitle = 'Transfer · $time';
-      amount = formatMoney(transfer.amount, transfer.currency);
+      amount = shownMoney(transfer.amount, transfer.currency);
       amountColor = tokens.textSecondary;
     }
 

@@ -397,7 +397,7 @@ class _Kinds extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    formatMoney(amount, data.currency),
+                    shownMoney(amount, data.currency),
                     style: textTheme.headlineSmall?.copyWith(
                       fontSize: 26,
                       color: isSelected ? null : tokens.textSecondary,
@@ -481,7 +481,7 @@ class _Facts extends StatelessWidget {
             (
               'stats_average',
               tr('Average expense per day', 'Rata-rata pengeluaran per hari'),
-              formatMoney(data.averageDailyExpense, data.currency),
+              shownMoney(data.averageDailyExpense, data.currency),
             ),
           ])
             AppRow(
@@ -532,7 +532,7 @@ class _CategoryRow extends StatelessWidget {
         leading: ApiBubble(categoryIconData(category.icon), category.color),
         title: category.name,
         value: Text(
-          formatMoney(category.total, currency),
+          shownMoney(category.total, currency),
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
             fontWeight: FontWeight.w600,
             fontFeatures: _tabular,
@@ -566,8 +566,8 @@ class _WalletRow extends StatelessWidget {
     final style = Theme.of(
       context,
     ).textTheme.bodySmall?.copyWith(fontFeatures: _tabular);
-    final income = formatMoney(wallet.income, currency);
-    final expense = formatMoney(wallet.expense, currency);
+    final income = shownMoney(wallet.income, currency);
+    final expense = shownMoney(wallet.expense, currency);
     return AppRow(
       minHeight: 60,
       leading: ApiBubble(walletIconData(wallet.icon), wallet.color),

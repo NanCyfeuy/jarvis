@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/utils/currency_formatter.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/home/overview_screen.dart';
@@ -15,13 +16,14 @@ import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 
 void main() {
   late int summaryRequests;
+  late MemoryTokenStorage storage;
 
   Future<void> pumpShell(WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     summaryRequests = 0;
-    final storage = MemoryTokenStorage(
+    storage = MemoryTokenStorage(
       initialServerUrl: 'http://192.168.1.5:8000',
       initialAccessToken: 'tok-1',
       initialRefreshToken: 'ref-1',
@@ -206,5 +208,35 @@ void main() {
       );
     }
     semantics.dispose();
+  });
+
+  testWidgets('the eye hides every amount and is remembered', (tester) async {
+    addTearDown(() => amountsHidden.value = false);
+    await pumpShell(tester);
+    await tap(tester, menuEntry('Money'));
+    await tap(tester, find.byKey(const Key('finance_nav_wallets')));
+    final amount = find.textContaining('1,000', findRichText: true);
+    expect(amount, findsWidgets);
+
+    await tap(tester, find.byKey(const Key('finance_hide_amounts')));
+    expect(amount, findsNothing);
+    expect(find.textContaining('IDR $hiddenAmount'), findsWidgets);
+    expect(await storage.readHideAmounts(), isTrue);
+    for (final page in ['summary', 'transactions', 'statistics']) {
+      await tap(tester, find.byKey(Key('finance_nav_$page')));
+      expect(find.textContaining(RegExp(r'IDR -?\d')), findsNothing);
+    }
+
+    await tap(tester, find.byKey(const Key('finance_nav_wallets')));
+    await tap(tester, find.byKey(const Key('finance_hide_amounts')));
+    expect(amount, findsWidgets);
+    expect(await storage.readHideAmounts(), isFalse);
+  });
+
+  test('hidden amounts say nothing about their size or sign', () {
+    addTearDown(() => amountsHidden.value = false);
+    amountsHidden.value = true;
+    expect(shownMoney(-1250000, 'IDR'), shownMoney(5, 'IDR'));
+    expect(formatMoney(5, 'IDR'), contains('5'));
   });
 }

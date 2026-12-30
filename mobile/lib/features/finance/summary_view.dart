@@ -94,7 +94,9 @@ class _SummaryViewState extends State<SummaryView> {
           title: tr('Budgets', 'Anggaran'),
           trailing: TextButton(
             key: const Key('summary_budgets'),
-            style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.only(left: 12),
+            ),
             onPressed: widget.onOpenBudgets,
             child: Text(tr('Manage', 'Kelola')),
           ),
@@ -127,7 +129,9 @@ class _SummaryViewState extends State<SummaryView> {
           title: tr('Newest', 'Terbaru'),
           trailing: TextButton(
             key: const Key('summary_all'),
-            style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 12)),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.only(left: 12),
+            ),
             onPressed: widget.onOpenTransactions,
             child: Text(tr('See all', 'Lihat semua')),
           ),
@@ -187,7 +191,7 @@ class _SpentCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              formatMoney(data.totalExpense, data.currency),
+              shownMoney(data.totalExpense, data.currency),
               key: const Key('summary_spent'),
               style: textTheme.displaySmall?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -203,12 +207,12 @@ class _SpentCard extends StatelessWidget {
                 Text(
                   left < 0
                       ? tr(
-                          '${formatMoney(-left, data.currency)} over budget',
-                          'Lewat anggaran ${formatMoney(-left, data.currency)}',
+                          '${shownMoney(-left, data.currency)} over budget',
+                          'Lewat anggaran ${shownMoney(-left, data.currency)}',
                         )
                       : tr(
-                          '${formatMoney(left, data.currency)} of the budget left',
-                          'Sisa anggaran ${formatMoney(left, data.currency)}',
+                          '${shownMoney(left, data.currency)} of the budget left',
+                          'Sisa anggaran ${shownMoney(left, data.currency)}',
                         ),
                   style: left < 0
                       ? muted?.copyWith(color: tokens.semanticDanger)
@@ -216,8 +220,8 @@ class _SpentCard extends StatelessWidget {
                 ),
               Text(
                 tr(
-                  'Income ${formatMoney(data.totalIncome, data.currency)}',
-                  'Pemasukan ${formatMoney(data.totalIncome, data.currency)}',
+                  'Income ${shownMoney(data.totalIncome, data.currency)}',
+                  'Pemasukan ${shownMoney(data.totalIncome, data.currency)}',
                 ),
                 style: muted,
               ),
@@ -277,8 +281,8 @@ class _BudgetRow extends StatelessWidget {
     final currency = budget.currency.isEmpty
         ? finance.defaultCurrency
         : budget.currency;
-    final spent = formatMoney(budget.spent, currency);
-    final limit = formatMoney(budget.monthlyLimit, currency);
+    final spent = shownMoney(budget.spent, currency);
+    final limit = shownMoney(budget.monthlyLimit, currency);
     return MeterRow(
       key: Key('summary_budget_${budget.rowKey}'),
       onTap: onTap,
