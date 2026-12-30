@@ -8,6 +8,7 @@ import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
+import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
 import '../calendar/calendar_week_screen.dart';
@@ -17,6 +18,10 @@ import '../classes/classes_controller.dart';
 import '../classes/classes_screen.dart';
 import '../finance/finance_controller.dart';
 import '../finance/finance_shell.dart';
+import '../focus/focus_controller.dart';
+import '../focus/focus_screen.dart';
+import '../grades/grades_controller.dart';
+import '../grades/grades_screen.dart';
 import '../habits/habits_controller.dart';
 import '../habits/habits_screen.dart';
 import '../home/home_controller.dart';
@@ -30,6 +35,7 @@ import '../quick_voice/quick_voice_controller.dart';
 import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_detail_screen.dart';
 import '../tasks/task_form_screen.dart';
+import '../tasks/task_labels.dart';
 import '../tasks/tasks_controller.dart';
 import '../tasks/tasks_format.dart';
 import '../tasks/tasks_screen.dart';
@@ -77,6 +83,8 @@ class _JarvisShellState extends State<JarvisShell> {
   late ProfileController _profile;
   late HomeWidgetsSync _homeWidgets;
   late WeeklySummaryController _week;
+  late FocusController _focus;
+  late GradesController _grades;
 
   /// Null until the Money page is opened for the first time.
   FinanceController? _finance;
@@ -97,14 +105,25 @@ class _JarvisShellState extends State<JarvisShell> {
     _initTabControllers();
     openedClassAlerts.addListener(_showToday);
     weeklySummaryIsWanted.addListener(_openWantedWeek);
+    focusIsWanted.addListener(_openWantedFocus);
     // The notification may have started the app.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openWantedWeek());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openWantedWeek();
+      _openWantedFocus();
+    });
   }
 
   void _openWantedWeek() {
     if (mounted && weeklySummaryIsWanted.value) {
       weeklySummaryIsWanted.value = false;
       _openLastWeek();
+    }
+  }
+
+  void _openWantedFocus() {
+    if (mounted && focusIsWanted.value) {
+      focusIsWanted.value = false;
+      _openFocus();
     }
   }
 
@@ -128,12 +147,21 @@ class _JarvisShellState extends State<JarvisShell> {
     late final HabitsController habits;
     late final ClassesController classes;
     late final WorkoutsController workouts;
+    final focus = FocusController(
+      apiClient: auth.apiClient,
+      notificationScheduler: scheduler,
+    );
+    final grades = GradesController(apiClient: auth.apiClient);
     home = HomeController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () {
         tasks.load();
         habits.load();
         workouts.load();
+        focus.load();
+        if (grades.grades != null) {
+          grades.load();
+        }
       },
     );
     tasks = TasksController(
@@ -173,6 +201,10 @@ class _JarvisShellState extends State<JarvisShell> {
         home.load();
         tasks.load();
         habits.load();
+        focus.load();
+        if (grades.grades != null) {
+          grades.load();
+        }
       },
     );
     _home = home;
@@ -183,6 +215,8 @@ class _JarvisShellState extends State<JarvisShell> {
     _workouts = workouts;
     _profile = profile;
     _week = week;
+    _focus = focus;
+    _grades = grades;
     profile.addListener(_rememberLanguage);
     _homeWidgets = HomeWidgetsSync(
       auth: auth,
@@ -198,6 +232,8 @@ class _JarvisShellState extends State<JarvisShell> {
     habits.load();
     classes.load();
     workouts.load();
+    // Sets the alarm of a session that runs.
+    focus.load();
     profile.load();
     widget.onQuickVoiceHost?.call(
       QuickVoiceHost(
@@ -255,6 +291,8 @@ class _JarvisShellState extends State<JarvisShell> {
       _workouts,
       _profile,
       _week,
+      _focus,
+      _grades,
       ?_finance,
     ];
     _finance = null;
@@ -300,6 +338,7 @@ class _JarvisShellState extends State<JarvisShell> {
   void dispose() {
     openedClassAlerts.removeListener(_showToday);
     weeklySummaryIsWanted.removeListener(_openWantedWeek);
+    focusIsWanted.removeListener(_openWantedFocus);
     _disposeTabControllers();
     super.dispose();
   }
@@ -473,6 +512,112 @@ class _JarvisShellState extends State<JarvisShell> {
     ),
   );
 
+  void _openFeatures() => _openPage(
+    _PageKind.features,
+    (_) => AllFeaturesScreen(features: _features),
+  );
+
+  /// What the page with all features lists. A feature takes one entry.
+  List<AppFeature> get _features => [
+    AppFeature(
+      id: 'focus',
+      group: FeatureGroup.study,
+      icon: LucideIcons.timer,
+      hue: JarvisHue.blue,
+      name: tr('Focus', 'Fokus'),
+      open: _openFocus,
+    ),
+    AppFeature(
+      id: 'grades',
+      group: FeatureGroup.study,
+      icon: LucideIcons.graduationCap,
+      hue: JarvisHue.orange,
+      name: tr('Grades', 'Nilai'),
+      open: _openGrades,
+    ),
+    AppFeature(
+      id: 'calendar',
+      group: FeatureGroup.study,
+      icon: LucideIcons.calendarDays,
+      hue: JarvisHue.cyan,
+      name: tr('Schedule', 'Jadwal'),
+      open: _openCalendar,
+    ),
+    AppFeature(
+      id: 'tasks',
+      group: FeatureGroup.study,
+      icon: LucideIcons.listChecks,
+      hue: JarvisHue.orange,
+      name: tr('Tasks', 'Tugas'),
+      open: () => _showTab(_Tab.tasks),
+    ),
+    AppFeature(
+      id: 'finance',
+      group: FeatureGroup.money,
+      icon: LucideIcons.wallet,
+      hue: JarvisHue.green,
+      name: tr('Money', 'Keuangan'),
+      open: () => _showTab(_Tab.finance),
+    ),
+    AppFeature(
+      id: 'habits',
+      group: FeatureGroup.self,
+      icon: LucideIcons.repeat,
+      hue: JarvisHue.green,
+      name: tr('Habits', 'Kebiasaan'),
+      open: () {
+        _habits.setTab(HabitsTab.habits);
+        _showTab(_Tab.habits);
+      },
+    ),
+    AppFeature(
+      id: 'workouts',
+      group: FeatureGroup.self,
+      icon: LucideIcons.dumbbell,
+      hue: JarvisHue.violet,
+      name: tr('Workouts', 'Olahraga'),
+      open: () {
+        _habits.setTab(HabitsTab.workouts);
+        _showTab(_Tab.habits);
+      },
+    ),
+    AppFeature(
+      id: 'week',
+      group: FeatureGroup.results,
+      icon: LucideIcons.calendarCheck,
+      hue: JarvisHue.blue,
+      name: tr('Your week', 'Minggu Anda'),
+      open: _openPresentWeek,
+    ),
+  ];
+
+  void _showTab(_Tab tab) {
+    _closePages();
+    _select(tab);
+  }
+
+  void _openFocus() => _openPage(
+    _PageKind.focus,
+    (_) => FocusScreen(
+      controller: _focus,
+      tasks: () => [
+        for (final task in _tasks.tasks)
+          if (task.parentTaskId == null && isOpen(task)) task,
+      ],
+      courses: () => _classes.courseChoices,
+    ),
+  );
+
+  void _openGrades() => _openPage(
+    _PageKind.grades,
+    (_) => GradesScreen(
+      controller: _grades,
+      courses: () => _classes.courseChoices,
+      semesters: () => _classes.semesters,
+      presentSemester: () => _classes.presentSemester,
+    ),
+  );
+
   void _openPresentWeek() {
     _week.showPresentWeek().ignore();
     _openWeek();
@@ -566,6 +711,7 @@ class _JarvisShellState extends State<JarvisShell> {
                     onRefresh: _refreshToday,
                     onAsk: _ask,
                     onSpeak: widget.onSpeak ?? _openChat,
+                    onOpenFeatures: _openFeatures,
                     onOpenSettings: _openSettings,
                     onOpenAiSettings: _openAiSettings,
                     onOpenCalendar: _openCalendar,
@@ -677,4 +823,13 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 }
 
-enum _PageKind { calendar, settings, aiModel, overview, week }
+enum _PageKind {
+  calendar,
+  settings,
+  aiModel,
+  overview,
+  week,
+  features,
+  focus,
+  grades,
+}

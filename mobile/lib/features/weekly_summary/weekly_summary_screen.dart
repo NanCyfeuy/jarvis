@@ -8,6 +8,7 @@ import '../../core/models/weekly_summary.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/bar_columns.dart';
 import '../../shared/widgets/list_page.dart';
 import '../calendar/calendar_labels.dart';
 import '../profile/settings_page.dart';
@@ -346,13 +347,10 @@ class _Story extends StatelessWidget {
 class _ExpensesOfWeek extends StatelessWidget {
   const _ExpensesOfWeek(this.expenses);
 
-  static const double _chartHeight = 112;
-
   final WeekExpenses expenses;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final WeekExpenses(:days, :currency) = expenses;
     final highest = days.reduce(math.max);
@@ -377,84 +375,16 @@ class _ExpensesOfWeek extends StatelessWidget {
             style: textTheme.bodySmall,
           ),
           const SizedBox(height: 20),
-          // The highest bar tells the scale of the others.
-          ExcludeSemantics(
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.5,
-              child: Align(
-                alignment: Alignment(top / 3 - 1, 0),
-                child: Text(
-                  formatMoney(highest, currency),
-                  style: textTheme.labelMedium?.copyWith(
-                    color: tokens.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+          BarColumns(
+            bars: [
+              for (final (index, amount) in days.indexed)
+                (
+                  label: weekdayShort(index + 1),
+                  name: weekdayName(index + 1),
+                  value: amount,
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (final (index, amount) in days.indexed) ...[
-                if (index > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: Tooltip(
-                    message:
-                        '${weekdayName(index + 1)}: '
-                        '${formatMoney(amount, currency)}',
-                    triggerMode: TooltipTriggerMode.tap,
-                    child: Column(
-                      children: [
-                        // The whole column can be touched, not only its bar.
-                        Container(
-                          height: _chartHeight,
-                          color: Colors.transparent,
-                          alignment: Alignment.bottomCenter,
-                          child: Container(
-                            height: math.max(
-                              3,
-                              highest == 0
-                                  ? 0
-                                  : _chartHeight * amount / highest,
-                            ),
-                            decoration: BoxDecoration(
-                              color: amount == 0
-                                  ? tokens.bgSurfaceRaised
-                                  : amount == highest
-                                  ? tokens.brandAccent
-                                  : Color.lerp(
-                                      tokens.bgCanvas,
-                                      tokens.brandAccent,
-                                      0.4,
-                                    ),
-                              borderRadius: BorderRadius.circular(
-                                amount == 0 ? 1.5 : 6,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ExcludeSemantics(
-                          // Seven of them share the width.
-                          child: MediaQuery.withClampedTextScaling(
-                            maxScaleFactor: 1.15,
-                            child: Text(
-                              weekdayShort(index + 1),
-                              softWrap: false,
-                              style: textTheme.labelSmall?.copyWith(
-                                color: index == top ? tokens.textPrimary : null,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
             ],
+            format: (amount) => formatMoney(amount, currency),
           ),
         ],
       ),

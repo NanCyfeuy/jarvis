@@ -86,11 +86,17 @@ final ValueNotifier<int> openedClassAlerts = ValueNotifier<int>(0);
 /// when that started the app. Who opens the page sets it back.
 final ValueNotifier<bool> weeklySummaryIsWanted = ValueNotifier<bool>(false);
 
+/// Whether the user touched the notification for the end of a focus session.
+/// Works like [weeklySummaryIsWanted].
+final ValueNotifier<bool> focusIsWanted = ValueNotifier<bool>(false);
+
 void onNotificationOpened(NotificationResponse response) {
   if (response.payload?.startsWith(kClassAlertPayloadPrefix) ?? false) {
     openedClassAlerts.value++;
   } else if (response.payload?.startsWith(kWeeklyAlertPayloadPrefix) ?? false) {
     weeklySummaryIsWanted.value = true;
+  } else if (response.payload?.startsWith(kFocusAlertPayloadPrefix) ?? false) {
+    focusIsWanted.value = true;
   }
 }
 
@@ -131,6 +137,10 @@ abstract class ReminderNotificationScheduler {
   /// ring.
   Future<void> setWeeklyAlerts(List<RepeatingAlert> alerts);
 
+  /// Replaces the alarm for the end of a focus session, and asks for permission
+  /// to ring.
+  Future<void> setFocusAlerts(List<RepeatingAlert> alerts);
+
   Future<ReminderNotificationPermissionStatus> refreshPermissionStatus();
 
   Future<bool> requestPermissionOrOpenSettings();
@@ -166,6 +176,7 @@ class LocalReminderNotificationService
   static const String _classChannelId = 'jarvis_classes';
   static const String _workoutChannelId = 'jarvis_workouts';
   static const String _weeklyChannelId = 'jarvis_weekly_summary';
+  static const String _focusChannelId = 'jarvis_focus';
 
   /// Behind the small icon and on the buttons.
   static const _brand = Color(0xFF2456E6);
@@ -525,6 +536,7 @@ class LocalReminderNotificationService
       _belongsTo(request, kClassAlertPayloadPrefix) ||
       _belongsTo(request, kWorkoutAlertPayloadPrefix) ||
       _belongsTo(request, kWeeklyAlertPayloadPrefix) ||
+      _belongsTo(request, kFocusAlertPayloadPrefix) ||
       (ReminderPayload.parse(request.payload)?.isSnoozed ?? false);
 
   @override
@@ -627,6 +639,27 @@ class LocalReminderNotificationService
       ),
       icon: 'ic_notify_summary',
       color: _brand,
+    ),
+    askPermission: true,
+  );
+
+  @override
+  Future<void> setFocusAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
+    alerts,
+    prefix: kFocusAlertPayloadPrefix,
+    body: tr('The time is up', 'Waktunya habis'),
+    channel: AndroidNotificationDetails(
+      _focusChannelId,
+      tr('Focus', 'Fokus'),
+      channelDescription: tr(
+        'Rings at the end of a focus session and of a break',
+        'Berbunyi saat sesi fokus dan istirahat selesai',
+      ),
+      icon: 'ic_notify_focus',
+      color: _brand,
+      category: AndroidNotificationCategory.alarm,
+      importance: Importance.high,
+      priority: Priority.high,
     ),
     askPermission: true,
   );
@@ -928,6 +961,7 @@ class InMemoryReminderNotificationScheduler
   List<RepeatingAlert> classAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> workoutAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> weeklyAlerts = const <RepeatingAlert>[];
+  List<RepeatingAlert> focusAlerts = const <RepeatingAlert>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -974,6 +1008,10 @@ class InMemoryReminderNotificationScheduler
   @override
   Future<void> setWeeklyAlerts(List<RepeatingAlert> alerts) async =>
       weeklyAlerts = alerts;
+
+  @override
+  Future<void> setFocusAlerts(List<RepeatingAlert> alerts) async =>
+      focusAlerts = alerts;
 
   @override
   Future<ReminderNotificationPermissionStatus>

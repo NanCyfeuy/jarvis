@@ -266,3 +266,116 @@ class FakeServer {
     httpClient: MockClient(handle),
   );
 }
+
+/// What `/focus` answers at [now]. [session] is `focus` or `break`, which ends
+/// after [left] and stopped going on at [now] when it [isPaused].
+Map<String, dynamic> focusJson({
+  required DateTime now,
+  String? session,
+  Duration left = const Duration(minutes: 25),
+  bool isPaused = false,
+  int round = 1,
+  int minutes = 25,
+  String? taskId,
+  String? title,
+  String? course,
+  (String, int, int) next = const ('focus', 1, 25),
+}) => {
+  'now': now.toUtc().toIso8601String(),
+  'lengths': {
+    'focus_minutes': 25,
+    'break_minutes': 5,
+    'long_break_minutes': 15,
+  },
+  'rounds': 4,
+  'session': session == null
+      ? null
+      : {
+          'id': 'f1',
+          'kind': session,
+          'state': 'running',
+          'task_id': taskId,
+          'title': title,
+          'course': course,
+          'round': round,
+          'planned_minutes': session == 'break' ? 5 : 25,
+          'minutes': minutes,
+          'started_at': now.toUtc().toIso8601String(),
+          'ends_at': now.add(left).toUtc().toIso8601String(),
+          'paused_at': isPaused ? now.toUtc().toIso8601String() : null,
+        },
+  'next': {'kind': next.$1, 'round': next.$2, 'minutes': next.$3},
+};
+
+Map<String, dynamic> gradeJson(
+  String id,
+  String course, {
+  int credits = 3,
+  String? letter,
+  String? target,
+  String? semester,
+  List<(String, double, double?)> components = const [],
+  List<(String, String, double)> needed = const [],
+  double? known,
+  double? finalScore,
+  String? finalLetter,
+}) => {
+  'id': id,
+  'semester_id': semester,
+  'course': course,
+  'credits': credits,
+  'letter': letter,
+  'points': null,
+  'target_letter': target,
+  'components': [
+    for (final (name, weight, score) in components)
+      {'name': name, 'weight': weight, 'score': score},
+  ],
+  'known_average': known,
+  'needed': [
+    for (final (letter, state, score) in needed)
+      {'letter': letter, 'state': state, 'score': score},
+  ],
+  'final_score': finalScore,
+  'final_letter': finalLetter,
+};
+
+/// [earlier] are the semesters without courses: number, average and credits.
+Map<String, dynamic> gradesJson({
+  double? average,
+  int credits = 0,
+  Map<String, dynamic>? target,
+  List<Map<String, dynamic>> grades = const [],
+  double? termAverage,
+  List<(int, double, int)> earlier = const [],
+}) => {
+  'average': average,
+  'credits': credits,
+  'open_credits': 0,
+  'limits': {'A': 85, 'B+': 80, 'B': 70, 'C+': 65, 'C': 55, 'D': 40},
+  'target': target,
+  'terms': [
+    if (grades.isNotEmpty)
+      {
+        'semester_id': 's5',
+        'earlier_id': null,
+        'name': 'Semester 5',
+        'number': null,
+        'start_day': '2026-08-01',
+        'average': termAverage,
+        'credits': 0,
+        'grades': grades,
+      },
+    for (final (number, average, credits) in earlier)
+      {
+        'semester_id': null,
+        'earlier_id': 'e$number',
+        'name': null,
+        'number': number,
+        'start_day': null,
+        'average': average,
+        'credits': credits,
+        'grades': <Object>[],
+      },
+  ],
+};
