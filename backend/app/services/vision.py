@@ -12,6 +12,7 @@ from app.models.conversation import Conversation
 from app.schemas.autonomy import ActionProposalOut
 from app.schemas.finance import TransactionCreate
 from app.schemas.memory import MemoryCreate
+from app.schemas.preference import UserPreferenceOut
 from app.schemas.reminder import ReminderCreate
 from app.schemas.task import TaskCreate
 from app.schemas.vision import (
@@ -25,6 +26,7 @@ from app.services.finance import infer_finance_category
 from app.services.image import validate_and_decode_image
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
+from app.services.persona import introduce, style_sentence
 from app.services.preference import get_user_preferences
 
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```\s*$", re.DOTALL | re.IGNORECASE)
@@ -146,11 +148,12 @@ def _build_vision_messages(
     req: VisionAnalyzeRequest,
     canonical_b64: str,
     *,
-    timezone: str,
-    language: str,
+    preferences: UserPreferenceOut,
 ) -> list[dict[str, Any]]:
+    style = style_sentence(preferences)
     system_prompt = (
-        "You are JARVIS visual analysis assistant. Analyze the provided image and return "
+        f"{introduce(preferences, 'a visual analysis assistant')}\n"
+        "Analyze the provided image and return "
         "STRICT JSON only (no extra prose outside JSON) with keys:\n"
         '- "detected_kind": one of "receipt", "note", "document", "general"\n'
         '- "summary": concise human-readable summary\n'
@@ -167,7 +170,10 @@ def _build_vision_messages(
         '3. "create_reminder": {"title": string, "remind_at": ISO-8601 datetime}\n'
         '4. "save_memory": {"category": "profile"|"persistent"|"contextual", '
         '"content": string, "tags": optional list of strings}\n'
-        f"User timezone: {timezone}. Preferred language: {language}. Requested mode: {req.mode}."
+        f"User timezone: {preferences.timezone}. Preferred language: {preferences.language}. "
+        f"Requested mode: {req.mode}."
+        # The other values are read from the image and must stay as they are.
+        + (f' For "summary" only: {style}' if style else "")
     )
 
     user_text = f"Analyze this image in '{req.mode}' mode and extract structured JSON."
@@ -228,8 +234,7 @@ async def analyze_visual_input(
     messages = _build_vision_messages(
         req,
         canonical_b64,
-        timezone=pref.timezone,
-        language=pref.language,
+        preferences=pref,
     )
 
     try:

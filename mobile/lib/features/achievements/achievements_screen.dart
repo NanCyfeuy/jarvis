@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/achievements.dart';
 import '../../core/theme.dart';
@@ -10,7 +11,6 @@ import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/list_page.dart';
 import '../habits/progress_ring.dart';
-import '../profile/settings_page.dart';
 import '../tasks/tasks_format.dart';
 import 'achievement_labels.dart';
 import 'achievements_controller.dart';
@@ -61,20 +61,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               child: Center(child: CircularProgressIndicator()),
             ),
           if (achievements != null) ..._buildParts(context, achievements),
-          AppCard(
-            children: [
-              SwitchRow(
-                switchKey: const Key('achievements_shown'),
-                title: tr('Show in All features', 'Tampilkan di Semua fitur'),
-                subtitle: tr(
-                  'It is always found in the settings',
-                  'Selalu bisa dibuka dari Pengaturan',
-                ),
-                value: !_controller.isHidden,
-                onChanged: (isShown) => _controller.setHidden(!isShown),
-              ),
-            ],
-          ),
         ],
       );
     },
@@ -108,9 +94,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             EmptyText(
               achievements.points == 0
                   ? tr(
-                      'Points come from what you do in JARVIS. The list below '
+                      'Points come from what you do in $assistantName. The list below '
                           'says for what.',
-                      'Poin datang dari yang Anda kerjakan di JARVIS. '
+                      'Poin datang dari yang Anda kerjakan di $assistantName. '
                           'Daftarnya ada di bawah.',
                     )
                   : tr(

@@ -59,9 +59,18 @@ abstract class TokenStorage {
 
   Future<void> writeThemeMode(String mode);
 
+  /// The main colour, as versions before [readLook] stored it.
   Future<String?> readAccent();
 
-  Future<void> writeAccent(String accent);
+  /// What the user chose for the look of the app, as JSON.
+  Future<String?> readLook();
+
+  Future<void> writeLook(String look);
+
+  /// The name of the assistant, or null while it has the default one.
+  Future<String?> readAssistantName();
+
+  Future<void> writeAssistantName(String? name);
 
   Future<String?> readDisplaySize();
 
@@ -70,11 +79,6 @@ abstract class TokenStorage {
   Future<bool> readHideAmounts();
 
   Future<void> writeHideAmounts(bool hide);
-
-  /// Whether the achievements are left out of the page with all features.
-  Future<bool> readHideAchievements();
-
-  Future<void> writeHideAchievements(bool hide);
 
   /// Whether a notification tells about the summary of the week.
   Future<bool> readWeeklyNotice();
@@ -130,9 +134,10 @@ class SecureTokenStorage implements TokenStorage {
   static const String _refreshTokenKey = 'jarvis_refresh_token';
   static const String _themeModeKey = 'jarvis_theme_mode';
   static const String _accentKey = 'jarvis_accent';
+  static const String _lookKey = 'jarvis_look';
+  static const String _assistantNameKey = 'jarvis_assistant_name';
   static const String _displaySizeKey = 'jarvis_display_size';
   static const String _hideAmountsKey = 'jarvis_hide_amounts';
-  static const String _hideAchievementsKey = 'jarvis_hide_achievements';
   static const String _weeklyNoticeKey = 'jarvis_weekly_notice';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
@@ -238,9 +243,10 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _refreshTokenKey);
     await _storage.delete(key: _themeModeKey);
     await _storage.delete(key: _accentKey);
+    await _storage.delete(key: _lookKey);
+    await _storage.delete(key: _assistantNameKey);
     await _storage.delete(key: _displaySizeKey);
     await _storage.delete(key: _hideAmountsKey);
-    await _storage.delete(key: _hideAchievementsKey);
     await _storage.delete(key: _weeklyNoticeKey);
     await _storage.delete(key: _lastBriefingNotifiedDateKey);
     await _storage.delete(key: _workoutDraftsKey);
@@ -257,8 +263,18 @@ class SecureTokenStorage implements TokenStorage {
   Future<String?> readAccent() => _storage.read(key: _accentKey);
 
   @override
-  Future<void> writeAccent(String accent) =>
-      _storage.write(key: _accentKey, value: accent);
+  Future<String?> readLook() => _storage.read(key: _lookKey);
+
+  @override
+  Future<void> writeLook(String look) =>
+      _storage.write(key: _lookKey, value: look);
+
+  @override
+  Future<String?> readAssistantName() => _storage.read(key: _assistantNameKey);
+
+  @override
+  Future<void> writeAssistantName(String? name) =>
+      _storage.write(key: _assistantNameKey, value: name);
 
   @override
   Future<String?> readDisplaySize() => _storage.read(key: _displaySizeKey);
@@ -274,14 +290,6 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeHideAmounts(bool hide) =>
       _storage.write(key: _hideAmountsKey, value: '$hide');
-
-  @override
-  Future<bool> readHideAchievements() async =>
-      await _storage.read(key: _hideAchievementsKey) == 'true';
-
-  @override
-  Future<void> writeHideAchievements(bool hide) =>
-      _storage.write(key: _hideAchievementsKey, value: '$hide');
 
   @override
   Future<bool> readWeeklyNotice() async =>
@@ -359,12 +367,14 @@ class MemoryTokenStorage implements TokenStorage {
     String? initialAccessToken,
     String? initialRefreshToken,
     String? initialThemeMode,
+    String? initialAccent,
     String? initialLastBriefingNotifiedDate,
   })  : _serverMode = initialServerMode,
         _serverUrl = initialServerUrl,
         _accessToken = initialAccessToken,
         _refreshToken = initialRefreshToken,
         _themeMode = initialThemeMode,
+        _accent = initialAccent,
         _lastBriefingNotifiedDate = initialLastBriefingNotifiedDate;
 
   ServerMode? _serverMode;
@@ -377,9 +387,10 @@ class MemoryTokenStorage implements TokenStorage {
   String? _refreshToken;
   String? _themeMode;
   String? _accent;
+  String? _look;
+  String? _assistantName;
   String? _displaySize;
   bool _hideAmounts = false;
-  bool _hideAchievements = false;
   bool _weeklyNotice = false;
   String? _lastBriefingNotifiedDate;
 
@@ -457,9 +468,10 @@ class MemoryTokenStorage implements TokenStorage {
     _refreshToken = null;
     _themeMode = null;
     _accent = null;
+    _look = null;
+    _assistantName = null;
     _displaySize = null;
     _hideAmounts = false;
-    _hideAchievements = false;
     _weeklyNotice = false;
     _lastBriefingNotifiedDate = null;
     _workoutDrafts = null;
@@ -477,8 +489,19 @@ class MemoryTokenStorage implements TokenStorage {
   Future<String?> readAccent() async => _accent;
 
   @override
-  Future<void> writeAccent(String accent) async {
-    _accent = accent;
+  Future<String?> readLook() async => _look;
+
+  @override
+  Future<void> writeLook(String look) async {
+    _look = look;
+  }
+
+  @override
+  Future<String?> readAssistantName() async => _assistantName;
+
+  @override
+  Future<void> writeAssistantName(String? name) async {
+    _assistantName = name;
   }
 
   @override
@@ -495,14 +518,6 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeHideAmounts(bool hide) async {
     _hideAmounts = hide;
-  }
-
-  @override
-  Future<bool> readHideAchievements() async => _hideAchievements;
-
-  @override
-  Future<void> writeHideAchievements(bool hide) async {
-    _hideAchievements = hide;
   }
 
   @override

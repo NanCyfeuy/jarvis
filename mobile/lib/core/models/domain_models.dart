@@ -833,6 +833,10 @@ class UserPreferences {
     required this.autonomyRules,
     required this.quietHours,
     required this.proactivityLevel,
+    this.assistantName,
+    this.userAddress,
+    this.speakingStyle,
+    this.look,
     required this.updatedAt,
   });
 
@@ -851,6 +855,12 @@ class UserPreferences {
       autonomyRules: parsedRules,
       quietHours: rawQuiet is Map ? _asStringMap(rawQuiet) : null,
       proactivityLevel: (json['proactivity_level'] ?? 'balanced').toString(),
+      assistantName: json['assistant_name'] as String?,
+      userAddress: json['user_address'] as String?,
+      speakingStyle: json['speaking_style'] as String?,
+      look: (json['look'] as Map?)?.map(
+        (name, value) => MapEntry('$name', '$value'),
+      ),
       updatedAt: _parseDateTime(json['updated_at']),
     );
   }
@@ -860,6 +870,16 @@ class UserPreferences {
   final Map<String, int> autonomyRules;
   final Map<String, dynamic>? quietHours;
   final String proactivityLevel;
+
+  /// Null while the assistant has its default name.
+  final String? assistantName;
+
+  /// How the assistant calls the user.
+  final String? userAddress;
+  final String? speakingStyle;
+
+  /// Null from a server that does not know it.
+  final Map<String, String>? look;
   final DateTime updatedAt;
 
   UserPreferences copyWith({
@@ -876,6 +896,10 @@ class UserPreferences {
       autonomyRules: autonomyRules ?? this.autonomyRules,
       quietHours: quietHours ?? this.quietHours,
       proactivityLevel: proactivityLevel ?? this.proactivityLevel,
+      assistantName: assistantName,
+      userAddress: userAddress,
+      speakingStyle: speakingStyle,
+      look: look,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/device/home_widgets.dart';
 import '../../core/l10n.dart';
 import '../auth/auth_controller.dart';
@@ -41,6 +42,7 @@ class HomeWidgetsSync {
     _classes,
     _workouts,
     appLanguage,
+    chosenAssistantName,
   ]);
   late final AppLifecycleListener _lifecycle;
   String? _shown;

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/notifications/alarm_plan.dart';
 import '../../core/notifications/reminder_notification_service.dart';
@@ -211,9 +212,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             EmptyText(
               tr(
                 'Set a reminder in a task, a note, a habit, a class or a '
-                    'workout, or ask JARVIS.',
+                    'workout, or ask $assistantName.',
                 'Pasang pengingat di tugas, catatan, kebiasaan, jadwal '
-                    'kuliah, atau olahraga, atau minta ke JARVIS.',
+                    'kuliah, atau olahraga, atau minta ke $assistantName.',
               ),
             ),
           ],
@@ -303,9 +304,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           title: tr('$missing not set', '$missing belum terpasang'),
           subtitle: plan.isFull
               ? tr(
-                  'JARVIS sets at most $kMaxReminderAlarms at once. The rest '
+                  '$assistantName sets at most $kMaxReminderAlarms at once. The rest '
                       'follows as others have rung.',
-                  'JARVIS memasang paling banyak $kMaxReminderAlarms sekaligus. '
+                  '$assistantName memasang paling banyak $kMaxReminderAlarms sekaligus. '
                       'Sisanya menyusul setelah yang lain berbunyi.',
                 )
               : null,
@@ -388,8 +389,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     details: [
       TimetableDetail(
         tr(
-          'Once a day, when the phone lets JARVIS work',
-          'Sekali sehari, saat HP memberi JARVIS giliran bekerja',
+          'Once a day, when the phone lets $assistantName work',
+          'Sekali sehari, saat HP memberi $assistantName giliran bekerja',
         ),
       ),
       if (!plan.isAllowed)

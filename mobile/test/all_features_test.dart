@@ -25,8 +25,20 @@ import 'support/fake_server.dart';
 void main() {
   tearDown(() => appLanguage.value = AppLanguage.en);
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<(FakeServer, AuthController)> pump(
+    WidgetTester tester, {
+    Map<String, String> look = const {},
+  }) async {
     final server = FakeServer()
+      ..bodies['/preferences'] = {
+        'timezone': 'Asia/Makassar',
+        'look': look,
+        'updated_at': '2026-12-30T10:00:00Z',
+      }
+      ..bodies['/tasks'] = {
+        'items': [taskJson('t', 'Read chapter 4')],
+        'total': 1,
+      }
       ..bodies['/focus'] = focusJson(now: DateTime.now())
       ..bodies['/grades'] = gradesJson()
       ..bodies['/weekly-summary'] = emptyWeekJson();
@@ -44,7 +56,98 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    return (server, auth);
   }
+
+  Future<void> tap(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a hidden feature leaves the page and nothing else', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const results = ['week', 'alarms', 'achievements'];
+    final (server, auth) = await pump(tester, look: {'accent': 'pink'});
+    await tap(tester, 'home_open_features');
+    await tap(tester, 'features_choose');
+    await tap(tester, 'feature_tasks');
+    for (final id in results) {
+      await tap(tester, 'feature_$id');
+    }
+    await tap(tester, 'features_choose');
+    expect(find.byKey(const Key('feature_tasks')), findsNothing);
+    // A group without features has no heading.
+    expect(find.text('Results'), findsNothing);
+    expect(find.text('4 hidden'), findsOneWidget);
+    expect(server.changes.map((change) => change.call).toSet(), {
+      'PATCH /preferences',
+    });
+    expect(server.changes.last.body, {
+      'look': {
+        'accent': 'pink',
+        'hidden_features': 'tasks,week,alarms,achievements',
+      },
+    });
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(tester, 'nav_tasks');
+    expect(find.text('Read chapter 4'), findsWidgets);
+
+    await tap(tester, 'nav_today');
+    await tap(tester, 'home_open_features');
+    await tap(tester, 'features_hidden');
+    for (final id in results) {
+      await tap(tester, 'feature_$id');
+    }
+    await tap(tester, 'feature_tasks');
+    await tap(tester, 'features_choose');
+    expect(find.byKey(const Key('feature_tasks')), findsOneWidget);
+    expect(find.byKey(const Key('features_hidden')), findsNothing);
+    expect(auth.hiddenFeatures, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('everything can be hidden and shown again', (tester) async {
+    const ids = [
+      'focus', 'grades', 'notes', 'cards', 'calendar', 'tasks', //
+      'finance', 'habits', 'workouts', 'week', 'alarms', 'achievements',
+    ];
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final (server, auth) = await pump(
+      tester,
+      look: {'hidden_features': 'a_later_one,${ids.join(',')}'},
+    );
+    await tap(tester, 'home_open_features');
+    expect(find.textContaining('Every feature is hidden'), findsOneWidget);
+    await tap(tester, 'features_hidden');
+    await tap(tester, 'feature_notes');
+    expect(auth.hiddenFeatures, {'a_later_one', ...ids}..remove('notes'));
+
+    // The next account does not get them.
+    server.changes.clear();
+    await auth.logout();
+    expect(auth.hiddenFeatures, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('hidden achievements still open from the settings', (
+    tester,
+  ) async {
+    await pump(tester, look: {'hidden_features': 'achievements'});
+    await tap(tester, 'home_open_settings');
+    await tap(tester, 'settings_achievements');
+    expect(find.byType(AchievementsScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('every tile leads to its page', (tester) async {
     tester.view.physicalSize = const Size(400, 1400);
@@ -101,6 +204,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AllFeaturesScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await tap(tester, 'features_choose');
+      await tap(tester, 'feature_focus');
+      await tap(tester, 'features_choose');
+      expect(tester.takeException(), isNull);
+      await tester.drag(find.byType(ListView).last, const Offset(0, 2000));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('features_search')));
       await tester.pumpAndSettle();
       expect(find.byType(SearchScreen), findsOneWidget);

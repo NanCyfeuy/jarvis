@@ -53,10 +53,7 @@ void main() {
       ('violet', JarvisAccent.violet),
       ('unknown', JarvisAccent.blue),
     ]) {
-      final storage = MemoryTokenStorage();
-      if (stored != null) {
-        await storage.writeAccent(stored);
-      }
+      final storage = MemoryTokenStorage(initialAccent: stored);
       final controller = AuthController(
         apiClient: JarvisApiClient(
           storage: storage,

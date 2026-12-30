@@ -24,6 +24,9 @@ class BackupFolder(private val activity: Activity, messenger: BinaryMessenger) {
     private val resolver: ContentResolver get() = activity.contentResolver
     private var pendingPick: MethodChannel.Result? = null
 
+    /** Whether the user is choosing a folder. */
+    val isWaiting get() = pendingPick != null
+
     init {
         MethodChannel(messenger, "jarvis/backup_folder").setMethodCallHandler { call, result ->
             fun folder() = Uri.parse(call.argument<String>("folder")!!)

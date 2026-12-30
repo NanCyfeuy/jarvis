@@ -12,16 +12,12 @@ class AchievementsController extends ChangeNotifier {
 
   Achievements? _achievements;
   String? _errorMessage;
-  bool _isHidden = false;
   int _latestLoad = 0;
   bool _disposed = false;
 
   /// Null until the first answer of the server.
   Achievements? get achievements => _achievements;
   String? get errorMessage => _errorMessage;
-
-  /// Whether the user does not want to see the feature between the others.
-  bool get isHidden => _isHidden;
 
   void _notify() {
     if (!_disposed) {
@@ -33,17 +29,6 @@ class AchievementsController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     super.dispose();
-  }
-
-  Future<void> loadChoice() async {
-    _isHidden = await _apiClient.storage.readHideAchievements();
-    _notify();
-  }
-
-  Future<void> setHidden(bool hide) async {
-    _isHidden = hide;
-    _notify();
-    await _apiClient.storage.writeHideAchievements(hide);
   }
 
   Future<void> load() async {

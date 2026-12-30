@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
@@ -252,7 +253,10 @@ class AlarmSources {
       details: [
         tr('Routine', 'Rutinitas'),
         ?repeat,
-        tr('only while JARVIS is closed', 'hanya saat JARVIS ditutup'),
+        tr(
+          'only while $assistantName is closed',
+          'hanya saat $assistantName ditutup',
+        ),
       ],
       open: routine == null
           ? null

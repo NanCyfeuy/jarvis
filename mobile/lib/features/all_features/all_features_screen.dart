@@ -26,14 +26,34 @@ class AppFeature {
   final VoidCallback open;
 }
 
-/// Everything the app can do, in groups.
-class AllFeaturesScreen extends StatelessWidget {
-  const AllFeaturesScreen({super.key, required this.features, this.search});
+/// Everything the app can do, in groups. The user can leave out features here;
+/// their data and every other way to them stay.
+class AllFeaturesScreen extends StatefulWidget {
+  const AllFeaturesScreen({
+    super.key,
+    required this.features,
+    this.search,
+    this.hidden = const {},
+    required this.onHide,
+  });
 
   final List<AppFeature> features;
 
   /// Stands above the groups, for a field that searches everything.
   final Widget? search;
+
+  /// The ids of the features that are left out.
+  final Set<String> hidden;
+  final void Function(String id, {required bool isHidden}) onHide;
+
+  @override
+  State<AllFeaturesScreen> createState() => _AllFeaturesScreenState();
+}
+
+class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
+  bool _isChoosing = false;
+
+  void _choose() => setState(() => _isChoosing = !_isChoosing);
 
   static String _groupName(FeatureGroup group) => switch (group) {
     FeatureGroup.study => tr('Study', 'Belajar'),
@@ -43,31 +63,78 @@ class AllFeaturesScreen extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => SubPage(
-    title: tr('All features', 'Semua fitur'),
-    children: [
-      ?search,
-      for (final group in FeatureGroup.values)
-        if (features.any((feature) => feature.group == group))
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  _groupName(group),
-                  style: Theme.of(context).textTheme.titleSmall,
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final hidden = widget.hidden;
+    final count = widget.features
+        .where((feature) => hidden.contains(feature.id))
+        .length;
+    final features = [
+      for (final feature in widget.features)
+        if (_isChoosing || !hidden.contains(feature.id)) feature,
+    ];
+    return SubPage(
+      title: tr('All features', 'Semua fitur'),
+      actions: [
+        IconButton(
+          key: const Key('features_choose'),
+          tooltip: _isChoosing
+              ? tr('Done', 'Selesai')
+              : tr('Choose what is shown', 'Pilih yang ditampilkan'),
+          onPressed: _choose,
+          icon: Icon(_isChoosing ? LucideIcons.check : LucideIcons.slidersHorizontal),
+        ),
+      ],
+      children: [
+        if (_isChoosing)
+          Text(
+            tr(
+              'Touch a feature to hide it on this page or to show it again. '
+                  'Its data stays.',
+              'Sentuh fitur untuk menyembunyikannya dari halaman ini atau '
+                  'menampilkannya lagi. Datanya tetap ada.',
+            ),
+            style: textTheme.bodySmall,
+          )
+        else
+          ?widget.search,
+        for (final group in FeatureGroup.values)
+          if (features.any((feature) => feature.group == group))
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(_groupName(group), style: textTheme.titleSmall),
                 ),
-              ),
-              _Tiles([
-                for (final feature in features)
-                  if (feature.group == group) feature,
-              ]),
-            ],
+                _Tiles(
+                  [
+                    for (final feature in features)
+                      if (feature.group == group) feature,
+                  ],
+                  hidden: hidden,
+                  onHide: _isChoosing ? widget.onHide : null,
+                ),
+              ],
+            ),
+        if (count > 0 && !_isChoosing)
+          TextButton(
+            key: const Key('features_hidden'),
+            onPressed: _choose,
+            child: Text(
+              features.isEmpty
+                  ? tr(
+                      'Every feature is hidden. Choose what is shown.',
+                      'Semua fitur disembunyikan. Pilih yang ditampilkan.',
+                    )
+                  : tr('$count hidden', '$count disembunyikan'),
+              textAlign: TextAlign.center,
+            ),
           ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// Looks like the field of the search and leads to it.
@@ -121,12 +188,15 @@ class SearchBox extends StatelessWidget {
 }
 
 class _Tiles extends StatelessWidget {
-  const _Tiles(this.features);
+  const _Tiles(this.features, {required this.hidden, this.onHide});
 
   static const double _gap = 10;
-  static const double _height = 84;
 
   final List<AppFeature> features;
+  final Set<String> hidden;
+
+  /// Null while a touch opens the feature.
+  final void Function(String id, {required bool isHidden})? onHide;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -147,52 +217,98 @@ class _Tiles extends StatelessWidget {
           for (final feature in features)
             SizedBox(
               width: width,
-              child: Material(
-                color: context.jarvis.bgSurface,
-                borderRadius: BorderRadius.circular(JarvisRadii.card),
-                clipBehavior: Clip.antiAlias,
-                child: Semantics(
-                  button: true,
-                  child: InkWell(
-                    key: Key('feature_${feature.id}'),
-                    onTap: feature.open,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: _height),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 10,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          spacing: 8,
-                          children: [
-                            Icon(
-                              feature.icon,
-                              size: 24,
-                              color: feature.hue.foreground(context),
-                            ),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                feature.name,
-                                maxLines: 1,
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      color: context.jarvis.textPrimary,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              child: _Tile(
+                feature,
+                isHidden: hidden.contains(feature.id),
+                onHide: onHide,
               ),
             ),
         ],
       );
     },
   );
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.feature, {required this.isHidden, this.onHide});
+
+  static const double _height = 84;
+
+  final AppFeature feature;
+  final bool isHidden;
+  final void Function(String id, {required bool isHidden})? onHide;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final onHide = this.onHide;
+    final tile = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _height),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 8,
+          children: [
+            Icon(
+              feature.icon,
+              size: 24,
+              color: isHidden
+                  ? tokens.textSecondary
+                  : feature.hue.foreground(context),
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                feature.name,
+                maxLines: 1,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: isHidden ? tokens.textSecondary : tokens.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Material(
+      color: isHidden ? tokens.bgCanvas : tokens.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(JarvisRadii.card),
+        side: isHidden
+            ? BorderSide(color: tokens.borderSubtle)
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        button: onHide == null,
+        toggled: onHide == null ? null : !isHidden,
+        child: InkWell(
+          key: Key('feature_${feature.id}'),
+          onTap: onHide == null
+              ? feature.open
+              : () => onHide(feature.id, isHidden: !isHidden),
+          child: onHide == null
+              ? tile
+              : Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    tile,
+                    PositionedDirectional(
+                      top: 6,
+                      end: 6,
+                      child: Icon(
+                        isHidden ? LucideIcons.eyeOff : LucideIcons.eye,
+                        size: 16,
+                        color: isHidden
+                            ? tokens.textSecondary
+                            : tokens.brandAccent,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
 }

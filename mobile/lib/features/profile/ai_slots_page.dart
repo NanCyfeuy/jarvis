@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -95,10 +96,10 @@ class AiSlotsPage extends StatelessWidget {
           ),
         SettingsNote(
           tr(
-            'JARVIS uses your own API key, for example from Google AI Studio. '
+            '$assistantName uses your own API key, for example from Google AI Studio. '
                 'The fast model does small jobs; without one, the main model '
                 'does them.',
-            'JARVIS memakai API key milik Anda, misalnya dari Google AI '
+            '$assistantName memakai API key milik Anda, misalnya dari Google AI '
                 'Studio. Model cepat untuk pekerjaan kecil; tanpa itu, model '
                 'utama yang mengerjakannya.',
           ),

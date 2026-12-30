@@ -425,14 +425,14 @@ def test_the_migration_goes_up_and_down_with_data(tmp_path: Path) -> None:
         return rows
 
     now = "2026-12-01 00:00:00"
-    run("upgrade", "0015")
+    run("upgrade", "0016")
     query(
         "INSERT INTO users (id, username, email, password_hash, role, is_active, created_at,"
         f" updated_at) VALUES ('u', 'u', 'u@x.test', 'h', 'owner', 1, '{now}', '{now}')",
         "INSERT INTO notes (id, user_id, title, body, is_pinned, created_at, updated_at)"
         f" VALUES ('n', 'u', 'N', '', 0, '{now}', '{now}')",
     )
-    run("upgrade", "0030")
+    run("upgrade", "0017")
     query(
         f"INSERT INTO card_settings VALUES ('u', '19:30', '{now}', '{now}')",
         f"INSERT INTO card_decks VALUES ('d', 'u', 'Bio', NULL, '{now}', '{now}')",
@@ -440,7 +440,7 @@ def test_the_migration_goes_up_and_down_with_data(tmp_path: Path) -> None:
         f" is_relearning, created_at, updated_at) VALUES ('c', 'd', 'n', 'Q', 'A', '{now}', 0, 0,"
         f" '{now}', '{now}')",
     )
-    run("downgrade", "0015")
+    run("downgrade", "0016")
     assert query("SELECT id FROM notes") == [("n",)]
     assert query("SELECT name FROM sqlite_master WHERE name LIKE '%card%'") == []
     run("upgrade", "head")

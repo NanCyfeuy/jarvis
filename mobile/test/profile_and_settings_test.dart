@@ -495,7 +495,7 @@ void main() {
     await tester.tap(find.byKey(const Key('choice_green')));
     await tester.pumpAndSettle();
     expect(auth.accent, JarvisAccent.green);
-    expect(await storage.readAccent(), 'green');
+    expect(await storage.readLook(), contains('"accent":"green"'));
     expect(find.text('Green'), findsOneWidget);
     final settings = tester.element(find.byKey(const Key('settings_accent')));
     expect(

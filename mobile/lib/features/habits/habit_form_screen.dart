@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
@@ -256,11 +257,11 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
             AppRow(
               minHeight: 64,
               leading: const Icon(LucideIcons.lock, size: 22),
-              title: tr('Used in JARVIS chat', 'Dipakai di chat JARVIS'),
+              title: tr('Used in $assistantName chat', 'Dipakai di chat $assistantName'),
               subtitle: _sharesWithAi
                   ? tr(
-                      'On: JARVIS can see and mark it',
-                      'Nyala: JARVIS bisa melihat dan menandainya',
+                      'On: $assistantName can see and mark it',
+                      'Nyala: $assistantName bisa melihat dan menandainya',
                     )
                   : tr(
                       'Off: it is not sent to the AI',

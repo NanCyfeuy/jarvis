@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/card_item.dart';
 import '../../core/network/api_models.dart';
@@ -139,11 +140,11 @@ class _DecksScreenState extends State<DecksScreen> {
           children: [
             EmptyText(
               tr(
-                'A card has a question and its answer. JARVIS asks again '
+                'A card has a question and its answer. $assistantName asks again '
                     'just before you would forget. Make a deck with the '
                     'button below, or open a note and let the AI make cards '
                     'from it.',
-                'Kartu berisi pertanyaan dan jawabannya. JARVIS menanyakannya '
+                'Kartu berisi pertanyaan dan jawabannya. $assistantName menanyakannya '
                     'lagi tepat sebelum Anda lupa. Buat dek dengan tombol di '
                     'bawah, atau buka catatan dan minta AI membuatkannya.',
               ),

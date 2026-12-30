@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jarvis_mobile/core/assistant_name.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/models/achievements.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
@@ -172,16 +173,12 @@ void main() {
     expect(key('achievements_level'), findsOneWidget);
   });
 
-  testWidgets('can be hidden, which the phone remembers', (tester) async {
+  testWidgets('uses the name that the assistant was given', (tester) async {
+    chosenAssistantName.value = 'Bintang';
+    addTearDown(() => chosenAssistantName.value = kAppName);
+    server.bodies[_path] = _body(points: 0, week: const {});
     await show(tester);
-    expect(controller.isHidden, isFalse);
-    await tester.tap(key('achievements_shown'));
-    await tester.pumpAndSettle();
-    expect(controller.isHidden, isTrue);
-    final next = AchievementsController(apiClient: client);
-    addTearDown(next.dispose);
-    await next.loadChoice();
-    expect(next.isHidden, isTrue);
+    expect(find.textContaining('what you do in Bintang'), findsOneWidget);
   });
 
   test('a badge or a kind that is not known yet does no harm', () {

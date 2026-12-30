@@ -9,22 +9,27 @@ All notable changes to JARVIS are documented in this file.
 - **Flash cards:** decks, free or for a course, with questions and answers. *Forgot*, *Hard*, *Good* and *Easy* show when a card comes back, by the FSRS-6 schedule. Everything but the AI works without a connection. A reminder can be switched on; it says how many cards wait and never what is on them.
 - **Flash cards from a note:** the AI model makes them when it is asked to, and only what is left after the user has checked them is stored.
 - JARVIS can list decks, read the cards of one and add cards after approval (`list_card_decks`, `read_card_deck`, `add_cards`). A card is sent to an AI provider only when a question needs it.
-- **Flash cards API:** `/api/v1/cards`. Migration `0030` adds decks, cards and the time of their reminder.
-- **Achievements:** a level, the points of the week and 18 badges. Points come from tasks finished by their deadline, days with every habit done, workouts, full hours of focus, and savings goals and target amounts of wallets that are reached; never from spending, weight, mood or sleep. They are computed from the data, so undone work gives its points back. A badge stays once it is earned. There are no notifications, and the page can be hidden.
+- **Flash cards API:** `/api/v1/cards`. Migration `0017` adds decks, cards and the time of their reminder.
+- **Achievements:** a level, the points of the week and 18 badges. Points come from tasks finished by their deadline, days with every habit done, workouts, full hours of focus, and savings goals and target amounts of wallets that are reached; never from spending, weight, mood or sleep. They are computed from the data, so undone work gives its points back. A badge stays once it is earned. There are no notifications.
 - JARVIS can read the level and the badges (`get_achievements`). What they say about habits is left out unless every habit is shared with it.
-- **Achievements API:** `GET /api/v1/achievements`. Migration `0031` adds the badges that were earned.
+- **Achievements API:** `GET /api/v1/achievements`. Migration `0018` adds the badges that were earned.
+- **A name for the assistant:** asked on the first page and changed in Settings, with what it calls the user and a relaxed, formal or short way of speaking. The app, its notifications, the widgets and the answers use the name; each is at most 24 characters and reaches the AI model as data. The choices are part of the backup, and an older backup still opens. Migration `0016` stores them, together with the look of the app, in the preferences (`assistant_name`, `user_address`, `speaking_style`, `look`).
 - **Notes:** free or for a course, with a title, text, headings, lines to tick, photos, a pin and a reminder. What is written is stored on its own. *Summarize* asks the AI model, and only when it is touched. Photos are made smaller and are kept in the database, so the encrypted backup holds them; they are deleted with their note.
 - **Search:** one field on the page *All features* over tasks, notes, flash cards, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
 - **Notes for the assistant:** JARVIS can list and read notes, write one and add to one; deleting asks first (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`). A note is sent to an AI provider only for a summary or when a question needs it.
 - **Notes and search API:** `/api/v1/notes` and `/api/v1/search`. Migration `0015` adds notes, their photos and the note of a reminder.
 - **All features:** a button at the top of Today opens one page with everything the app can do, in groups.
+- **Hidden features:** the button at the top of *All features* chooses which of them that page shows. Nothing is deleted, and the other ways to a hidden feature stay.
 - **Focus:** sessions of 25 minutes with breaks of 5 minutes, and 15 minutes after the fourth; the lengths can be changed. A session can belong to a task and a course. Its end rings also while the app is closed, and one that is stopped early counts the minutes that were done. *Study time* adds them up by week, month and semester, and by course; a finished session can be deleted there.
 - **Grades:** the letters of each semester and the average weighted by credits. Earlier semesters need only their average and credits. A target says which average the next credits need, and says so when it cannot be reached. A course that is taken again counts once, with its best letter. The simulation of a course tells which score its open parts need for each letter. The letters, their points and their lowest scores can be changed to those of the university under *Grade scale*.
 - JARVIS can say how long was studied and what the grades are, start a focus session, and store a grade after approval (`get_study_time`, `list_grades`, `start_focus`, `set_grade`).
 - **Server:** migration `0014` adds focus sessions and grades.
+- **Shortcut with its own name:** a button on the home screen that opens the app under any name, from Settings (Android 8 and later, where the home screen takes shortcuts).
 - **Display size:** small, medium, large or very large, in Settings. It changes everything at once: text, icons, spaces and buttons.
 - **Calendar by month:** the schedule opens as a month, with a dot for each class, event and task deadline, and the schedule of the touched day below. The list of seven days stays as a second view.
+- **Face:** the sign on the first screens is one of four, in Settings: the winking J, the same at night, a smile without a letter, and a bow tie. The face and the colour are part of the backup.
 - **Hidden amounts:** the eye at the top of Money shows dots in place of every amount on the money pages, in the overview and in the summary of the week, until it is touched again.
+- **Icon on the home screen:** the same four faces, in Settings (Android). It changes when the app is left; widgets, reminders and shortcuts keep working.
 - **App icon** of its own, a J that winks, also as a themed icon, and icons for each kind of notification.
 
 ### Changed

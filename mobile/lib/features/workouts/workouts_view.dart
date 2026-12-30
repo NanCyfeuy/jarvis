@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
 import '../../core/theme.dart';
@@ -59,8 +60,8 @@ List<Widget> buildWorkoutCards(
         hue: JarvisHue.orange,
         title: tr('Reminders are off', 'Pengingat mati'),
         subtitle: tr(
-          'JARVIS may not show notifications',
-          'JARVIS belum boleh menampilkan notifikasi',
+          '$assistantName may not show notifications',
+          '$assistantName belum boleh menampilkan notifikasi',
         ),
         action: tr('Turn on', 'Nyalakan'),
         onAction: controller.allowReminders,
@@ -191,10 +192,10 @@ class _EmptyCard extends StatelessWidget {
         children: [
           EmptyText(
             tr(
-              'Make a workout for each kind of training day. JARVIS then '
+              'Make a workout for each kind of training day. $assistantName then '
                   'fills in what you did last time, so that you only change '
                   'the numbers.',
-              'Buat satu latihan untuk tiap jenis hari latihan. JARVIS lalu '
+              'Buat satu latihan untuk tiap jenis hari latihan. $assistantName lalu '
                   'mengisi hasil terakhir Anda, jadi Anda tinggal mengubah '
                   'angkanya.',
             ),

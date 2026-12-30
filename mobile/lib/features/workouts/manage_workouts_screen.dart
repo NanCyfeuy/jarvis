@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../habits/habit_labels.dart';
@@ -126,9 +127,9 @@ class ManageWorkoutsScreen extends StatelessWidget {
           ),
           EmptyText(
             tr(
-              'Your workouts are not sent to the AI, so JARVIS cannot see '
+              'Your workouts are not sent to the AI, so $assistantName cannot see '
                   'them in the chat.',
-              'Data olahraga Anda tidak dikirim ke AI, jadi JARVIS tidak bisa '
+              'Data olahraga Anda tidak dikirim ke AI, jadi $assistantName tidak bisa '
                   'melihatnya di chat.',
             ),
           ),

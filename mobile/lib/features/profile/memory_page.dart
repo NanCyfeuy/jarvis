@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -65,9 +66,9 @@ class _MemoryPageState extends State<MemoryPage> {
           return [
             EmptyText(
               tr(
-                'Nothing yet. Tell JARVIS in the chat what to remember, or add '
+                'Nothing yet. Tell $assistantName in the chat what to remember, or add '
                     'it here.',
-                'Belum ada. Minta JARVIS mengingat sesuatu di chat, atau '
+                'Belum ada. Minta $assistantName mengingat sesuatu di chat, atau '
                     'tambahkan di sini.',
               ),
             ),

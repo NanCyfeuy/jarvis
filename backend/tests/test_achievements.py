@@ -419,7 +419,7 @@ def test_the_migration_goes_up_and_down_with_data(tmp_path: Path) -> None:
         assert result.returncode == 0, result.stderr
 
     now = "2026-12-01 00:00:00"
-    run("upgrade", "0031")
+    run("upgrade", "0018")
     with sqlite3.connect(path) as db:
         db.execute(
             "INSERT INTO users (id, username, email, password_hash, role, is_active, created_at,"
@@ -427,7 +427,7 @@ def test_the_migration_goes_up_and_down_with_data(tmp_path: Path) -> None:
         )
         db.execute("INSERT INTO earned_badges VALUES ('u', 'tasks_1', '2026-12-01')")
     db.close()
-    run("downgrade", "0030")
+    run("downgrade", "0017")
     run("upgrade", "head")
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM users").fetchall() == [(1,)]

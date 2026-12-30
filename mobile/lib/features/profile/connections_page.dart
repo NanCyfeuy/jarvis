@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
@@ -361,9 +362,9 @@ class _DirectSheetState extends State<_DirectSheet> {
       Text(
         _isLink
             ? tr(
-                'Paste the secret iCal address (.ics) of your calendar. JARVIS '
+                'Paste the secret iCal address (.ics) of your calendar. $assistantName '
                     'can then read it, but not change it.',
-                'Tempel alamat iCal rahasia (.ics) kalender Anda. JARVIS bisa '
+                'Tempel alamat iCal rahasia (.ics) kalender Anda. $assistantName bisa '
                     'membacanya, tetapi tidak mengubahnya.',
               )
             : tr(
