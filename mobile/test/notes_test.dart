@@ -22,6 +22,8 @@ import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
 
+import 'support/fake_server.dart';
+
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9'
   'awAAAABJRU5ErkJggg==',
@@ -103,6 +105,11 @@ class NoteServer {
         return json(reminder, 201);
       }
       return json({'items': reminders, 'total': reminders.length});
+    }
+    if (parts.first == 'grades') {
+      return json(
+        gradesJson(grades: [gradeJson('g', 'Machine Learning', letter: 'A')]),
+      );
     }
     if (parts.first != 'notes') {
       return json({'items': <Object>[], 'total': 0});
@@ -230,6 +237,7 @@ void main() {
                 builder: (_) => NoteScreen(
                   controller: notes,
                   tasksController: tasks,
+                  courses: () => ['Ethics', ...tasks.courseChoices],
                   onOpenAiSettings: () => opened.add('ai'),
                   note: notes.notes.where((note) => note.id == id).firstOrNull,
                   course: course,
@@ -853,9 +861,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tap(tester, 'home_open_notes');
+    await tap(tester, 'home_open_features');
+    await tap(tester, 'feature_notes');
     await tap(tester, 'note_a');
     expect(textOf(tester, 'note_title'), 'Anova');
+    // A course that only has a grade can be chosen as well.
+    await tap(tester, 'note_course');
+    await tap(tester, 'course_Machine Learning');
+    expect(find.text('Machine Learning'), findsOneWidget);
+    await leave(tester);
+    expect(server.notes['a']!['course'], 'Machine Learning');
   });
 
   ActionProposalItem ask(String action, Map<String, dynamic> payload) =>

@@ -1,4 +1,4 @@
-"""One search over tasks, notes, classes, transactions and habits."""
+"""One search over tasks, notes, classes, grades, transactions and habits."""
 
 from pathlib import Path
 from typing import Any
@@ -8,7 +8,7 @@ from httpx import AsyncClient
 from tests.test_core_crud import _make_client, _register_user, _setup_owner
 
 BASE = "/api/v1/search"
-KINDS = ["tasks", "notes", "classes", "transactions", "habits"]
+KINDS = ["tasks", "notes", "classes", "grades", "transactions", "habits"]
 
 
 async def _post(client: AsyncClient, headers: dict[str, str], path: str, **body: Any) -> Any:
@@ -55,23 +55,24 @@ async def _fill(client: AsyncClient, headers: dict[str, str]) -> None:
         occurred_at="2026-11-12T05:00:00Z",
     )
     await _post(client, headers, "habits", name="Latihan anova")
+    await _post(client, headers, "grades", course="Anova lanjut", credits=3, letter="B+")
 
 
 async def test_search_looks_everywhere(tmp_path: Path) -> None:
     async for client, _ in _make_client(tmp_path / "search.db"):
         headers, _uid = await _setup_owner(client)
-        assert await _totals(client, headers, "anova") == [0] * 5
+        assert await _totals(client, headers, "anova") == [0] * 6
         await _fill(client, headers)
-        assert await _totals(client, headers, "AnOvA") == [2, 1, 1, 1, 1]
+        assert await _totals(client, headers, "AnOvA") == [2, 1, 1, 1, 1, 1]
         # Every word has to be there, in whatever field.
-        assert await _totals(client, headers, "statistika anova") == [1, 0, 1, 0, 0]
-        assert await _totals(client, headers, "anova_2") == [1, 0, 0, 0, 0]
-        assert await _totals(client, headers, "100%") == [1, 0, 0, 1, 0]
-        assert await _totals(client, headers, "_") == [1, 0, 1, 0, 0]
-        assert await _totals(client, headers, "%%") == [0] * 5
-        assert await _totals(client, headers, "\\") == [0] * 5
+        assert await _totals(client, headers, "statistika anova") == [1, 0, 1, 0, 0, 0]
+        assert await _totals(client, headers, "anova_2") == [1, 0, 0, 0, 0, 0]
+        assert await _totals(client, headers, "100%") == [1, 0, 0, 0, 1, 0]
+        assert await _totals(client, headers, "_") == [1, 0, 1, 0, 0, 0]
+        assert await _totals(client, headers, "%%") == [0] * 6
+        assert await _totals(client, headers, "\\") == [0] * 6
         for blank in ("", "   "):
-            assert await _totals(client, headers, blank) == [0] * 5
+            assert await _totals(client, headers, blank) == [0] * 6
 
         found = await _search(client, headers, "anova")
         assert {task["title"] for task in found["tasks"]["items"]} == {"Soal anova", "Lain"}
@@ -83,6 +84,51 @@ async def test_search_looks_everywhere(tmp_path: Path) -> None:
         assert payment["amount"] == 45000
         assert payment["wallet_name"] == names[payment["wallet_id"]] != ""
         assert found["habits"]["items"][0]["name"] == "Latihan anova"
+
+
+async def test_search_finds_grades_by_course_semester_and_letter(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "search.db"):
+        headers, _uid = await _setup_owner(client)
+        semesters = [
+            await _post(client, headers, "semesters", name=name, start_day=start, end_day=end)
+            for name, start, end in [
+                ("Ganjil 2025", "2025-08-01", "2025-12-31"),
+                ("Ganjil 2026", "2026-08-01", "2026-12-31"),
+            ]
+        ]
+        for course, semester, letter in [
+            ("Statistika", semesters[0], "A-"),
+            ("Statistika", semesters[1], None),
+            ("Basis Data", semesters[1], "A"),
+            ("Etika", None, "B+"),
+        ]:
+            await _post(
+                client,
+                headers,
+                "grades",
+                course=course,
+                credits=3,
+                semester_id=semester and semester["id"],
+                letter=letter,
+            )
+
+        old = ("Statistika", "Ganjil 2025", "A-")
+        new = ("Statistika", "Ganjil 2026", None)
+        data = ("Basis Data", "Ganjil 2026", "A")
+        ethics = ("Etika", None, "B+")
+        for query, expected in {
+            "statistika": [new, old],
+            "2026": [data, new],
+            "statistika 2025": [old],
+            "a-": [old],
+            "b+ etika": [ethics],
+            "b+ statistika": [],
+        }.items():
+            grades = (await _search(client, headers, query))["grades"]
+            hits = [(g["course"], g["semester"], g["letter"]) for g in grades["items"]]
+            assert (hits, grades["total"]) == (expected, len(expected)), query
+        first = (await _search(client, headers, "ganjil", limit=1))["grades"]
+        assert (len(first["items"]), first["total"]) == (1, 3)
 
 
 async def test_search_orders_tasks_and_counts_beyond_its_limit(tmp_path: Path) -> None:
@@ -105,7 +151,7 @@ async def test_search_finds_only_what_is_the_users_own(tmp_path: Path) -> None:
         headers, _uid = await _setup_owner(client)
         other, _ = await _register_user(client, "other@example.com", "other")
         await _fill(client, headers)
-        assert await _totals(client, other, "anova") == [0] * 5
+        assert await _totals(client, other, "anova") == [0] * 6
         assert (await client.get(BASE, params={"q": "anova"})).status_code == 401
         for params in ({}, {"q": "a" * 201}, {"q": "a", "limit": 0}):
             response = await client.get(BASE, headers=headers, params=params)

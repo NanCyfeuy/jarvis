@@ -28,8 +28,9 @@ JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-
 - **Google Drive & Notion (Read-Only):** Search and read Docs/Slides/Sheets/text files in Google Drive and pages/blocks in Notion directly from Chat assistant tools.
 
 ### Personal Digital Control Center
+- **Focus & Grades:** Focus sessions with breaks and study time by course, and grades with the weighted average, a target and a simulation of the final exam.
 - **Habits, Workouts & Classes:** Habits with streaks and quiet reminders, workout plans with the progress of each exercise, a weekly class schedule by semester, and a page that looks back at the week.
-- **Notes & Search:** Notes with lines to tick, photos, a course and a reminder, an AI summary on request, and one search over tasks, notes, classes, transactions and habits.
+- **Notes & Search:** Notes with lines to tick, photos, a course and a reminder, an AI summary on request, and one search over tasks, notes, classes, grades, transactions and habits.
 - **Personal Finance:** Decimal-accurate (`Numeric(14, 2)`) expense/income tracking, deterministic auto-categorization, multiple wallets with transfers, custom categories, recurring transactions, statistics and a calendar, CSV export, monthly budgets with Daily Briefing alerts, savings goals, assistant tools, and a Home `Finance Snapshot` card.
 - **Camera & Visual Input:** Snap or pick photos of receipts, notes, or documents (`JPEG`/`PNG`/`WEBP`, magic-byte verified, 5 MiB limit) from Chat or 1-tap `Scan Receipt` on Home to extract `pending` transactions, tasks, reminders, or memories.
 - **User-Defined Routines & Scheduler:** Built-in idempotent presets (*Morning Kickoff*, *Evening Wrap-Up*, *Weekly Review*), custom multi-step pipelines across Tasks/Calendar/Gmail/Finance/Briefing, `dry_run` preview, `auto_execute` trusted automation vs approval gates, and an automatic `asyncio` server-side routine scheduler (`POST /api/v1/routines/run-due`).

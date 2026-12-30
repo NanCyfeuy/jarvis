@@ -6,6 +6,7 @@ import 'package:jarvis_mobile/core/models/weekly_summary.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/notifications/routine_alerts.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/utils/currency_formatter.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
@@ -97,6 +98,28 @@ void main() {
       await tester.tap(saturday);
       await tester.pump();
       expect(find.text('Saturday: IDR 180,000'), findsOneWidget);
+    });
+
+    testWidgets('hides the amounts, also those of the bars', (tester) async {
+      addTearDown(() => amountsHidden.value = false);
+      amountsHidden.value = true;
+      server.bodies['/weekly-summary'] = weekJson();
+      await pump(tester, build()..showPresentWeek());
+      // The total and the scale of the bars.
+      expect(find.text('IDR $hiddenAmount'), findsNWidgets(2));
+      expect(
+        find.byTooltip('Saturday: IDR $hiddenAmount', skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(find.textContaining(RegExp(r'IDR -?\d')), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip &&
+              (widget.message ?? '').contains(RegExp(r'IDR -?\d')),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('leaves out what has no data', (tester) async {

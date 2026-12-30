@@ -6,20 +6,32 @@ import '../../core/theme.dart';
 
 /// A thin ring around [child], filled as far as [share] of 1 says.
 class ProgressRing extends StatelessWidget {
-  const ProgressRing({super.key, required this.share, required this.child});
-
-  static const double _size = 44;
+  const ProgressRing({
+    super.key,
+    required this.share,
+    required this.child,
+    this.size = 44,
+    this.width = 3,
+    this.color,
+  });
 
   /// Null draws no ring.
   final double? share;
   final Widget child;
+  final double size;
+
+  /// Of the line.
+  final double width;
+
+  /// Null for the main colour.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final share = this.share;
     return SizedBox.square(
-      dimension: _size,
+      dimension: size,
       child: share == null
           ? child
           : TweenAnimationBuilder<double>(
@@ -31,7 +43,8 @@ class ProgressRing extends StatelessWidget {
               builder: (context, share, child) => CustomPaint(
                 painter: _RingPainter(
                   share: share,
-                  color: tokens.brandAccent,
+                  width: width,
+                  color: color ?? tokens.brandAccent,
                   track: tokens.bgSurfaceRaised,
                 ),
                 child: child,
@@ -45,26 +58,26 @@ class ProgressRing extends StatelessWidget {
 class _RingPainter extends CustomPainter {
   const _RingPainter({
     required this.share,
+    required this.width,
     required this.color,
     required this.track,
   });
 
-  static const double _width = 3;
-
   final double share;
+  final double width;
   final Color color;
   final Color track;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final diameter = math.min(size.width, size.height) - _width;
+    final diameter = math.min(size.width, size.height) - width;
     final rect = Rect.fromCircle(
       center: size.center(Offset.zero),
       radius: diameter / 2,
     );
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = _width
+      ..strokeWidth = width
       ..strokeCap = StrokeCap.round
       ..color = track;
     canvas.drawOval(rect, paint);
@@ -81,5 +94,8 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.share != share || old.color != color || old.track != track;
+      old.share != share ||
+      old.width != width ||
+      old.color != color ||
+      old.track != track;
 }

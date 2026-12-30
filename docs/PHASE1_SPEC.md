@@ -139,9 +139,31 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/notes/{id}/photos` | Adds a photo (`image_base64`, `mime_type`: JPEG, PNG or WebP). At most 2 MB each, 20 for a note and 50 MB for a user. |
 | `GET` / `DELETE` | `/api/v1/notes/{id}/photos/{photo_id}` | Returns the picture itself, or deletes it. |
 | `POST` | `/api/v1/notes/{id}/summary` | Summarizes the text with the `fast` slot, or `smart` without one. Nothing is stored. `503 LLM_NOT_CONFIGURED` without a model. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, transactions and habits that hold every word of `q`, whatever its case. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions and habits that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
+
+#### Focus
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/focus` | The clock of the server (`now`), the `lengths` in minutes, the `session` that is open or ended last (`null` an hour after its end), and the `next` step. The time left follows from `ends_at`, or from `ends_at` minus `paused_at`; nothing has to run for a session to end. |
+| `POST` | `/api/v1/focus/start` | Starts `kind` `focus` (with `task_id` and `course`, both optional) or the `break` that is due. Focus ends an open break. `409 FOCUS_RUNNING` while a session is open. |
+| `POST` | `/api/v1/focus/pause`, `/resume`, `/stop`, `/restart` | Change the open session, else `409 FOCUS_NOT_RUNNING`. One that is stopped early counts its whole minutes; less than one leaves nothing. |
+| `PUT` | `/api/v1/focus/lengths` | Sets `focus_minutes`, `break_minutes` and `long_break_minutes` from the next session on. |
+| `GET` | `/api/v1/focus/stats` | The study time of the `period` `week`, `month` or `semester`: `minutes`, `buckets`, `courses` and `recent`, the work of a day with its `sessions`. A session counts for the local day on which it started. |
+| `DELETE` | `/api/v1/focus/sessions/{id}` | Deletes a session that is over, so that its time no longer counts. `404 FOCUS_SESSION_NOT_FOUND` for an open one. |
+
+#### Grades
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/grades` | The `average` weighted by credits, the `terms` with their `grades`, the `scale` and the `target`. A course in several semesters (`has_repeated_courses`) counts once in the average and its credits, with its best letter; each semester keeps its own average. Needed scores and averages are rounded up, so that they are enough. |
+| `POST` | `/api/v1/grades` | Adds a course: `course`, `credits` (0 does not count), `semester_id`, `letter`, `target_letter` and `components` (`name`, `weight`, `score` or `null`). Weights that do not add up to 100 are refused, and so is a letter that is not in the scale (`400 GRADE_LETTER_UNKNOWN`). |
+| `PATCH` / `DELETE` | `/api/v1/grades/{id}` | Updates or deletes a course. |
+| `POST` | `/api/v1/grades/earlier` | Adds a semester with only `number`, `average` and `credits`. `PUT` and `DELETE` on `/api/v1/grades/earlier/{id}` change it. |
+| `PUT` | `/api/v1/grades/scale` | Sets the letters, the best first, each with `points` (0 to 4) and `min_score` (0 to 100); `scale: null` brings back the usual one. `422 GRADE_SCALE_INVALID` unless both fall from letter to letter and the last starts at 0; `409 GRADE_LETTER_IN_USE` when a course has a letter that would go. |
+| `PUT` / `DELETE` | `/api/v1/grades/target` | Sets the wanted `average` for the next `credits`, or for the courses without a letter when `credits` is `null`. The new letter of a course that is taken again then replaces the old one, so its credits count once. |
 
 #### Workouts
 
@@ -203,6 +225,10 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `propose_task_breakdown` | Level 3 (Approve) | `project_title`, `tasks[]` | Creates single batch `pending` proposal for multiple tasks. |
 | `list_habits` | Level 0 | none | Returns the habits the user shares with the assistant. |
 | `mark_habit` | Level 4 (Undo) | `habit_id`, `day?`, `done?` | Marks a shared habit as done or not done. |
+| `get_study_time` | Level 0 | `period?` | Returns the study time of a period and the open session. |
+| `start_focus` | Level 4 (Undo) | `task_id?`, `course?` | Starts a focus session. |
+| `list_grades` | Level 0 | none | Returns the grades, the averages, the scale and the target. |
+| `set_grade` | Level 3 (Approve) | `course`, `letter`, `credits?`, `semester?` | Stores the letter of a course, which must be in the scale. |
 | `list_classes` | Level 0 | `day?` | Returns the weekly classes, or those that take place on a day. |
 | `list_reminders` | Level 0 | `status?`, `upcoming_hours?` | Returns scheduled reminders. |
 | `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `note_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |

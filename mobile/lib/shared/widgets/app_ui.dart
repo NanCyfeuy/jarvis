@@ -52,12 +52,7 @@ class PageTitle extends StatelessWidget {
                     ),
                   ),
                   if (subtitle != null)
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall,
-                    ),
+                    Text(subtitle, style: textTheme.bodySmall),
                 ],
               ),
             ),

@@ -67,6 +67,15 @@ void main() {
       ]),
       'notes': _group([_noteJson('n', 'Anova', preview: 'F = MSB / MSW')]),
       'classes': _group([classJson('c', 'Anova lab', 1, place: 'Room 204')]),
+      'grades': _group([
+        {
+          'id': 'g',
+          'course': 'Anova basics',
+          'semester': 'Semester 5',
+          'letter': 'A-',
+        },
+        {'id': 'g2', 'course': 'Anova', 'semester': null, 'letter': null},
+      ]),
       'transactions': _group([
         for (var i = 0; i < 9; i++) _paymentJson('x$i', 'Anova book $i'),
       ], 60),
@@ -101,6 +110,7 @@ void main() {
           onOpenTask: (item) async => opened.add(item.title),
           onOpenNote: (item) async => opened.add(item.title),
           onOpenClass: (item) async => opened.add(item.course),
+          onOpenGrade: (id) async => opened.add('grade $id'),
           onOpenTransaction: (item) async => opened.add(item.description),
           onOpenHabit: (item) async => opened.add(item.name),
         ),
@@ -128,10 +138,11 @@ void main() {
     await type(tester, ' anova ');
     expect(server.reads.single.queryParameters, {'q': 'anova', 'limit': '50'});
     for (final label in [
-      'All 65',
+      'All 67',
       'Tasks 2',
       'Notes 1',
       'Classes 1',
+      'Grades 2',
       'Money 60',
       'Habits 1',
     ]) {
@@ -144,6 +155,8 @@ void main() {
     expect(find.textContaining(RegExp('Mon.* · Room 204')), findsOneWidget);
     expect(find.textContaining(RegExp('45[.,]000')), findsNWidgets(5));
 
+    expect(find.text('Semester 5 · Grade A-'), findsOneWidget);
+    expect(find.text('Without a semester · No grade yet'), findsOneWidget);
     expect(find.text('12 Nov · Dompet'), findsNWidgets(5));
 
     await tap(tester, 'search_more_transactions');
@@ -170,17 +183,18 @@ void main() {
   testWidgets('opens each result and looks again after it', (tester) async {
     await open(tester);
     await type(tester, 'anova');
-    for (final id in ['t', 'n', 'c', 'x0', 'h']) {
+    for (final id in ['t', 'n', 'c', 'g', 'x0', 'h']) {
       await tap(tester, 'hit_$id');
     }
     expect(opened, [
       'Anova drill',
       'Anova',
       'Anova lab',
+      'grade g',
       'Anova book 0',
       'Read anova',
     ]);
-    expect(server.reads, hasLength(6));
+    expect(server.reads, hasLength(7));
   });
 
   testWidgets('finds nothing, fails and starts again', (tester) async {
@@ -278,6 +292,9 @@ void main() {
       ..['/notes/n'] = _noteJson('n', 'Anova')
       ..['/tasks/t'] = taskJson('t', 'Anova drill')
       ..['/classes'] = _group([classJson('c', 'Anova lab', 1)])
+      ..['/grades'] = gradesJson(
+        grades: [gradeJson('g', 'Anova basics', letter: 'A-')],
+      )
       ..['/habits'] = _group([habitJson('h', 'Read anova')]);
     await tester.pumpWidget(
       MaterialApp(
@@ -292,9 +309,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tap(tester, 'home_open_search');
+    await tap(tester, 'home_open_features');
+    await tap(tester, 'features_search');
     await type(tester, 'anova');
-    for (final id in ['t', 'n', 'c', 'x0', 'h']) {
+    for (final id in ['t', 'n', 'c', 'g', 'x0', 'h']) {
       await tap(tester, 'hit_$id');
       expect(tester.takeException(), isNull, reason: id);
       expect(key('hit_$id').hitTestable(), findsNothing, reason: id);
@@ -303,5 +321,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(key('hit_$id').hitTestable(), findsOneWidget, reason: id);
     }
+    // One that was deleted meanwhile says so.
+    await tap(tester, 'hit_g2');
+    expect(find.text('This no longer exists.'), findsOneWidget);
+    expect(key('hit_g2').hitTestable(), findsOneWidget);
   });
 }

@@ -24,6 +24,7 @@ enum SearchKind {
   tasks,
   notes,
   classes,
+  grades,
   transactions,
   habits;
 
@@ -31,6 +32,7 @@ enum SearchKind {
     tasks => tr('Tasks', 'Tugas'),
     notes => tr('Notes', 'Catatan'),
     classes => tr('Classes', 'Jadwal'),
+    grades => tr('Grades', 'Nilai'),
     transactions => tr('Money', 'Uang'),
     habits => tr('Habits', 'Kebiasaan'),
   };
@@ -49,7 +51,7 @@ typedef _Hit = ({
 
 typedef _Group = ({List<_Hit> hits, int total});
 
-/// One field that finds tasks, notes, classes, transactions and habits.
+/// One field that finds tasks, notes, classes, grades, transactions and habits.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
     super.key,
@@ -57,6 +59,7 @@ class SearchScreen extends StatefulWidget {
     required this.onOpenTask,
     required this.onOpenNote,
     required this.onOpenClass,
+    required this.onOpenGrade,
     required this.onOpenTransaction,
     required this.onOpenHabit,
     this.kind,
@@ -68,6 +71,7 @@ class SearchScreen extends StatefulWidget {
   final Future<void> Function(TaskItem task) onOpenTask;
   final Future<void> Function(NoteItem note) onOpenNote;
   final Future<void> Function(ClassItem item) onOpenClass;
+  final Future<void> Function(String gradeId) onOpenGrade;
   final Future<void> Function(FinanceTransactionItem transaction)
   onOpenTransaction;
   final Future<void> Function(HabitItem habit) onOpenHabit;
@@ -240,6 +244,23 @@ class _SearchScreenState extends State<SearchScreen> {
           amount: null,
           open: () => widget.onOpenClass(item),
         );
+      case SearchKind.grades:
+        final id = '${json['id']}';
+        final letter = json['letter'];
+        return (
+          id: id,
+          icon: LucideIcons.graduationCap,
+          hue: JarvisHue.orange,
+          title: '${json['course']}',
+          subtitle: [
+            json['semester'] ?? tr('Without a semester', 'Tanpa semester'),
+            letter == null
+                ? tr('No grade yet', 'Belum ada nilai')
+                : tr('Grade $letter', 'Nilai $letter'),
+          ].join(' · '),
+          amount: null,
+          open: () => widget.onOpenGrade(id),
+        );
       case SearchKind.transactions:
         final transaction = FinanceTransactionItem.fromJson(json);
         return (
@@ -375,8 +396,9 @@ class _SearchScreenState extends State<SearchScreen> {
                     'Menemukan kata di semua catatan Anda.',
                   )
                 : tr(
-                    'Finds tasks, notes, classes, transactions and habits.',
-                    'Menemukan tugas, catatan, jadwal, transaksi, dan '
+                    'Finds tasks, notes, classes, grades, transactions and '
+                        'habits.',
+                    'Menemukan tugas, catatan, jadwal, nilai, transaksi, dan '
                         'kebiasaan.',
                   ),
           )

@@ -2,6 +2,7 @@ from pydantic import BaseModel
 
 from app.schemas.class_schedule import ClassOut
 from app.schemas.finance import TransactionOut
+from app.schemas.grade import Letter
 from app.schemas.note import NoteSummary
 from app.schemas.task import TaskOut
 
@@ -19,6 +20,14 @@ class HabitHit(BaseModel):
     weekdays: list[int]
 
 
+class GradeHit(BaseModel):
+    id: str
+    course: str
+    # Null for a course without a semester, or without a letter.
+    semester: str | None
+    letter: Letter | None
+
+
 class TransactionHit(TransactionOut):
     wallet_name: str
 
@@ -27,5 +36,6 @@ class SearchResponse(BaseModel):
     tasks: SearchGroup[TaskOut]
     notes: SearchGroup[NoteSummary]
     classes: SearchGroup[ClassOut]
+    grades: SearchGroup[GradeHit]
     transactions: SearchGroup[TransactionHit]
     habits: SearchGroup[HabitHit]

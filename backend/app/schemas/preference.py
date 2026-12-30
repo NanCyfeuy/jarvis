@@ -25,6 +25,8 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "delete_task": 3,
     "propose_task_breakdown": 3,
     "mark_habit": 4,
+    "start_focus": 4,
+    "set_grade": 3,
     "create_reminder": 4,
     "delete_reminder": 3,
     "create_note": 4,

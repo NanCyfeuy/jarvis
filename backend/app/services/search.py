@@ -3,10 +3,18 @@ from typing import Any
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.class_schedule import Semester
 from app.models.finance import FinanceTransaction, FinanceWallet
+from app.models.grade import CourseGrade
 from app.models.habit import Habit
 from app.models.productivity import Task
-from app.schemas.search import HabitHit, SearchGroup, SearchResponse, TransactionHit
+from app.schemas.search import (
+    GradeHit,
+    HabitHit,
+    SearchGroup,
+    SearchResponse,
+    TransactionHit,
+)
 from app.schemas.task import TaskOut
 from app.services.class_schedule import list_classes
 from app.services.finance import to_transaction_out
@@ -21,6 +29,36 @@ async def _find(
     total = await db.scalar(select(func.count()).select_from(model).where(*conditions))
     query = select(model).where(*conditions).order_by(*order, model.id).limit(limit)
     return list((await db.execute(query)).scalars().all()), total or 0
+
+
+async def _find_grades(db: AsyncSession, user_id: str, words: list[str]) -> list[GradeHit]:
+    """Grades by their course, semester or letter, those of the latest semester first."""
+    rows = await db.execute(
+        select(CourseGrade, Semester)
+        .outerjoin(Semester, Semester.id == CourseGrade.semester_id)
+        .where(CourseGrade.user_id == user_id)
+        .order_by(CourseGrade.course, CourseGrade.id)
+    )
+    found = [
+        (grade, semester)
+        for grade, semester in rows
+        # A letter counts as a whole: an "a" is in many words, but it is not the "A-".
+        if text_holds(
+            [word for word in words if word != (grade.letter or "").lower()],
+            grade.course,
+            semester.name if semester else None,
+        )
+    ]
+    found.sort(key=lambda row: row[1].start_day.toordinal() if row[1] else 0, reverse=True)
+    return [
+        GradeHit(
+            id=grade.id,
+            course=grade.course,
+            semester=semester.name if semester else None,
+            letter=grade.letter,
+        )
+        for grade, semester in found
+    ]
 
 
 async def search_everything(
@@ -67,10 +105,12 @@ async def search_everything(
         key=lambda c: c.until.toordinal() if c.until else float("inf"),
         reverse=True,
     )
+    grades = await _find_grades(db, user_id, words)
     return SearchResponse(
         tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
         notes=SearchGroup(items=notes.items, total=notes.total),
         classes=SearchGroup(items=classes[:limit], total=len(classes)),
+        grades=SearchGroup(items=grades[:limit], total=len(grades)),
         transactions=SearchGroup(
             items=[
                 TransactionHit(

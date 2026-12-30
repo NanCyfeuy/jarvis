@@ -13,6 +13,8 @@ from app.models.finance import (
     FinanceTransfer,
     FinanceWallet,
 )
+from app.models.focus import FocusSession, FocusSettings
+from app.models.grade import CourseGrade, EarlierSemester, GradeSettings
 from app.models.habit import Habit, HabitCheck
 from app.models.integration import IntegrationConnection
 from app.models.memory import Memory
@@ -33,7 +35,9 @@ __all__ = [
     "AuditLog",
     "Base",
     "Conversation",
+    "CourseGrade",
     "DailyBriefing",
+    "EarlierSemester",
     "Exercise",
     "FinanceBudget",
     "FinanceCategory",
@@ -42,6 +46,9 @@ __all__ = [
     "FinanceTransaction",
     "FinanceTransfer",
     "FinanceWallet",
+    "FocusSession",
+    "FocusSettings",
+    "GradeSettings",
     "Habit",
     "HabitCheck",
     "IntegrationConnection",

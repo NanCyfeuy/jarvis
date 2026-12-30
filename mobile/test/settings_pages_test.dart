@@ -263,6 +263,8 @@ void main() {
       'delete_task',
       'propose_task_breakdown',
       'mark_habit',
+      'start_focus',
+      'set_grade',
       'create_reminder',
       'delete_reminder',
       'create_note',

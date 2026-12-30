@@ -446,7 +446,7 @@ def test_the_migration_keeps_the_reminders(tmp_path: Path) -> None:
         "INSERT INTO reminders (id, user_id, title, remind_at, status, created_at, updated_at{})"
         " VALUES ('{}', 'u', 'R', '" + now + "', 'scheduled', '" + now + "', '" + now + "'{})"
     )
-    run("upgrade", "0013")
+    run("upgrade", "0014")
     query(
         "INSERT INTO users (id, username, email, password_hash, role, is_active, created_at,"
         f" updated_at) VALUES ('u', 'u', 'u@x.test', 'h', 'owner', 1, '{now}', '{now}')",
@@ -460,7 +460,7 @@ def test_the_migration_keeps_the_reminders(tmp_path: Path) -> None:
         f" VALUES ('p', 'n', 'image/png', 1, '{now}', x'00')",
         reminder.format(", note_id", "r2", ", 'n'"),
     )
-    run("downgrade", "0013")
+    run("downgrade", "0014")
     assert query("SELECT id FROM reminders ORDER BY id") == [("r1",), ("r2",)]
     run("upgrade", "head")
     assert query("SELECT id, note_id FROM reminders ORDER BY id") == [("r1", None), ("r2", None)]

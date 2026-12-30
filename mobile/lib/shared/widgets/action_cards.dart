@@ -40,6 +40,8 @@ import 'app_ui.dart';
       icon: LucideIcons.notebookPen,
       hue: JarvisHue.green,
     ),
+    'start_focus' => (icon: LucideIcons.timer, hue: JarvisHue.blue),
+    'set_grade' => (icon: LucideIcons.graduationCap, hue: JarvisHue.orange),
     'save_memory' => (icon: LucideIcons.brain, hue: JarvisHue.violet),
     _ => (icon: LucideIcons.sparkles, hue: JarvisHue.blue),
   };

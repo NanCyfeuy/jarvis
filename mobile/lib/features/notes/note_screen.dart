@@ -27,6 +27,7 @@ class NoteScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.tasksController,
+    required this.courses,
     required this.onOpenAiSettings,
     this.note,
     this.course,
@@ -35,6 +36,9 @@ class NoteScreen extends StatefulWidget {
 
   final NotesController controller;
   final TasksController tasksController;
+
+  /// The courses to choose from, beside those of other notes.
+  final List<String> Function() courses;
   final VoidCallback onOpenAiSettings;
 
   /// Null writes a new note, which belongs to [course].
@@ -481,7 +485,7 @@ class _NoteScreenState extends State<NoteScreen> {
     final picked = await pickCourse(
       context,
       distinctCourses([
-        ...widget.tasksController.courseChoices,
+        ...widget.courses(),
         ..._controller.courses,
         ?_course,
       ]).where((course) => !isNone(course)).toList(),

@@ -44,6 +44,13 @@ EXPECTED_CORE_TABLES = {
     "workout_exercises",
     "workout_sessions",
     "workout_entries",
+    "focus_settings",
+    "focus_sessions",
+    "course_grades",
+    "earlier_semesters",
+    "grade_settings",
+    "notes",
+    "note_photos",
 }
 
 
