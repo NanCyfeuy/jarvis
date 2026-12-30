@@ -54,6 +54,7 @@ EXPECTED_CORE_TABLES = {
     "bills",
     "debts",
     "debt_payments",
+    "journal_entries",
 }
 
 

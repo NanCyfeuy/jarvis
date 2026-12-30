@@ -8,7 +8,9 @@ from app.models.debt import Debt
 from app.models.finance import FinanceRecurringTransaction, FinanceTransaction, FinanceWallet
 from app.models.grade import CourseGrade
 from app.models.habit import Habit
+from app.models.journal import JournalEntry
 from app.models.productivity import Task
+from app.schemas.journal import JournalHit
 from app.schemas.search import (
     GradeHit,
     HabitHit,
@@ -22,7 +24,7 @@ from app.services.debt import debts_out
 from app.services.finance import to_transaction_out
 from app.services.note import list_notes
 from app.services.subscription import subscriptions_out
-from app.services.text_search import holds_words, split_words, text_holds
+from app.services.text_search import excerpt, holds_words, split_words, text_holds
 
 
 async def _find(
@@ -128,6 +130,14 @@ async def search_everything(
         [FinanceRecurringTransaction.is_active.desc(), FinanceRecurringTransaction.next_due_date],
         limit,
     )
+    entries, entry_total = await _find(
+        db,
+        JournalEntry,
+        user_id,
+        holds_words(words, JournalEntry.text),
+        [JournalEntry.day.desc()],
+        limit,
+    )
     return SearchResponse(
         tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
         notes=SearchGroup(items=notes.items, total=notes.total),
@@ -152,5 +162,12 @@ async def search_everything(
         debts=SearchGroup(items=await debts_out(db, debts), total=debt_total),
         subscriptions=SearchGroup(
             items=await subscriptions_out(db, user_id, subscriptions), total=subscription_total
+        ),
+        journal=SearchGroup(
+            items=[
+                JournalHit(day=row.day, mood=row.mood, excerpt=excerpt(row.text, words))
+                for row in entries
+            ],
+            total=entry_total,
         ),
     )

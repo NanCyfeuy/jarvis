@@ -26,6 +26,7 @@ from app.services.conversation import (
     get_conversation_detail,
     list_conversations,
 )
+from app.services.journal_tools import READ_JOURNAL, speaks_of_journal
 from app.services.llm_adapter import LLMError, _sanitize, call_llm
 from app.services.llm_config import resolve_llm_slot
 from app.services.memory_retrieval import find_similar_memory
@@ -240,6 +241,15 @@ async def send_message_endpoint(
                     settings=settings,
                 )
 
+                is_journal_open = speaks_of_journal(
+                    [m["content"] for m in prompt_messages if m["role"] == "user"]
+                )
+                tools = [
+                    tool
+                    for tool in ASSISTANT_TOOLS
+                    if is_journal_open or tool["name"] != READ_JOURNAL
+                ]
+
                 total_prompt_tokens = 0
                 total_completion_tokens = 0
                 final_text = ""
@@ -247,7 +257,7 @@ async def send_message_endpoint(
                 has_auto_executed = False
 
                 for _ in range(4):
-                    resp = await call_llm(smart_config, prompt_messages, tools=ASSISTANT_TOOLS)
+                    resp = await call_llm(smart_config, prompt_messages, tools=tools)
                     total_prompt_tokens += resp.usage.prompt_tokens
                     total_completion_tokens += resp.usage.completion_tokens
 
@@ -298,6 +308,7 @@ async def send_message_endpoint(
                                 arguments=tc.arguments,
                                 require_approval=round_requires_approval,
                                 settings=settings,
+                                is_journal_open=is_journal_open,
                             )
 
                             yield _format_sse(
@@ -358,7 +369,7 @@ async def send_message_endpoint(
                     final_resp = await call_llm(
                         smart_config,
                         prompt_messages,
-                        tools=ASSISTANT_TOOLS,
+                        tools=tools,
                         allow_tool_calls=False,
                     )
                     total_prompt_tokens += final_resp.usage.prompt_tokens

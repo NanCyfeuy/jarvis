@@ -81,6 +81,9 @@ void main() {
       ], 60),
       'debts': _group([debtJson('d1', 'Dina', 120000, note: 'Anova book')]),
       'subscriptions': _group([subscriptionJson('s1', 'Anova tool', 55000)]),
+      'journal': _group([
+        {'day': '2026-12-05', 'mood': 4, 'excerpt': 'Anova went well'},
+      ]),
       'habits': _group([habitJson('h', 'Read anova')]),
     };
   });
@@ -116,6 +119,7 @@ void main() {
           onOpenTransaction: (item) async => opened.add(item.description),
           onOpenDebt: (id) async => opened.add('debt $id'),
           onOpenSubscription: (id) async => opened.add('subscription $id'),
+          onOpenJournal: (day) async => opened.add('journal ${day.day}'),
           onOpenHabit: (item) async => opened.add(item.name),
         ),
       ),
@@ -142,7 +146,7 @@ void main() {
     await type(tester, ' anova ');
     expect(server.reads.single.queryParameters, {'q': 'anova', 'limit': '50'});
     for (final label in [
-      'All 69',
+      'All 70',
       'Tasks 2',
       'Notes 1',
       'Classes 1',
@@ -150,6 +154,7 @@ void main() {
       'Money 60',
       'Debts 1',
       'Subscriptions 1',
+      'Journal 1',
       'Habits 1',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
@@ -189,7 +194,7 @@ void main() {
   testWidgets('opens each result and looks again after it', (tester) async {
     await open(tester);
     await type(tester, 'anova');
-    for (final id in ['t', 'n', 'c', 'g', 'x0', 'd1', 's1', 'h']) {
+    for (final id in ['t', 'n', 'c', 'g', 'x0', 'd1', 's1', '2026-12-05', 'h']) {
       await tap(tester, 'hit_$id');
     }
     expect(opened, [
@@ -200,9 +205,10 @@ void main() {
       'Anova book 0',
       'debt d1',
       'subscription s1',
+      'journal 5',
       'Read anova',
     ]);
-    expect(server.reads, hasLength(9));
+    expect(server.reads, hasLength(10));
   });
 
   testWidgets('finds nothing, fails and starts again', (tester) async {

@@ -50,6 +50,7 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "delete_debt": 3,
     "create_subscription": 4,
     "mark_subscription": 4,
+    "write_journal": 4,
 }
 
 

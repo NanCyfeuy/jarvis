@@ -13,6 +13,7 @@ import 'package:jarvis_mobile/features/finance/finance_shell.dart';
 import 'package:jarvis_mobile/features/focus/focus_screen.dart';
 import 'package:jarvis_mobile/features/grades/grades_screen.dart';
 import 'package:jarvis_mobile/features/habits/habits_screen.dart';
+import 'package:jarvis_mobile/features/journal/journal_screen.dart';
 import 'package:jarvis_mobile/features/notes/notes_screen.dart';
 import 'package:jarvis_mobile/features/search/search_screen.dart';
 import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
@@ -61,6 +62,7 @@ void main() {
       ('subscriptions', SubscriptionsScreen),
       ('habits', HabitsScreen),
       ('workouts', HabitsScreen),
+      ('journal', JournalScreen),
       ('week', WeeklySummaryScreen),
     ]) {
       await tester.tap(find.byKey(const Key('nav_today')));

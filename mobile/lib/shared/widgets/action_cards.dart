@@ -44,6 +44,7 @@ import 'app_ui.dart';
     'create_debt' ||
     'record_debt_payment' ||
     'split_bill' => (icon: LucideIcons.handCoins, hue: JarvisHue.orange),
+    'write_journal' => (icon: LucideIcons.bookHeart, hue: JarvisHue.orange),
     'create_subscription' || 'mark_subscription' => (
       icon: LucideIcons.calendarSync,
       hue: JarvisHue.violet,
@@ -120,6 +121,7 @@ class ApprovalActionCard extends StatelessWidget {
     'total',
     'promised_on',
     'next_due_on',
+    'text',
   ];
 
   bool get _isEmailAction =>
@@ -176,6 +178,7 @@ class ApprovalActionCard extends StatelessWidget {
       'total' => tr('Whole bill', 'Seluruh tagihan'),
       'promised_on' => tr('Promised for', 'Janji kembali'),
       'next_due_on' => tr('Next date', 'Tanggal berikutnya'),
+      'text' => tr('Text', 'Isi'),
       _ => key,
     };
   }
@@ -816,6 +819,7 @@ class ExecutedActionStrip extends StatelessWidget {
       'record_debt_payment' => tr('Payment Recorded', 'Pembayaran dicatat'),
       'split_bill' => tr('Bill Split', 'Tagihan dibagi'),
       'delete_debt' => tr('Debt Deleted', 'Utang dihapus'),
+      'write_journal' => tr('Journal Written', 'Jurnal ditulis'),
       'create_subscription' => tr('Subscription Added', 'Langganan ditambah'),
       'mark_subscription' => tr('Subscription Marked', 'Langganan ditandai'),
       'create_calendar_event' => tr('Calendar Event Created', 'Acara dibuat'),

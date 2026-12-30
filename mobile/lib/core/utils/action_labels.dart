@@ -60,6 +60,11 @@ String actionName(String action) => switch (action) {
     'Mark a subscription as used',
     'Menandai langganan masih dipakai',
   ),
+  'write_journal' => tr('Write in the journal', 'Menulis jurnal'),
+  'delete_journal' => tr(
+    'Delete a day of the journal',
+    'Menghapus jurnal sehari',
+  ),
   'split_bill' => tr('Split a bill', 'Membagi tagihan'),
   'delete_bill' => tr('Delete a split bill', 'Menghapus patungan'),
   'save_memory_explicit' => tr(

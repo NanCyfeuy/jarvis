@@ -153,7 +153,9 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `DELETE` | `/api/v1/subscriptions/{id}/periods/{due_on}` | Takes back the last payment, with its transaction, or the last skip. |
 | `POST` | `/api/v1/subscriptions/{id}/used` | Notes that the user still uses it. |
 | `POST` | `/api/v1/subscriptions/adopt` | Turns the recurring expense `recurring_id` into a subscription. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts, subscriptions and habits that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/journal?month=YYYY-MM` | The days of a month that have an entry (`mood`, `has_text`), `good_days` (a mood of 4 or 5) and `workouts_help`. That is true when, in the last 90 days, there are at least 10 days with a workout and 10 without, and the share of good days is at least 20 points higher with one. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/journal/{day}` | Reads a day with `habits_done` and `tasks_done`, changes its `mood`, its `text` or both, or deletes its entry. A day to come answers `400 DATE_IN_FUTURE`. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts, subscriptions, habits and days of the journal that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
@@ -260,6 +262,8 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `list_subscriptions` | Level 0 | — | Returns the subscriptions and their totals. |
 | `create_subscription` | Level 4 (Undo) | `name`, `amount`, `frequency`, `next_due_on`, `interval?`, `wallet?`, `remind_days?` | Adds a subscription. |
 | `mark_subscription` | Level 4 (Undo) | `subscription_id`, `action` (`paid`, `skipped`, `used`, `paused`, `resumed`) | Marks the next date, the use or a pause. |
+| `read_journal` | Level 0 | `start?`, `end?` | Returns moods and texts of at most 31 days. Offered and carried out only when one of the last three messages of the user speaks about the journal or the mood. |
+| `write_journal` | Level 4 (Undo) | `day?`, `mood?`, `text?` | Sets the mood and adds the text below what is there, without returning that. |
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
 | `delete_memory` | Level 3 (Approve) | `memory_id`, `reason` | Creates `pending` proposal. |

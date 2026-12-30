@@ -28,6 +28,12 @@ from app.services.gmail import (
 )
 from app.services.grade import get_grades
 from app.services.habit import list_habits
+from app.services.journal_tools import (
+    JOURNAL_TOOLS,
+    READ_JOURNAL,
+    WRITE_JOURNAL,
+    read_journal,
+)
 from app.services.memory import list_memories, search_memories
 from app.services.note import get_note, list_notes
 from app.services.notion import read_notion_page, search_notion_pages
@@ -1112,6 +1118,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     },
     *DEBT_TOOLS,
     *SUBSCRIPTION_TOOLS,
+    *JOURNAL_TOOLS,
 ]
 
 
@@ -1144,6 +1151,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "create_recurring_transaction",
         *DEBT_WRITE_TOOLS,
         *SUBSCRIPTION_WRITE_TOOLS,
+        WRITE_JOURNAL,
     }
 )
 
@@ -1182,6 +1190,7 @@ async def dispatch_tool_call(
     arguments: Any,
     require_approval: bool = False,
     settings: Settings | None = None,
+    is_journal_open: bool = False,
 ) -> ToolExecutionResult:
     if not isinstance(arguments, dict):
         return ToolExecutionResult(
@@ -1306,6 +1315,28 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Found {len(subscriptions['items'])} subscription(s)",
                 output=subscriptions,
+                proposal=None,
+            )
+
+        elif tool_name == READ_JOURNAL and is_journal_open:
+            raw_days = (clean_args.get("start"), clean_args.get("end"))
+            start, end = (_DATE_ADAPTER.validate_python(raw) if raw else None for raw in raw_days)
+            entries = await read_journal(db, user_id, start, end)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Read {len(entries)} day(s) of the journal",
+                output={"entries": entries},
+                proposal=None,
+            )
+
+        elif tool_name == READ_JOURNAL:
+            message = "The journal is private. It is read only when the user asks about it."
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="failed",
+                summary=message,
+                output={"error": message},
                 proposal=None,
             )
 

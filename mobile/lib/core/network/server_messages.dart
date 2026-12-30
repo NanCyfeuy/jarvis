@@ -93,6 +93,7 @@ const _indonesian = <String, String>{
   'NOTE_TOO_LONG': 'Catatan ini terlalu panjang.',
   'NOTE_WITHOUT_TEXT': 'Catatan ini belum punya teks untuk diringkas.',
   'NOTION_PAGE_NOT_FOUND': 'Halaman Notion ini tidak ditemukan.',
+  'JOURNAL_TOO_LONG': 'Jurnal hari itu sudah terlalu panjang.',
   'NOT_AN_EXPENSE': 'Hanya pengeluaran yang bisa menjadi langganan.',
   'OAUTH_NOT_CONFIGURED': 'Siapkan Google client dulu.',
   'OAUTH_TOKEN_EXCHANGE_FAILED': 'Google menolak sambungan ini. Coba lagi.',

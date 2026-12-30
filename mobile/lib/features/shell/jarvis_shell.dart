@@ -38,6 +38,8 @@ import '../home/home_controller.dart';
 import '../home/overview_screen.dart';
 import '../home/today_screen.dart';
 import '../home_widgets/home_widgets_sync.dart';
+import '../journal/journal_controller.dart';
+import '../journal/journal_screen.dart';
 import '../notes/note_screen.dart';
 import '../notes/notes_controller.dart';
 import '../notes/notes_screen.dart';
@@ -100,6 +102,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late NotesController _notes;
   late DebtsController _debts;
   late SubscriptionsController _subscriptions;
+  late JournalController _journal;
   late ProfileController _profile;
   late HomeWidgetsSync _homeWidgets;
   late WeeklySummaryController _week;
@@ -264,6 +267,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _notes = notes;
     _debts = debts;
     _subscriptions = subscriptions;
+    _journal = JournalController(apiClient: auth.apiClient);
     _profile = profile;
     _week = week;
     _focus = focus;
@@ -310,6 +314,7 @@ class _JarvisShellState extends State<JarvisShell> {
   void _reloadOpened() {
     _debts.reload();
     _subscriptions.reload();
+    _journal.reload();
   }
 
   static const _maxTaskTitle = 255;
@@ -350,6 +355,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _notes,
       _debts,
       _subscriptions,
+      _journal,
       _profile,
       _week,
       _focus,
@@ -532,6 +538,15 @@ class _JarvisShellState extends State<JarvisShell> {
     finance: _finance ??= _createFinance(),
   );
 
+  void _openJournal() =>
+      _openPage(_PageKind.journal, (_) => _buildJournal(null));
+
+  Widget _buildJournal(DateTime? day) => JournalScreen(
+    controller: _journal,
+    day: day,
+    onSearch: _openSearch,
+  );
+
   void _openSubscriptions() => _openPage(
     _PageKind.subscriptions,
     (_) => SubscriptionsScreen(tools: _subscriptionTools),
@@ -564,6 +579,7 @@ class _JarvisShellState extends State<JarvisShell> {
     onOpenTransaction: _openTransaction,
     onOpenDebt: _openDebt,
     onOpenSubscription: _openSubscription,
+    onOpenJournal: (day) => _push(_buildJournal(day)),
     onOpenHabit: (habit) =>
         _push(HabitDetailScreen(controller: _habits, habitId: habit.id)),
   );
@@ -817,6 +833,14 @@ class _JarvisShellState extends State<JarvisShell> {
         _habits.setTab(HabitsTab.workouts);
         _showTab(_Tab.habits);
       },
+    ),
+    AppFeature(
+      id: 'journal',
+      group: FeatureGroup.self,
+      icon: LucideIcons.bookHeart,
+      hue: JarvisHue.orange,
+      name: tr('Journal', 'Jurnal'),
+      open: _openJournal,
     ),
     AppFeature(
       id: 'week',
@@ -1076,4 +1100,5 @@ enum _PageKind {
   search,
   debts,
   subscriptions,
+  journal,
 }

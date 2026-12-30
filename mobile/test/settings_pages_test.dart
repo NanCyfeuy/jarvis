@@ -276,6 +276,7 @@ void main() {
       'delete_debt',
       'create_subscription',
       'mark_subscription',
+      'write_journal',
       'save_memory_explicit',
       'save_memory_implicit',
       'delete_memory',

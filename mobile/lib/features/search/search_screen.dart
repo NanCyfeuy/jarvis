@@ -17,6 +17,7 @@ import '../../shared/widgets/app_ui.dart';
 import '../classes/class_labels.dart';
 import '../finance/activity_widgets.dart';
 import '../habits/habit_labels.dart';
+import '../../core/utils/moods.dart';
 import '../notes/note_text.dart';
 import '../notes/notes_controller.dart';
 import '../tasks/task_labels.dart';
@@ -30,6 +31,7 @@ enum SearchKind {
   transactions,
   debts,
   subscriptions,
+  journal,
   habits;
 
   String get label => switch (this) {
@@ -40,6 +42,7 @@ enum SearchKind {
     transactions => tr('Money', 'Uang'),
     debts => tr('Debts', 'Utang'),
     subscriptions => tr('Subscriptions', 'Langganan'),
+    journal => tr('Journal', 'Jurnal'),
     habits => tr('Habits', 'Kebiasaan'),
   };
 }
@@ -69,6 +72,7 @@ class SearchScreen extends StatefulWidget {
     required this.onOpenTransaction,
     required this.onOpenDebt,
     required this.onOpenSubscription,
+    required this.onOpenJournal,
     required this.onOpenHabit,
     this.kind,
   });
@@ -84,6 +88,7 @@ class SearchScreen extends StatefulWidget {
   onOpenTransaction;
   final Future<void> Function(String debtId) onOpenDebt;
   final Future<void> Function(String subscriptionId) onOpenSubscription;
+  final Future<void> Function(DateTime day) onOpenJournal;
   final Future<void> Function(HabitItem habit) onOpenHabit;
 
   /// The only kind that is shown at first. Null shows all.
@@ -327,6 +332,21 @@ class _SearchScreenState extends State<SearchScreen> {
           amount: () => shownMoney(item.amount, item.currency),
           open: () => widget.onOpenSubscription(item.id),
         );
+      case SearchKind.journal:
+        final day = DateTime.parse('${json['day']}');
+        final mood = json['mood'];
+        return (
+          id: dateOnly(day),
+          icon: LucideIcons.bookHeart,
+          hue: JarvisHue.orange,
+          title: [
+            formatShortDay(day),
+            if (mood is int) moodLabel(mood),
+          ].join(' · '),
+          subtitle: '${json['excerpt'] ?? ''}',
+          amount: null,
+          open: () => widget.onOpenJournal(day),
+        );
       case SearchKind.habits:
         final habit = HabitItem.fromJson(json);
         final icon = habitIconOf(habit.icon);
@@ -443,9 +463,9 @@ class _SearchScreenState extends State<SearchScreen> {
                   )
                 : tr(
                     'Finds tasks, notes, classes, grades, transactions, '
-                        'debts, subscriptions and habits.',
+                        'debts, subscriptions, habits and your journal.',
                     'Menemukan tugas, catatan, jadwal, nilai, transaksi, '
-                        'utang, langganan, dan kebiasaan.',
+                        'utang, langganan, kebiasaan, dan jurnal.',
                   ),
           )
         else if (shown.isEmpty)

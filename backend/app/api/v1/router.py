@@ -18,6 +18,7 @@ from app.api.v1.gmail import router as gmail_router
 from app.api.v1.grades import router as grades_router
 from app.api.v1.habits import router as habits_router
 from app.api.v1.integrations import router as integrations_router
+from app.api.v1.journal import router as journal_router
 from app.api.v1.llm_configs import router as llm_configs_router
 from app.api.v1.memories import router as memories_router
 from app.api.v1.notes import router as notes_router
@@ -56,6 +57,7 @@ api_v1_router.include_router(semesters_router)
 api_v1_router.include_router(notes_router)
 api_v1_router.include_router(debts_router)
 api_v1_router.include_router(subscriptions_router)
+api_v1_router.include_router(journal_router)
 api_v1_router.include_router(search_router)
 api_v1_router.include_router(workouts_router)
 api_v1_router.include_router(focus_router)

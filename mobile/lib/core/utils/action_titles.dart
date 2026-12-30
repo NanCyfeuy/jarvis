@@ -1,5 +1,6 @@
 import '../l10n.dart';
 import 'currency_formatter.dart';
+import 'moods.dart';
 
 String _text(Object? value) => value?.toString().trim() ?? '';
 
@@ -47,6 +48,11 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
       );
     case 'delete_debt':
       return tr('Delete the debt of $person', 'Hapus utang $person');
+    case 'write_journal':
+      final day = _day(payload['day']);
+      return day.isEmpty
+          ? tr('Journal of today', 'Jurnal hari ini')
+          : tr('Journal of $day', 'Jurnal $day');
     case 'create_subscription':
       final name = _text(payload['name']);
       return tr(
@@ -88,6 +94,10 @@ String? featureActionDetail(String actionType, Map<String, dynamic> payload) {
       if (_day(payload['promised_on']) case final day when day.isNotEmpty)
         tr('promised for $day', 'janji $day'),
       if (wallet.isNotEmpty) tr('recorded in $wallet', 'dicatat di $wallet'),
+    ],
+    'write_journal' => [
+      if (payload['mood'] case final int mood) moodLabel(mood),
+      _text(payload['text']),
     ],
     'create_subscription' => [
       everyPeriod(
