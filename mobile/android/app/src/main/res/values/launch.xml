@@ -2,5 +2,5 @@
 <!-- Behind the first frame, as the canvas in theme.dart. -->
 <resources>
     <color name="launch_canvas">#FFFFFFFF</color>
-    <color name="launcher_background">#FF2456E6</color>
+    <color name="launcher_background">#FFF4F1EA</color>
 </resources>
