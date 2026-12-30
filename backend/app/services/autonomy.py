@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.models.autonomy import ActionProposal
 from app.models.base import utcnow
+from app.models.debt import Debt
 from app.models.finance import (
     FinanceBudget,
     FinanceGoal,
@@ -49,6 +50,13 @@ from app.services.calendar import (
     execute_update_calendar_event,
 )
 from app.services.common import ensure_utc, resolve_timezone
+from app.services.debt_tools import (
+    DEBT_UNDO_ACTIONS,
+    DEBT_WRITE_TOOLS,
+    describe_debt,
+    run_debt_action,
+    undo_debt_action,
+)
 from app.services.finance import (
     create_savings_goal,
     create_transaction,
@@ -110,6 +118,10 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "delete_transaction": "high",
     "transfer_between_wallets": "medium",
     "create_recurring_transaction": "medium",
+    "create_debt": "low",
+    "record_debt_payment": "low",
+    "split_bill": "low",
+    "delete_debt": "high",
 }
 
 
@@ -233,6 +245,10 @@ def _infer_target_type(action_type: str) -> str:
         return "calendar_event"
     if "email" in action_type:
         return "email"
+    if "debt" in action_type:
+        return "debt"
+    if action_type == "split_bill":
+        return "bill"
     if "recurring" in action_type:
         return "finance_recurring_transaction"
     if "transaction" in action_type:
@@ -297,6 +313,9 @@ async def _execute_action_inner(
     *,
     settings: Settings | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None, str, str | None]:
+    if action_type in DEBT_WRITE_TOOLS:
+        return await run_debt_action(db, user_id, action_type, payload)
+
     if action_type == "create_task":
         req = TaskCreate.model_validate(payload)
         out = await create_task(db, user_id, req, record_audit=False, commit=False)
@@ -765,6 +784,9 @@ async def _recreate_reminder(db: AsyncSession, user_id: str, snap: dict[str, Any
     note_id = snap.get("note_id")
     if note_id and await _find_note(db, user_id, note_id) is None:
         note_id = None
+    debt_id = snap.get("debt_id")
+    if debt_id and await db.get(Debt, debt_id) is None:
+        debt_id = None
     remind_val = snap.get("remind_at")
     remind_dt = ensure_utc(datetime.fromisoformat(remind_val)) if remind_val else datetime.now(UTC)
     db.add(
@@ -773,6 +795,7 @@ async def _recreate_reminder(db: AsyncSession, user_id: str, snap: dict[str, Any
             user_id=user_id,
             task_id=snap.get("task_id"),
             note_id=note_id,
+            debt_id=debt_id,
             title=snap.get("title", "Reminder"),
             remind_at=remind_dt,
             recurrence_rule=snap.get("recurrence_rule"),
@@ -787,6 +810,9 @@ async def _perform_undo(
     undo_payload: dict[str, Any],
 ) -> tuple[str, str | None]:
     undo_action = undo_payload.get("undo_action")
+
+    if undo_action in DEBT_UNDO_ACTIONS:
+        return await undo_debt_action(db, user_id, undo_payload)
 
     if undo_action == "delete_task":
         task_id = undo_payload.get("task_id")
@@ -1091,6 +1117,7 @@ async def _perform_undo(
                 description=snap.get("description", ""),
                 occurred_at=occ_dt,
                 notes=snap.get("notes"),
+                is_loan=snap.get("is_loan", False),
             )
             db.add(new_tx)
         return "finance_transaction", tx_id
@@ -1210,6 +1237,8 @@ async def propose_or_execute_action(
         clean_payload["note_title"] = note.name
         if action_type == "delete_note" and note.photo_ids:
             clean_payload["photo_count"] = len(note.photo_ids)
+    if action_type in DEBT_WRITE_TOOLS:
+        clean_payload = await describe_debt(db, user_id, action_type, clean_payload)
     if action_type == "set_grade":
         await check_letter(db, user_id, SetGradePayload.model_validate(clean_payload).letter)
 

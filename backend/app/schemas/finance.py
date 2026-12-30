@@ -471,6 +471,8 @@ class TransactionOut(BaseModel):
     description: str
     occurred_at: datetime
     notes: str | None
+    # Money lent, borrowed or paid back: no income and no spending.
+    is_loan: bool = False
     created_at: datetime
     updated_at: datetime
 

@@ -8,6 +8,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import utcnow
+from app.models.debt import Debt, DebtPayment
 from app.models.finance import FinanceBudget, FinanceGoal, FinanceTransaction, FinanceWallet
 from app.schemas.finance import (
     _MAX_AMOUNT,
@@ -214,6 +215,7 @@ def to_transaction_out(row: FinanceTransaction) -> TransactionOut:
         description=row.description,
         occurred_at=ensure_utc(row.occurred_at) or utcnow(),
         notes=row.notes,
+        is_loan=row.is_loan,
         created_at=ensure_utc(row.created_at) or utcnow(),
         updated_at=ensure_utc(row.updated_at) or utcnow(),
     )
@@ -331,6 +333,11 @@ async def list_transactions(
         .where(FinanceTransaction.user_id == user_id)
     )
 
+    if tx_type is not None or (category is not None and category.strip()):
+        # Lent money is no expense and has no category of the user.
+        query = query.where(FinanceTransaction.is_loan.is_(False))
+        count_query = count_query.where(FinanceTransaction.is_loan.is_(False))
+
     if tx_type is not None:
         query = query.where(FinanceTransaction.tx_type == tx_type)
         count_query = count_query.where(FinanceTransaction.tx_type == tx_type)
@@ -393,6 +400,21 @@ async def list_transactions(
     return TransactionListResponse(items=[to_transaction_out(r) for r in rows], total=total)
 
 
+async def _reject_change_of_debt(db: AsyncSession, tx: FinanceTransaction) -> None:
+    """The amount of a debt and that of its transaction stay the same."""
+    for model in (Debt, DebtPayment):
+        link = await db.scalar(select(model.id).where(model.transaction_id == tx.id).limit(1))
+        if link is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "TRANSACTION_OF_DEBT",
+                    "message": "This transaction belongs to a debt; change the debt instead",
+                    "details": {},
+                },
+            )
+
+
 async def update_transaction(
     db: AsyncSession,
     user_id: str,
@@ -420,6 +442,8 @@ async def update_transaction(
         )
 
     fields_set = req.model_fields_set
+    if tx.is_loan and fields_set & {"amount", "tx_type", "wallet_id", "currency"}:
+        await _reject_change_of_debt(db, tx)
     wallet_in_req = "wallet_id" in fields_set and req.wallet_id is not None
     currency_in_req = "currency" in fields_set and req.currency is not None
 
@@ -963,6 +987,7 @@ async def get_finance_summary(
     tx_query = select(FinanceTransaction).where(
         FinanceTransaction.user_id == user_id,
         FinanceTransaction.occurred_at >= period_start_utc,
+        FinanceTransaction.is_loan.is_(False),
     )
     if inclusive_end:
         tx_query = tx_query.where(FinanceTransaction.occurred_at <= period_end_utc)

@@ -99,7 +99,9 @@ Errors: `400 TRANSFER_SAME_WALLET`, `400 WALLET_CURRENCY_MISMATCH`, `409 WALLET_
 
 ## 4. Transactions
 
-The transaction object has `wallet_id` in addition to `id`, `user_id`, `tx_type` (`expense` or `income`), `amount`, `currency`, `category`, `description`, `occurred_at`, `notes`, `created_at`, `updated_at`.
+The transaction object has `wallet_id` in addition to `id`, `user_id`, `tx_type` (`expense` or `income`), `amount`, `currency`, `category`, `description`, `occurred_at`, `notes`, `is_loan`, `created_at`, `updated_at`.
+
+`is_loan` marks money that is lent, borrowed or given back. `/api/v1/debts` writes such transactions; they cannot be created here. They change the balance of the wallet, but they are neither income nor spending: the summary, budgets, statistics and the calendar leave them out, and so does a list or an export that is filtered by type or category. While the debt exists, `amount`, `tx_type`, `currency` and `wallet_id` cannot be changed here (`409 TRANSACTION_OF_DEBT`).
 
 | Method and path | Request | Response |
 |---|---|---|
@@ -294,6 +296,6 @@ Errors: `404 GOAL_NOT_FOUND`; `400 INVALID_AMOUNT` when `add_amount` would make 
 `GET /export.csv?start_date=&end_date=&wallet_id=&tx_type=&category=&include_transfers=true`
 
 - Returns `text/csv; charset=utf-8` with a UTF-8 byte order mark and a `Content-Disposition` attachment filename `finance-<start>-<end>.csv`. Dates are inclusive local dates; omitting them exports everything.
-- Columns: `date,time,type,amount,currency,category,wallet,to_wallet,description,notes`. Date and time are local. `type` is `expense`, `income`, or `transfer`. Amounts are positive with 2 decimals.
+- Columns: `date,time,type,amount,currency,category,wallet,to_wallet,description,notes`. Date and time are local. `type` is `expense`, `income`, `transfer`, or for the money of a debt `debt_out` and `debt_in`. Amounts are positive with 2 decimals.
 - Transfers are left out when `tx_type` or `category` is set.
 - Text cells that start with `=`, `+`, `-`, `@`, tab, or carriage return are prefixed with `'`, so spreadsheets do not evaluate them as formulas.

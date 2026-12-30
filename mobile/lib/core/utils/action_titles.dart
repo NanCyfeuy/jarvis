@@ -1,0 +1,98 @@
+import '../l10n.dart';
+import 'currency_formatter.dart';
+
+String _text(Object? value) => value?.toString().trim() ?? '';
+
+String _day(Object? value) {
+  final day = DateTime.tryParse(_text(value));
+  return day == null ? '' : formatShortDay(day);
+}
+
+/// What the assistant did, or wants to do, in the words of the feature. Null
+/// for other actions.
+String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
+  final currency = _text(payload['currency']);
+  String money(String key) => formatFinanceNumber(payload[key], currency);
+  final person = _text(payload['debt_person'] ?? payload['person']);
+  final isBorrowed =
+      (payload['debt_direction'] ?? payload['direction']) == 'borrowed';
+  switch (actionType) {
+    case 'create_debt':
+      return isBorrowed
+          ? tr(
+              'You owe $person ${money('amount')}',
+              'Anda berutang ${money('amount')} ke $person',
+            )
+          : tr(
+              '$person owes you ${money('amount')}',
+              '$person berutang ${money('amount')} ke Anda',
+            );
+    case 'record_debt_payment':
+      return isBorrowed
+          ? tr(
+              'You paid $person back ${money('amount')}',
+              'Anda membayar ${money('amount')} ke $person',
+            )
+          : tr(
+              '$person paid back ${money('amount')}',
+              '$person membayar ${money('amount')}',
+            );
+    case 'split_bill':
+      final shares = payload['shares'];
+      final people = (shares is List ? shares.length : 0) + 1;
+      final title = _text(payload['title']);
+      return tr(
+        '$title, ${money('total')} split by $people',
+        '$title, ${money('total')} dibagi $people',
+      );
+    case 'delete_debt':
+      return tr('Delete the debt of $person', 'Hapus utang $person');
+  }
+  return null;
+}
+
+/// What the card of such an action says below its title. Null for others.
+String? featureActionDetail(String actionType, Map<String, dynamic> payload) {
+  final currency = _text(payload['currency']);
+  final wallet = _text(payload['wallet_name']);
+  final parts = switch (actionType) {
+    'create_debt' || 'record_debt_payment' || 'split_bill' => [
+      _text(payload['note']),
+      if (payload['shares'] case final List shares)
+        [
+          for (final share in shares.whereType<Map>())
+            [
+              _text(share['person']),
+              if (share['amount'] != null)
+                formatFinanceNumber(share['amount'], currency),
+            ].join(' '),
+        ].join(', '),
+      if (_day(payload['promised_on']) case final day when day.isNotEmpty)
+        tr('promised for $day', 'janji $day'),
+      if (wallet.isNotEmpty) tr('recorded in $wallet', 'dicatat di $wallet'),
+    ],
+    'delete_debt' => [
+      if (payload['debt_remaining'] case final num left)
+        left > 0
+            ? tr(
+                '${formatFinanceNumber(left, currency)} is still open',
+                '${formatFinanceNumber(left, currency)} belum lunas',
+              )
+            : tr('it is paid', 'sudah lunas'),
+      if (payload['transaction_count'] case final int count when count > 0)
+        payload['delete_transactions'] == true
+            ? tr(
+                'its $count transactions in the wallets go too',
+                '$count transaksinya di dompet ikut dihapus',
+              )
+            : tr(
+                'its $count transactions in the wallets stay',
+                '$count transaksinya di dompet dibiarkan',
+              ),
+      _text(payload['reason']),
+    ],
+    _ => null,
+  };
+  final text = parts?.where((part) => part.isNotEmpty).join(' · ');
+  return text == null || text.isEmpty ? null : text;
+}

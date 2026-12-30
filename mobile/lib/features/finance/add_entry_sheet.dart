@@ -5,6 +5,7 @@ import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
@@ -49,6 +50,8 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
 
   FinanceTransactionItem? get _transaction => widget.transaction;
   TransferItem? get _transfer => widget.transfer;
+  /// What the money of a debt was, and in which wallet, is changed there.
+  bool get _isLoan => _transaction?.isLoan ?? false;
   bool get _isEdit => _transaction != null || _transfer != null;
 
   @override
@@ -440,7 +443,21 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
         onPressed: _save,
       ),
       children: [
-        if (_transfer == null)
+        if (_isLoan) ...[
+          Text(
+            formatMoney(_transaction!.amount, _transaction!.currency),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            tr(
+              'This is the money of a debt. Change its amount in Debts and '
+                  'bills.',
+              'Ini uang sebuah utang. Ubah jumlahnya di Utang dan patungan.',
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ] else if (_transfer == null)
           SegmentBar(
             segments: [
               for (final type in types)
@@ -450,12 +467,13 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
             onSelect: (index) => _selectType(types[index].key),
           ),
         const SizedBox(height: 8),
-        AmountInput(
-          fieldKey: const Key('entry_amount'),
-          controller: _amount,
-          currency: _currency,
-          autofocus: !_isEdit,
-        ),
+        if (!_isLoan)
+          AmountInput(
+            fieldKey: const Key('entry_amount'),
+            controller: _amount,
+            currency: _currency,
+            autofocus: !_isEdit,
+          ),
         if (controller.activeWallets.isEmpty) ...[
           ErrorText(
             controller.errorMessage ??
@@ -481,7 +499,7 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
             (id) => _toId = id,
             keepId: _transfer?.toWalletId,
           ),
-        ] else ...[
+        ] else if (!_isLoan) ...[
           FieldLabel(tr('Wallet', 'Dompet')),
           _walletChips(
             'entry_wallet',

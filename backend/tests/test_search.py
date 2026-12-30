@@ -25,7 +25,7 @@ async def _search(client: AsyncClient, headers: dict[str, str], q: str, **more: 
 
 async def _totals(client: AsyncClient, headers: dict[str, str], q: str) -> list[int]:
     found = await _search(client, headers, q)
-    assert list(found) == KINDS
+    assert list(found)[: len(KINDS)] == KINDS
     return [found[kind]["total"] for kind in KINDS]
 
 

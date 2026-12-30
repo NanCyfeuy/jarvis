@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/class_item.dart';
+import '../../core/models/debt_models.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/models/note_item.dart';
@@ -26,6 +27,7 @@ enum SearchKind {
   classes,
   grades,
   transactions,
+  debts,
   habits;
 
   String get label => switch (this) {
@@ -34,6 +36,7 @@ enum SearchKind {
     classes => tr('Classes', 'Jadwal'),
     grades => tr('Grades', 'Nilai'),
     transactions => tr('Money', 'Uang'),
+    debts => tr('Debts', 'Utang'),
     habits => tr('Habits', 'Kebiasaan'),
   };
 }
@@ -51,7 +54,7 @@ typedef _Hit = ({
 
 typedef _Group = ({List<_Hit> hits, int total});
 
-/// One field that finds tasks, notes, classes, grades, transactions and habits.
+/// One field that finds what the user has written down.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
     super.key,
@@ -61,6 +64,7 @@ class SearchScreen extends StatefulWidget {
     required this.onOpenClass,
     required this.onOpenGrade,
     required this.onOpenTransaction,
+    required this.onOpenDebt,
     required this.onOpenHabit,
     this.kind,
   });
@@ -74,6 +78,7 @@ class SearchScreen extends StatefulWidget {
   final Future<void> Function(String gradeId) onOpenGrade;
   final Future<void> Function(FinanceTransactionItem transaction)
   onOpenTransaction;
+  final Future<void> Function(String debtId) onOpenDebt;
   final Future<void> Function(HabitItem habit) onOpenHabit;
 
   /// The only kind that is shown at first. Null shows all.
@@ -281,6 +286,24 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           open: () => widget.onOpenTransaction(transaction),
         );
+      case SearchKind.debts:
+        final debt = DebtItem.fromJson(json);
+        return (
+          id: debt.id,
+          icon: LucideIcons.handCoins,
+          hue: JarvisHue.orange,
+          title: debt.person,
+          subtitle: describe(debt.person, [
+            debt.isLent ? tr('Lent', 'Dipinjam orang') : tr('Borrowed', 'Saya pinjam'),
+            formatShortDay(debt.occurredOn),
+            if (debt.isSettled) tr('Paid', 'Lunas'),
+          ], debt.note),
+          amount: () => signedMoney(
+            debt.isLent ? debt.amount : -debt.amount,
+            debt.currency,
+          ),
+          open: () => widget.onOpenDebt(debt.id),
+        );
       case SearchKind.habits:
         final habit = HabitItem.fromJson(json);
         final icon = habitIconOf(habit.icon);
@@ -396,10 +419,10 @@ class _SearchScreenState extends State<SearchScreen> {
                     'Menemukan kata di semua catatan Anda.',
                   )
                 : tr(
-                    'Finds tasks, notes, classes, grades, transactions and '
-                        'habits.',
-                    'Menemukan tugas, catatan, jadwal, nilai, transaksi, dan '
-                        'kebiasaan.',
+                    'Finds tasks, notes, classes, grades, transactions, debts '
+                        'and habits.',
+                    'Menemukan tugas, catatan, jadwal, nilai, transaksi, '
+                        'utang, dan kebiasaan.',
                   ),
           )
         else if (shown.isEmpty)

@@ -5,8 +5,9 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Debts and bills:** who owes whom, with a note, the day, a promised day and its reminder, and payments in parts. A bill is split evenly or by amounts that add up to it; what cannot be divided is carried by the user, who paid. The money is recorded in a wallet only when that is switched on, and never counts as income or spending. Deleting asks what happens with those transactions. JARVIS sends nobody a message (`/api/v1/debts`; `list_debts`, `create_debt`, `record_debt_payment`, `split_bill`, `delete_debt`). Migration `0017`.
 - **Notes:** free or for a course, with a title, text, headings, lines to tick, photos, a pin and a reminder. What is written is stored on its own. *Summarize* asks the AI model, and only when it is touched. Photos are made smaller and are kept in the database, so the encrypted backup holds them; they are deleted with their note.
-- **Search:** one field on the page *All features* over tasks, notes, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
+- **Search:** one field on the page *All features* over tasks, notes, classes, grades, transactions, debts and habits, without a connection. The results are in groups with counts and open with one touch.
 - **Notes for the assistant:** JARVIS can list and read notes, write one and add to one; deleting asks first (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`). A note is sent to an AI provider only for a summary or when a question needs it.
 - **Notes and search API:** `/api/v1/notes` and `/api/v1/search`. Migration `0015` adds notes, their photos and the note of a reminder.
 - **All features:** a button at the top of Today opens one page with everything the app can do, in groups.

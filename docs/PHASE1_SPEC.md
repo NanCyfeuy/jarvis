@@ -116,7 +116,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `PATCH` | `/api/v1/tasks/{id}` | Updates fields or transitions status. Finishing a task completes its reminders that do not repeat; reopening it sets those that are still to come again. |
 | `DELETE` | `/api/v1/tasks/{id}` | Deletes task (and unlinks/deletes child reminders). |
 | `GET` | `/api/v1/reminders` | Lists reminders filterable by `status`, time range, and `upcoming_hours`. |
-| `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id` or `note_id`, optional `recurrence_rule`). |
+| `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id`, `note_id` or `debt_id`, optional `recurrence_rule`). |
 | `GET` | `/api/v1/reminders/{id}` | Gets a single reminder, shaped like a list item including `next_occurrences`. `404 REMINDER_NOT_FOUND` when it is missing or belongs to another user. |
 | `PATCH` | `/api/v1/reminders/{id}` | Updates time, title, repeat rule, or status (`dismissed`/`completed`). |
 | `DELETE` | `/api/v1/reminders/{id}` | Deletes reminder. |
@@ -139,7 +139,14 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/notes/{id}/photos` | Adds a photo (`image_base64`, `mime_type`: JPEG, PNG or WebP). At most 2 MB each, 20 for a note and 50 MB for a user. |
 | `GET` / `DELETE` | `/api/v1/notes/{id}/photos/{photo_id}` | Returns the picture itself, or deletes it. |
 | `POST` | `/api/v1/notes/{id}/summary` | Summarizes the text with the `fast` slot, or `smart` without one. Nothing is stored. `503 LLM_NOT_CONFIGURED` without a model. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions and habits that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/debts` | Lists the debts (`direction` `lent` or `borrowed`, `amount`, `paid`, `remaining`, `payments`), open ones first, the `bills`, and per currency the `totals` still open. `today` is the day of the user. |
+| `POST` | `/api/v1/debts` | Writes a debt down: `person`, `direction`, `amount`, optional `note`, `occurred_on`, `promised_on` and `wallet_id`. With a wallet the money also moves in it, as a transaction with `is_loan`. The same optional `id` twice is one debt. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/debts/{id}` | Reads, changes or deletes a debt. When it has transactions, deleting needs `delete_transactions` (`true` or `false`), or it answers `409 DEBT_HAS_TRANSACTIONS`. The parts of a bill go with the bill. |
+| `POST` | `/api/v1/debts/{id}/payments` | Records what was given back: `amount` (all that is left without one), `paid_on`, `wallet_id`, `id`. Never more than what is left. |
+| `DELETE` | `/api/v1/debts/{id}/payments/{payment_id}` | Deletes a payment with its transaction. |
+| `POST` | `/api/v1/debts/bills` | Splits a bill that the user paid: `title`, `total`, `shares` (`person`, and `amount` for everybody or for nobody), `own_amount`. Equal parts are rounded down to whole units and the user carries the rest; own amounts must add up. |
+| `GET` / `DELETE` | `/api/v1/debts/bills/{id}` | Reads a bill with its `shares`, or deletes it with them; `delete_transactions` as above. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts and habits that hold every word of `q`, whatever its case. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
@@ -231,13 +238,18 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `set_grade` | Level 3 (Approve) | `course`, `letter`, `credits?`, `semester?` | Stores the letter of a course, which must be in the scale. |
 | `list_classes` | Level 0 | `day?` | Returns the weekly classes, or those that take place on a day. |
 | `list_reminders` | Level 0 | `status?`, `upcoming_hours?` | Returns scheduled reminders. |
-| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `note_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
+| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `note_id?`, `debt_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
 | `delete_reminder` | Level 3 (Approve) | `reminder_id`, `reason` | Creates `pending` proposal. |
 | `list_notes` | Level 0 | `query?`, `course?`, `limit?` | Returns matching notes with a short part of their text. |
 | `read_note` | Level 0 | `note_id` | Returns the text of a note, at most 20,000 characters. |
 | `create_note` | Level 4 (Undo) | `title`, `body?`, `course?`, `is_pinned?` | Writes a note. |
 | `update_note` | Level 4 (Undo) | `note_id`, `add_text?`, `title?`, `course?`, `is_pinned?` | Adds text at the end or changes the other fields; it cannot replace the text. |
 | `delete_note` | Level 3 (Approve) | `note_id`, `reason` | Creates `pending` proposal. A note that had photos cannot be brought back. |
+| `list_debts` | Level 0 | `include_settled?` | Returns the debts, bills and totals. |
+| `create_debt` | Level 4 (Undo) | `person`, `direction`, `amount`, `note?`, `occurred_on?`, `promised_on?`, `wallet?` | Writes a debt down. Nobody gets a message. |
+| `record_debt_payment` | Level 4 (Undo) | `debt_id`, `amount?`, `paid_on?`, `wallet?` | Records a payment, of all that is left without an amount. |
+| `split_bill` | Level 4 (Undo) | `title`, `total`, `shares`, `own_amount?`, `occurred_on?`, `wallet?` | Splits a bill that the user paid. |
+| `delete_debt` | Level 3 (Approve) | `debt_id`, `delete_transactions?`, `reason?` | Creates `pending` proposal. Asks first what happens with the transactions. Cannot be undone. |
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
 | `delete_memory` | Level 3 (Approve) | `memory_id`, `reason` | Creates `pending` proposal. |

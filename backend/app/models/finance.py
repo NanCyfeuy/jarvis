@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -180,6 +181,10 @@ class FinanceTransaction(Base, TimestampMixin):
     description: Mapped[str] = mapped_column(String(500), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False, default=utcnow)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Money lent, borrowed or paid back. It moves the balance but is no income and no spending.
+    is_loan: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class FinanceCategory(Base, TimestampMixin):

@@ -79,6 +79,7 @@ void main() {
       'transactions': _group([
         for (var i = 0; i < 9; i++) _paymentJson('x$i', 'Anova book $i'),
       ], 60),
+      'debts': _group([debtJson('d1', 'Dina', 120000, note: 'Anova book')]),
       'habits': _group([habitJson('h', 'Read anova')]),
     };
   });
@@ -112,6 +113,7 @@ void main() {
           onOpenClass: (item) async => opened.add(item.course),
           onOpenGrade: (id) async => opened.add('grade $id'),
           onOpenTransaction: (item) async => opened.add(item.description),
+          onOpenDebt: (id) async => opened.add('debt $id'),
           onOpenHabit: (item) async => opened.add(item.name),
         ),
       ),
@@ -138,12 +140,13 @@ void main() {
     await type(tester, ' anova ');
     expect(server.reads.single.queryParameters, {'q': 'anova', 'limit': '50'});
     for (final label in [
-      'All 67',
+      'All 68',
       'Tasks 2',
       'Notes 1',
       'Classes 1',
       'Grades 2',
       'Money 60',
+      'Debts 1',
       'Habits 1',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
@@ -174,7 +177,7 @@ void main() {
     amountsHidden.value = true;
     await tester.pumpAndSettle();
     expect(find.textContaining(RegExp('45[.,]000')), findsNothing);
-    expect(find.textContaining(hiddenAmount), findsNWidgets(5));
+    expect(find.textContaining(hiddenAmount), findsNWidgets(6));
     amountsHidden.value = false;
     await tester.pumpAndSettle();
     expect(find.textContaining(RegExp('45[.,]000')), findsNWidgets(5));
@@ -183,7 +186,7 @@ void main() {
   testWidgets('opens each result and looks again after it', (tester) async {
     await open(tester);
     await type(tester, 'anova');
-    for (final id in ['t', 'n', 'c', 'g', 'x0', 'h']) {
+    for (final id in ['t', 'n', 'c', 'g', 'x0', 'd1', 'h']) {
       await tap(tester, 'hit_$id');
     }
     expect(opened, [
@@ -192,9 +195,10 @@ void main() {
       'Anova lab',
       'grade g',
       'Anova book 0',
+      'debt d1',
       'Read anova',
     ]);
-    expect(server.reads, hasLength(7));
+    expect(server.reads, hasLength(8));
   });
 
   testWidgets('finds nothing, fails and starts again', (tester) async {

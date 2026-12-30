@@ -20,6 +20,19 @@ String actionName(String action) => switch (action) {
   'create_note' => tr('Write a note', 'Membuat catatan'),
   'update_note' => tr('Change a note', 'Mengubah catatan'),
   'delete_note' => tr('Delete a note', 'Menghapus catatan'),
+  'create_debt' => tr('Write down a debt', 'Mencatat utang'),
+  'update_debt' => tr('Change a debt', 'Mengubah utang'),
+  'delete_debt' => tr('Delete a debt', 'Menghapus utang'),
+  'record_debt_payment' => tr(
+    'Record a payment of a debt',
+    'Mencatat pembayaran utang',
+  ),
+  'delete_debt_payment' => tr(
+    'Delete a payment of a debt',
+    'Menghapus pembayaran utang',
+  ),
+  'split_bill' => tr('Split a bill', 'Membagi tagihan'),
+  'delete_bill' => tr('Delete a split bill', 'Menghapus patungan'),
   'save_memory_explicit' => tr(
     'Remember what you ask it to',
     'Mengingat yang Anda minta',

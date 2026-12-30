@@ -301,6 +301,23 @@ void main() {
     expect(key('tx_t-old'), findsNothing);
   });
 
+  testWidgets('the money of a debt is no part of the total of its day', (
+    tester,
+  ) async {
+    server.addTx('t-debt', 'Dina · Train', 120000, _at(12, 13));
+    server.transactions.last['is_loan'] = true;
+    await openFinance(tester);
+    final day = 'tx_day_${_date(_at(12, 0))}';
+    expect(inside(day, '-IDR 50,000'), findsOneWidget);
+    expect(inside('tx_t-debt', 'Debt · Main Wallet'), findsOneWidget);
+    // What it is worth and where is changed at the debt.
+    await tapKey(tester, 'tx_t-debt');
+    expect(find.textContaining('the money of a debt'), findsOneWidget);
+    expect(key('entry_amount'), findsNothing);
+    expect(key('entry_type_income'), findsNothing);
+    expect(key('entry_note'), findsOneWidget);
+  });
+
   testWidgets('the month can be changed', (tester) async {
     await openFinance(tester);
     await tapKey(tester, 'tx_month_prev');

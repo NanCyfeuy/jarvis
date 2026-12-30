@@ -10,6 +10,7 @@ from app.api.v1.classes import router as classes_router
 from app.api.v1.classes import semesters_router
 from app.api.v1.conversations import router as conversations_router
 from app.api.v1.dashboard import router as dashboard_router
+from app.api.v1.debts import router as debts_router
 from app.api.v1.drive import router as drive_router
 from app.api.v1.finance import router as finance_router
 from app.api.v1.focus import router as focus_router
@@ -52,6 +53,7 @@ api_v1_router.include_router(habits_router)
 api_v1_router.include_router(classes_router)
 api_v1_router.include_router(semesters_router)
 api_v1_router.include_router(notes_router)
+api_v1_router.include_router(debts_router)
 api_v1_router.include_router(search_router)
 api_v1_router.include_router(workouts_router)
 api_v1_router.include_router(focus_router)

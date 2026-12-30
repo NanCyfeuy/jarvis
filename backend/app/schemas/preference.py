@@ -44,6 +44,10 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "set_budget": 3,
     "update_savings_goal": 3,
     "delete_transaction": 3,
+    "create_debt": 4,
+    "record_debt_payment": 4,
+    "split_bill": 4,
+    "delete_debt": 3,
 }
 
 

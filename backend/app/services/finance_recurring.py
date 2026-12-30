@@ -42,6 +42,8 @@ from app.services.preference import get_or_create_preference
 logger = logging.getLogger(__name__)
 
 _MAX_PAST_OCCURRENCES = 1000
+# So that a sheet that adds up the expenses leaves lent money out.
+_LOAN_TYPES = {"expense": "debt_out", "income": "debt_in"}
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _CSV_HEADER = (
     "date",
@@ -784,6 +786,8 @@ async def export_finance_csv(
     tx_query = select(FinanceTransaction).where(FinanceTransaction.user_id == user_id)
     if wid is not None:
         tx_query = tx_query.where(FinanceTransaction.wallet_id == wid)
+    if tx_type is not None or cat_norm is not None:
+        tx_query = tx_query.where(FinanceTransaction.is_loan.is_(False))
     if tx_type is not None:
         tx_query = tx_query.where(FinanceTransaction.tx_type == tx_type)
     if cat_norm is not None:
@@ -825,7 +829,7 @@ async def export_finance_csv(
                 [
                     local_dt.strftime("%Y-%m-%d"),
                     local_dt.strftime("%H:%M:%S"),
-                    tx.tx_type,
+                    _LOAN_TYPES[tx.tx_type] if tx.is_loan else tx.tx_type,
                     f"{_to_decimal(tx.amount):.2f}",
                     _sanitize_csv_cell(tx.currency),
                     _sanitize_csv_cell(tx.category),

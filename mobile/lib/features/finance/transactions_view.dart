@@ -261,8 +261,8 @@ class _Note extends StatelessWidget {
   }
 }
 
-/// The entries of a day under its date and its net per currency; transfers do
-/// not count.
+/// The entries of a day under its date and its net per currency; transfers and
+/// debts do not count.
 class _DayCard extends StatelessWidget {
   _DayCard({required this.entries, required this.finance})
     : super(key: Key('tx_day_${dateParam(entries.first.time)}'));
@@ -275,7 +275,7 @@ class _DayCard extends StatelessWidget {
     final nets = <String, double>{};
     for (final entry in entries) {
       final transaction = entry.transaction;
-      if (transaction != null) {
+      if (transaction != null && !transaction.isLoan) {
         final sign = transaction.txType == 'income' ? 1 : -1;
         nets[transaction.currency] =
             (nets[transaction.currency] ?? 0) + sign * transaction.amount;

@@ -4,6 +4,7 @@ from app.models.base import TimestampMixin, generate_uuid, utcnow
 from app.models.briefing import DailyBriefing
 from app.models.class_schedule import Semester, WeeklyClass
 from app.models.conversation import Conversation, Message
+from app.models.debt import Bill, Debt, DebtPayment
 from app.models.finance import (
     FinanceBudget,
     FinanceCategory,
@@ -34,9 +35,12 @@ __all__ = [
     "ActionProposal",
     "AuditLog",
     "Base",
+    "Bill",
     "Conversation",
     "CourseGrade",
     "DailyBriefing",
+    "Debt",
+    "DebtPayment",
     "EarlierSemester",
     "Exercise",
     "FinanceBudget",

@@ -18,6 +18,10 @@ import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../classes/classes_controller.dart';
 import '../classes/classes_screen.dart';
+import '../debts/debt_detail_screen.dart';
+import '../debts/debt_sheets.dart';
+import '../debts/debts_controller.dart';
+import '../debts/debts_screen.dart';
 import '../finance/add_entry_sheet.dart';
 import '../finance/finance_controller.dart';
 import '../finance/finance_shell.dart';
@@ -91,6 +95,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late ClassesController _classes;
   late WorkoutsController _workouts;
   late NotesController _notes;
+  late DebtsController _debts;
   late ProfileController _profile;
   late HomeWidgetsSync _homeWidgets;
   late WeeklySummaryController _week;
@@ -176,6 +181,7 @@ class _JarvisShellState extends State<JarvisShell> {
         if (grades.grades != null) {
           grades.load();
         }
+        _reloadOpened();
       },
     );
     tasks = TasksController(
@@ -204,6 +210,20 @@ class _JarvisShellState extends State<JarvisShell> {
     );
     // Loaded when the page of the notes opens.
     final notes = NotesController(apiClient: auth.apiClient);
+    // Loaded when the page of the debts opens.
+    final debts = DebtsController(
+      apiClient: auth.apiClient,
+      onMoneyMoved: () {
+        home.load();
+        _finance?.refresh();
+      },
+      onRemindersChanged: () {
+        // One that was paid no longer rings.
+        if (tasks.reminders.any((reminder) => reminder.debtId != null)) {
+          tasks.load();
+        }
+      },
+    );
     final profile = ProfileController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () => home.load(),
@@ -221,6 +241,7 @@ class _JarvisShellState extends State<JarvisShell> {
         if (grades.grades != null) {
           grades.load();
         }
+        _reloadOpened();
       },
     );
     _home = home;
@@ -230,6 +251,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _classes = classes;
     _workouts = workouts;
     _notes = notes;
+    _debts = debts;
     _profile = profile;
     _week = week;
     _focus = focus;
@@ -271,6 +293,14 @@ class _JarvisShellState extends State<JarvisShell> {
     );
   }
 
+  /// Reloads the pages that load only when they open, after the assistant may
+  /// have changed them.
+  void _reloadOpened() {
+    if (_debts.debts != null) {
+      _debts.load();
+    }
+  }
+
   static const _maxTaskTitle = 255;
 
   /// The next spoken request may come before the server has answered.
@@ -307,6 +337,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _classes,
       _workouts,
       _notes,
+      _debts,
       _profile,
       _week,
       _focus,
@@ -460,6 +491,29 @@ class _JarvisShellState extends State<JarvisShell> {
     );
   }
 
+  /// The debts can also move money in the wallets and set a reminder.
+  DebtTools get _debtTools => (
+    debts: _debts,
+    finance: _finance ??= _createFinance(),
+    tasks: _tasks,
+  );
+
+  void _openDebts() => _openPage(
+    _PageKind.debts,
+    (_) => DebtsScreen(tools: _debtTools),
+  );
+
+  Future<void> _openDebt(String id) async {
+    _dropFocus();
+    final debts = _debts;
+    if (debts.debtById(id) == null) {
+      await debts.load();
+    }
+    if (mounted && identical(debts, _debts)) {
+      await _push(DebtDetailScreen(tools: _debtTools, debtId: id));
+    }
+  }
+
   void _openSearch() => _openPage(_PageKind.search, (_) => _buildSearch(null));
 
   Widget _buildSearch(SearchKind? kind) => SearchScreen(
@@ -470,6 +524,7 @@ class _JarvisShellState extends State<JarvisShell> {
     onOpenClass: (item) => openClassForm(context, _classes, item: item),
     onOpenGrade: _openGrade,
     onOpenTransaction: _openTransaction,
+    onOpenDebt: _openDebt,
     onOpenHabit: (habit) =>
         _push(HabitDetailScreen(controller: _habits, habitId: habit.id)),
   );
@@ -685,6 +740,14 @@ class _JarvisShellState extends State<JarvisShell> {
       hue: JarvisHue.green,
       name: tr('Money', 'Keuangan'),
       open: () => _showTab(_Tab.finance),
+    ),
+    AppFeature(
+      id: 'debts',
+      group: FeatureGroup.money,
+      icon: LucideIcons.handCoins,
+      hue: JarvisHue.orange,
+      name: tr('Debts', 'Utang'),
+      open: _openDebts,
     ),
     AppFeature(
       id: 'habits',
@@ -964,4 +1027,5 @@ enum _PageKind {
   grades,
   notes,
   search,
+  debts,
 }

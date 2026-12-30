@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 
 from app.schemas.class_schedule import ClassOut
+from app.schemas.debt import DebtOut
 from app.schemas.finance import TransactionOut
 from app.schemas.grade import Letter
 from app.schemas.note import NoteSummary
@@ -39,3 +40,4 @@ class SearchResponse(BaseModel):
     grades: SearchGroup[GradeHit]
     transactions: SearchGroup[TransactionHit]
     habits: SearchGroup[HabitHit]
+    debts: SearchGroup[DebtOut]

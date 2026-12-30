@@ -179,6 +179,10 @@ class TasksController extends ChangeNotifier {
   ReminderItem? reminderOfNote(String noteId) =>
       _nextReminder((reminder) => reminder.noteId == noteId);
 
+  /// The reminder that rings next for the debt.
+  ReminderItem? reminderOfDebt(String debtId) =>
+      _nextReminder((reminder) => reminder.debtId == debtId);
+
   ReminderItem? _nextReminder(bool Function(ReminderItem reminder) isOfIt) {
     final now = DateTime.now();
     final reminders = _reminders.where(
@@ -652,6 +656,7 @@ class TasksController extends ChangeNotifier {
     required DateTime remindAt,
     String? taskId,
     String? noteId,
+    String? debtId,
     String? recurrenceRule,
   }) async {
     final trimmedTitle = title.trim();
@@ -671,6 +676,7 @@ class TasksController extends ChangeNotifier {
         if (taskId != null && taskId.trim().isNotEmpty)
           'task_id': taskId.trim(),
         'note_id': ?noteId,
+        'debt_id': ?debtId,
         'recurrence_rule': ?recurrenceRule,
       };
       final decoded = await _apiClient.postJson(

@@ -14,6 +14,9 @@ const _indonesian = <String, String>{
   'BACKUP_TOO_LARGE': 'Berkas cadangan terlalu besar.',
   'BACKUP_TOO_NEW':
       'Cadangan ini dari versi JARVIS yang lebih baru. Perbarui aplikasi dulu.',
+  'BILL_NOT_FOUND': 'Patungan ini sudah tidak ada.',
+  'BILL_PARTS_DIFFER': 'Jumlah bagiannya tidak sama dengan tagihannya.',
+  'BILL_TOO_SMALL': 'Tagihannya terlalu kecil untuk orang sebanyak ini.',
   'BUDGET_NOT_FOUND': 'Anggaran ini sudah tidak ada.',
   'CALENDAR_API_ERROR': 'Google Calendar menolak permintaan ini.',
   'CALENDAR_READ_ONLY':
@@ -26,7 +29,15 @@ const _indonesian = <String, String>{
   'CLASS_END_BEFORE_START': 'Jam selesai harus setelah jam mulai.',
   'CLASS_NOT_FOUND': 'Kuliah ini sudah tidak ada.',
   'CONVERSATION_NOT_FOUND': 'Percakapan ini sudah tidak ada.',
+  'DATE_IN_FUTURE': 'Hari ini belum tiba.',
   'DATE_OUT_OF_RANGE': 'Tanggal ini terlalu jauh.',
+  'DEBT_BELOW_PAID': 'Jumlahnya lebih kecil dari yang sudah dibayar.',
+  'DEBT_HAS_PAYMENTS':
+      'Sudah ada yang dibayar. Hapus lewat halaman utangnya.',
+  'DEBT_HAS_TRANSACTIONS':
+      'Pilih dulu apakah transaksinya di dompet ikut dihapus.',
+  'DEBT_NOT_FOUND': 'Utang ini sudah tidak ada.',
+  'DEBT_SETTLED': 'Utang ini sudah lunas.',
   'DRIVE_FILE_NOT_FOUND': 'Berkas ini tidak ada di Google Drive.',
   'EARLIER_SEMESTER_EXISTS': 'Semester ini sudah diisi.',
   'EMPTY_IMAGE': 'Foto ini kosong.',
@@ -49,6 +60,7 @@ const _indonesian = <String, String>{
       'Skala ini belum benar. Mutu dan batas harus turun dari atas ke bawah, dan batas huruf terakhir 0.',
   'HABIT_DAY_IN_FUTURE': 'Hari ini belum tiba.',
   'HABIT_NOT_FOUND': 'Kebiasaan ini sudah tidak ada.',
+  'ID_IN_USE': 'Ini sudah tersimpan sebelumnya.',
   'IMAGE_TOO_LARGE': 'Foto ini terlalu besar.',
   'INTEGRATION_NOT_CONNECTED':
       'Aplikasi ini belum terhubung. Buka Pengaturan, Aplikasi terhubung.',
@@ -82,7 +94,12 @@ const _indonesian = <String, String>{
   'NOTION_PAGE_NOT_FOUND': 'Halaman Notion ini tidak ditemukan.',
   'OAUTH_NOT_CONFIGURED': 'Siapkan Google client dulu.',
   'OAUTH_TOKEN_EXCHANGE_FAILED': 'Google menolak sambungan ini. Coba lagi.',
+  'PART_OF_BILL': 'Ini bagian dari sebuah patungan. Ubah lewat patungannya.',
   'PASSWORD_UNCHANGED': 'Kata sandi baru sama dengan yang lama.',
+  'PAYMENT_NOT_FOUND': 'Pembayaran ini sudah tidak ada.',
+  'PAYMENT_TOO_HIGH': 'Pembayarannya lebih besar dari sisa utangnya.',
+  'PROMISE_BEFORE_DEBT':
+      'Hari yang dijanjikan ada sebelum hari utangnya.',
   'PROPOSAL_NOT_FOUND': 'Tindakan ini sudah tidak ada.',
   'RATE_LIMIT_EXCEEDED': 'Terlalu banyak permintaan. Tunggu sebentar.',
   'RECURRING_NOT_FOUND': 'Transaksi berulang ini sudah tidak ada.',
@@ -95,6 +112,8 @@ const _indonesian = <String, String>{
   'TASK_NOT_FOUND': 'Tugas ini sudah tidak ada.',
   'TOO_MANY_PAST_DATES': 'Tanggal mulainya terlalu jauh ke belakang.',
   'TRANSACTION_NOT_FOUND': 'Transaksi ini sudah tidak ada.',
+  'TRANSACTION_OF_DEBT':
+      'Transaksi ini milik sebuah utang. Ubah lewat Utang dan patungan.',
   'TRANSFER_NOT_FOUND': 'Transfer ini sudah tidak ada.',
   'TRANSFER_SAME_WALLET': 'Pilih dua dompet yang berbeda.',
   'UNSUPPORTED_FILE_TYPE': 'Jenis berkas ini tidak bisa dibaca.',

@@ -13,6 +13,7 @@ from app.schemas.focus import FocusPeriod
 from app.services.autonomy import propose_or_execute_action
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.class_schedule import list_classes
+from app.services.debt_tools import DEBT_TOOLS, DEBT_WRITE_TOOLS, read_debts
 from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.finance import get_finance_summary, list_transactions
 from app.services.finance_categories import resolve_category_key
@@ -348,6 +349,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
                 "task_id": {"type": "string", "description": "Optional associated task ID"},
                 "note_id": {"type": "string", "description": "Optional associated note ID"},
+                "debt_id": {"type": "string", "description": "Optional associated debt ID"},
                 "recurrence_rule": {
                     "type": "string",
                     "description": (
@@ -1103,6 +1105,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
             "required": ["routine"],
         },
     },
+    *DEBT_TOOLS,
 ]
 
 
@@ -1133,6 +1136,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "delete_transaction",
         "transfer_between_wallets",
         "create_recurring_transaction",
+        *DEBT_WRITE_TOOLS,
     }
 )
 
@@ -1275,6 +1279,16 @@ async def dispatch_tool_call(
                 state="completed",
                 summary=f"Found {res.total} reminder(s)",
                 output={"reminders": items, "total": res.total},
+                proposal=None,
+            )
+
+        elif tool_name == "list_debts":
+            debts = await read_debts(db, user_id, clean_args)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {len(debts['items'])} debt(s)",
+                output=debts,
                 proposal=None,
             )
 
@@ -1817,7 +1831,7 @@ async def dispatch_tool_call(
 
         elif tool_name in WRITE_TOOLS:
             action_payload = dict(clean_args)
-            if tool_name == "record_transaction":
+            if tool_name == "record_transaction" or tool_name in DEBT_WRITE_TOOLS:
                 raw_wallet = action_payload.pop("wallet", None)
                 if raw_wallet is not None and str(raw_wallet).strip():
                     wallet_ref = str(raw_wallet).strip()

@@ -96,6 +96,8 @@ def _format_executed_action_summary(
         or payload.get("content")
         or payload.get("project_title")
         or payload.get("note_title")
+        or payload.get("debt_person")
+        or payload.get("person")
         or payload.get("task_id")
         or payload.get("reminder_id")
         or payload.get("memory_id")

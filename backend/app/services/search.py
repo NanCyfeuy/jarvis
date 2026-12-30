@@ -4,6 +4,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.class_schedule import Semester
+from app.models.debt import Debt
 from app.models.finance import FinanceTransaction, FinanceWallet
 from app.models.grade import CourseGrade
 from app.models.habit import Habit
@@ -17,6 +18,7 @@ from app.schemas.search import (
 )
 from app.schemas.task import TaskOut
 from app.services.class_schedule import list_classes
+from app.services.debt import debts_out
 from app.services.finance import to_transaction_out
 from app.services.note import list_notes
 from app.services.text_search import holds_words, split_words, text_holds
@@ -106,6 +108,14 @@ async def search_everything(
         reverse=True,
     )
     grades = await _find_grades(db, user_id, words)
+    debts, debt_total = await _find(
+        db,
+        Debt,
+        user_id,
+        holds_words(words, Debt.person, Debt.note),
+        [Debt.occurred_on.desc()],
+        limit,
+    )
     return SearchResponse(
         tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
         notes=SearchGroup(items=notes.items, total=notes.total),
@@ -127,4 +137,5 @@ async def search_everything(
             ],
             total=habit_total,
         ),
+        debts=SearchGroup(items=await debts_out(db, debts), total=debt_total),
     )

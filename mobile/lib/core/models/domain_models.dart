@@ -1,4 +1,5 @@
 import '../l10n.dart';
+import '../utils/action_titles.dart';
 
 DateTime _parseDateTime(dynamic value) {
   if (value is DateTime) {
@@ -166,6 +167,7 @@ class ReminderItem {
     required this.id,
     required this.taskId,
     this.noteId,
+    this.debtId,
     required this.title,
     required this.remindAt,
     required this.status,
@@ -181,6 +183,7 @@ class ReminderItem {
       id: (json['id'] ?? '').toString(),
       taskId: json['task_id']?.toString(),
       noteId: json['note_id']?.toString(),
+      debtId: json['debt_id']?.toString(),
       title: (json['title'] ?? '').toString(),
       remindAt: _parseDateTime(json['remind_at']),
       status: (json['status'] ?? 'scheduled').toString(),
@@ -196,6 +199,7 @@ class ReminderItem {
   final String id;
   final String? taskId;
   final String? noteId;
+  final String? debtId;
   final String title;
   final DateTime remindAt;
   final String status;
@@ -362,6 +366,10 @@ class ActionProposalItem {
   CreatedItem? get createdItem => CreatedItem.fromResult(actionType, result);
 
   String get displayTitle {
+    final own = featureActionTitle(actionType, payload);
+    if (own != null) {
+      return own;
+    }
     final note = payload['note_title']?.toString().trim() ?? '';
     if (note.isNotEmpty) {
       return actionType == 'delete_note'
@@ -1301,6 +1309,7 @@ class FinanceTransactionItem {
     required this.updatedAt,
     this.walletId,
     this.recurringId,
+    this.isLoan = false,
   });
 
   factory FinanceTransactionItem.fromJson(Map<String, dynamic> json) {
@@ -1320,6 +1329,7 @@ class FinanceTransactionItem {
       walletId: json['wallet_id']?.toString(),
       recurringId:
           rawRecurring == null || rawRecurring.isEmpty ? null : rawRecurring,
+      isLoan: json['is_loan'] == true,
     );
   }
 
@@ -1336,6 +1346,9 @@ class FinanceTransactionItem {
   final DateTime updatedAt;
   final String? walletId;
   final String? recurringId;
+
+  /// Money that is lent, borrowed or given back: not spending and not income.
+  final bool isLoan;
 }
 
 class FinanceBudgetStatusItem {

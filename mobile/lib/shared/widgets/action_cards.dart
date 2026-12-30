@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../core/utils/action_titles.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../features/tasks/tasks_format.dart' show formatRepeat;
 import 'app_ui.dart';
@@ -40,6 +41,9 @@ import 'app_ui.dart';
       icon: LucideIcons.notebookPen,
       hue: JarvisHue.green,
     ),
+    'create_debt' ||
+    'record_debt_payment' ||
+    'split_bill' => (icon: LucideIcons.handCoins, hue: JarvisHue.orange),
     'start_focus' => (icon: LucideIcons.timer, hue: JarvisHue.blue),
     'set_grade' => (icon: LucideIcons.graduationCap, hue: JarvisHue.orange),
     'save_memory' => (icon: LucideIcons.brain, hue: JarvisHue.violet),
@@ -107,6 +111,10 @@ class ApprovalActionCard extends StatelessWidget {
     'target_amount',
     'currency',
     'name',
+    'person',
+    'note',
+    'total',
+    'promised_on',
   ];
 
   bool get _isEmailAction =>
@@ -116,6 +124,7 @@ class ApprovalActionCard extends StatelessWidget {
   bool get _isFinal =>
       actionType == 'send_email' ||
       actionType == 'delete_calendar_event' ||
+      actionType == 'delete_debt' ||
       (actionType == 'delete_note' && payload['photo_count'] != null);
   bool get _isCalendarAction =>
       actionType == 'create_calendar_event' ||
@@ -157,6 +166,10 @@ class ApprovalActionCard extends StatelessWidget {
       'target_amount' => tr('Target Amount', 'Target'),
       'currency' => tr('Currency', 'Mata uang'),
       'name' => tr('Name', 'Nama'),
+      'person' => tr('Who', 'Siapa'),
+      'note' => tr('Note', 'Catatan'),
+      'total' => tr('Whole bill', 'Seluruh tagihan'),
+      'promised_on' => tr('Promised for', 'Janji kembali'),
       _ => key,
     };
   }
@@ -213,6 +226,10 @@ class ApprovalActionCard extends StatelessWidget {
 
   /// The text that is to be stored.
   String? _extractStoredText() {
+    final own = featureActionDetail(actionType, payload);
+    if (own != null) {
+      return own;
+    }
     final field = switch (actionType) {
       'save_memory' => 'content',
       'create_note' => 'body',
@@ -272,7 +289,9 @@ class ApprovalActionCard extends StatelessWidget {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final taskTitles = _extractTaskTitles();
-    final reason = _extractReason();
+    final reason = featureActionDetail(actionType, payload) == null
+        ? _extractReason()
+        : null;
     final storedText = _extractStoredText();
     final repeatRule = actionType == 'create_reminder'
         ? payload['recurrence_rule']?.toString().trim() ?? ''
@@ -787,6 +806,10 @@ class ExecutedActionStrip extends StatelessWidget {
       'create_note' => tr('Note Written', 'Catatan dibuat'),
       'update_note' => tr('Note Changed', 'Catatan diubah'),
       'delete_note' => tr('Note Deleted', 'Catatan dihapus'),
+      'create_debt' => tr('Debt Written Down', 'Utang dicatat'),
+      'record_debt_payment' => tr('Payment Recorded', 'Pembayaran dicatat'),
+      'split_bill' => tr('Bill Split', 'Tagihan dibagi'),
+      'delete_debt' => tr('Debt Deleted', 'Utang dihapus'),
       'create_calendar_event' => tr('Calendar Event Created', 'Acara dibuat'),
       'update_calendar_event' => tr('Calendar Event Updated', 'Acara diubah'),
       'delete_calendar_event' => tr('Calendar Event Deleted', 'Acara dihapus'),
