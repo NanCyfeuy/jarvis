@@ -1,0 +1,79 @@
+from typing import Any
+
+from sqlalchemy import case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.finance import FinanceTransaction
+from app.models.habit import Habit
+from app.models.productivity import Task
+from app.schemas.search import HabitHit, SearchGroup, SearchResponse
+from app.schemas.task import TaskOut
+from app.services.class_schedule import list_classes
+from app.services.finance import to_transaction_out
+from app.services.note import list_notes
+from app.services.text_search import holds_words, split_words, text_holds
+
+
+async def _find(
+    db: AsyncSession, model: Any, user_id: str, found: Any, order: list[Any], limit: int
+) -> tuple[list[Any], int]:
+    conditions = (model.user_id == user_id, found)
+    total = await db.scalar(select(func.count()).select_from(model).where(*conditions))
+    query = select(model).where(*conditions).order_by(*order, model.id).limit(limit)
+    return list((await db.execute(query)).scalars().all()), total or 0
+
+
+async def search_everything(
+    db: AsyncSession, user_id: str, q: str, *, limit: int = 20
+) -> SearchResponse:
+    """Everything of the user that holds each word of a query, at most limit of a kind."""
+    words = split_words(q)
+    if not words:
+        return SearchResponse.model_validate(
+            {kind: {"items": [], "total": 0} for kind in SearchResponse.model_fields}
+        )
+    tasks, task_total = await _find(
+        db,
+        Task,
+        user_id,
+        holds_words(words, Task.title, Task.description, Task.project_tag),
+        [
+            case((Task.status.in_(["done", "archived"]), 1), else_=0),
+            case((holds_words(words, Task.title), 0), else_=1),
+            Task.updated_at.desc(),
+        ],
+        limit,
+    )
+    transactions, transaction_total = await _find(
+        db,
+        FinanceTransaction,
+        user_id,
+        holds_words(words, FinanceTransaction.description, FinanceTransaction.notes),
+        [FinanceTransaction.occurred_at.desc()],
+        limit,
+    )
+    habits, habit_total = await _find(
+        db, Habit, user_id, holds_words(words, Habit.name), [Habit.created_at], limit
+    )
+    notes = await list_notes(db, user_id, q=q, limit=limit)
+    # A few dozen at most. The week order of the list stays, the latest term comes first.
+    schedule = await list_classes(db, user_id)
+    classes = sorted(
+        (c for c in schedule.items if text_holds(words, c.course, c.place, c.note)),
+        key=lambda c: c.until.toordinal() if c.until else float("inf"),
+        reverse=True,
+    )
+    return SearchResponse(
+        tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
+        notes=SearchGroup(items=notes.items, total=notes.total),
+        classes=SearchGroup(items=classes[:limit], total=len(classes)),
+        transactions=SearchGroup(
+            items=[to_transaction_out(t) for t in transactions], total=transaction_total
+        ),
+        habits=SearchGroup(
+            items=[
+                HabitHit(id=h.id, name=h.name, icon=h.icon, weekdays=h.weekdays) for h in habits
+            ],
+            total=habit_total,
+        ),
+    )

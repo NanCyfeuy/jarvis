@@ -133,6 +133,13 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/semesters` | Creates a semester: `name`, `start_day`, `end_day` (after the first day) and `remind_minutes`. `GET /api/v1/classes` lists them as `semesters`. |
 | `PUT` | `/api/v1/semesters/{id}` | Replaces the fields of a semester. |
 | `DELETE` | `/api/v1/semesters/{id}` | Deletes a semester with its classes. |
+| `GET` | `/api/v1/notes` | Lists notes, pinned ones first, then the latest changed; filters `q` (every word must occur), `course`, `limit` and `offset`. An item has the `name` (title, or else the first line), a short `preview`, `ticks_done` of `ticks_total` and `photo_ids`, but not the text. |
+| `POST` | `/api/v1/notes` | Creates a note: `title`, `body` (plain text, at most 100,000 characters; a line `- [ ] …` or `- [x] …` is one to tick), `course` and `is_pinned`. All are optional. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/notes/{id}` | Reads a note with its `body`, updates it, or deletes it with its photos and reminders. |
+| `POST` | `/api/v1/notes/{id}/photos` | Adds a photo (`image_base64`, `mime_type`: JPEG, PNG or WebP). At most 2 MB each, 20 for a note and 50 MB for a user. |
+| `GET` / `DELETE` | `/api/v1/notes/{id}/photos/{photo_id}` | Returns the picture itself, or deletes it. |
+| `POST` | `/api/v1/notes/{id}/summary` | Summarizes the text with the `fast` slot, or `smart` without one. Nothing is stored. `503 LLM_NOT_CONFIGURED` without a model. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, classes, transactions and habits that hold every word of `q`, whatever its case. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 
 A streak counts days on which the habit is due; other days neither end it nor add to it, and today does not end it before the day is over.
 
@@ -198,8 +205,13 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `mark_habit` | Level 4 (Undo) | `habit_id`, `day?`, `done?` | Marks a shared habit as done or not done. |
 | `list_classes` | Level 0 | `day?` | Returns the weekly classes, or those that take place on a day. |
 | `list_reminders` | Level 0 | `status?`, `upcoming_hours?` | Returns scheduled reminders. |
-| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
+| `create_reminder` | Level 4 (Undo) | `title`, `remind_at`, `task_id?`, `note_id?`, `recurrence_rule?` | Persists reminder + emits `action_executed` so Flutter schedules local alarm. |
 | `delete_reminder` | Level 3 (Approve) | `reminder_id`, `reason` | Creates `pending` proposal. |
+| `list_notes` | Level 0 | `query?`, `course?`, `limit?` | Returns matching notes with a short part of their text. |
+| `read_note` | Level 0 | `note_id` | Returns the text of a note, at most 20,000 characters. |
+| `create_note` | Level 4 (Undo) | `title`, `body?`, `course?`, `is_pinned?` | Writes a note. |
+| `update_note` | Level 4 (Undo) | `note_id`, `add_text?`, `title?`, `course?`, `is_pinned?` | Adds text at the end or changes the other fields; it cannot replace the text. |
+| `delete_note` | Level 3 (Approve) | `note_id`, `reason` | Creates `pending` proposal. A note that had photos cannot be brought back. |
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
 | `delete_memory` | Level 3 (Approve) | `memory_id`, `reason` | Creates `pending` proposal. |

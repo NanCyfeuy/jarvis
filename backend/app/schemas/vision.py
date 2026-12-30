@@ -17,13 +17,9 @@ VisionActionType = Literal[
 ]
 
 
-class VisionAnalyzeRequest(BaseModel):
+class ImageUpload(BaseModel):
     image_base64: str = Field(..., min_length=1)
     mime_type: str = Field(..., min_length=1, max_length=64)
-    mode: VisionMode = "auto"
-    prompt: str | None = Field(default=None, max_length=1000)
-    conversation_id: str | None = Field(default=None, max_length=64)
-    create_proposals: bool = True
 
     @field_validator("mime_type")
     @classmethod
@@ -33,6 +29,13 @@ class VisionAnalyzeRequest(BaseModel):
             allowed = ", ".join(sorted(ALLOWED_IMAGE_MIME_TYPES))
             raise ValueError(f"Unsupported mime_type '{normalized}'. Allowed: {allowed}")
         return normalized
+
+
+class VisionAnalyzeRequest(ImageUpload):
+    mode: VisionMode = "auto"
+    prompt: str | None = Field(default=None, max_length=1000)
+    conversation_id: str | None = Field(default=None, max_length=64)
+    create_proposals: bool = True
 
 
 class VisionExtractedItem(BaseModel):

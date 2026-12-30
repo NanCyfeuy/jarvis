@@ -59,6 +59,12 @@ class Reminder(Base, TimestampMixin):
         ForeignKey("tasks.id", ondelete="SET NULL"),
         nullable=True,
     )
+    note_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("notes.id", ondelete="CASCADE", name="fk_reminders_note_id"),
+        nullable=True,
+        index=True,
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     remind_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="scheduled")
