@@ -1,6 +1,7 @@
 import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n.dart';
+import '../models/card_item.dart';
 import '../models/class_item.dart';
 import '../models/domain_models.dart';
 import '../models/focus_models.dart';
@@ -25,6 +26,9 @@ const String kWeeklyAlertPayloadPrefix = 'week:';
 
 /// Marks the alarm for the end of a focus session or a break.
 const String kFocusAlertPayloadPrefix = 'focus:';
+
+/// Marks the alarms for flash cards that wait.
+const String kCardAlertPayloadPrefix = 'cards:';
 
 /// Most alarms for classes with a last day. Each of their weeks has its own.
 const int kMaxDatedClassAlerts = 60;
@@ -150,6 +154,42 @@ List<RepeatingAlert> planFocusAlert(
       repeats: false,
     ),
   ];
+}
+
+/// One alarm for each of the coming days on which cards wait. It says how many
+/// and never what is on them. They end after a week without the app.
+List<RepeatingAlert> planCardAlerts(CardOverview overview, DateTime now) {
+  final minutes = _minutes(overview.remindTime);
+  if (minutes == null) {
+    return const <RepeatingAlert>[];
+  }
+  final location = _zoneOf(overview.timezone);
+  final alerts = <RepeatingAlert>[];
+  for (final (:day, :due) in overview.days) {
+    final time = tz.TZDateTime(
+      location,
+      day.year,
+      day.month,
+      day.day,
+      minutes ~/ 60,
+      minutes % 60,
+    );
+    if (due > 0 && time.isAfter(now)) {
+      alerts.add(
+        RepeatingAlert(
+          payload: '${kCardAlertPayloadPrefix}due',
+          name: tr(
+            due == 1 ? '1 card to review' : '$due cards to review',
+            '$due kartu menunggu diulang',
+          ),
+          weekday: null,
+          firstTime: time,
+          repeats: false,
+        ),
+      );
+    }
+  }
+  return alerts;
 }
 
 /// The alarms for the habits with a reminder. One that is done today rings

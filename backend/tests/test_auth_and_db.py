@@ -51,6 +51,9 @@ EXPECTED_CORE_TABLES = {
     "grade_settings",
     "notes",
     "note_photos",
+    "card_settings",
+    "card_decks",
+    "cards",
 }
 
 

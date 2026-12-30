@@ -32,6 +32,7 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "create_note": 4,
     "update_note": 4,
     "delete_note": 3,
+    "add_cards": 3,
     "save_memory_explicit": 4,
     "save_memory_implicit": 3,
     "delete_memory": 3,

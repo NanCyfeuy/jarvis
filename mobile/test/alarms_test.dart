@@ -14,6 +14,7 @@ import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/alarms/alarm_series.dart';
 import 'package:jarvis_mobile/features/all_features/all_features_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/cards/decks_screen.dart';
 import 'package:jarvis_mobile/features/classes/class_form_screen.dart';
 import 'package:jarvis_mobile/features/habits/habit_detail_screen.dart';
 import 'package:jarvis_mobile/features/profile/suggestions_page.dart';
@@ -444,6 +445,44 @@ void main() {
         Navigator.of(tester.element(find.byType(page))).pop();
         await tester.pumpAndSettle();
       }
+      await close(tester);
+    });
+
+    testWidgets('shows the reminder of flash cards once', (tester) async {
+      useTallView(tester);
+      Map<String, Object?> overview(String? time) => {
+        'timezone': 'UTC',
+        'remind_time': time,
+        'due': 3,
+        'days': [
+          for (var i = 1; i < 7; i++)
+            {
+              'day': isoDay(DateTime(now.year, now.month, now.day + i)),
+              'due': 3,
+            },
+        ],
+        'items': <Object>[],
+      };
+      server
+        ..bodies['/cards/decks'] = overview('19:30')
+        ..bodies['PUT /cards/settings'] = overview(null);
+      final phone = InMemoryReminderNotificationScheduler();
+      await open(tester, phone);
+      expect(phone.cardAlerts, hasLength(6));
+      expect(find.text('3 cards to review'), findsOneWidget);
+      expect(
+        find.text('Flash cards · Every day on which cards wait'),
+        findsOneWidget,
+      );
+      await tester.tap(row('cards:due'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byType(DecksScreen))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(switchOf('cards:due'));
+      await tester.pumpAndSettle();
+      expect(server.changes.last.body, {'remind_time': null});
+      expect(phone.cardAlerts, isEmpty);
+      expect(row('cards:due'), findsNothing);
       await close(tester);
     });
 

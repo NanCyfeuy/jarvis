@@ -16,6 +16,9 @@ import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
 import '../calendar/calendar_week_screen.dart';
+import '../cards/cards_controller.dart';
+import '../cards/decks_screen.dart';
+import '../cards/suggested_cards_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../classes/classes_controller.dart';
@@ -98,6 +101,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late WeeklySummaryController _week;
   late FocusController _focus;
   late GradesController _grades;
+  late CardsController _cards;
 
   /// Null until the Money page is opened for the first time.
   FinanceController? _finance;
@@ -120,10 +124,12 @@ class _JarvisShellState extends State<JarvisShell> {
     amountsHidden.addListener(_showAmounts);
     weeklySummaryIsWanted.addListener(_openWantedWeek);
     focusIsWanted.addListener(_openWantedFocus);
+    cardsAreWanted.addListener(_openWantedCards);
     // The notification may have started the app.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openWantedWeek();
       _openWantedFocus();
+      _openWantedCards();
     });
   }
 
@@ -138,6 +144,13 @@ class _JarvisShellState extends State<JarvisShell> {
     if (mounted && focusIsWanted.value) {
       focusIsWanted.value = false;
       _openFocus();
+    }
+  }
+
+  void _openWantedCards() {
+    if (mounted && cardsAreWanted.value) {
+      cardsAreWanted.value = false;
+      _openCards();
     }
   }
 
@@ -168,6 +181,10 @@ class _JarvisShellState extends State<JarvisShell> {
       notificationScheduler: scheduler,
     );
     final grades = GradesController(apiClient: auth.apiClient);
+    final cards = CardsController(
+      apiClient: auth.apiClient,
+      notificationScheduler: scheduler,
+    );
     home = HomeController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () {
@@ -175,6 +192,7 @@ class _JarvisShellState extends State<JarvisShell> {
         habits.load();
         workouts.load();
         focus.load();
+        cards.load();
         if (grades.grades != null) {
           grades.load();
         }
@@ -220,6 +238,7 @@ class _JarvisShellState extends State<JarvisShell> {
         tasks.load();
         habits.load();
         focus.load();
+        cards.load();
         if (grades.grades != null) {
           grades.load();
         }
@@ -236,6 +255,7 @@ class _JarvisShellState extends State<JarvisShell> {
     _week = week;
     _focus = focus;
     _grades = grades;
+    _cards = cards;
     profile.addListener(_rememberLanguage);
     _homeWidgets = HomeWidgetsSync(
       auth: auth,
@@ -253,6 +273,8 @@ class _JarvisShellState extends State<JarvisShell> {
     workouts.load();
     // Sets the alarm of a session that runs.
     focus.load();
+    // Plans the reminder of the next days.
+    cards.load();
     profile.load();
     widget.onQuickVoiceHost?.call(
       QuickVoiceHost(
@@ -313,6 +335,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _week,
       _focus,
       _grades,
+      _cards,
       ?_finance,
     ];
     _finance = null;
@@ -360,6 +383,7 @@ class _JarvisShellState extends State<JarvisShell> {
     amountsHidden.removeListener(_showAmounts);
     weeklySummaryIsWanted.removeListener(_openWantedWeek);
     focusIsWanted.removeListener(_openWantedFocus);
+    cardsAreWanted.removeListener(_openWantedCards);
     _disposeTabControllers();
     super.dispose();
   }
@@ -424,6 +448,7 @@ class _JarvisShellState extends State<JarvisShell> {
           for (final grade in _grades.courses) grade.course,
         ],
         onOpenAiSettings: _openAiSettings,
+        onMakeCards: _makeCards,
         picker: widget.visionPicker,
         note: note,
         course: course,
@@ -665,6 +690,14 @@ class _JarvisShellState extends State<JarvisShell> {
       open: _openNotes,
     ),
     AppFeature(
+      id: 'cards',
+      group: FeatureGroup.study,
+      icon: LucideIcons.layers,
+      hue: JarvisHue.violet,
+      name: tr('Flash cards', 'Kartu hafalan'),
+      open: _openCards,
+    ),
+    AppFeature(
       id: 'calendar',
       group: FeatureGroup.study,
       icon: LucideIcons.calendarDays,
@@ -733,6 +766,32 @@ class _JarvisShellState extends State<JarvisShell> {
     _select(tab);
   }
 
+  void _openCards() {
+    if (_grades.grades == null) {
+      // For the courses to choose from.
+      _grades.load().ignore();
+    }
+    _openPage(
+      _PageKind.cards,
+      (_) => DecksScreen(controller: _cards, courses: _courseChoices),
+    );
+  }
+
+  Future<void> _makeCards(String noteId, String name, String? course) => _push(
+    SuggestedCardsScreen(
+      controller: _cards,
+      noteId: noteId,
+      noteName: name,
+      course: course,
+      onOpenAiSettings: _openAiSettings,
+    ),
+  );
+
+  List<String> _courseChoices() => distinctCourses([
+    ..._classes.courseChoices,
+    for (final grade in _grades.courses) grade.course,
+  ]);
+
   void _openAlarms() {
     final auth = widget.authController;
     _openPage(
@@ -746,14 +805,17 @@ class _JarvisShellState extends State<JarvisShell> {
           workouts: _workouts,
           week: _week,
           home: _home,
+          cards: _cards,
           profile: _profile,
           ringsForRoutines: auth.isOnDevice,
           onOpenFocus: _openFocus,
           onOpenWeek: _openPresentWeek,
+          onOpenCards: _openCards,
         ),
         onRefresh: () => Future.wait([
           _refreshToday(),
           _focus.load(),
+          _cards.load(),
           _week.refreshAlert(),
         ]),
       ),
@@ -1002,4 +1064,5 @@ enum _PageKind {
   notes,
   search,
   alarms,
+  cards,
 }

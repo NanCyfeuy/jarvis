@@ -91,6 +91,10 @@ final ValueNotifier<bool> weeklySummaryIsWanted = ValueNotifier<bool>(false);
 /// Works like [weeklySummaryIsWanted].
 final ValueNotifier<bool> focusIsWanted = ValueNotifier<bool>(false);
 
+/// Whether the user touched the notification for flash cards that wait. Works
+/// like [weeklySummaryIsWanted].
+final ValueNotifier<bool> cardsAreWanted = ValueNotifier<bool>(false);
+
 void onNotificationOpened(NotificationResponse response) {
   if (response.payload?.startsWith(kClassAlertPayloadPrefix) ?? false) {
     openedClassAlerts.value++;
@@ -98,6 +102,8 @@ void onNotificationOpened(NotificationResponse response) {
     weeklySummaryIsWanted.value = true;
   } else if (response.payload?.startsWith(kFocusAlertPayloadPrefix) ?? false) {
     focusIsWanted.value = true;
+  } else if (response.payload?.startsWith(kCardAlertPayloadPrefix) ?? false) {
+    cardsAreWanted.value = true;
   }
 }
 
@@ -142,6 +148,10 @@ abstract class ReminderNotificationScheduler {
   /// to ring.
   Future<void> setFocusAlerts(List<RepeatingAlert> alerts);
 
+  /// Replaces the alarms for flash cards that wait, and asks for permission to
+  /// ring.
+  Future<void> setCardAlerts(List<RepeatingAlert> alerts);
+
   Future<ReminderNotificationPermissionStatus> refreshPermissionStatus();
 
   Future<bool> requestPermissionOrOpenSettings();
@@ -185,6 +195,7 @@ class LocalReminderNotificationService
   static const String _workoutChannelId = 'jarvis_workouts';
   static const String _weeklyChannelId = 'jarvis_weekly_summary';
   static const String _focusChannelId = 'jarvis_focus';
+  static const String _cardChannelId = 'jarvis_cards';
 
   /// Behind the small icon and on the buttons.
   static const _brand = Color(0xFF2456E6);
@@ -616,6 +627,7 @@ class LocalReminderNotificationService
       _belongsTo(request, kWorkoutAlertPayloadPrefix) ||
       _belongsTo(request, kWeeklyAlertPayloadPrefix) ||
       _belongsTo(request, kFocusAlertPayloadPrefix) ||
+      _belongsTo(request, kCardAlertPayloadPrefix) ||
       (ReminderPayload.parse(request.payload)?.isSnoozed ?? false);
 
   @override
@@ -739,6 +751,28 @@ class LocalReminderNotificationService
       category: AndroidNotificationCategory.alarm,
       importance: Importance.high,
       priority: Priority.high,
+    ),
+    askPermission: true,
+  );
+
+  @override
+  Future<void> setCardAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
+    alerts,
+    prefix: kCardAlertPayloadPrefix,
+    body: tr(
+      'A few minutes now keep them in mind.',
+      'Beberapa menit sekarang membuatnya tetap ingat.',
+    ),
+    channel: AndroidNotificationDetails(
+      _cardChannelId,
+      tr('Flash cards', 'Kartu hafalan'),
+      channelDescription: tr(
+        'Tells how many flash cards wait for a review',
+        'Memberi tahu jumlah kartu yang menunggu diulang',
+      ),
+      icon: 'ic_notify_cards',
+      color: _brand,
+      category: AndroidNotificationCategory.reminder,
     ),
     askPermission: true,
   );
@@ -1069,6 +1103,7 @@ class InMemoryReminderNotificationScheduler
   List<RepeatingAlert> workoutAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> weeklyAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> focusAlerts = const <RepeatingAlert>[];
+  List<RepeatingAlert> cardAlerts = const <RepeatingAlert>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -1121,6 +1156,10 @@ class InMemoryReminderNotificationScheduler
       focusAlerts = alerts;
 
   @override
+  Future<void> setCardAlerts(List<RepeatingAlert> alerts) async =>
+      cardAlerts = alerts;
+
+  @override
   Future<ReminderNotificationPermissionStatus>
   refreshPermissionStatus() async => _permissionStatus;
 
@@ -1155,6 +1194,7 @@ class InMemoryReminderNotificationScheduler
         ...workoutAlerts,
         ...weeklyAlerts,
         ...focusAlerts,
+        ...cardAlerts,
       ])
         PlannedAlarm(
           payload: alert.payload,

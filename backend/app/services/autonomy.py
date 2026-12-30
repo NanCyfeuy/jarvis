@@ -26,6 +26,7 @@ from app.schemas.autonomy import (
     ActionProposalListResponse,
     ActionProposalOut,
 )
+from app.schemas.card import AddCardsPayload
 from app.schemas.finance import (
     BudgetUpsert,
     RecurringCreate,
@@ -48,6 +49,7 @@ from app.services.calendar import (
     execute_delete_calendar_event,
     execute_update_calendar_event,
 )
+from app.services.card import add_cards, remove_cards
 from app.services.common import ensure_utc, resolve_timezone
 from app.services.finance import (
     create_savings_goal,
@@ -93,6 +95,7 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "mark_habit": "low",
     "start_focus": "low",
     "set_grade": "medium",
+    "add_cards": "medium",
     "propose_task_breakdown": "medium",
     "save_memory_implicit": "medium",
     "delete_task": "high",
@@ -227,6 +230,8 @@ def _infer_target_type(action_type: str) -> str:
         return "reminder"
     if "note" in action_type:
         return "note"
+    if "card" in action_type:
+        return "card_deck"
     if "memory" in action_type:
         return "memory"
     if "calendar" in action_type:
@@ -499,6 +504,19 @@ async def _execute_action_inner(
         result = {"note_id": out.id, "title": out.name}
         undo = {"undo_action": "delete_note", "note_id": out.id}
         return result, undo, "note", out.id
+
+    if action_type == "add_cards":
+        deck, card_ids, is_new = await add_cards(
+            db, user_id, AddCardsPayload.model_validate(payload)
+        )
+        result = {"deck_id": deck.id, "deck": deck.name, "cards": len(card_ids)}
+        undo = {
+            "undo_action": "remove_cards",
+            "deck_id": deck.id,
+            "card_ids": card_ids,
+            "with_deck": is_new,
+        }
+        return result, undo, "card_deck", deck.id
 
     if action_type == "update_note":
         change = UpdateNotePayload.model_validate(payload)
@@ -927,6 +945,17 @@ async def _perform_undo(
         await _recreate_reminder(db, user_id, snap)
         return "reminder", snap.get("id")
 
+    if undo_action == "remove_cards":
+        deck_id = undo_payload["deck_id"]
+        await remove_cards(
+            db,
+            user_id,
+            deck_id,
+            undo_payload["card_ids"],
+            with_deck=undo_payload["with_deck"],
+        )
+        return "card_deck", deck_id
+
     if undo_action == "delete_note":
         n_id = undo_payload["note_id"]
         if await _find_note(db, user_id, n_id) is not None:
@@ -1210,6 +1239,12 @@ async def propose_or_execute_action(
         clean_payload["note_title"] = note.name
         if action_type == "delete_note" and note.photo_ids:
             clean_payload["photo_count"] = len(note.photo_ids)
+    if action_type == "add_cards":
+        # The user sees the cards before they are stored, so they must be whole.
+        wanted = AddCardsPayload.model_validate(clean_payload)
+        if wanted.note_id:
+            await get_note(db, user_id, wanted.note_id)
+        clean_payload = wanted.model_dump(exclude_none=True)
     if action_type == "set_grade":
         await check_letter(db, user_id, SetGradePayload.model_validate(clean_payload).letter)
 

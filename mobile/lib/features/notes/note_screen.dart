@@ -29,6 +29,7 @@ class NoteScreen extends StatefulWidget {
     required this.tasksController,
     required this.courses,
     required this.onOpenAiSettings,
+    this.onMakeCards,
     this.note,
     this.course,
     this.picker,
@@ -40,6 +41,9 @@ class NoteScreen extends StatefulWidget {
   /// The courses to choose from, beside those of other notes.
   final List<String> Function() courses;
   final VoidCallback onOpenAiSettings;
+
+  /// Makes flash cards from the stored note.
+  final void Function(String id, String name, String? course)? onMakeCards;
 
   /// Null writes a new note, which belongs to [course].
   final NoteItem? note;
@@ -646,19 +650,31 @@ class _NoteScreenState extends State<NoteScreen> {
     }
   }
 
-  Future<void> _summarize() async {
+  /// Stores the note, so that the AI model gets what is on the screen. False
+  /// when there is nothing to read.
+  Future<bool> _isReadyForAi() async {
     if (_parts.every((part) => part.isBlank)) {
-      _say(tr('There is no text yet', 'Belum ada teks untuk diringkas'));
-      return;
+      _say(tr('There is no text yet', 'Belum ada teksnya'));
+      return false;
     }
     if (!await _save()) {
       _say(_problem ?? '');
-      return;
-    }
-    if (!mounted) {
-      return;
+      return false;
     }
     FocusManager.instance.primaryFocus?.unfocus();
+    return mounted;
+  }
+
+  Future<void> _makeCards() async {
+    if (await _isReadyForAi()) {
+      widget.onMakeCards!(_id!, _name, _course);
+    }
+  }
+
+  Future<void> _summarize() async {
+    if (!await _isReadyForAi() || !mounted) {
+      return;
+    }
     final summary = await showNoteSummary(
       context,
       summarize: () => _controller.summarize(_id!),
@@ -1072,6 +1088,13 @@ class _NoteScreenState extends State<NoteScreen> {
               ),
             ),
           ),
+          if (widget.onMakeCards != null)
+            IconButton(
+              key: const Key('note_make_cards'),
+              tooltip: tr('Make flash cards', 'Buat kartu hafalan'),
+              onPressed: _makeCards,
+              icon: const Icon(LucideIcons.layers, size: 22),
+            ),
           IconButton(
             key: const Key('note_heading'),
             tooltip: tr('Heading', 'Judul bagian'),

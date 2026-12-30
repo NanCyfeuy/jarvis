@@ -128,6 +128,9 @@ All domain entities include `id` (UUID string), `user_id` (UUID FK to `users.id`
 | `classes` | `id`, `user_id`, `course`, `weekday` (1–7), `start_time`, `end_time` (local `HH:MM`), `place`, `note`, `remind_minutes`, `until` | Weekly classes shown between the calendar events; their reminders are local Android alarms. |
 | `notes` | `id`, `user_id`, `title`, `body`, `course`, `is_pinned` | Notes as plain text, in which a line `- [ ]` can be ticked and a line `# ` is a heading. |
 | `note_photos` | `id`, `note_id`, `mime_type`, `size`, `content` | Photos of a note. They lie in the database, so a backup of it holds them. |
+| `card_decks` | `id`, `user_id`, `name`, `course` | Decks of flash cards. |
+| `cards` | `id`, `deck_id`, `note_id` (nullable), `question`, `answer`, `due_at`, `reviews`, `reviewed_at`, `step`, `stability`, `difficulty`, `is_relearning` | Flash cards with what the FSRS schedule knows about each (`app/services/fsrs.py`). |
+| `card_settings` | `user_id`, `remind_time` | When to remind of cards that wait. |
 | `action_proposals` | `id`, `user_id`, `conversation_id`, `action_type`, `risk_level`, `payload_json`, `status` (`pending\|approved\|rejected\|executed\|undone\|failed`), `result_json`, `undo_payload_json` | State machine for Level 2–4 actions, approvals, and undo rollbacks. |
 | `audit_logs` | `id`, `user_id`, `actor` (`user\|assistant`), `action_type`, `target_type`, `target_id`, `status`, `details_json` | Immutable transparency log of all assistant actions and user decisions. |
 

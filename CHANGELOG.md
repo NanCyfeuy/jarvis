@@ -6,6 +6,10 @@ All notable changes to JARVIS are documented in this file.
 
 ### Added
 - **Reminders:** a page in *All features* lists everything that will ring on this phone, by day: tasks, notes, habits, classes, workouts, routines, focus and the summaries. It compares what should ring with what the phone has really planned, and says which reminders are not set, and why. A touch opens the item; the switch turns its reminder off in the item itself.
+- **Flash cards:** decks, free or for a course, with questions and answers. *Forgot*, *Hard*, *Good* and *Easy* show when a card comes back, by the FSRS-6 schedule. Everything but the AI works without a connection. A reminder can be switched on; it says how many cards wait and never what is on them.
+- **Flash cards from a note:** the AI model makes them when it is asked to, and only what is left after the user has checked them is stored.
+- JARVIS can list decks, read the cards of one and add cards after approval (`list_card_decks`, `read_card_deck`, `add_cards`). A card is sent to an AI provider only when a question needs it.
+- **Flash cards API:** `/api/v1/cards`. Migration `0030` adds decks, cards and the time of their reminder.
 - **Notes:** free or for a course, with a title, text, headings, lines to tick, photos, a pin and a reminder. What is written is stored on its own. *Summarize* asks the AI model, and only when it is touched. Photos are made smaller and are kept in the database, so the encrypted backup holds them; they are deleted with their note.
 - **Search:** one field on the page *All features* over tasks, notes, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
 - **Notes for the assistant:** JARVIS can list and read notes, write one and add to one; deleting asks first (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`). A note is sent to an AI provider only for a summary or when a question needs it.

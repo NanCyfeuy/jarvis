@@ -3,10 +3,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
+import '../../core/network/api_models.dart';
 import '../../core/notifications/alarm_plan.dart';
 import '../../core/notifications/reminder_actions.dart';
 import '../../core/notifications/routine_alerts.dart';
 import '../../core/theme.dart';
+import '../cards/cards_controller.dart';
 import '../classes/classes_controller.dart';
 import '../classes/classes_screen.dart';
 import '../habits/habit_detail_screen.dart';
@@ -60,11 +62,13 @@ class AlarmSources {
     required this.classes,
     required this.workouts,
     required this.week,
+    required this.cards,
     required this.home,
     required this.profile,
     required this.ringsForRoutines,
     required this.onOpenFocus,
     required this.onOpenWeek,
+    required this.onOpenCards,
   });
 
   final TasksController tasks;
@@ -72,6 +76,7 @@ class AlarmSources {
   final ClassesController classes;
   final WorkoutsController workouts;
   final WeeklySummaryController week;
+  final CardsController cards;
   final HomeController home;
   final ProfileController profile;
 
@@ -80,16 +85,26 @@ class AlarmSources {
   final bool ringsForRoutines;
   final VoidCallback onOpenFocus;
   final VoidCallback onOpenWeek;
+  final VoidCallback onOpenCards;
 
-  Listenable get changes =>
-      Listenable.merge([tasks, habits, classes, workouts, week, home, profile]);
+  Listenable get changes => Listenable.merge([
+    tasks,
+    habits,
+    classes,
+    workouts,
+    week,
+    cards,
+    home,
+    profile,
+  ]);
 
   /// Whether what the app knows may be older than what the server has.
   bool get isOutdated =>
       tasks.errorMessage != null ||
       habits.errorMessage != null ||
       classes.errorMessage != null ||
-      workouts.errorMessage != null;
+      workouts.errorMessage != null ||
+      cards.errorMessage != null;
 
   /// The alarms of routines. They are set when the user leaves the app, which
   /// runs the routines by itself while it is open.
@@ -119,6 +134,7 @@ class AlarmSources {
       kWorkoutAlertPayloadPrefix,
       kWeeklyAlertPayloadPrefix,
       kFocusAlertPayloadPrefix,
+      kCardAlertPayloadPrefix,
       kRoutineAlertPayloadPrefix,
     ].where(payload.startsWith).firstOrNull;
     final id = payload.substring(prefix?.length ?? 0);
@@ -146,6 +162,7 @@ class AlarmSources {
         ],
         open: onOpenFocus,
       ),
+      kCardAlertPayloadPrefix => _cardReview(),
       _ => _reminder(context, payload, repeat),
     };
   }
@@ -252,6 +269,32 @@ class AlarmSources {
                       await home.toggleRoutineEnabled(present));
             },
       error: () => home.errorMessage,
+    );
+  }
+
+  AlarmOwner _cardReview() {
+    final time = cards.overview?.remindTime;
+    String? problem;
+    return AlarmOwner(
+      icon: LucideIcons.layers,
+      hue: JarvisHue.violet,
+      details: [
+        tr('Flash cards', 'Kartu hafalan'),
+        tr('Every day on which cards wait', 'Setiap hari saat ada kartu'),
+      ],
+      open: onOpenCards,
+      setOn: time == null
+          ? null
+          : (isOn) async {
+              try {
+                await cards.setReminder(isOn ? time : null);
+                return true;
+              } on ApiException catch (error) {
+                problem = error.message;
+                return false;
+              }
+            },
+      error: () => problem,
     );
   }
 
