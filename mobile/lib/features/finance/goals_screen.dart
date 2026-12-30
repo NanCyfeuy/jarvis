@@ -458,21 +458,6 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
     super.dispose();
   }
 
-  Future<void> _pickDate() async {
-    final initial = _date ?? DateUtils.dateOnly(DateTime.now());
-    final first = DateTime(2000);
-    final last = DateTime(2100);
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: initial.isBefore(first) ? initial : first,
-      lastDate: initial.isAfter(last) ? initial : last,
-    );
-    if (picked != null && mounted) {
-      setState(() => _date = picked);
-    }
-  }
-
   /// Local noon keeps the calendar day the same after the change to UTC.
   String? _dateValue() {
     final date = _date;
@@ -627,35 +612,10 @@ class _GoalFormSheetState extends State<GoalFormSheet> {
               ],
             ],
             FieldLabel(tr('Target date (optional)', 'Tanggal target (boleh kosong)')),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('goal_form_date'),
-                    onPressed: _saving ? null : _pickDate,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    icon: const Icon(LucideIcons.calendar, size: 18),
-                    label: Text(
-                      date == null
-                          ? tr('Choose a date', 'Pilih tanggal')
-                          : MaterialLocalizations.of(
-                              context,
-                            ).formatShortDate(date),
-                    ),
-                  ),
-                ),
-                if (date != null)
-                  IconButton(
-                    key: const Key('goal_form_date_clear'),
-                    tooltip: tr('Clear target date', 'Hapus tanggal target'),
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _date = null),
-                    icon: const Icon(LucideIcons.x),
-                  ),
-              ],
+            TargetDateField(
+              keyName: 'goal_form_date',
+              date: date,
+              onChanged: _saving ? null : (date) => setState(() => _date = date),
             ),
             ErrorText(_error),
             const SizedBox(height: JarvisSpacing.sectionGap),

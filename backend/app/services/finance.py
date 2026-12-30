@@ -1,6 +1,7 @@
 import re
 from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
@@ -29,7 +30,7 @@ from app.schemas.finance import (
 )
 from app.services.audit import record_audit_log
 from app.services.common import ensure_utc, resolve_timezone
-from app.services.finance_wallets import resolve_wallet_for_transaction
+from app.services.finance_wallets import get_owned_wallet, resolve_wallet_for_transaction
 from app.services.preference import get_or_create_preference
 
 _MONTH_RE = re.compile(r"^((?:19|20|21)\d{2})-(0[1-9]|1[0-2])$")
@@ -223,6 +224,7 @@ def to_budget_out(row: FinanceBudget) -> BudgetOut:
         id=row.id,
         user_id=row.user_id,
         category=row.category,
+        wallet_id=row.wallet_id,
         monthly_limit=float(row.monthly_limit),
         currency=row.currency,
         created_at=ensure_utc(row.created_at) or utcnow(),
@@ -572,6 +574,46 @@ async def delete_transaction(
         await db.commit()
 
 
+def same_budget(user_id: str, category: str, wallet_id: str | None) -> tuple[Any, ...]:
+    """Conditions for the budget of a category, in one wallet or over all of them."""
+    return (
+        FinanceBudget.user_id == user_id,
+        FinanceBudget.category == category,
+        FinanceBudget.wallet_id.is_(None)
+        if wallet_id is None
+        else FinanceBudget.wallet_id == wallet_id,
+    )
+
+
+async def _budget_currency(db: AsyncSession, user_id: str, req: BudgetUpsert) -> str:
+    """A budget of a wallet is in the currency of that wallet."""
+    if req.wallet_id is None:
+        return req.currency
+    wallet = await get_owned_wallet(db, user_id, req.wallet_id)
+    if wallet.is_archived:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "WALLET_ARCHIVED",
+                "message": "An archived wallet cannot get a budget",
+                "details": {"wallet_id": wallet.id},
+            },
+        )
+    if "currency" in req.model_fields_set and req.currency != wallet.currency:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "WALLET_CURRENCY_MISMATCH",
+                "message": "The budget and its wallet have different currencies",
+                "details": {
+                    "wallet_currency": wallet.currency,
+                    "requested_currency": req.currency,
+                },
+            },
+        )
+    return wallet.currency
+
+
 async def upsert_budget(
     db: AsyncSession,
     user_id: str,
@@ -580,24 +622,23 @@ async def upsert_budget(
     record_audit: bool = True,
     commit: bool = True,
 ) -> BudgetOut:
+    currency = await _budget_currency(db, user_id, req)
     res = await db.execute(
-        select(FinanceBudget).where(
-            FinanceBudget.user_id == user_id,
-            FinanceBudget.category == req.category,
-        )
+        select(FinanceBudget).where(*same_budget(user_id, req.category, req.wallet_id))
     )
     budget = res.scalar_one_or_none()
     if budget is None:
         budget = FinanceBudget(
             user_id=user_id,
             category=req.category,
+            wallet_id=req.wallet_id,
             monthly_limit=_to_decimal(req.monthly_limit),
-            currency=req.currency,
+            currency=currency,
         )
         db.add(budget)
     else:
         budget.monthly_limit = _to_decimal(req.monthly_limit)
-        budget.currency = req.currency
+        budget.currency = currency
 
     await db.flush()
 
@@ -612,6 +653,7 @@ async def upsert_budget(
             status="success",
             details={
                 "category": budget.category,
+                "wallet_id": budget.wallet_id,
                 "monthly_limit": float(budget.monthly_limit),
                 "currency": budget.currency,
             },
@@ -631,7 +673,7 @@ async def list_budgets(db: AsyncSession, user_id: str) -> BudgetListResponse:
             await db.execute(
                 select(FinanceBudget)
                 .where(FinanceBudget.user_id == user_id)
-                .order_by(FinanceBudget.category.asc())
+                .order_by(FinanceBudget.category.asc(), FinanceBudget.created_at.asc())
             )
         )
         .scalars()
@@ -933,7 +975,7 @@ async def get_finance_summary(
             await db.execute(
                 select(FinanceBudget)
                 .where(FinanceBudget.user_id == user_id)
-                .order_by(FinanceBudget.category.asc())
+                .order_by(FinanceBudget.category.asc(), FinanceBudget.created_at.asc())
             )
         )
         .scalars()
@@ -951,14 +993,13 @@ async def get_finance_summary(
         .all()
     )
 
-    default_currency = (
-        await db.execute(
-            select(FinanceWallet.currency).where(
-                FinanceWallet.user_id == user_id,
-                FinanceWallet.is_default.is_(True),
-            )
-        )
-    ).scalar_one_or_none() or "IDR"
+    wallets = {
+        wallet.id: wallet
+        for wallet in (
+            await db.execute(select(FinanceWallet).where(FinanceWallet.user_id == user_id))
+        ).scalars()
+    }
+    default_currency = next((w.currency for w in wallets.values() if w.is_default), "IDR")
 
     total_income_dec = Decimal("0.00")
     total_expense_dec = Decimal("0.00")
@@ -966,6 +1007,7 @@ async def get_finance_summary(
     cat_counts: dict[str, int] = {}
     expense_by_currency: dict[str, Decimal] = {}
     cat_expense_by_currency: dict[tuple[str, str], Decimal] = {}
+    expense_by_wallet: dict[tuple[str | None, str], Decimal] = {}
 
     for tx in tx_rows:
         amt = _to_decimal(tx.amount)
@@ -980,6 +1022,11 @@ async def get_finance_summary(
             cat_expense_by_currency[key] = (
                 cat_expense_by_currency.get(key, Decimal("0.00")) + amt
             )
+            for category in ("overall", tx.category):
+                in_wallet = (tx.wallet_id, category)
+                expense_by_wallet[in_wallet] = (
+                    expense_by_wallet.get(in_wallet, Decimal("0.00")) + amt
+                )
             if tx.currency == default_currency:
                 total_expense_dec += amt
                 cat_totals[tx.category] = cat_totals.get(tx.category, Decimal("0.00")) + amt
@@ -1004,12 +1051,16 @@ async def get_finance_summary(
 
     budgets_status: list[BudgetStatusOut] = []
     for b in budget_rows:
+        wallet = None if b.wallet_id is None else wallets.get(b.wallet_id)
+        if wallet is not None and wallet.is_archived:
+            continue
         limit_dec = _to_decimal(b.monthly_limit)
-        spent_dec = (
-            expense_by_currency.get(b.currency, Decimal("0.00"))
-            if b.category == "overall"
-            else cat_expense_by_currency.get((b.currency, b.category), Decimal("0.00"))
-        )
+        if b.wallet_id is not None:
+            spent_dec = expense_by_wallet.get((b.wallet_id, b.category), Decimal("0.00"))
+        elif b.category == "overall":
+            spent_dec = expense_by_currency.get(b.currency, Decimal("0.00"))
+        else:
+            spent_dec = cat_expense_by_currency.get((b.currency, b.category), Decimal("0.00"))
         limit_val = float(limit_dec)
         spent_val = float(spent_dec)
         remaining_val = float(limit_dec - spent_dec)
@@ -1018,6 +1069,8 @@ async def get_finance_summary(
             BudgetStatusOut(
                 id=b.id,
                 category=b.category,
+                wallet_id=b.wallet_id,
+                wallet_name=None if wallet is None else wallet.name,
                 monthly_limit=limit_val,
                 currency=b.currency,
                 spent=spent_val,

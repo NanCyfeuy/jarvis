@@ -115,7 +115,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
   }
 
   Future<void> _delete(FinanceBudgetStatusItem budget) async {
-    final name = _categoryName(budget.category);
+    final name = budget.label(_categoryName(budget.category));
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -177,7 +177,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final overAmount = budget.spent - budget.monthlyLimit;
 
     return Container(
-      key: Key('budget_row_${budget.category}'),
+      key: Key('budget_row_${budget.rowKey}'),
       margin: const EdgeInsets.only(bottom: JarvisSpacing.sectionGap),
       padding: const EdgeInsets.all(JarvisSpacing.cardPadding),
       decoration: BoxDecoration(
@@ -202,7 +202,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name,
+                      budget.label(name),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodyLarge,
@@ -370,6 +370,7 @@ class BudgetFormSheet extends StatefulWidget {
 class _BudgetFormSheetState extends State<BudgetFormSheet> {
   late final TextEditingController _limit;
   late String _categoryKey;
+  String? _walletId;
   bool _saving = false;
   String? _error;
 
@@ -378,6 +379,7 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
     super.initState();
     final budget = widget.budget;
     _categoryKey = budget?.category ?? 'overall';
+    _walletId = budget?.walletId;
     _limit = TextEditingController(
       text: budget == null ? '' : _plainAmount(budget.monthlyLimit),
     );
@@ -405,6 +407,26 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
     return list;
   }
 
+  String get _currency =>
+      widget.controller.walletById(_walletId)?.currency ??
+      widget.controller.defaultCurrency;
+
+  Future<String?> _send(double limit) async {
+    final controller = widget.controller;
+    final error = await controller.upsertBudget(
+      category: _categoryKey,
+      monthlyLimit: limit,
+      currency: _currency,
+      walletId: _walletId,
+    );
+    final old = widget.budget;
+    final isMoved =
+        old != null &&
+        (old.category != _categoryKey || old.walletId != _walletId);
+    // The server finds a budget by its category and wallet.
+    return error == null && isMoved ? controller.deleteBudget(old.id) : error;
+  }
+
   Future<void> _save() async {
     if (_saving) {
       return;
@@ -428,11 +450,7 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
       _error = null;
     });
     final messenger = ScaffoldMessenger.of(context);
-    final error = await widget.controller.upsertBudget(
-      category: _categoryKey,
-      monthlyLimit: amount,
-      currency: widget.controller.defaultCurrency,
-    );
+    final error = await _send(amount);
     if (!mounted) {
       if (error != null) {
         messenger.showSnackBar(SnackBar(content: Text(error)));
@@ -453,7 +471,7 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final isNew = widget.budget == null;
-    final currency = widget.controller.defaultCurrency;
+    final currency = _currency;
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) => SheetBody(
@@ -480,6 +498,29 @@ class _BudgetFormSheetState extends State<BudgetFormSheet> {
                   selected: _categoryKey == category.key,
                   onSelected: () =>
                       setState(() => _categoryKey = category.key),
+                ),
+            ],
+          ),
+          FieldLabel(tr('Wallet', 'Dompet')),
+          Wrap(
+            spacing: JarvisSpacing.buttonGap,
+            children: [
+              OptionChip(
+                key: const Key('budget_form_wallet_all'),
+                label: tr('All wallets', 'Semua dompet'),
+                icon: LucideIcons.wallet,
+                iconColor: tokens.brandAccent,
+                selected: _walletId == null,
+                onSelected: () => setState(() => _walletId = null),
+              ),
+              for (final wallet in widget.controller.activeWallets)
+                OptionChip(
+                  key: Key('budget_form_wallet_${wallet.id}'),
+                  label: wallet.name,
+                  icon: walletIconData(wallet.icon),
+                  iconColor: apiColor(wallet.color, tokens.textSecondary),
+                  selected: _walletId == wallet.id,
+                  onSelected: () => setState(() => _walletId = wallet.id),
                 ),
             ],
           ),

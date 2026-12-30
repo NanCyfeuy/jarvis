@@ -603,7 +603,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  categoryLabel,
+                  budget.label(categoryLabel),
                   style: textTheme.bodySmall?.copyWith(
                     color: tokens.textPrimary,
                     fontWeight: FontWeight.w600,

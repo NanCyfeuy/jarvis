@@ -20,6 +20,7 @@ from app.schemas.briefing import (
 )
 from app.schemas.calendar import CalendarConflictItem, CalendarEventOut
 from app.schemas.class_schedule import ClassOut
+from app.schemas.finance import BudgetStatusOut
 from app.schemas.preference import ProactivityLevel
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.class_schedule import list_classes
@@ -51,6 +52,12 @@ class _BriefingContext:
     classes: list[ClassOut] = field(default_factory=list)
     calendar_events: list[CalendarEventOut] = field(default_factory=list)
     calendar_conflicts: list[CalendarConflictItem] = field(default_factory=list)
+
+
+def _budget_name(budget: BudgetStatusOut) -> str:
+    if budget.wallet_name is None:
+        return budget.category
+    return f"{budget.category} ({budget.wallet_name})"
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -313,7 +320,7 @@ async def _collect_briefing_context(
             b for b in fin_summary.budgets if not b.is_over_budget and b.percent_used >= 80.0
         ]
         if over_budgets:
-            over_names = ", ".join(b.category for b in over_budgets[:3])
+            over_names = ", ".join(_budget_name(b) for b in over_budgets[:3])
             candidates.append(
                 ProactiveInsightOut(
                     code="budget_exceeded",
@@ -329,7 +336,7 @@ async def _collect_briefing_context(
                 )
             )
         if warning_budgets:
-            warn_names = ", ".join(b.category for b in warning_budgets[:3])
+            warn_names = ", ".join(_budget_name(b) for b in warning_budgets[:3])
             candidates.append(
                 ProactiveInsightOut(
                     code="budget_warning",

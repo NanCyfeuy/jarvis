@@ -782,13 +782,22 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "set_budget",
-        "description": "Set or update a monthly spending budget for a category or 'overall'.",
+        "description": (
+            "Set or update a monthly spending budget for a category or 'overall', "
+            "over all wallets or for one wallet."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
                 "category": {
                     "type": "string",
                     "description": "Category name or 'overall'",
+                },
+                "wallet": {
+                    "type": "string",
+                    "description": (
+                        "Wallet name (case-insensitive) or ID, only for the budget of one wallet"
+                    ),
                 },
                 "monthly_limit": {
                     "type": "number",
@@ -1645,6 +1654,28 @@ async def dispatch_tool_call(
                     else:
                         action_payload["category"] = resolved_cat
             elif tool_name == "set_budget":
+                raw_wallet = action_payload.pop("wallet", None)
+                if raw_wallet is not None and str(raw_wallet).strip():
+                    wallet_ref = str(raw_wallet).strip()
+                    resolved_wallet, available_names = await resolve_wallet_by_ref(
+                        db, user_id, wallet_ref
+                    )
+                    if resolved_wallet is None:
+                        avail_str = ", ".join(available_names)
+                        msg = f"Wallet '{wallet_ref}' not found. Available wallets: {avail_str}"
+                        return ToolExecutionResult(
+                            tool_name=tool_name,
+                            state="failed",
+                            summary=msg,
+                            output={
+                                "error": "WALLET_NOT_FOUND",
+                                "message": msg,
+                                "available_wallets": available_names,
+                            },
+                            proposal=None,
+                        )
+                    action_payload["wallet_id"] = resolved_wallet.id
+                    action_payload["wallet_name"] = resolved_wallet.name
                 raw_cat = action_payload.get("category")
                 if raw_cat is not None:
                     resolved_cat = await resolve_category_key(db, user_id, str(raw_cat))

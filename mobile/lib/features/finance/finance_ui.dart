@@ -278,3 +278,62 @@ class OptionChip extends StatelessWidget {
     );
   }
 }
+
+/// A day that can also be left out. Null for [onChanged] switches it off.
+class TargetDateField extends StatelessWidget {
+  const TargetDateField({
+    super.key,
+    required this.keyName,
+    required this.date,
+    required this.onChanged,
+  });
+
+  final String keyName;
+  final DateTime? date;
+  final ValueChanged<DateTime?>? onChanged;
+
+  Future<void> _pick(BuildContext context) async {
+    final initial = date ?? DateUtils.dateOnly(DateTime.now());
+    final first = DateTime(2000);
+    final last = DateTime(2100);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: initial.isBefore(first) ? initial : first,
+      lastDate: initial.isAfter(last) ? initial : last,
+    );
+    if (picked != null && context.mounted) {
+      onChanged?.call(picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final date = this.date;
+    final isOff = onChanged == null;
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            key: Key(keyName),
+            onPressed: isOff ? null : () => _pick(context),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+            icon: const Icon(LucideIcons.calendar, size: 18),
+            label: Text(
+              date == null
+                  ? tr('Choose a date', 'Pilih tanggal')
+                  : MaterialLocalizations.of(context).formatShortDate(date),
+            ),
+          ),
+        ),
+        if (date != null)
+          IconButton(
+            key: Key('${keyName}_clear'),
+            tooltip: tr('Clear target date', 'Hapus tanggal target'),
+            onPressed: isOff ? null : () => onChanged!(null),
+            icon: const Icon(LucideIcons.x),
+          ),
+      ],
+    );
+  }
+}

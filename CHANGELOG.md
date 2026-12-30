@@ -5,7 +5,7 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Upgrading from 0.8.0
-- **Server:** migration `0009` adds habits and new fields of a task, `0010` the weekly classes, `0011` workouts, exercises and trainings, and `0012` semesters.
+- **Server:** migration `0009` adds habits and new fields of a task, `0010` the weekly classes, `0011` workouts, exercises and trainings, `0012` semesters, and `0013` budgets of a wallet and targets of wallets.
 
 ### Added
 - **Habits API:** habits with their days of the week, a reminder time, a mark per day, and the current and best streak. A habit is part of requests to an AI provider only when it is shared (`share_with_ai`).
@@ -21,6 +21,8 @@ All notable changes to JARVIS are documented in this file.
 - **Semesters:** a semester has a name, a first and a last day, and a reminder that all its classes follow. Its classes can be entered long before it starts; they appear on its first day and stop after its last. Earlier semesters stay as an archive.
 - **Automatic backup:** when JARVIS is opened and a daily, weekly or monthly backup is due, it writes an encrypted file to a folder chosen once, without a new permission. The newest five stay, and only files that this feature made are deleted. The password is kept in the secure storage of the app. A failure shows on the Backup page and as a notice.
 - **Copies outside the phone:** Settings → Backup says whether a copy has ever left the phone and how old its data is, and *Send a copy* hands one to another app.
+- **Budgets per wallet:** a budget counts all wallets or only one, for a category or for everything spent from it. JARVIS can set one on request (`set_budget` with `wallet`).
+- **Targets for savings wallets:** a wallet can have an amount to reach and a day for it, and shows how far its balance is.
 - **Classes API:** `/api/v1/classes`, `/api/v1/semesters`, and the read-only assistant tool `list_classes`.
 - **Connecting an AI service in two steps:** choose Google, OpenAI, Anthropic or OpenRouter, paste a key, and JARVIS fills in the address and a model, tries the key with one small request and stores it. A wrong key, a used-up quota, a model that is not offered and a missing connection are told apart. The model, the key and the service can be changed later; every other setting stays available, also for a server of your own.
 - **LLM test API:** `POST /api/v1/llm-configs/{slot}/test` accepts a configuration in its body and tries it without storing it, sends at most one request, and names the kind of failure in `reason`.

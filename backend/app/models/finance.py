@@ -55,6 +55,8 @@ class FinanceWallet(Base, TimestampMixin):
         nullable=False,
         default=Decimal("0.00"),
     )
+    target_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -203,7 +205,23 @@ class FinanceCategory(Base, TimestampMixin):
 class FinanceBudget(Base, TimestampMixin):
     __tablename__ = "finance_budgets"
     __table_args__ = (
-        UniqueConstraint("user_id", "category", name="uq_finance_budgets_user_category"),
+        Index(
+            "uq_finance_budgets_category",
+            "user_id",
+            "category",
+            unique=True,
+            sqlite_where=text("wallet_id IS NULL"),
+            postgresql_where=text("wallet_id IS NULL"),
+        ),
+        Index(
+            "uq_finance_budgets_wallet_category",
+            "user_id",
+            "wallet_id",
+            "category",
+            unique=True,
+            sqlite_where=text("wallet_id IS NOT NULL"),
+            postgresql_where=text("wallet_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
@@ -211,6 +229,14 @@ class FinanceBudget(Base, TimestampMixin):
         String(36),
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
+    )
+    wallet_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey(
+            "finance_wallets.id", name="fk_finance_budgets_wallet_id", ondelete="CASCADE"
+        ),
+        nullable=True,
         index=True,
     )
     category: Mapped[str] = mapped_column(String(64), nullable=False)

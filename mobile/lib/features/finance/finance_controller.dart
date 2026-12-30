@@ -215,6 +215,8 @@ class FinanceController extends ChangeNotifier {
     required String color,
     required String currency,
     required double initialBalance,
+    double? targetAmount,
+    String? targetDate,
   }) => _write(
     () => _apiClient.postJson(
       '$_basePath/wallets',
@@ -225,6 +227,8 @@ class FinanceController extends ChangeNotifier {
         'color': color,
         'currency': currency,
         'initial_balance': initialBalance,
+        'target_amount': ?targetAmount,
+        'target_date': ?targetDate,
       },
     ),
   );
@@ -246,6 +250,9 @@ class FinanceController extends ChangeNotifier {
       body: {'wallet_ids': walletIds},
     ),
   );
+
+  WalletItem? walletById(String? id) =>
+      wallets.where((wallet) => wallet.id == id).firstOrNull;
 
   Future<String?> deleteWallet(String id) =>
       _write(() => _apiClient.delete('$_basePath/wallets/$id'));
@@ -335,6 +342,7 @@ class FinanceController extends ChangeNotifier {
     required String category,
     required double monthlyLimit,
     required String currency,
+    String? walletId,
   }) => _write(
     () => _apiClient.putJson(
       '$_basePath/budgets',
@@ -342,6 +350,7 @@ class FinanceController extends ChangeNotifier {
         'category': category,
         'monthly_limit': monthlyLimit,
         'currency': currency,
+        'wallet_id': ?walletId,
       },
     ),
   );
