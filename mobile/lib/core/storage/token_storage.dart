@@ -63,6 +63,11 @@ abstract class TokenStorage {
 
   Future<void> writeAccent(String accent);
 
+  /// Whether a notification tells about the summary of the week.
+  Future<bool> readWeeklyNotice();
+
+  Future<void> writeWeeklyNotice(bool isOn);
+
   Future<String?> readLastBriefingNotifiedDate();
 
   Future<void> writeLastBriefingNotifiedDate(String dateIso);
@@ -112,6 +117,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _refreshTokenKey = 'jarvis_refresh_token';
   static const String _themeModeKey = 'jarvis_theme_mode';
   static const String _accentKey = 'jarvis_accent';
+  static const String _weeklyNoticeKey = 'jarvis_weekly_notice';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
 
@@ -216,6 +222,7 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _refreshTokenKey);
     await _storage.delete(key: _themeModeKey);
     await _storage.delete(key: _accentKey);
+    await _storage.delete(key: _weeklyNoticeKey);
     await _storage.delete(key: _lastBriefingNotifiedDateKey);
     await _storage.delete(key: _workoutDraftsKey);
   }
@@ -233,6 +240,15 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeAccent(String accent) =>
       _storage.write(key: _accentKey, value: accent);
+
+  @override
+  Future<bool> readWeeklyNotice() async =>
+      await _storage.read(key: _weeklyNoticeKey) == 'on';
+
+  @override
+  Future<void> writeWeeklyNotice(bool isOn) => isOn
+      ? _storage.write(key: _weeklyNoticeKey, value: 'on')
+      : _storage.delete(key: _weeklyNoticeKey);
 
   @override
   Future<String?> readLastBriefingNotifiedDate() =>
@@ -319,6 +335,7 @@ class MemoryTokenStorage implements TokenStorage {
   String? _refreshToken;
   String? _themeMode;
   String? _accent;
+  bool _weeklyNotice = false;
   String? _lastBriefingNotifiedDate;
 
   @override
@@ -395,6 +412,7 @@ class MemoryTokenStorage implements TokenStorage {
     _refreshToken = null;
     _themeMode = null;
     _accent = null;
+    _weeklyNotice = false;
     _lastBriefingNotifiedDate = null;
     _workoutDrafts = null;
   }
@@ -414,6 +432,12 @@ class MemoryTokenStorage implements TokenStorage {
   Future<void> writeAccent(String accent) async {
     _accent = accent;
   }
+
+  @override
+  Future<bool> readWeeklyNotice() async => _weeklyNotice;
+
+  @override
+  Future<void> writeWeeklyNotice(bool isOn) async => _weeklyNotice = isOn;
 
   @override
   Future<String?> readLastBriefingNotifiedDate() async =>

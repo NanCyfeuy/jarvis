@@ -19,6 +19,7 @@ class TodayPage extends StatefulWidget {
     this.onAsk,
     this.onSpeak,
     this.onOpen,
+    this.clock,
   });
 
   final JarvisApiClient api;
@@ -27,8 +28,9 @@ class TodayPage extends StatefulWidget {
   final ValueChanged<String>? onAsk;
   final VoidCallback? onSpeak;
 
-  /// Gets `settings`, `ai`, `calendar`, `todos`, `habits` or the id of a task.
+  /// Gets `settings`, `ai`, `calendar`, `todos`, `habits`, `week` or the id of a task.
   final ValueChanged<String>? onOpen;
+  final DateTime Function()? clock;
 
   @override
   State<TodayPage> createState() => _TodayPageState();
@@ -45,6 +47,7 @@ class _TodayPageState extends State<TodayPage> {
   late final HabitsController _habits = HabitsController(
     apiClient: widget.api,
     notificationScheduler: _scheduler,
+    clock: widget.clock,
   );
 
   late final ClassesController _classes = ClassesController(
@@ -100,6 +103,7 @@ class _TodayPageState extends State<TodayPage> {
       onOpenTask: (TaskItem task) => _open(task.id),
       onOpenTodos: () => _open('todos'),
       onOpenHabits: () => _open('habits'),
+      onOpenWeek: () => _open('week'),
     ),
   );
 }

@@ -18,6 +18,9 @@ const String kClassAlertPayloadPrefix = 'class:';
 /// Marks the alarms of workouts among all alarms of the app.
 const String kWorkoutAlertPayloadPrefix = 'workout:';
 
+/// Marks the alarm for the summary of the week.
+const String kWeeklyAlertPayloadPrefix = 'week:';
+
 /// Most alarms for classes with a last day. Each of their weeks has its own.
 const int kMaxDatedClassAlerts = 60;
 
@@ -223,6 +226,15 @@ List<RepeatingAlert> planWorkoutAlerts(
         ),
   ];
 }
+
+/// The alarm for the summary of the week, on Sundays at 17:00.
+RepeatingAlert planWeeklyAlert(String timezone, DateTime now) => _alertsAt(
+  const [DateTime.sunday],
+  17 * 60,
+  tz.TZDateTime.from(now, _zoneOf(timezone)),
+  payload: '${kWeeklyAlertPayloadPrefix}summary',
+  name: tr('Your week', 'Minggu Anda'),
+).single;
 
 tz.Location _zoneOf(String name) {
   try {

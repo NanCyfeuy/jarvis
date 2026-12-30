@@ -15,6 +15,7 @@ import '../habits/habits_controller.dart';
 import '../habits/habits_screen.dart';
 import '../tasks/task_row.dart';
 import '../tasks/tasks_controller.dart';
+import '../weekly_summary/weekly_summary_controller.dart';
 import '../workouts/workout_labels.dart';
 import '../workouts/workouts_controller.dart';
 import '../workouts/workouts_view.dart';
@@ -40,6 +41,7 @@ class TodayScreen extends StatefulWidget {
     required this.onOpenTask,
     required this.onOpenTodos,
     required this.onOpenHabits,
+    required this.onOpenWeek,
   });
 
   static const _nearestTasks = 3;
@@ -59,6 +61,7 @@ class TodayScreen extends StatefulWidget {
   final ValueChanged<TaskItem> onOpenTask;
   final VoidCallback onOpenTodos;
   final VoidCallback onOpenHabits;
+  final VoidCallback onOpenWeek;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -333,6 +336,17 @@ class _TodayScreenState extends State<TodayScreen> {
           ],
         ),
       if (habits.isNotEmpty) _buildHabits(context, habits, today),
+      if (isWeekReviewDay(today))
+        AppCard(
+          children: [
+            ValueRow(
+              key: const Key('home_week'),
+              icon: LucideIcons.calendarCheck,
+              label: tr('Look back at your week', 'Lihat minggu Anda'),
+              onTap: widget.onOpenWeek,
+            ),
+          ],
+        ),
     ];
   }
 
