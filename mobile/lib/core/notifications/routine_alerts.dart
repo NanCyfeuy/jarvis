@@ -6,6 +6,7 @@ import '../models/domain_models.dart';
 import '../models/focus_models.dart';
 import '../models/habit_item.dart';
 import '../models/workout_models.dart';
+import 'alarm_plan.dart';
 
 /// Marks the alarms of routines among all alarms of the app.
 const String kRoutineAlertPayloadPrefix = 'routine:';
@@ -49,6 +50,12 @@ class RepeatingAlert {
 
   /// Whether it rings again after [firstTime].
   final bool repeats;
+
+  AlarmRepeat get repeat => !repeats
+      ? AlarmRepeat.once
+      : weekday == null
+      ? AlarmRepeat.daily
+      : AlarmRepeat.weekly;
 
   /// Replaces the text that all alarms of its kind share.
   final String? body;

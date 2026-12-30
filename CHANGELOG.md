@@ -5,6 +5,7 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Reminders:** a page in *All features* lists everything that will ring on this phone, by day: tasks, notes, habits, classes, workouts, routines, focus and the summaries. It compares what should ring with what the phone has really planned, and says which reminders are not set, and why. A touch opens the item; the switch turns its reminder off in the item itself.
 - **Notes:** free or for a course, with a title, text, headings, lines to tick, photos, a pin and a reminder. What is written is stored on its own. *Summarize* asks the AI model, and only when it is touched. Photos are made smaller and are kept in the database, so the encrypted backup holds them; they are deleted with their note.
 - **Search:** one field on the page *All features* over tasks, notes, classes, grades, transactions and habits, without a connection. The results are in groups with counts and open with one touch.
 - **Notes for the assistant:** JARVIS can list and read notes, write one and add to one; deleting asks first (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`). A note is sent to an AI provider only for a summary or when a question needs it.

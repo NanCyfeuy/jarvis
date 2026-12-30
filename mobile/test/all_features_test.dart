@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/features/alarms/alarms_screen.dart';
 import 'package:jarvis_mobile/features/all_features/all_features_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/calendar/calendar_week_screen.dart';
@@ -58,6 +59,7 @@ void main() {
       ('habits', HabitsScreen),
       ('workouts', HabitsScreen),
       ('week', WeeklySummaryScreen),
+      ('alarms', AlarmsScreen),
     ]) {
       await tester.tap(find.byKey(const Key('nav_today')));
       await tester.pumpAndSettle();

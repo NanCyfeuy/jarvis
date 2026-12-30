@@ -10,6 +10,8 @@ import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
+import '../alarms/alarm_sources.dart';
+import '../alarms/alarms_screen.dart';
 import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
@@ -716,11 +718,46 @@ class _JarvisShellState extends State<JarvisShell> {
       name: tr('Your week', 'Minggu Anda'),
       open: _openPresentWeek,
     ),
+    AppFeature(
+      id: 'alarms',
+      group: FeatureGroup.results,
+      icon: LucideIcons.bell,
+      hue: JarvisHue.orange,
+      name: tr('Reminders', 'Pengingat'),
+      open: _openAlarms,
+    ),
   ];
 
   void _showTab(_Tab tab) {
     _closePages();
     _select(tab);
+  }
+
+  void _openAlarms() {
+    final auth = widget.authController;
+    _openPage(
+      _PageKind.alarms,
+      (_) => AlarmsScreen(
+        scheduler: widget.notificationScheduler ?? auth.notificationScheduler,
+        sources: AlarmSources(
+          tasks: _tasks,
+          habits: _habits,
+          classes: _classes,
+          workouts: _workouts,
+          week: _week,
+          home: _home,
+          profile: _profile,
+          ringsForRoutines: auth.isOnDevice,
+          onOpenFocus: _openFocus,
+          onOpenWeek: _openPresentWeek,
+        ),
+        onRefresh: () => Future.wait([
+          _refreshToday(),
+          _focus.load(),
+          _week.refreshAlert(),
+        ]),
+      ),
+    );
   }
 
   void _openFocus() => _openPage(
@@ -964,4 +1001,5 @@ enum _PageKind {
   grades,
   notes,
   search,
+  alarms,
 }
