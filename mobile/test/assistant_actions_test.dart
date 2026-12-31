@@ -175,6 +175,12 @@ const _said = <(String, Map<String, dynamic>, String, String?)>[
     'Laporan',
   ),
   (
+    'save_memory',
+    {'content': 'Alergi kacang', 'category': 'persistent'},
+    'Simpan ke Ingatan',
+    'Alergi kacang',
+  ),
+  (
     'update_reminder',
     {
       'reminder_title': 'Kos',

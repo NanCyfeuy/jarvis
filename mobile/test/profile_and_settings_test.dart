@@ -157,6 +157,24 @@ void main() {
     expect(find.text('Prefers concise bullet replies in ID/EN'), findsOneWidget);
     expect(find.text('Old laptop benchmark notes'), findsOneWidget);
 
+    // One that the chat added since the start of the app.
+    memories.insert(0, {
+      ...memories.first,
+      'id': 'm-chat',
+      'content': 'Added in the chat',
+    });
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MemoryPage(controller: profileController)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Added in the chat'), findsOneWidget);
+    memories.removeAt(0);
+    await profileController.loadMemories();
+    await tester.pumpAndSettle();
+
     // Filter by profile category
     await tester.tap(find.byKey(const Key('profile_memory_filter_profile')));
     await tester.pumpAndSettle();

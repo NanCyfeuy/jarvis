@@ -13,7 +13,7 @@ from app.core.config import Settings
 from app.core.database import build_engine, build_session_factory
 from app.main import create_app
 from app.services.context_builder import build_chat_messages
-from app.services.llm_adapter import LLMResponse, LLMUsage
+from app.services.llm_adapter import LLMResponse, LLMToolCall, LLMUsage
 from tests.conftest import copy_migrated_db
 
 
@@ -387,6 +387,46 @@ async def test_implicit_memory_extraction_skips_near_duplicate_proposals(
         proposals = proposals_resp.json()["items"]
         assert len(proposals) == 1
         assert "Infinix" in proposals[0]["payload"]["content"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("tool", "expected"), [("record_workout", 0), ("list_tasks", 1)])
+async def test_a_request_for_a_change_is_not_proposed_as_memory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str, expected: int
+) -> None:
+    async for client, _cfg in _make_client(tmp_path / "change.db"):
+        headers, _uid = await _setup_owner(client)
+        for slot in ("smart", "fast"):
+            await client.put(
+                f"/api/v1/llm-configs/{slot}",
+                headers=headers,
+                json={"provider": "ollama", "model_name": slot, "base_url": "http://127.0.0.1:1"},
+            )
+        from app.api.v1 import conversations as conversations_api
+
+        # The tool fails without arguments, which changes nothing about the request.
+        call = LLMToolCall(id="c1", name=tool, arguments={})
+
+        async def _fake_call_llm(
+            config: Any, messages: Any, *_args: Any, _call: LLMToolCall = call, **_kwargs: Any
+        ) -> LLMResponse:
+            usage = LLMUsage(model="stub")
+            if config.slot == "smart":
+                turn = [] if messages[-1]["role"] == "tool" else [_call]
+                return LLMResponse(content="Which one?", tool_calls=turn, usage=usage)
+            content = json.dumps({"candidates": [{"content": "Did 3 sets of 12 push-ups"}]})
+            return LLMResponse(content=content, tool_calls=[], usage=usage)
+
+        monkeypatch.setattr(conversations_api, "call_llm", _fake_call_llm)
+        conv = (await client.post("/api/v1/conversations", headers=headers, json={})).json()
+        sent = await client.post(
+            f"/api/v1/conversations/{conv['id']}/messages",
+            headers=headers,
+            json={"content": "Today 3 sets of 12 push-ups"},
+        )
+        assert sent.status_code == 200, sent.text
+        pending = await client.get("/api/v1/actions", headers=headers, params={"status": "pending"})
+        assert len(pending.json()["items"]) == expected
 
 
 @pytest.mark.anyio
