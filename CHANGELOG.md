@@ -4,6 +4,9 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- After a key of a hardware keyboard the whole app stood behind a light veil, which stayed until the app was closed.
+
 ## [0.10.1] - 2026-12-31
 
 A small release for those who run their own server. Nothing changes for the app on the phone alone, and there is no migration.
