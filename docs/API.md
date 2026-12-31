@@ -1,35 +1,8 @@
-# JARVIS — Phase 1 Technical Specification (Core MVP)
+# JARVIS API
 
-## 1. Phase 1 Scope Boundary
+The REST and SSE interface of the backend, and the tools of the assistant. Money has a document of its own: [Finance API](FINANCE_API.md). A running server also describes itself at `/docs`.
 
-### Included in Phase 1
-- **Backend API (FastAPI + SQLAlchemy + Alembic):**
-  - Health check & version metadata.
-  - Local auth with First-Run Owner Setup, JWT Access/Refresh tokens, and `ALLOW_SIGNUP` gate.
-  - Dual-mode database support (SQLite default for zero-setup quick-start; PostgreSQL + `pgvector` via `docker-compose.yml`).
-  - Multi-provider BYOK LLM adapter (Gemini, OpenAI, Anthropic, OpenRouter, Ollama) with `fast` and `smart` slots + hybrid `.env` / encrypted DB configuration.
-  - Conversational AI with SSE streaming, tool-calling status events, and persistent conversation history.
-  - Personal Memory CRUD (`profile`, `persistent`, `contextual`) with active toggle, keyword/recency retrieval, and implicit memory proposal extraction.
-  - Task Management CRUD (status, priority, deadline, project tag, milestone breakdown proposal).
-  - Reminder Management CRUD synced to Android local notifications.
-  - Risk-tiered Autonomy & Action Approval Engine (`Approve`, `Edit`, `Reject`, `Undo`) + Audit Log.
-  - User Preferences (autonomy level overrides, timezone, language, names, way of speaking, look of the app).
-- **Mobile Client (Flutter — Android First):**
-  - Server URL configuration + First-Run Setup / Login flow.
-  - 4-Tab Navigation: **Home (Command Center)**, **Chat**, **Tasks**, **Profile (Memory & Settings)**.
-  - Inline streaming chat with live tool execution status and interactive Action/Approval Cards.
-  - Local scheduled notifications for reminders (`flutter_local_notifications`).
-
-### Explicitly Excluded from Phase 1
-- Voice STT/TTS interaction (Phase 2).
-- Semantic vector embeddings / `pgvector` similarity search (Phase 2; schema column placeholder only).
-- Daily briefing & background proactive notifications / FCM / ntfy push (Phase 2).
-- Google Calendar, Gmail, Google Drive, Notion integrations (Phase 3).
-- Personal Finance & Camera visual input (Phase 4).
-
----
-
-## 2. Backend API Contract (`/api/v1`)
+## 1. Endpoints (`/api/v1`)
 
 All protected endpoints require `Authorization: Bearer <access_token>`. Error responses follow a uniform JSON envelope:
 
@@ -43,7 +16,7 @@ All protected endpoints require `Authorization: Bearer <access_token>`. Error re
 }
 ```
 
-### 2.1 System & Auth
+### 1.1 System & Auth
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -68,13 +41,13 @@ Account errors:
 
 Identifiers share one namespace because login accepts either: an email or username may not equal, ignoring case, the email or username of another user. Validation errors (`422`) never echo the submitted values, on any endpoint.
 
-### 2.2 Dashboard Summary
+### 1.2 Dashboard Summary
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/v1/dashboard/summary` | Returns today's tasks, overdue count, upcoming reminders (next 48h), pending action approvals count, and active memory count. |
 
-### 2.3 Conversations & Streaming Chat
+### 1.3 Conversations & Streaming Chat
 
 | Method | Path | Description |
 |---|---|---|
@@ -96,7 +69,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `done` | `{ "message_id", "usage": { "model", "prompt_tokens", "completion_tokens" } }` | Finalizes message state. |
 | `error` | `{ "code", "message" }` | Displays clear error banner without losing user input. |
 
-### 2.4 Action Proposals & Audit Trail
+### 1.4 Action Proposals & Audit Trail
 
 | Method | Path | Description |
 |---|---|---|
@@ -106,7 +79,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/actions/{id}/undo` | Reverts an `executed` Level 4 proposal using stored `undo_payload_json` (idempotent). |
 | `GET` | `/api/v1/audit-logs` | Paginated audit trail of assistant and user actions. |
 
-### 2.5 Tasks & Reminders
+### 1.5 Tasks & Reminders
 
 | Method | Path | Description |
 |---|---|---|
@@ -226,7 +199,7 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 - **Finishing:** setting `completed` or `dismissed` on a scheduled repeating reminder moves `remind_at` to the first repeat after both now and `remind_at`, and keeps it `scheduled`. Other changes in the same request apply first; sending `recurrence_rule: null` with it finishes the reminder.
 - **Upcoming:** Home, the briefing, the chat context, and `upcoming_hours` include a missed repeating reminder whose next repeat is in the window, ordered by next time.
 
-### 2.6 Personal Memory
+### 1.6 Personal Memory
 
 | Method | Path | Description |
 |---|---|---|
@@ -235,7 +208,7 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `PATCH` | `/api/v1/memories/{id}` | Edits content, category, tags, or toggles `is_active`. |
 | `DELETE` | `/api/v1/memories/{id}` | Permanently deletes a memory. |
 
-### 2.7 Preferences & LLM Configuration
+### 1.7 Preferences & LLM Configuration
 
 | Method | Path | Description |
 |---|---|---|
@@ -248,7 +221,7 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 
 ---
 
-## 3. Assistant Tool Specifications (Phase 1)
+## 2. Tools of the assistant
 
 | Tool Name | Autonomy Default | Input Summary | Output / Side Effect |
 |---|---|---|---|
@@ -317,58 +290,19 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 
 ---
 
-## 4. Context Assembly & Memory Lifecycle (Phase 1)
+## 3. What the model gets
 
-On every chat turn, the Orchestrator constructs the LLM prompt in deterministic order:
-1. **System Core Instructions:** JARVIS persona, honesty rules (never fabricate personal data), autonomy protocol, current UTC + user local timestamp.
-2. **Active Profile Memory:** All active `profile` memories (capped at concise token budget).
-3. **Relevant Persistent & Contextual Memories:** Top-K active memories matched via keyword extraction / FTS + most recent contextual items.
-4. **Active Workload Snapshot (Compact):** Count of overdue tasks, top 5 due-soon tasks, and upcoming 24h reminders.
-5. **Recent Conversation History:** Sliding window of recent turns in the current conversation.
+On every turn the messages are put together in this order (`app/services/context_builder.py`):
+1. **Instructions:** the name and way of speaking, honesty rules, the autonomy protocol, and the time in UTC and at the user.
+2. **Profile:** the active memories of the category `profile`.
+3. **Related memories:** at most eight others that fit the message, by words, similarity, tags and age.
+4. **Workload:** the number of overdue tasks, the next five, and the reminders of the next 24 hours.
+5. **Classes, calendar and connected services,** when there are any. Calendar events cover 48 hours.
+6. **The latest messages** of the conversation.
 
-After the assistant responds, an asynchronous `fast`-slot pass checks if the user shared durable personal facts not already stored; if found, it creates a Level 3 `save_memory` proposal rather than silently persisting.
+After the answer, the `fast` model looks for lasting facts about the user that are not stored yet, and proposes them as a memory. A message that asks for a change is left out. Nothing is stored without approval.
 
----
+## 4. Reminders on the phone
 
-## 5. Flutter Mobile Client Specification
-
-### 5.1 Screens & Navigation
-1. **Connection & Auth Gate:**
-   - Server URL input (persisted locally, validated via `GET /health`).
-   - Checks `GET /api/v1/auth/status`: shows **First-Run Owner Setup** when `needs_setup=true`, otherwise **Login** (plus **Register** link only if `allow_signup=true`).
-2. **Tab 1 — Home (Command Center):**
-   - Context-aware greeting + quick chat entry bar.
-   - Pending Approvals banner/cards (direct Approve/Reject from Home).
-   - Today's Tasks & Overdue indicator.
-   - Upcoming Reminders list.
-3. **Tab 2 — Chat:**
-   - Conversation switcher drawer + "New Chat" button.
-   - Streaming markdown message list with inline tool status indicators.
-   - Interactive **Action Executed Card** (`Undo`) and **Approval Card** (`Approve`, `Edit`, `Reject`).
-4. **Tab 3 — Tasks:**
-   - Segmented switch between **Tasks** and **Reminders**.
-   - Filter chips (`All`, `Todo`, `Overdue`, `Done`) + manual `+` creation modal.
-   - Direct checkbox completion and swipe/button delete.
-5. **Tab 4 — Profile:**
-   - **Personal Memory Manager:** Browse by category (`Profile`, `Persistent`, `Contextual`), search, toggle active/inactive, add, edit, delete.
-   - **AI Model Settings:** Configure `smart` and `fast` provider, model ID, optional custom `base_url`, API key, and "Test Connection".
-   - **Autonomy Settings:** Toggle each action category between `Approve` (Level 3) and `Auto + Undo` (Level 4).
-   - **Server & Account:** Account card (username, email, Edit Account, Change Password), current server URL, Audit Log viewer (50 entries per page, "Load more"), Logout.
-
-### 5.2 Reminder Local Notification Sync
-- Whenever Flutter fetches `/api/v1/reminders` (app launch, Home refresh, Tasks tab) or receives an `action_executed` / approved `create_reminder` event, it reconciles local Android scheduled notifications (`flutter_local_notifications`) by reminder ID, scheduling one notification for each time in `next_occurrences`.
-- Dismissing or deleting a reminder cancels its corresponding local notification ID.
-
----
-
-## 6. Phase 1 End-to-End Smoke Criteria
-
-A Phase 1 release is considered baseline-healthy when all flows pass against an isolated test database:
-1. `GET /health` returns HTTP 200 with active DB dialect.
-2. First-run owner setup creates owner account, issues JWT, and rejects a second setup call (`409`).
-3. Registration returns `403` when `ALLOW_SIGNUP=false`.
-4. Encrypted BYOK LLM config can be saved (`PUT /api/v1/llm-configs/smart`), never exposes plaintext key in `GET`, and is decrypted internally on chat call.
-5. Task & Reminder CRUD persists across sessions and filters overdue/upcoming accurately.
-6. Risk-tiered Autonomy: explicit single `create_task` executes immediately and `POST /api/v1/actions/{id}/undo` cleanly reverts it; `delete_task` creates a `pending` proposal that only deletes after `POST /api/v1/actions/{id}/approve`.
-7. Personal Memory CRUD works, toggling `is_active=false` excludes the memory from prompt context, and every mutation records an `audit_logs` entry.
-8. Flutter app builds cleanly (`flutter test` and `flutter analyze` exit 0) and connects to backend health/auth endpoints.
+- When the app loads `/api/v1/reminders`, or a reminder is created or approved, it compares the alarms of Android with the list by the ID of each reminder: it sets what is missing, moves what has changed, and cancels what is gone.
+- Finishing or deleting a reminder cancels its alarm.

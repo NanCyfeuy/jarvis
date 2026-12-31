@@ -1,6 +1,4 @@
-# On-Device Mode — Design
-
-Status: accepted. Package 1 is implemented.
+# On-Device Mode
 
 ## 1. Goal
 

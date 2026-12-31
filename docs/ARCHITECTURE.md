@@ -1,8 +1,8 @@
-# JARVIS — Technical Architecture Specification
+# JARVIS architecture
 
 ## 1. System Overview
 
-JARVIS is an open-source, self-hostable Personal AI Operating Layer built around a mobile-first Android client and a server-side orchestration backend.
+JARVIS is an open-source, self-hostable Personal AI Operating Layer built around an Android client and a FastAPI backend. The backend runs on a server, or inside the app on the phone ([On-Device Mode](ON_DEVICE.md)).
 
 ### Core Architectural Properties
 - **Self-Hostable & Zero-Vendor Lock-In:** Runs locally or on a personal server with zero mandatory third-party cloud dependencies.
@@ -29,7 +29,7 @@ flowchart TB
         API["REST + SSE API (/api/v1)"]
         Orch["Assistant Orchestrator (Context Builder, Tool Loop)"]
         Autonomy["Autonomy & Approval Engine (Levels 0-4, Undo, Audit)"]
-        CoreSvc["Core Services (Tasks, Reminders, Memory, Preferences)"]
+        CoreSvc["Services (Tasks, Study, Health, Money, Memory, ...)"]
     end
 
     subgraph Intel["Intelligence Layer (BYOK Adapter)"]
@@ -38,7 +38,7 @@ flowchart TB
     end
 
     subgraph Data["Data & Security Layer"]
-        DB["Dual-Mode DB via SQLAlchemy + Alembic\n(SQLite Quick-Start | PostgreSQL + pgvector Prod)"]
+        DB["Dual-Mode DB via SQLAlchemy + Alembic\n(SQLite | PostgreSQL)"]
         Vault["Fernet Encrypted Key Store (AES-128-CBC + HMAC)"]
     end
 
@@ -68,42 +68,38 @@ flowchart TB
 | **Mobile Client** | Flutter (Dart) | Single codebase targeting Android first with smooth chat/dashboard UI, mature Android notification/storage/voice/camera plugins, and future iOS/Web portability. |
 | **Backend Framework** | Python 3.12 + FastAPI + `uv` | Fast async HTTP & SSE streaming, first-class Pydantic v2 schema validation, strongest AI/LLM/MCP ecosystem, reproducible `uv` dependency management. |
 | **ORM & Migrations** | SQLAlchemy 2.0 (async) + Alembic | Portable abstraction supporting both SQLite and PostgreSQL with versioned migrations. |
-| **Database (Quick-Start)** | SQLite (`aiosqlite`) | Zero-setup local execution without Docker for quick evaluation and single-machine self-hosting. |
-| **Database (Production)** | PostgreSQL 16 + `pgvector` (`docker-compose.yml`) | Full ACID concurrency, FTS + vector similarity search for semantic memory (Phase 2), and multi-user scalability. |
+| **Database (Phone, quick start)** | SQLite (`aiosqlite`) | Zero-setup local execution without Docker for quick evaluation and single-machine self-hosting. |
+| **Database (Server)** | PostgreSQL 16 (`docker-compose.yml`) | Many requests at once and several users. The tests run on both databases. |
 | **LLM Abstraction** | Provider-agnostic HTTP/SDK adapter (`httpx` / official OpenAI-compatible + Gemini + Anthropic adapters) | Clean control over streaming, tool calling, timeouts, and error normalization across cloud BYOK and local Ollama. |
 | **Auth & Crypto** | Argon2/bcrypt password hashing, JWT (HS256) Access/Refresh tokens, Fernet symmetric encryption | Zero external auth dependency; credentials encrypted at rest and masked in API responses. |
 | **Mobile Notifications** | `flutter_local_notifications` + `timezone` | Offline-capable scheduled reminders on Android with zero Firebase/FCM setup required for self-hosters. |
 
 ---
 
-## 4. Monorepo Structure
+## 4. Repository
 
 ```text
-Jarvis/
-├── backend/                  # Python FastAPI server (uv project)
-│   ├── app/
-│   │   ├── api/              # Versioned REST & SSE routers (/api/v1)
-│   │   ├── core/             # Config, security, encryption, database setup
-│   │   ├── models/           # SQLAlchemy ORM models
-│   │   ├── schemas/          # Pydantic request/response DTOs
-│   │   ├── services/         # Domain logic (tasks, reminders, memory, autonomy)
-│   │   └── intelligence/     # LLM adapters, model router, tool definitions
-│   ├── alembic/              # Database migration scripts
-│   ├── tests/                # Pytest unit & integration tests
-│   └── pyproject.toml
-├── mobile/                   # Flutter Android-first application
-│   ├── lib/
-│   │   ├── core/             # API client, SSE parser, secure storage, theme
-│   │   ├── features/         # auth, home, chat, tasks, profile (memory & settings)
-│   │   └── shared/           # Reusable widgets (action/approval cards)
-│   ├── test/                 # Flutter unit & widget tests
-│   └── pubspec.yaml
-├── docs/                     # Product & technical specifications
-│   ├── ARCHITECTURE.md
-│   └── PHASE1_SPEC.md
-├── docker-compose.yml        # Production-ready FastAPI + PostgreSQL (pgvector)
-├── .env.example              # Environment template (never commit .env)
-└── README.md
+backend/
+├── app/
+│   ├── api/v1/       # REST and SSE routers
+│   ├── core/         # settings, database, JWT, encryption
+│   ├── models/       # SQLAlchemy models
+│   ├── schemas/      # Pydantic requests and responses
+│   ├── services/     # rules of each feature, LLM adapter, tools, autonomy, routines
+│   └── on_device.py  # starts the server inside the Android app
+├── alembic/          # migrations
+├── scripts/          # end-to-end smoke test
+└── tests/
+mobile/
+├── lib/
+│   ├── core/         # API client, storage, notifications, on-device server, theme
+│   ├── features/     # one folder for each feature
+│   └── shared/       # common widgets
+├── android/          # voice panel, widgets, alarms and icons in Kotlin
+├── server/           # entry point of the embedded Python
+├── tool/             # builds the APK with the server inside
+└── test/
+docs/
 ```
 
 ---
@@ -122,7 +118,7 @@ All domain entities include `id` (UUID string), `user_id` (UUID FK to `users.id`
 | `user_preferences` | `user_id`, `timezone`, `language`, `autonomy_rules_json`, `quiet_hours_json`, `proactivity_level` | Personalization, autonomy overrides, and notification boundaries. |
 | `conversations` | `id`, `user_id`, `title`, `last_message_at` | Chat threads. |
 | `messages` | `id`, `conversation_id`, `user_id`, `role` (`user\|assistant\|tool`), `content`, `metadata_json` | Message history including tool call traces and linked action cards. |
-| `memories` | `id`, `user_id`, `category` (`profile\|persistent\|contextual`), `content`, `tags_json`, `is_active`, `source_message_id`, `embedding_json` (nullable; `vector` column in Postgres Phase 2) | Controlled personal memory with explicit lifecycle management. |
+| `memories` | `id`, `user_id`, `category` (`profile\|persistent\|contextual`), `content`, `tags_json`, `is_active`, `source_message_id`, `embedding_json` (nullable) | Controlled personal memory with explicit lifecycle management. |
 | `tasks` | `id`, `user_id`, `title`, `description`, `status` (`todo\|in_progress\|done\|archived`), `priority` (`low\|medium\|high\|urgent`), `due_at`, `project_tag`, `parent_task_id` | Productivity and task tracking, supporting milestone breakdowns. |
 | `reminders` | `id`, `user_id`, `task_id` (nullable), `note_id` (nullable), `debt_id` (nullable), `recurring_id` (nullable), `title`, `remind_at`, `status` (`scheduled\|sent\|dismissed\|completed`), `recurrence_rule` | Scheduled reminders synced to Android local alarms; `recurrence_rule` repeats them daily, weekly, or monthly. |
 | `classes` | `id`, `user_id`, `course`, `weekday` (1–7), `start_time`, `end_time` (local `HH:MM`), `place`, `note`, `remind_minutes`, `until` | Weekly classes shown between the calendar events; their reminders are local Android alarms. |
@@ -158,7 +154,7 @@ JARVIS enforces five autonomy levels across all tool invocations:
 | **3** | Execute with Approval | Creates a `pending` `action_proposal` rendered as an interactive Approval Card (`Approve`, `Edit`, `Reject`). Executes only upon user confirmation. |
 | **4** | Trusted Automation | Executes immediately, records an `executed` proposal with `undo_payload_json`, logs to `audit_logs`, and surfaces a one-tap **Undo** card. |
 
-### Risk-Tiered Phase 1 Defaults (User-Configurable)
+### Defaults, which the user can change
 
 | Action Category | Default Level | Rationale |
 |---|---|---|
@@ -167,8 +163,8 @@ JARVIS enforces five autonomy levels across all tool invocations:
 | Single update/complete (`update_task`, `complete_task`) | Level 4 (with Undo) | Reversible state change when explicitly requested. |
 | Batch operations (`propose_task_breakdown`, multi-task edits) | Level 3 (Approval Card) | Prevents unwanted list clutter from large generated plans. |
 | Implicit memory extraction (inferred from conversation without explicit request) | Level 3 (Approval Card) | Prevents memory pollution and inaccurate assumptions. |
-| Destructive actions (`delete_task`, `delete_reminder`, `delete_memory`) | Level 3 (Approval Card) | Protects against accidental data loss. |
-| External integrations (Phase 3: Calendar write, Gmail draft/send) | Level 2–3 (Always gated) | External side effects never execute silently by default. |
+| Destructive actions (`delete_task`, `delete_reminder`, `delete_memory`) | Level 3 (Approval Card) | Protects against accidental data loss. Every action that deletes asks, at any level. |
+| Connected services (calendar changes, mail drafts and sending) | Level 2–3 (Always gated) | External side effects never execute silently by default. |
 
 ---
 
@@ -200,17 +196,3 @@ JARVIS enforces five autonomy levels across all tool invocations:
 4. **Input & Tool Guardrails:** All tool arguments are validated against strict Pydantic schemas; `user_id` is injected exclusively from the verified JWT context (never trusted from LLM tool arguments).
 5. **Auditability:** Every action execution, approval, rejection, and undo writes an immutable entry in `audit_logs`.
 6. **App Lock:** An optional cover above the navigator of the Flutter app (`features/app_lock`). It hides the pages and does not encrypt them; the work behind it goes on. Every start is locked, and the time out of sight is the longest of three clocks, one of them `SystemClock.elapsedRealtime`. The PIN is stored as PBKDF2-HMAC-SHA256 with 100,000 rounds and a random salt in the secure storage, beside the number of wrong tries, which is written before a try is checked. The lock belongs to the phone and is not part of a backup.
-
----
-
-## 9. Roadmap Evolution Compatibility
-
-The Phase 1 architecture deliberately prepares clean extension points without over-engineering v1:
-- **Phase 2 (Personal Intelligence):**
-  - *Semantic Memory:* Add `pgvector` embeddings to `memories` and upgrade retrieval from keyword/tag matching to hybrid BM25 + cosine similarity.
-  - *Voice Assistant:* Add STT/TTS abstraction on Flutter (on-device Android SpeechRecognizer/TTS or backend Whisper/cloud TTS) feeding the exact same `/conversations/{id}/messages` stream.
-  - *Proactive Intelligence:* Add APScheduler/worker loop on backend + Android WorkManager periodic sync + pluggable push channel (`ntfy`, `UnifiedPush`, or optional `FCM`).
-- **Phase 3 (Connected JARVIS):**
-  - Add `oauth_connections` table (encrypted tokens) and connector plugins for Google Calendar, Gmail, Google Drive, and Notion wired into the existing Autonomy Engine.
-- **Phase 4 (Personal Digital Control Center):**
-  - Add Finance domain module, custom routines, and modular dashboard cards.

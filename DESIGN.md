@@ -5,7 +5,6 @@ Calm, exact and in order: neutral greys, large clear type, white space in place 
 
 - **Source of the values:** `mobile/lib/core/theme.dart` (`JarvisTokens`, `JarvisSpacing`, `JarvisRadii`, `JarvisHue`, `JarvisTheme`).
 - **Shared components:** `mobile/lib/shared/widgets/app_ui.dart`.
-- **Earlier design:** `docs/design/` and `.impeccable/design.json` describe the first version of the app and no longer match it.
 
 ## Colours
 
