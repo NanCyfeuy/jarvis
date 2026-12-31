@@ -400,7 +400,7 @@ async def list_transactions(
     return TransactionListResponse(items=[to_transaction_out(r) for r in rows], total=total)
 
 
-async def _reject_change_of_debt(db: AsyncSession, tx: FinanceTransaction) -> None:
+async def reject_change_of_debt(db: AsyncSession, tx: FinanceTransaction) -> None:
     """The amount of a debt and that of its transaction stay the same."""
     for model in (Debt, DebtPayment):
         link = await db.scalar(select(model.id).where(model.transaction_id == tx.id).limit(1))
@@ -443,7 +443,7 @@ async def update_transaction(
 
     fields_set = req.model_fields_set
     if tx.is_loan and fields_set & {"amount", "tx_type", "wallet_id", "currency"}:
-        await _reject_change_of_debt(db, tx)
+        await reject_change_of_debt(db, tx)
     wallet_in_req = "wallet_id" in fields_set and req.wallet_id is not None
     currency_in_req = "currency" in fields_set and req.currency is not None
 

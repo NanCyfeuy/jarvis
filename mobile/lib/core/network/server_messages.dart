@@ -7,6 +7,7 @@ String serverMessage(String code, String message) =>
 
 const _indonesian = <String, String>{
   'ACTION_NOT_PERMITTED': 'Tindakan ini tidak diizinkan.',
+  'UNDO_NOT_POSSIBLE': 'Isinya sudah berubah, jadi ini tidak bisa dikembalikan.',
   'ACTION_NOT_UNDOABLE': 'Tindakan ini tidak bisa dibatalkan lagi.',
   'API_KEY_REQUIRED': 'Isi API key dari penyedia.',
   'BACKUP_DAMAGED': 'Berkas cadangan ini rusak.',
@@ -50,6 +51,7 @@ const _indonesian = <String, String>{
   'FOCUS_NOT_RUNNING': 'Tidak ada sesi yang sedang berjalan.',
   'FOCUS_NO_BREAK_DUE': 'Belum waktunya istirahat.',
   'FOCUS_RUNNING': 'Sesi lain masih berjalan.',
+  'FOCUS_UNDO_TOO_LATE': 'Sesi ini sudah berlanjut, jadi tidak bisa dikembalikan.',
   'FOCUS_SESSION_NOT_FOUND': 'Sesi ini sudah tidak ada.',
   'GMAIL_API_ERROR': 'Gmail menolak permintaan ini.',
   'GMAIL_UPSTREAM_UNAVAILABLE':

@@ -312,7 +312,10 @@ void main() {
         .value;
     expect(find.byType(PermissionsPage), findsOneWidget);
     expect(isOn('create_task'), isFalse);
-    expect(isOn('delete_task'), isTrue);
+    expect(isOn('propose_task_breakdown'), isTrue);
+    // Deleting asks in any case.
+    expect(find.byKey(const Key('autonomy_rule_delete_task')), findsNothing);
+    expect(find.textContaining('Deleting always asks'), findsOneWidget);
     await tap(tester, 'autonomy_rule_create_task');
     expect(isOn('create_task'), isTrue);
     expect(patches, [

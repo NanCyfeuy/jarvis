@@ -1,4 +1,8 @@
 import '../l10n.dart';
+import '../../features/classes/class_labels.dart';
+import '../../features/habits/habit_labels.dart';
+import '../../features/workouts/workout_labels.dart';
+import 'action_changes.dart';
 import 'currency_formatter.dart';
 import 'moods.dart';
 
@@ -88,12 +92,201 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
         'resumed' => tr('Continue $name', 'Lanjutkan $name'),
         _ => tr('$name is still used', '$name masih dipakai'),
       };
+    case 'record_workout':
+      return tr(
+        'Training: ${_text(payload['workout_name'])}',
+        'Latihan: ${_text(payload['workout_name'])}',
+      );
+    case 'create_workout':
+      final name = _text(payload['name']);
+      return tr('New workout “$name”', 'Latihan baru “$name”');
+    case 'update_workout':
+      final name = _text(payload['workout_name']);
+      return tr('Change workout “$name”', 'Ubah latihan “$name”');
+    case 'delete_workout':
+      final name = _text(payload['workout_name']);
+      return tr('Delete workout “$name”', 'Hapus latihan “$name”');
+    case 'create_habit':
+      final name = _text(payload['name']);
+      return tr('New habit “$name”', 'Kebiasaan baru “$name”');
+    case 'update_habit':
+      final name = _text(payload['habit_name']);
+      return tr('Change habit “$name”', 'Ubah kebiasaan “$name”');
+    case 'delete_habit':
+      final name = _text(payload['habit_name']);
+      return tr('Delete habit “$name”', 'Hapus kebiasaan “$name”');
+    case 'add_classes':
+      final classes = payload['classes'];
+      final count = classes is List ? classes.length : 0;
+      final semester = _text(payload['semester']);
+      return [
+        tr('Add ${classCount(count)}', 'Tambah ${classCount(count)}'),
+        if (semester.isNotEmpty) semester,
+      ].join(', ');
+    case 'update_class':
+      final name = _text(payload['class_course']);
+      return tr('Change class “$name”', 'Ubah kuliah “$name”');
+    case 'delete_class':
+      final name = _text(payload['class_course']);
+      return tr('Delete class “$name”', 'Hapus kuliah “$name”');
+    case 'update_transaction':
+      final name = _text(payload['transaction_name']);
+      return name.isEmpty
+          ? tr('Change transaction', 'Ubah transaksi')
+          : tr('Change “$name”', 'Ubah “$name”');
+    case 'control_focus':
+      final isBreak = payload['kind'] == 'break';
+      return switch (payload['action']) {
+        'pause' =>
+          isBreak
+              ? tr('Pause the break', 'Jeda istirahat')
+              : tr('Pause the focus', 'Jeda fokus'),
+        'resume' =>
+          isBreak
+              ? tr('Go on with the break', 'Lanjutkan istirahat')
+              : tr('Go on with the focus', 'Lanjutkan fokus'),
+        _ =>
+          isBreak
+              ? tr('Stop the break', 'Hentikan istirahat')
+              : tr('Stop the focus', 'Hentikan fokus'),
+      };
   }
   return null;
 }
 
+Iterable<Map<dynamic, dynamic>> _maps(Object? value) =>
+    value is List ? value.whereType<Map<dynamic, dynamic>>() : const [];
+
+String _classLine(Map<dynamic, dynamic> item) {
+  final minutes = (item['remind_minutes'] as num?)?.toInt();
+  final place = _text(item['place']);
+  final note = _text(item['note']);
+  return [
+    '${_text(item['course'])}: ${weekdaysText(item['weekdays'])} '
+        '${formatRemindTime(_text(item['start_time']))}–'
+        '${formatRemindTime(_text(item['end_time']))}',
+    if (place.isNotEmpty) place,
+    if (note.isNotEmpty) note,
+    if (minutes != null)
+      tr(
+        'reminder: ${formatClassReminder(minutes)}',
+        'pengingat: ${formatClassReminder(minutes)}',
+      ),
+  ].join(', ');
+}
+
+/// What such an action holds, a line for each thing. Null for others.
+List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
+  String remind() {
+    final time = _text(payload['remind_time']);
+    return time.isEmpty
+        ? ''
+        : tr(
+            ', reminder at ${formatRemindTime(time)}',
+            ', pengingat ${formatRemindTime(time)}',
+          );
+  }
+
+  switch (actionType) {
+    case 'record_workout':
+      return [
+        _day(payload['day']),
+        for (final item in _maps(payload['exercises'])) exerciseText(item),
+        _text(payload['note']),
+      ];
+    case 'create_workout':
+      return [
+        '${weekdaysText(payload['weekdays'])}${remind()}',
+        for (final item in _maps(payload['exercises'])) exerciseText(item),
+      ];
+    case 'update_workout':
+      return [
+        ...changedFields(payload),
+        for (final item in _maps(payload['exercises']))
+          item['is_added'] == true
+              ? tr('New: ${exerciseText(item)}', 'Baru: ${exerciseText(item)}')
+              : tr(
+                  'Target: ${exerciseText(item)}',
+                  'Target: ${exerciseText(item)}',
+                ),
+        for (final item in _maps(payload['removed_exercises']))
+          tr(
+            'Taken out: ${_text(item['name'])}',
+            'Dikeluarkan: ${_text(item['name'])}',
+          ),
+      ];
+    case 'delete_workout':
+      final exercises = (payload['exercise_count'] as num?)?.toInt() ?? 0;
+      final trainings = (payload['training_count'] as num?)?.toInt() ?? 0;
+      return [
+        tr(
+          'The plan with ${formatExerciseCount(exercises)} goes.',
+          'Rencana dengan ${formatExerciseCount(exercises)} ikut hilang.',
+        ),
+        if (trainings > 0)
+          tr(
+            'What was done $trainings times stays in the history.',
+            '$trainings catatan latihannya tetap ada di riwayat.',
+          ),
+      ];
+    case 'create_habit':
+      return [
+        '${weekdaysText(payload['weekdays'])}${remind()}',
+        tr('The assistant can see this habit.', 'Asisten bisa melihat ini.'),
+      ];
+    case 'delete_habit':
+      final days = (payload['done_days'] as num?)?.toInt() ?? 0;
+      return [
+        days == 0
+            ? tr('No day was marked yet.', 'Belum ada hari yang ditandai.')
+            : tr(
+                'Its history of $days ${days == 1 ? 'day' : 'days'} goes too.',
+                'Riwayat $days harinya ikut hilang.',
+              ),
+      ];
+    case 'add_classes':
+      return [
+        for (final item in _maps(payload['classes'])) _classLine(item),
+        if (_text(payload['semester']).isEmpty)
+          tr('Without a semester', 'Tanpa semester'),
+      ];
+    case 'delete_class':
+      final weekday = (payload['class_weekday'] as num?)?.toInt();
+      return [
+        if (weekday != null)
+          '${weekdayName(weekday)} '
+              '${formatRemindTime(_text(payload['class_start']))}–'
+              '${formatRemindTime(_text(payload['class_end']))}',
+        tr('Its reminder goes too.', 'Pengingatnya ikut hilang.'),
+      ];
+    case 'control_focus':
+      return [_text(payload['focus_title'])];
+    case 'update_habit' || 'update_class' || 'update_transaction':
+      return changedFields(payload);
+  }
+  return null;
+}
+
+/// Whether a card shows all of it, as the user approves every line.
+bool showsWholeAction(String actionType) =>
+    _featureLines(actionType, const {}) != null;
+
+/// What was done at once, for the strip in the chat. Null when the title says
+/// it all.
+String? doneActionDetail(String actionType, Map<String, dynamic> payload) =>
+    showsWholeAction(actionType) && !actionType.startsWith('delete_')
+    ? featureActionDetail(actionType, payload)
+    : null;
+
 /// What the card of such an action says below its title. Null for others.
 String? featureActionDetail(String actionType, Map<String, dynamic> payload) {
+  final lines = _featureLines(
+    actionType,
+    payload,
+  )?.where((line) => line.isNotEmpty).join('\n');
+  if (lines != null) {
+    return lines.isEmpty ? null : lines;
+  }
   final currency = _text(payload['currency']);
   final wallet = _text(payload['wallet_name']);
   final parts = switch (actionType) {

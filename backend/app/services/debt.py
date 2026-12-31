@@ -27,7 +27,7 @@ from app.schemas.debt import (
 )
 from app.schemas.finance import TransactionCreate, TransactionType
 from app.services.audit import record_audit_log
-from app.services.common import moment_of_day
+from app.services.common import moment_of_day, store
 from app.services.finance import create_transaction
 from app.services.finance_wallets import (
     WHOLE_CURRENCIES,
@@ -346,7 +346,7 @@ async def create_debt(
 
 
 async def update_debt(
-    db: AsyncSession, user_id: str, debt_id: str, req: DebtUpdate
+    db: AsyncSession, user_id: str, debt_id: str, req: DebtUpdate, *, is_tool: bool = False
 ) -> DebtOut:
     debt = await _lock_debt(db, user_id, debt_id)
     payments = (await _payments(db, [debt.id]))[debt.id]
@@ -389,8 +389,9 @@ async def update_debt(
             transaction.description = _describe(debt)
             transaction.occurred_at += timedelta(days=moved.days)
     await _close_reminders(db, debt, is_settled=_paid(payments) >= _to_decimal(debt.amount))
-    await _audit(db, user_id, "update_debt", "debt", debt.id)
-    await db.commit()
+    if not is_tool:
+        await _audit(db, user_id, "update_debt", "debt", debt.id)
+    await store(db, is_tool=is_tool)
     return _to_out(debt, payments)
 
 

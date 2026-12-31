@@ -215,7 +215,7 @@ A streak counts days on which the habit is due; other days neither end it nor ad
 | `PUT` | `/api/v1/workout-sessions` | Stores a training: `workout_id`, `day`, `note` and all `entries` (`exercise_id`, `sets`, `amount`, `note`). It replaces the one of the same workout and day. `moved_from` names its earlier day. A coming day is refused with `400 WORKOUT_DAY_IN_FUTURE`. |
 | `DELETE` | `/api/v1/workout-sessions/{id}` | Deletes a training. |
 
-A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `null` means the target of the exercise. Trainings keep the names and units when their workout or exercise is deleted; the id is `null` then. The assistant has no tools for workouts, and they are not part of its context or the briefing.
+A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `null` means the target of the exercise. Trainings keep the names and units when their workout or exercise is deleted; the id is `null` then. Workouts are not part of the context of the assistant or the briefing; it reads them with `list_workouts`.
 
 #### Repeating reminders
 
@@ -286,6 +286,17 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `log_water` | Level 4 (Undo) | `glasses?` | Adds glasses to today. |
 | `log_sleep` | Level 4 (Undo) | `start`, `end`, `day?` | Writes a night in place of the one that is there. |
 | `log_weight` | Level 4 (Undo) | `kg`, `day?` | Writes a weight in place of the one that is there. |
+| `list_workouts` | Level 0 | none | Returns the workouts, the library of exercises with their last result, and the last ten trainings. |
+| `record_workout` | Level 4 (Undo) | `workout?`, `exercises?` (`name`, `sets`, `amount`, `unit?`, `note?`, `is_new?`), `day?`, `note?` | Adds exercises to the training of the day. A workout without exercises is recorded as planned. |
+| `create_workout` | Level 4 (Undo) | `name`, `weekdays?`, `remind_time?`, `exercises?` | Plans a workout. Exercises that the library does not have are added to it. |
+| `update_workout` | Level 4 (Undo) | `workout`, `name?`, `weekdays?`, `remind_time?`, `exercises?`, `remove_exercises?` | Changes a workout; exercises that are not named stay. |
+| `create_habit` | Level 4 (Undo) | `name`, `weekdays?`, `remind_time?` | Adds a habit that is shared with the assistant. |
+| `update_habit` | Level 4 (Undo) | `habit`, `name?`, `weekdays?`, `remind_time?` | Changes a shared habit. |
+| `add_classes` | Level 3 (Approve) | `classes[]`, `semester?` | One proposal for a whole timetable, in the semester that runs or comes next. |
+| `update_class` | Level 4 (Undo) | `class`, partial fields, `semester?` | Changes one weekly class. |
+| `update_transaction` | Level 3 (Approve) | `transaction_id`, partial fields | The proposal holds the new values and, under `before`, the old ones. |
+| `control_focus` | Level 4 (Undo) | `action` (`pause`, `resume`, `stop`) | Changes the open session. Undo works until the session has moved on. |
+| `delete_item` | Always approve (Undo) | `kind`, `item` | Creates a `pending` proposal of the type `delete_<kind>`, which says what is lost. |
 | `list_card_decks` | Level 0 | none | Returns the decks of flash cards and how many cards are due. |
 | `read_card_deck` | Level 0 | `deck_id`, `limit?` | Returns the cards of a deck, at most 200. |
 | `add_cards` | Level 3 (Approve) | `deck`, `cards`, `course?`, `note_id?` | Adds cards to the deck of this name, which is made if there is none. The proposal holds the cards. |
@@ -294,6 +305,10 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |
 | `delete_memory` | Level 3 (Approve) | `memory_id`, `reason` | Creates `pending` proposal. |
+
+- **Names:** a tool that takes a name or an ID refuses a name that fits several things and returns them with their IDs, so that the assistant asks which one is meant.
+- **Deleting:** every action whose type starts with `delete_` creates a proposal at any level.
+- **Text of others:** after a tool that reads mails, files, pages, invitations or runs a routine, every change in the same turn needs approval, whatever its level.
 
 ---
 

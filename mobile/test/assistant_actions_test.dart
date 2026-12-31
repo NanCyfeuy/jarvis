@@ -1,0 +1,256 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jarvis_mobile/core/l10n.dart';
+import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/utils/action_titles.dart';
+import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
+
+/// What the cards say about the actions of the assistant.
+const _said = <(String, Map<String, dynamic>, String, String?)>[
+  (
+    'record_workout',
+    {
+      'workout_name': 'Push day',
+      'day': '2020-03-02',
+      'exercises': [
+        {'name': 'Push-up', 'sets': 3, 'amount': 12, 'unit': 'reps'},
+        {
+          'name': 'Lari',
+          'sets': 1,
+          'amount': 1800,
+          'unit': 'seconds',
+          'note': '5 km',
+        },
+      ],
+      'note': 'Berat',
+    },
+    'Latihan: Push day',
+    '2 Mar 2020\nPush-up 3 × 12\nLari 1 × 1800 detik, 5 km\nBerat',
+  ),
+  (
+    'create_workout',
+    {
+      'name': 'Kaki',
+      'weekdays': [1, 4],
+      'remind_time': '17:30',
+      'exercises': [
+        {
+          'name': 'Squat',
+          'unit': 'reps',
+          'target': {'sets': 4, 'min': 8, 'max': 10},
+        },
+        {'name': 'Lunge', 'unit': 'reps'},
+      ],
+    },
+    'Latihan baru “Kaki”',
+    'Sen, Kam, pengingat 17.30\nSquat 4 × 8–10\nLunge',
+  ),
+  (
+    'update_workout',
+    {
+      'workout_name': 'Kaki',
+      'name': 'Kaki A',
+      'before': {'name': 'Kaki'},
+      'exercises': [
+        {'name': 'Plank', 'is_added': true},
+      ],
+      'removed_exercises': [
+        {'name': 'Lunge'},
+      ],
+    },
+    'Ubah latihan “Kaki”',
+    'Nama: Kaki → Kaki A\nBaru: Plank\nDikeluarkan: Lunge',
+  ),
+  (
+    'delete_workout',
+    {'workout_name': 'Kaki', 'exercise_count': 4, 'training_count': 9},
+    'Hapus latihan “Kaki”',
+    'Rencana dengan 4 gerakan ikut hilang.\n'
+        '9 catatan latihannya tetap ada di riwayat.',
+  ),
+  (
+    'create_habit',
+    {
+      'name': 'Baca',
+      'weekdays': [1, 2, 3, 4, 5, 6, 7],
+      'remind_time': null,
+    },
+    'Kebiasaan baru “Baca”',
+    'Setiap hari\nAsisten bisa melihat ini.',
+  ),
+  (
+    'update_habit',
+    {
+      'habit_name': 'Baca',
+      'weekdays': [1],
+      'remind_time': null,
+      'before': {
+        'weekdays': [1, 2, 3, 4, 5, 6, 7],
+        'remind_time': '20:00',
+      },
+    },
+    'Ubah kebiasaan “Baca”',
+    'Hari: Setiap hari → Senin\nPengingat: 20.00 → tidak ada',
+  ),
+  (
+    'delete_habit',
+    {'habit_name': 'Baca', 'done_days': 12},
+    'Hapus kebiasaan “Baca”',
+    'Riwayat 12 harinya ikut hilang.',
+  ),
+  (
+    'add_classes',
+    {
+      'semester': 'Ganjil',
+      'classes': [
+        {
+          'course': 'Basis Data',
+          'weekdays': [1, 3],
+          'start_time': '08:00',
+          'end_time': '09:40',
+          'place': 'Lab 2',
+        },
+        {
+          'course': 'Fisika',
+          'weekdays': [2],
+          'start_time': '10:00',
+          'end_time': '11:00',
+          'remind_minutes': 30,
+        },
+      ],
+    },
+    'Tambah 2 kuliah, Ganjil',
+    'Basis Data: Sen, Rab 08.00–09.40, Lab 2\n'
+        'Fisika: Selasa 10.00–11.00, pengingat: 30 menit sebelumnya',
+  ),
+  (
+    'update_class',
+    {
+      'class_course': 'Fisika',
+      'weekday': 5,
+      'remind_minutes': null,
+      'follows_semester': false,
+      'before': {'weekday': 2, 'remind_minutes': 15, 'follows_semester': true},
+    },
+    'Ubah kuliah “Fisika”',
+    'Hari: Selasa → Jumat\nPengingat: 15 menit sebelumnya → Tidak ada',
+  ),
+  (
+    'delete_class',
+    {
+      'class_course': 'Fisika',
+      'class_weekday': 2,
+      'class_start': '10:00',
+      'class_end': '11:00',
+    },
+    'Hapus kuliah “Fisika”',
+    'Selasa 10.00–11.00\nPengingatnya ikut hilang.',
+  ),
+  (
+    'update_transaction',
+    {
+      'transaction_name': 'Makan siang',
+      'currency': 'IDR',
+      'amount': 25000,
+      'category': 'transport',
+      'wallet_id': 'b',
+      'wallet_name': 'Tunai',
+      'before': {
+        'amount': 20000,
+        'category': 'food',
+        'wallet_id': 'a',
+        'wallet_name': 'BCA',
+      },
+    },
+    'Ubah “Makan siang”',
+    'Jumlah: Rp20.000 → Rp25.000\n'
+        'Kategori: Makan → Transportasi\n'
+        'Dompet: BCA → Tunai',
+  ),
+  (
+    'control_focus',
+    {'action': 'pause', 'kind': 'focus', 'focus_title': 'Laporan'},
+    'Jeda fokus',
+    'Laporan',
+  ),
+];
+
+void main() {
+  setUp(() => appLanguage.value = AppLanguage.id);
+  tearDown(() => appLanguage.value = AppLanguage.en);
+
+  test('every action says what it does, and exactly with what', () {
+    for (final (action, payload, title, detail) in _said) {
+      expect(featureActionTitle(action, payload), title, reason: action);
+      expect(featureActionDetail(action, payload), detail, reason: action);
+      expect(showsWholeAction(action), isTrue, reason: action);
+    }
+    // A payload with nothing in it breaks no card.
+    for (final (action, _, _, _) in _said) {
+      featureActionTitle(action, const {});
+      featureActionDetail(action, const {});
+    }
+  });
+
+  Future<void> show(WidgetTester tester, Widget child) => tester.pumpWidget(
+    MaterialApp(
+      theme: JarvisTheme.dark(),
+      home: Scaffold(body: SingleChildScrollView(child: child)),
+    ),
+  );
+
+  testWidgets('a card shows every line of a timetable', (tester) async {
+    final payload = {
+      'classes': [
+        for (var i = 1; i <= 12; i++)
+          {
+            'course': 'Kuliah $i',
+            'weekdays': [1],
+            'start_time': '08:00',
+            'end_time': '09:00',
+          },
+      ],
+    };
+    await show(
+      tester,
+      ApprovalActionCard(
+        proposalId: 'p',
+        actionType: 'add_classes',
+        title: 'x',
+        payload: payload,
+        status: 'pending',
+        onApprove: () async {},
+        onEditApprove: (_) async {},
+        onReject: () async {},
+      ),
+    );
+    final text = tester.widget<Text>(find.textContaining('Kuliah 12: '));
+    expect(text.maxLines, isNull);
+  });
+
+  testWidgets('a card that deletes has nothing to correct', (tester) async {
+    await show(
+      tester,
+      ApprovalActionCard(
+        proposalId: 'p',
+        actionType: 'delete_habit',
+        title: 'Hapus kebiasaan “Baca”',
+        payload: const {'habit_id': 'h', 'habit_name': 'Baca', 'done_days': 3},
+        status: 'pending',
+        onApprove: () async {},
+        onEditApprove: (_) async {},
+        onReject: () async {},
+      ),
+    );
+    expect(find.byKey(const Key('action_edit_p')), findsNothing);
+    expect(find.byKey(const Key('action_approve_p')), findsOneWidget);
+    expect(find.text('Riwayat 3 harinya ikut hilang.'), findsOneWidget);
+  });
+
+  test('the strip tells what was done at once', () {
+    final (action, payload, _, detail) = _said.first;
+    expect(doneActionDetail(action, payload), detail);
+    expect(doneActionDetail('delete_habit', const {'done_days': 1}), isNull);
+    expect(doneActionDetail('write_journal', const {'text': 'x'}), isNull);
+  });
+}

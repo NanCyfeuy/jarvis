@@ -138,6 +138,10 @@ String actionName(String action) => switch (action) {
   'delete_habit' => tr('Delete a habit', 'Menghapus kebiasaan'),
   'mark_habit' => tr('Mark a habit', 'Menandai kebiasaan'),
   'start_focus' => tr('Start to focus', 'Memulai fokus'),
+  'control_focus' => tr(
+    'Pause, resume or stop the focus',
+    'Menjeda, melanjutkan, atau menghentikan fokus',
+  ),
   'delete_focus_session' => tr(
     'Delete a focus session',
     'Menghapus sesi fokus',
@@ -166,8 +170,10 @@ String actionName(String action) => switch (action) {
   'update_semester' => tr('Change a semester', 'Mengubah semester'),
   'delete_semester' => tr('Delete a semester', 'Menghapus semester'),
   'create_class' => tr('Add a class', 'Menambah kuliah'),
+  'add_classes' => tr('Add classes', 'Menambah jadwal kuliah'),
   'update_class' => tr('Change a class', 'Mengubah kuliah'),
   'delete_class' => tr('Delete a class', 'Menghapus kuliah'),
+  'record_workout' => tr('Record a training', 'Mencatat latihan'),
   'create_workout' => tr('Add a workout', 'Menambah latihan'),
   'update_workout' => tr('Change a workout', 'Mengubah latihan'),
   'delete_workout' => tr('Delete a workout', 'Menghapus latihan'),

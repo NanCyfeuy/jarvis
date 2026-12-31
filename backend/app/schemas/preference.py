@@ -61,6 +61,18 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "log_water": 4,
     "log_sleep": 4,
     "log_weight": 4,
+    "record_workout": 4,
+    "create_workout": 4,
+    "update_workout": 4,
+    "delete_workout": 3,
+    "create_habit": 4,
+    "update_habit": 4,
+    "delete_habit": 3,
+    "add_classes": 3,
+    "update_class": 4,
+    "delete_class": 3,
+    "update_transaction": 3,
+    "control_focus": 4,
 }
 
 

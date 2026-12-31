@@ -37,6 +37,7 @@ from app.schemas.workout import (
     WorkoutUpdate,
 )
 from app.services.audit import record_audit_log
+from app.services.common import store
 from app.services.habit import today_for
 from app.services.reminder import get_user_zone
 
@@ -59,7 +60,7 @@ def _columns_of(target: Target | None) -> dict[str, int | None]:
     }
 
 
-def _target_of(row: Exercise | WorkoutExercise) -> Target | None:
+def target_of(row: Exercise | WorkoutExercise) -> Target | None:
     if row.target_sets is None or row.target_min is None:
         return None
     return Target(sets=row.target_sets, min=row.target_min, max=row.target_max)
@@ -95,7 +96,7 @@ async def _find_exercise(db: AsyncSession, user_id: str, exercise_id: str) -> Ex
     return exercise
 
 
-async def _exercises_by_id(
+async def exercises_by_id(
     db: AsyncSession, user_id: str, ids: Iterable[str]
 ) -> dict[str, Exercise]:
     """The exercises with these ids, or an error when one of them does not exist."""
@@ -150,7 +151,7 @@ async def _last_results(
 
 
 def _exercise_out(exercise: Exercise, last: ExerciseResult | None) -> ExerciseOut:
-    target = _target_of(exercise)
+    target = target_of(exercise)
     assert target is not None
     return ExerciseOut(
         id=exercise.id,
@@ -184,12 +185,15 @@ def _new_exercise(user_id: str, req: ExerciseCreate) -> Exercise:
     )
 
 
-async def create_exercise(db: AsyncSession, user_id: str, req: ExerciseCreate) -> ExerciseOut:
+async def create_exercise(
+    db: AsyncSession, user_id: str, req: ExerciseCreate, *, is_tool: bool = False
+) -> ExerciseOut:
     exercise = _new_exercise(user_id, req)
     db.add(exercise)
     await db.flush()
-    await _audit(db, user_id, "create", "exercise", exercise.id, exercise.name)
-    await db.commit()
+    if not is_tool:
+        await _audit(db, user_id, "create", "exercise", exercise.id, exercise.name)
+    await store(db, is_tool=is_tool)
     return _exercise_out(exercise, None)
 
 
@@ -243,7 +247,7 @@ async def list_results(
 # Workouts
 
 
-async def _find_workout(db: AsyncSession, user_id: str, workout_id: str) -> Workout:
+async def find_workout(db: AsyncSession, user_id: str, workout_id: str) -> Workout:
     workout = (
         await db.execute(
             select(Workout).where(Workout.id == workout_id, Workout.user_id == user_id)
@@ -254,7 +258,7 @@ async def _find_workout(db: AsyncSession, user_id: str, workout_id: str) -> Work
     return workout
 
 
-async def _workouts_of(db: AsyncSession, user_id: str) -> list[Workout]:
+async def workouts_of(db: AsyncSession, user_id: str) -> list[Workout]:
     rows = await db.execute(
         select(Workout)
         .where(Workout.user_id == user_id)
@@ -272,7 +276,7 @@ async def _workouts_out(db: AsyncSession, workouts: Sequence[Workout]) -> list[W
     )
     for row in rows.scalars():
         exercises[row.workout_id].append(
-            WorkoutExerciseOut(exercise_id=row.exercise_id, target=_target_of(row))
+            WorkoutExerciseOut(exercise_id=row.exercise_id, target=target_of(row))
         )
     return [
         WorkoutOut(
@@ -291,7 +295,7 @@ async def list_workouts(db: AsyncSession, user_id: str) -> WorkoutListResponse:
     return WorkoutListResponse(
         today=datetime.now(zone).date(),
         timezone=str(zone),
-        items=await _workouts_out(db, await _workouts_of(db, user_id)),
+        items=await _workouts_out(db, await workouts_of(db, user_id)),
     )
 
 
@@ -315,8 +319,10 @@ async def _next_position(db: AsyncSession, user_id: str) -> int:
     return 0 if last is None else last + 1
 
 
-async def create_workout(db: AsyncSession, user_id: str, req: WorkoutCreate) -> WorkoutOut:
-    await _exercises_by_id(db, user_id, (item.exercise_id for item in req.exercises))
+async def create_workout(
+    db: AsyncSession, user_id: str, req: WorkoutCreate, *, is_tool: bool = False
+) -> WorkoutOut:
+    await exercises_by_id(db, user_id, (item.exercise_id for item in req.exercises))
     workout = Workout(
         user_id=user_id,
         position=await _next_position(db, user_id),
@@ -325,45 +331,55 @@ async def create_workout(db: AsyncSession, user_id: str, req: WorkoutCreate) -> 
     db.add(workout)
     await db.flush()
     await _set_exercises(db, workout.id, req.exercises)
-    await _audit(db, user_id, "create", "workout", workout.id, workout.name)
-    await db.commit()
+    if not is_tool:
+        await _audit(db, user_id, "create", "workout", workout.id, workout.name)
+    await store(db, is_tool=is_tool)
     return (await _workouts_out(db, [workout]))[0]
 
 
+async def name_sessions(db: AsyncSession, workout: Workout) -> None:
+    """The sessions carry the name that their workout has now."""
+    await db.execute(
+        update(WorkoutSession)
+        .where(WorkoutSession.workout_id == workout.id)
+        .values(workout_name=workout.name)
+    )
+
+
 async def update_workout(
-    db: AsyncSession, user_id: str, workout_id: str, req: WorkoutUpdate
+    db: AsyncSession, user_id: str, workout_id: str, req: WorkoutUpdate, *, is_tool: bool = False
 ) -> WorkoutOut:
-    workout = await _find_workout(db, user_id, workout_id)
+    workout = await find_workout(db, user_id, workout_id)
     for field in req.model_fields_set - {"exercises"}:
         value = getattr(req, field)
         if value is not None or field == "remind_time":
             setattr(workout, field, value)
     if req.name is not None:
-        await db.execute(
-            update(WorkoutSession)
-            .where(WorkoutSession.workout_id == workout.id)
-            .values(workout_name=workout.name)
-        )
+        await name_sessions(db, workout)
     if req.exercises is not None:
-        await _exercises_by_id(db, user_id, (item.exercise_id for item in req.exercises))
+        await exercises_by_id(db, user_id, (item.exercise_id for item in req.exercises))
         await _set_exercises(db, workout.id, req.exercises)
-    await _audit(db, user_id, "update", "workout", workout.id, workout.name)
-    await db.commit()
+    if not is_tool:
+        await _audit(db, user_id, "update", "workout", workout.id, workout.name)
+    await store(db, is_tool=is_tool)
     return (await _workouts_out(db, [workout]))[0]
 
 
-async def delete_workout(db: AsyncSession, user_id: str, workout_id: str) -> None:
+async def delete_workout(
+    db: AsyncSession, user_id: str, workout_id: str, *, is_tool: bool = False
+) -> None:
     """Delete a workout. Its exercises and its sessions stay."""
-    workout = await _find_workout(db, user_id, workout_id)
-    await _audit(db, user_id, "delete", "workout", workout.id, workout.name)
+    workout = await find_workout(db, user_id, workout_id)
+    if not is_tool:
+        await _audit(db, user_id, "delete", "workout", workout.id, workout.name)
     await db.delete(workout)
-    await db.commit()
+    await store(db, is_tool=is_tool)
 
 
 async def order_workouts(
     db: AsyncSession, user_id: str, req: WorkoutOrder
 ) -> WorkoutListResponse:
-    workouts = {workout.id: workout for workout in await _workouts_of(db, user_id)}
+    workouts = {workout.id: workout for workout in await workouts_of(db, user_id)}
     if not workouts.keys() >= set(req.ids):
         raise _not_found("WORKOUT_NOT_FOUND", "Workout not found")
     for position, workout_id in enumerate(dict.fromkeys([*req.ids, *workouts])):
@@ -457,7 +473,7 @@ async def list_sessions(
     )
 
 
-def _new_entry(
+def new_entry(
     session_id: str, position: int, item: EntryIn, exercises: dict[str, Exercise]
 ) -> WorkoutEntry:
     source: Exercise | EntryIn = exercises[item.exercise_id] if item.exercise_id else item
@@ -475,8 +491,8 @@ def _new_entry(
 
 
 async def _store_session(db: AsyncSession, user_id: str, req: SessionSave) -> WorkoutSession:
-    workout = await _find_workout(db, user_id, req.workout_id)
-    exercises = await _exercises_by_id(
+    workout = await find_workout(db, user_id, req.workout_id)
+    exercises = await exercises_by_id(
         db, user_id, (item.exercise_id for item in req.entries if item.exercise_id)
     )
     rows = await db.execute(
@@ -500,7 +516,7 @@ async def _store_session(db: AsyncSession, user_id: str, req: SessionSave) -> Wo
     await db.flush()
     await db.execute(delete(WorkoutEntry).where(WorkoutEntry.session_id == session.id))
     db.add_all(
-        _new_entry(session.id, position, item, exercises)
+        new_entry(session.id, position, item, exercises)
         for position, item in enumerate(req.entries)
     )
     await db.commit()

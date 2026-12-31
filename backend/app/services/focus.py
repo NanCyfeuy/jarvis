@@ -23,6 +23,7 @@ from app.schemas.focus import (
     FocusWork,
 )
 from app.services.audit import record_audit_log
+from app.services.common import store
 from app.services.reminder import get_user_zone
 
 ROUNDS = 4
@@ -55,7 +56,7 @@ async def _lengths(db: AsyncSession, user_id: str) -> FocusLengths:
     )
 
 
-async def _last(db: AsyncSession, user_id: str) -> FocusSession | None:
+async def last_session(db: AsyncSession, user_id: str) -> FocusSession | None:
     query = (
         select(FocusSession)
         .where(FocusSession.user_id == user_id)
@@ -83,7 +84,7 @@ def _next_step(last: FocusSession | None, lengths: FocusLengths) -> FocusStep:
 
 async def _present(db: AsyncSession, user_id: str, now: datetime) -> FocusSession | None:
     """The last session, unless its row has ended."""
-    last = await _last(db, user_id)
+    last = await last_session(db, user_id)
     if last is None or (_state(last, now) == "over" and now - last.ends_at > _ROW_ENDS_AFTER):
         return None
     return last
@@ -120,8 +121,8 @@ async def _find_task(db: AsyncSession, user_id: str, task_id: str) -> Task:
     return task
 
 
-async def _open_session(db: AsyncSession, user_id: str, now: datetime) -> FocusSession:
-    last = await _last(db, user_id)
+async def open_session(db: AsyncSession, user_id: str, now: datetime) -> FocusSession:
+    last = await last_session(db, user_id)
     if last is None or _state(last, now) == "over":
         raise _error("FOCUS_NOT_RUNNING", "No session is running", status.HTTP_409_CONFLICT)
     return last
@@ -208,33 +209,39 @@ async def start_focus(
     return session
 
 
-async def pause_focus(db: AsyncSession, user_id: str, *, now: datetime | None = None) -> None:
+async def pause_focus(
+    db: AsyncSession, user_id: str, *, now: datetime | None = None, is_tool: bool = False
+) -> None:
     now = now or utcnow()
-    session = await _open_session(db, user_id, now)
+    session = await open_session(db, user_id, now)
     if session.paused_at is None:
         session.paused_at = now
-        await db.commit()
+        await store(db, is_tool=is_tool)
 
 
-async def resume_focus(db: AsyncSession, user_id: str, *, now: datetime | None = None) -> None:
+async def resume_focus(
+    db: AsyncSession, user_id: str, *, now: datetime | None = None, is_tool: bool = False
+) -> None:
     now = now or utcnow()
-    session = await _open_session(db, user_id, now)
+    session = await open_session(db, user_id, now)
     if session.paused_at is not None:
         session.ends_at += now - session.paused_at
         session.paused_at = None
-        await db.commit()
+        await store(db, is_tool=is_tool)
 
 
-async def stop_focus(db: AsyncSession, user_id: str, *, now: datetime | None = None) -> None:
+async def stop_focus(
+    db: AsyncSession, user_id: str, *, now: datetime | None = None, is_tool: bool = False
+) -> None:
     now = now or utcnow()
-    await _end(db, await _open_session(db, user_id, now), now)
-    await db.commit()
+    await _end(db, await open_session(db, user_id, now), now)
+    await store(db, is_tool=is_tool)
 
 
 async def restart_focus(db: AsyncSession, user_id: str, *, now: datetime | None = None) -> None:
     """Starts the same session from the beginning. The minutes done so far count."""
     now = now or utcnow()
-    session = await _open_session(db, user_id, now)
+    session = await open_session(db, user_id, now)
     lengths = await _lengths(db, user_id)
     minutes = (
         lengths.focus_minutes

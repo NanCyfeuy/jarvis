@@ -18,6 +18,7 @@ from app.schemas.journal import (
     JournalUpdate,
 )
 from app.services.audit import record_audit_log
+from app.services.common import store
 from app.services.reminder import get_user_zone
 
 GOOD_MOOD = 4
@@ -215,21 +216,22 @@ async def take_back(db: AsyncSession, user_id: str, undo: dict[str, Any]) -> Non
     await write_day(db, user_id, day, JournalUpdate(**changes), record_audit=False, commit=False)
 
 
-async def delete_day(db: AsyncSession, user_id: str, day: date) -> None:
+async def delete_day(db: AsyncSession, user_id: str, day: date, *, is_tool: bool = False) -> None:
     await db.execute(
         delete(JournalEntry).where(JournalEntry.user_id == user_id, JournalEntry.day == day)
     )
-    await record_audit_log(
-        db,
-        user_id,
-        actor="user",
-        action_type="delete_journal",
-        target_type="journal",
-        target_id=day.isoformat(),
-        status="success",
-        commit=False,
-    )
-    await db.commit()
+    if not is_tool:
+        await record_audit_log(
+            db,
+            user_id,
+            actor="user",
+            action_type="delete_journal",
+            target_type="journal",
+            target_id=day.isoformat(),
+            status="success",
+            commit=False,
+        )
+    await store(db, is_tool=is_tool)
 
 
 async def read_days(
