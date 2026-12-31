@@ -14,6 +14,7 @@ from app.schemas.class_schedule import (
     SemesterOut,
 )
 from app.services.audit import record_audit_log
+from app.services.common import store
 from app.services.reminder import get_user_zone
 
 _CAN_BE_EMPTIED = {"place", "note", "remind_minutes", "until", "semester_id"}
@@ -25,7 +26,7 @@ def _error(code: str, message: str, status_code: int) -> HTTPException:
     )
 
 
-def _check_order(start_time: str, end_time: str) -> None:
+def check_order(start_time: str, end_time: str) -> None:
     if end_time <= start_time:
         raise _error(
             "CLASS_END_BEFORE_START",
@@ -107,8 +108,10 @@ async def list_classes(
     return await _response(db, user_id, list((await db.execute(query)).scalars().all()))
 
 
-async def create_classes(db: AsyncSession, user_id: str, req: ClassCreate) -> ClassListResponse:
-    _check_order(req.start_time, req.end_time)
+async def create_classes(
+    db: AsyncSession, user_id: str, req: ClassCreate, *, is_tool: bool = False
+) -> ClassListResponse:
+    check_order(req.start_time, req.end_time)
     if req.semester_id is not None:
         await _find_semester(db, user_id, req.semester_id)
     fields = req.model_dump(exclude={"weekdays"})
@@ -116,31 +119,38 @@ async def create_classes(db: AsyncSession, user_id: str, req: ClassCreate) -> Cl
     db.add_all(classes)
     await db.flush()
     for item in classes:
-        await _audit(db, user_id, "create_class", item)
-    await db.commit()
+        if not is_tool:
+            await _audit(db, user_id, "create_class", item)
+    await store(db, is_tool=is_tool)
     return await _response(db, user_id, classes)
 
 
-async def update_class(db: AsyncSession, user_id: str, class_id: str, req: ClassUpdate) -> ClassOut:
+async def update_class(
+    db: AsyncSession, user_id: str, class_id: str, req: ClassUpdate, *, is_tool: bool = False
+) -> ClassOut:
     found = await _find_class(db, user_id, class_id)
-    _check_order(req.start_time or found.start_time, req.end_time or found.end_time)
+    check_order(req.start_time or found.start_time, req.end_time or found.end_time)
     if req.semester_id is not None:
         await _find_semester(db, user_id, req.semester_id)
     for field in req.model_fields_set:
         value = getattr(req, field)
         if value is not None or field in _CAN_BE_EMPTIED:
             setattr(found, field, value)
-    await _audit(db, user_id, "update_class", found)
-    await db.commit()
+    if not is_tool:
+        await _audit(db, user_id, "update_class", found)
+    await store(db, is_tool=is_tool)
     semester = await _find_semester(db, user_id, found.semester_id) if found.semester_id else None
     return _class_out(found, semester)
 
 
-async def delete_class(db: AsyncSession, user_id: str, class_id: str) -> None:
+async def delete_class(
+    db: AsyncSession, user_id: str, class_id: str, *, is_tool: bool = False
+) -> None:
     found = await _find_class(db, user_id, class_id)
-    await _audit(db, user_id, "delete_class", found)
+    if not is_tool:
+        await _audit(db, user_id, "delete_class", found)
     await db.delete(found)
-    await db.commit()
+    await store(db, is_tool=is_tool)
 
 
 async def create_semester(db: AsyncSession, user_id: str, req: SemesterFields) -> SemesterOut:

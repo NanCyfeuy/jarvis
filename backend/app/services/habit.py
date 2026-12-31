@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.habit import Habit, HabitCheck
 from app.schemas.habit import HabitCreate, HabitListResponse, HabitOut, HabitUpdate
 from app.services.audit import record_audit_log
+from app.services.common import store
 from app.services.reminder import get_user_zone
 
 _ONE_DAY = timedelta(days=1)
@@ -117,34 +118,41 @@ async def list_habits(
     )
 
 
-async def create_habit(db: AsyncSession, user_id: str, req: HabitCreate) -> HabitOut:
+async def create_habit(
+    db: AsyncSession, user_id: str, req: HabitCreate, *, is_tool: bool = False
+) -> HabitOut:
     habit = Habit(user_id=user_id, start_date=await today_for(db, user_id), **req.model_dump())
     db.add(habit)
     await db.flush()
-    await _audit(db, user_id, "create_habit", habit)
-    await db.commit()
+    if not is_tool:
+        await _audit(db, user_id, "create_habit", habit)
+    await store(db, is_tool=is_tool)
     return await habit_out(db, user_id, habit)
 
 
 async def update_habit(
-    db: AsyncSession, user_id: str, habit_id: str, req: HabitUpdate
+    db: AsyncSession, user_id: str, habit_id: str, req: HabitUpdate, *, is_tool: bool = False
 ) -> HabitOut:
     habit = await find_habit(db, user_id, habit_id)
     for field in req.model_fields_set:
         value = getattr(req, field)
         if value is not None or field == "remind_time":
             setattr(habit, field, value)
-    await _audit(db, user_id, "update_habit", habit)
-    await db.commit()
+    if not is_tool:
+        await _audit(db, user_id, "update_habit", habit)
+    await store(db, is_tool=is_tool)
     return await habit_out(db, user_id, habit)
 
 
-async def delete_habit(db: AsyncSession, user_id: str, habit_id: str) -> None:
+async def delete_habit(
+    db: AsyncSession, user_id: str, habit_id: str, *, is_tool: bool = False
+) -> None:
     habit = await find_habit(db, user_id, habit_id)
-    await _audit(db, user_id, "delete_habit", habit)
+    if not is_tool:
+        await _audit(db, user_id, "delete_habit", habit)
     await db.execute(delete(HabitCheck).where(HabitCheck.habit_id == habit_id))
     await db.delete(habit)
-    await db.commit()
+    await store(db, is_tool=is_tool)
 
 
 async def set_habit_day(

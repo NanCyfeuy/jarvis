@@ -5,6 +5,7 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **The assistant can do more, typed or spoken:** record a training or single exercises, plan, change and delete workouts; add, change and delete habits and classes, a whole timetable in one approval; change a transaction, with the old and the new value on the card; pause, resume and stop the focus; put off or change a reminder; correct a debt; change or delete a subscription; change or delete flash cards and decks; set the target of the average; and delete a grade, a journal entry, a night or a weight. When a name fits several things it asks which one is meant (`list_workouts`, `record_workout`, `create_workout`, `update_workout`, `create_habit`, `update_habit`, `add_classes`, `update_class`, `update_transaction`, `control_focus`, `update_reminder`, `update_debt`, `update_subscription`, `update_flash_cards`, `set_grade_target`, `delete_item`).
 - **Statistics:** a page in *All features* puts days after at least seven hours of sleep, days with a workout and weekends next to the other days: tasks finished, days that ended well, spending, sleep, habits and focus, over 30 days, the semester or a year. A comparison needs seven days on both sides, shows how many there are, and says when the difference is not clear. It never claims a cause, and days without a record are left out. *Ask about this* shows the summary before it goes to the assistant.
 - JARVIS can read these comparisons (`get_statistics`), without the mood unless the user speaks about it and without habits unless all of them are shared. **Statistics API:** `GET /api/v1/statistics`, without a migration.
 - **App lock:** off by default; opens with the fingerprint or the lock of the phone, or with a PIN of six digits, and locks again at once or 1, 5 or 15 minutes after the app is left. Every start of the app is locked. The PIN is kept as a salted PBKDF2 hash; from the fifth wrong try on the next one waits 30 seconds up to an hour, by a clock that neither the settings of the phone nor closing the app changes. A forgotten PIN is replaced with the password of the account, or with the lock of the phone when the data is on it. Behind the lock reminders and backups go on, and what a notification, a widget or the voice button wanted opens after unlocking. The app is left out of the pictures of the recent apps. A separate switch hides the contents of notifications.
@@ -40,6 +41,8 @@ All notable changes to JARVIS are documented in this file.
 - **App icon** of its own, a J that winks, also as a themed icon, and icons for each kind of notification.
 
 ### Changed
+- **Deleting by the assistant always asks,** also where it was allowed to run at once, and the card says what is lost. The page *Permissions* no longer lists it as a choice.
+- After the assistant has read a mail, a file, a page or an invitation, or has run a routine, every change in the same answer needs approval.
 - The app is drawn smaller than before; *Large* is the size of 0.9.0.
 - A reminder's notification has the reminder itself as its title, and the notification of the daily summary opens to its whole text.
 

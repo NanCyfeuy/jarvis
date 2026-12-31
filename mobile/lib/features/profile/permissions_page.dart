@@ -15,7 +15,9 @@ Map<String, bool> _asksFirst(UserPreferences? preferences) {
   final rules = preferences?.autonomyRules ?? const <String, int>{};
   return {
     for (final key in {...ProfileController.defaultAutonomyKeys, ...rules.keys})
-      key:
+      // Deleting asks whatever is chosen, so there is no choice.
+      if (!key.startsWith('delete_'))
+        key:
           (rules[key] ?? ProfileController.defaultLevelForAutonomyKey(key)) <
           _automaticLevel,
   };
@@ -65,8 +67,9 @@ class PermissionsPage extends StatelessWidget {
       SettingsNote(
         tr(
           'What is switched off is done at once, and can be undone in the '
-              'chat.',
-          'Yang dimatikan langsung dikerjakan, dan bisa dibatalkan di chat.',
+              'chat. Deleting always asks.',
+          'Yang dimatikan langsung dikerjakan, dan bisa dibatalkan di chat. '
+              'Menghapus selalu bertanya.',
         ),
       ),
     ],

@@ -237,17 +237,7 @@ class _JarvisShellState extends State<JarvisShell> {
     );
     home = HomeController(
       apiClient: auth.apiClient,
-      onWorkspaceMutated: () {
-        tasks.load();
-        habits.load();
-        workouts.load();
-        focus.load();
-        cards.load();
-        if (grades.grades != null) {
-          grades.load();
-        }
-        _reloadOpened();
-      },
+      onWorkspaceMutated: _reloadChanged,
     );
     tasks = TasksController(
       apiClient: auth.apiClient,
@@ -307,14 +297,7 @@ class _JarvisShellState extends State<JarvisShell> {
       preferredLanguageGetter: () => profile.preferences?.language ?? 'id',
       onWorkspaceMutated: () {
         home.load();
-        tasks.load();
-        habits.load();
-        focus.load();
-        cards.load();
-        if (grades.grades != null) {
-          grades.load();
-        }
-        _reloadOpened();
+        _reloadChanged();
       },
     );
     _home = home;
@@ -377,9 +360,22 @@ class _JarvisShellState extends State<JarvisShell> {
     );
   }
 
-  /// Reloads the pages that load only when they open, after the assistant may
-  /// have changed them.
-  void _reloadOpened() {
+  /// Reloads what the assistant may have changed, with the alarms and widgets
+  /// that follow from it. Pages that load only when they open come last.
+  void _reloadChanged() {
+    _tasks.load();
+    _habits.load();
+    _classes.load();
+    _workouts.load();
+    _focus.load();
+    _cards.load();
+    if (_grades.grades != null) {
+      _grades.load();
+    }
+    if (_notes.hasLoaded) {
+      _notes.load();
+    }
+    _finance?.refresh();
     _debts.reload();
     _subscriptions.reload();
     _journal.reload();

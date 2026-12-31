@@ -60,6 +60,8 @@ async def build_chat_messages(
         "When a write tool returns status 'pending' (executed=false / requires_user_approval=true),"
         " the action has NOT been executed yet; never claim it is already completed or deleted"
         "—inform the user that it is awaiting their approval in the approval card.\n"
+        "After a change, say in one short sentence what was done. When more than one thing fits "
+        "a request, ask which one is meant; never guess.\n"
         f"Current UTC time: {now_utc.isoformat()}\n"
         f"User local time: {now_local.strftime('%A')}, {now_local.isoformat()} ({tz_label})"
     )

@@ -13,12 +13,13 @@ from app.schemas.card import MAX_CARDS_AT_ONCE
 from app.schemas.focus import FocusPeriod
 from app.schemas.statistics import StatisticsPeriod
 from app.services.achievement import get_achievements_for_ai
-from app.services.autonomy import propose_or_execute_action
+from app.services.autonomy import propose_or_execute_action, runs_without_approval
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.card import get_deck_cards, get_overview
 from app.services.class_schedule import list_classes
 from app.services.debt_tools import DEBT_TOOLS, DEBT_WRITE_TOOLS, read_debts
 from app.services.drive import read_drive_file_text, search_drive_files
+from app.services.feature_tools import FEATURE_TOOLS, FEATURE_WRITE_TOOLS, action_of
 from app.services.finance import get_finance_summary, list_transactions
 from app.services.finance_categories import resolve_category_key
 from app.services.finance_recurring import list_recurring_transactions
@@ -55,6 +56,7 @@ from app.services.subscription_tools import (
     read_subscriptions,
 )
 from app.services.task import list_tasks
+from app.services.workout_tools import read_workouts
 
 _DATETIME_ADAPTER = TypeAdapter(datetime)
 _DATE_ADAPTER = TypeAdapter(date)
@@ -1211,6 +1213,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     *SUBSCRIPTION_TOOLS,
     *JOURNAL_TOOLS,
     *HEALTH_TOOLS,
+    *FEATURE_TOOLS,
 ]
 
 
@@ -1246,8 +1249,36 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         *SUBSCRIPTION_WRITE_TOOLS,
         WRITE_JOURNAL,
         *HEALTH_WRITE_TOOLS,
+        *FEATURE_WRITE_TOOLS,
     }
 )
+
+
+# They read what others wrote: mails, files, pages and invitations.
+OUTSIDE_TEXT_TOOLS: frozenset[str] = frozenset(
+    {
+        "list_emails",
+        "read_email",
+        "summarize_emails",
+        "search_drive_files",
+        "read_drive_file",
+        "search_notion_pages",
+        "read_notion_page",
+        "list_calendar_events",
+        "check_calendar_conflicts",
+        "run_routine",
+    }
+)
+
+
+def runs_unattended(autonomy_rules: dict[str, int], tool_name: str, arguments: Any) -> bool:
+    """Whether a call of a tool changes something without a question."""
+    if tool_name in FEATURE_WRITE_TOOLS and isinstance(arguments, dict):
+        try:
+            tool_name, arguments = action_of(tool_name, arguments)
+        except HTTPException:
+            return False
+    return runs_without_approval(autonomy_rules, tool_name, arguments)
 
 
 @dataclass
@@ -1434,6 +1465,16 @@ async def dispatch_tool_call(
                 proposal=None,
             )
 
+        elif tool_name == "list_workouts":
+            found_workouts = await read_workouts(db, user_id)
+            return ToolExecutionResult(
+                tool_name=tool_name,
+                state="completed",
+                summary=f"Found {len(found_workouts['workouts'])} workout(s)",
+                output=found_workouts,
+                proposal=None,
+            )
+
         elif tool_name == "get_health":
             health = await read_health(db, user_id)
             return ToolExecutionResult(
@@ -1493,7 +1534,7 @@ async def dispatch_tool_call(
                 output={
                     "deck": deck.deck.model_dump(mode="json"),
                     "cards": [
-                        card.model_dump(mode="json", include={"question", "answer", "due_at"})
+                        card.model_dump(mode="json", include={"id", "question", "answer", "due_at"})
                         for card in deck.items[:shown]
                     ],
                 },
@@ -2036,7 +2077,7 @@ async def dispatch_tool_call(
         elif tool_name in WRITE_TOOLS:
             action_payload = dict(clean_args)
             if (
-                tool_name == "record_transaction"
+                tool_name in ("record_transaction", "update_transaction", "update_subscription")
                 or tool_name in DEBT_WRITE_TOOLS
                 or tool_name in SUBSCRIPTION_WRITE_TOOLS
             ):
@@ -2176,17 +2217,18 @@ async def dispatch_tool_call(
                 action_payload["to_wallet_id"] = to_wallet.id
                 action_payload["to_wallet_name"] = to_wallet.name
 
+            action_type, action_payload = action_of(tool_name, action_payload)
             proposal = await propose_or_execute_action(
                 db,
                 user_id,
-                action_type=tool_name,
+                action_type=action_type,
                 payload=action_payload,
                 conversation_id=conversation_id,
                 actor="assistant",
                 require_approval=require_approval,
             )
             is_executed = proposal.status == "executed"
-            summary = f"Executed {tool_name}" if is_executed else f"Proposed {tool_name}"
+            summary = f"Executed {action_type}" if is_executed else f"Proposed {action_type}"
             output: dict[str, Any] = {
                 "proposal_id": proposal.id,
                 "status": proposal.status,
