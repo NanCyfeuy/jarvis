@@ -13,6 +13,7 @@ import '../storage/token_storage.dart';
 import 'alarm_plan.dart';
 import 'notification_privacy.dart';
 import 'notification_sounds.dart';
+import 'notification_target.dart';
 import 'reminder_actions.dart';
 import 'routine_alerts.dart';
 
@@ -85,9 +86,10 @@ Future<void> handleReminderAction(
   }
 }
 
-/// Counts how often the user touched the notification of a class while the app
-/// was running. When it was not, the app opens on Today by itself.
-final ValueNotifier<int> openedClassAlerts = ValueNotifier<int>(0);
+/// What the notification is about that the user touched, also when that started
+/// the app. Who opens it sets this back.
+final ValueNotifier<NotificationTarget?> wantedTarget =
+    ValueNotifier<NotificationTarget?>(null);
 
 /// Whether the user touched the notification for the summary of the week, also
 /// when that started the app. Who opens the page sets it back.
@@ -102,15 +104,27 @@ final ValueNotifier<bool> focusIsWanted = ValueNotifier<bool>(false);
 final ValueNotifier<bool> cardsAreWanted = ValueNotifier<bool>(false);
 
 void onNotificationOpened(NotificationResponse response) {
-  if (response.payload?.startsWith(kClassAlertPayloadPrefix) ?? false) {
-    openedClassAlerts.value++;
-  } else if (response.payload?.startsWith(kWeeklyAlertPayloadPrefix) ?? false) {
+  if (response.payload?.startsWith(kWeeklyAlertPayloadPrefix) ?? false) {
     weeklySummaryIsWanted.value = true;
   } else if (response.payload?.startsWith(kFocusAlertPayloadPrefix) ?? false) {
     focusIsWanted.value = true;
   } else if (response.payload?.startsWith(kCardAlertPayloadPrefix) ?? false) {
     cardsAreWanted.value = true;
+  } else {
+    wantedTarget.value = NotificationTarget.of(
+      response.payload,
+      DateTime.now(),
+    );
   }
+}
+
+/// Drops what the user touched before the sign-in, as it may belong to someone
+/// else.
+void forgetOpenedNotifications() {
+  wantedTarget.value = null;
+  weeklySummaryIsWanted.value = false;
+  focusIsWanted.value = false;
+  cardsAreWanted.value = false;
 }
 
 abstract class ReminderNotificationScheduler {
@@ -293,6 +307,7 @@ class LocalReminderNotificationService
   final Map<String, int> _generations = <String, int>{};
   Future<void> _alertWork = Future<void>.value();
   bool _initialized = false;
+  Future<void>? _initializing;
   bool _hasPromptedPermission = false;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.unknown;
@@ -318,11 +333,16 @@ class LocalReminderNotificationService
   ReminderNotificationPermissionStatus get permissionStatus =>
       _permissionStatus;
 
+  /// Shared by those who ask at the same time, as each run would open the
+  /// notification that started the app.
   @override
-  Future<void> initialize() async {
-    if (_initialized) {
-      return;
-    }
+  Future<void> initialize() => _initialized
+      ? Future<void>.value()
+      : _initializing ??= _initialize().whenComplete(
+          () => _initializing = null,
+        );
+
+  Future<void> _initialize() async {
     if (!_tzInitialized) {
       tz_data.initializeTimeZones();
       _tzInitialized = true;
@@ -333,17 +353,24 @@ class LocalReminderNotificationService
       _initialized = true;
       return;
     }
+    // Android can report the same touch as a message and as the start.
+    var isReported = false;
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('ic_notify_jarvis'),
         ),
-        onDidReceiveNotificationResponse: onNotificationOpened,
+        onDidReceiveNotificationResponse: (response) {
+          isReported = true;
+          onNotificationOpened(response);
+        },
         onDidReceiveBackgroundNotificationResponse: onReminderAction,
       );
       final launch = await _plugin.getNotificationAppLaunchDetails();
       final opened = launch?.notificationResponse;
-      if ((launch?.didNotificationLaunchApp ?? false) && opened != null) {
+      if ((launch?.didNotificationLaunchApp ?? false) &&
+          opened != null &&
+          !isReported) {
         onNotificationOpened(opened);
       }
     } on MissingPluginException {
@@ -542,6 +569,7 @@ class LocalReminderNotificationService
             title: reminder.title,
             isSnoozed: true,
             isMoney: reminder.isMoney,
+            target: reminder.target,
           ).encode(),
           time,
           AlarmRepeat.once,
@@ -553,6 +581,21 @@ class LocalReminderNotificationService
   static AlertChannel _reminderChannel({required bool isMoney}) =>
       isMoney ? AlertChannel.money : AlertChannel.reminders;
 
+  /// What [reminder] belongs to, or null.
+  static NotificationTarget? targetOf(ReminderItem reminder) {
+    for (final (kind, id) in [
+      (TargetKind.task, reminder.taskId),
+      (TargetKind.note, reminder.noteId),
+      (TargetKind.debt, reminder.debtId),
+      (TargetKind.subscription, reminder.recurringId),
+    ]) {
+      if (id != null) {
+        return NotificationTarget(kind, id);
+      }
+    }
+    return null;
+  }
+
   static bool _isMoney(ReminderItem reminder) =>
       reminder.debtId != null || reminder.recurringId != null;
 
@@ -560,6 +603,7 @@ class LocalReminderNotificationService
     reminderId: reminder.id,
     title: reminder.title,
     isMoney: _isMoney(reminder),
+    target: targetOf(reminder),
   ).encode();
 
   static PlannedAlarm _planned(_Alarm alarm) => PlannedAlarm(

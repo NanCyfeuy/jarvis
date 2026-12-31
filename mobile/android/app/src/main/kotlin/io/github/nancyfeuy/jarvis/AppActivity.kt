@@ -31,6 +31,12 @@ class AppActivity : FlutterFragmentActivity() {
     private var notificationSounds: NotificationSounds? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Android builds an app that it closed again with the intent of its first start. A
+        // notification that was touched then has been opened already. One that is touched now
+        // comes later, as a new intent.
+        if (savedInstanceState != null && intent.action == NOTIFICATION_ACTION) {
+            intent = Intent(intent).setAction(Intent.ACTION_MAIN)
+        }
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             HomeWidgetsChannel.readPage(intent)
@@ -171,5 +177,8 @@ class AppActivity : FlutterFragmentActivity() {
 
     private companion object {
         const val SAVE_FILE_REQUEST = 7301
+
+        /** The action that flutter_local_notifications gives the intent of a touch. */
+        const val NOTIFICATION_ACTION = "SELECT_NOTIFICATION"
     }
 }

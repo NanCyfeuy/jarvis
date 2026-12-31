@@ -56,7 +56,8 @@ class FinanceShellState extends State<FinanceShell> {
   @override
   void initState() {
     super.initState();
-    widget.controller.load();
+    // Not while the page is built: a page above may show the same money.
+    Future.microtask(widget.controller.load);
     if (widget.initialEntry == FinanceEntryPoint.transactions) {
       _view = _FinanceView.transactions;
     } else if (widget.initialEntry != FinanceEntryPoint.summary) {

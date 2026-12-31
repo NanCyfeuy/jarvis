@@ -19,12 +19,19 @@ class CalendarWeekController extends ChangeNotifier {
     required JarvisApiClient apiClient,
     DateTime Function()? now,
     CalendarSpan span = CalendarSpan.week,
+    DateTime? day,
   }) : _span = span,
        _apiClient = apiClient,
        _now = now ?? DateTime.now {
     _today = _readToday();
+    _selectedDay = day ?? _today;
+    if (_span == CalendarSpan.month) {
+      _shift =
+          (_selectedDay.year - _today.year) * DateTime.monthsPerYear +
+          _selectedDay.month -
+          _today.month;
+    }
     _weekStart = _firstDay();
-    _selectedDay = _today;
   }
 
   final JarvisApiClient _apiClient;

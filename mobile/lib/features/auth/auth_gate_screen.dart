@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
+import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../backup/backup_sheets.dart';
@@ -33,6 +34,8 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
   @override
   void initState() {
     super.initState();
+    // Reads the notification that started the app now, to forget it later.
+    widget.controller.notificationScheduler.initialize().ignore();
     final initialUrl = widget.controller.serverUrl;
     _serverUrlController = TextEditingController(
       text: (initialUrl != null && initialUrl.trim().isNotEmpty)
@@ -76,6 +79,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
 
   @override
   void dispose() {
+    forgetOpenedNotifications();
     widget.controller.removeListener(_syncServerUrlIfEmpty);
     _serverUrlController.dispose();
     _usernameController.dispose();

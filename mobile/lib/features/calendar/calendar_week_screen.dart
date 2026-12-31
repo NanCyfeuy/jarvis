@@ -33,6 +33,7 @@ class CalendarWeekScreen extends StatefulWidget {
     this.tasksController,
     this.onOpenTask,
     this.span = CalendarSpan.month,
+    this.day,
     this.now,
     this.openUrl = openInExternalApp,
   });
@@ -48,6 +49,9 @@ class CalendarWeekScreen extends StatefulWidget {
 
   /// What is shown first.
   final CalendarSpan span;
+
+  /// The day of the month that is shown first. Today without it.
+  final DateTime? day;
   final DateTime Function()? now;
   final OpenExternalUrl openUrl;
 
@@ -86,6 +90,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
       apiClient: widget.apiClient,
       now: widget.now,
       span: widget.span,
+      day: widget.day,
     )..load();
     // Moves the line of the present time.
     _minutes = Timer.periodic(
