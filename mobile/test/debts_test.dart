@@ -324,6 +324,7 @@ void main() {
     await tap(tester, 'debt_d1');
     await tap(tester, 'debt_delete');
     expect(find.textContaining('2 transactions'), findsOneWidget);
+    expect(find.textContaining('“Dina, '), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(server.changes, isEmpty);

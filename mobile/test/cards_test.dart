@@ -301,6 +301,11 @@ void main() {
     });
     expect(key('card_added'), findsOneWidget);
     expect(find.text(' Q '), findsNothing);
+    // The next question can be typed at once.
+    final question = tester.widget<EditableText>(
+      find.byType(EditableText).first,
+    );
+    expect(question.focusNode.hasFocus, isTrue);
     await tester.pageBack();
     await tester.pumpAndSettle();
 

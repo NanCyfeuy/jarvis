@@ -156,10 +156,14 @@ class SwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
+    final subtitle = this.subtitle;
     return MergeSemantics(
       child: AppRow(
         title: title,
-        subtitle: subtitle,
+        // It explains what the switch does, so it is never cut.
+        subtitleWidget: subtitle == null
+            ? null
+            : Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
         keepsTrailing: true,
         onTap: onChanged == null ? null : () => onChanged(!value),
         trailing: Switch(key: switchKey, value: value, onChanged: onChanged),
@@ -188,7 +192,10 @@ Future<T?> showChoiceSheet<T extends Object>(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
             for (final MapEntry(key: value, value: label) in options.entries)
               Semantics(

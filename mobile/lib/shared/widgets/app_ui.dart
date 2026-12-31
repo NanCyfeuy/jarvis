@@ -1071,6 +1071,7 @@ class CardField extends StatelessWidget {
     this.maxLines = 1,
     this.fontSize,
     this.autofocus = false,
+    this.focusNode,
     this.onChanged,
     this.onSubmitted,
   });
@@ -1083,6 +1084,7 @@ class CardField extends StatelessWidget {
   final int? maxLines;
   final double? fontSize;
   final bool autofocus;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
@@ -1091,6 +1093,7 @@ class CardField extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
     child: TextField(
       controller: controller,
+      focusNode: focusNode,
       autofocus: autofocus,
       maxLength: maxLength,
       maxLines: maxLines,

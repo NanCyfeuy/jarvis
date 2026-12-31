@@ -7,6 +7,7 @@ import '../../core/models/health_models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../finance/finance_ui.dart';
+import '../tasks/confirm_delete_dialog.dart';
 import 'health_controller.dart';
 import 'health_labels.dart';
 
@@ -69,12 +70,25 @@ abstract class _EntryState<T extends StatefulWidget> extends State<T> {
     onTap: editedDay == null ? pickDay : null,
   );
 
-  Widget? deleteButton(Future<bool> Function() remove) => editedDay == null
+  /// [kind] is what the entry is, such as a weight.
+  Widget? deleteButton(String kind, Future<bool> Function() remove) =>
+      editedDay == null
       ? null
       : IconButton(
           key: const Key('health_delete'),
           tooltip: tr('Delete', 'Hapus'),
-          onPressed: isSaving ? null : () => run(remove),
+          onPressed: isSaving
+              ? null
+              : () async {
+                  final isSure = await confirmDelete(
+                    context,
+                    kind: kind,
+                    name: formatDay(day, now: controller.today),
+                  );
+                  if (isSure && mounted) {
+                    await run(remove);
+                  }
+                },
           icon: const Icon(LucideIcons.trash2, size: 22),
         );
 }
@@ -131,7 +145,10 @@ class _SleepSheetState extends _EntryState<SleepSheet> {
   @override
   Widget build(BuildContext context) => SheetBody(
     title: tr('Sleep', 'Tidur'),
-    action: deleteButton(() => controller.removeSleep(day)),
+    action: deleteButton(
+      tr('night', 'catatan tidur'),
+      () => controller.removeSleep(day),
+    ),
     error: error,
     button: SaveButton(
       key: const Key('health_save'),
@@ -239,7 +256,10 @@ class _WeightSheetState extends _EntryState<WeightSheet> {
   @override
   Widget build(BuildContext context) => SheetBody(
     title: tr('Weight', 'Berat badan'),
-    action: deleteButton(() => controller.removeWeight(day)),
+    action: deleteButton(
+      tr('weight', 'catatan berat'),
+      () => controller.removeWeight(day),
+    ),
     error: error,
     button: SaveButton(
       key: const Key('health_save'),
