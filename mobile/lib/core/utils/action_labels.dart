@@ -63,6 +63,8 @@ String actionName(String action) => switch (action) {
   'log_water' => tr('Record glasses of water', 'Mencatat air minum'),
   'log_sleep' => tr('Record sleep', 'Mencatat tidur'),
   'log_weight' => tr('Record weight', 'Mencatat berat badan'),
+  'delete_sleep' => tr('Delete a night', 'Menghapus catatan tidur'),
+  'delete_weight' => tr('Delete a weight', 'Menghapus catatan berat'),
   'delete_health_entry' => tr(
     'Delete a night or a weight',
     'Menghapus catatan tidur atau berat',
@@ -150,6 +152,9 @@ String actionName(String action) => switch (action) {
   'create_card_deck' => tr('Add a deck of cards', 'Menambah dek kartu'),
   'update_card_deck' => tr('Change a deck of cards', 'Mengubah dek kartu'),
   'delete_card_deck' => tr('Delete a deck of cards', 'Menghapus dek kartu'),
+  'update_card' => tr('Change a flash card', 'Mengubah kartu hafalan'),
+  'delete_card' => tr('Delete a flash card', 'Menghapus kartu hafalan'),
+  'set_grade_target' => tr('Set the grade target', 'Mengatur target IPK'),
   'set_grade' => tr('Store a grade', 'Mencatat nilai'),
   'create_grade' => tr('Add a grade', 'Menambah nilai'),
   'update_grade' => tr('Change a grade', 'Mengubah nilai'),

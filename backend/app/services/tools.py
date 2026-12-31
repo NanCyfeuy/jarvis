@@ -13,7 +13,7 @@ from app.schemas.card import MAX_CARDS_AT_ONCE
 from app.schemas.focus import FocusPeriod
 from app.schemas.statistics import StatisticsPeriod
 from app.services.achievement import get_achievements_for_ai
-from app.services.autonomy import propose_or_execute_action
+from app.services.autonomy import propose_or_execute_action, runs_without_approval
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.card import get_deck_cards, get_overview
 from app.services.class_schedule import list_classes
@@ -1271,6 +1271,16 @@ OUTSIDE_TEXT_TOOLS: frozenset[str] = frozenset(
 )
 
 
+def runs_unattended(autonomy_rules: dict[str, int], tool_name: str, arguments: Any) -> bool:
+    """Whether a call of a tool changes something without a question."""
+    if tool_name in FEATURE_WRITE_TOOLS and isinstance(arguments, dict):
+        try:
+            tool_name, arguments = action_of(tool_name, arguments)
+        except HTTPException:
+            return False
+    return runs_without_approval(autonomy_rules, tool_name, arguments)
+
+
 @dataclass
 class ToolExecutionResult:
     tool_name: str
@@ -1524,7 +1534,7 @@ async def dispatch_tool_call(
                 output={
                     "deck": deck.deck.model_dump(mode="json"),
                     "cards": [
-                        card.model_dump(mode="json", include={"question", "answer", "due_at"})
+                        card.model_dump(mode="json", include={"id", "question", "answer", "due_at"})
                         for card in deck.items[:shown]
                     ],
                 },
@@ -2067,7 +2077,7 @@ async def dispatch_tool_call(
         elif tool_name in WRITE_TOOLS:
             action_payload = dict(clean_args)
             if (
-                tool_name in ("record_transaction", "update_transaction")
+                tool_name in ("record_transaction", "update_transaction", "update_subscription")
                 or tool_name in DEBT_WRITE_TOOLS
                 or tool_name in SUBSCRIPTION_WRITE_TOOLS
             ):

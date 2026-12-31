@@ -134,6 +134,45 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
       return name.isEmpty
           ? tr('Change transaction', 'Ubah transaksi')
           : tr('Change “$name”', 'Ubah “$name”');
+    case 'update_reminder':
+      final title = _text(payload['reminder_title']);
+      return tr('Change reminder “$title”', 'Ubah pengingat “$title”');
+    case 'update_debt':
+      return tr('Change the debt of $person', 'Ubah utang $person');
+    case 'update_subscription':
+      final name = _text(payload['subscription_name']);
+      return tr('Change subscription “$name”', 'Ubah langganan “$name”');
+    case 'delete_subscription':
+      final name = _text(payload['subscription_name']);
+      return tr('Delete subscription “$name”', 'Hapus langganan “$name”');
+    case 'update_card':
+      return tr('Change a flash card', 'Ubah kartu hafalan');
+    case 'delete_card':
+      return tr('Delete a flash card', 'Hapus kartu hafalan');
+    case 'update_card_deck':
+      final name = _text(payload['deck_name']);
+      return tr('Change deck “$name”', 'Ubah dek “$name”');
+    case 'delete_card_deck':
+      final name = _text(payload['deck_name']);
+      return tr('Delete deck “$name”', 'Hapus dek “$name”');
+    case 'set_grade_target':
+      final average = _text(payload['average']);
+      final shown = average.replaceFirst('.', tr('.', ','));
+      return average.isEmpty
+          ? tr('Take away the grade target', 'Hapus target IPK')
+          : tr('Grade target $shown', 'Target IPK $shown');
+    case 'delete_grade':
+      final course = _text(payload['grade_course']);
+      return tr('Delete the grade of $course', 'Hapus nilai $course');
+    case 'delete_journal':
+      final day = _day(payload['day']);
+      return tr('Delete the journal of $day', 'Hapus jurnal $day');
+    case 'delete_sleep':
+      final day = _day(payload['day']);
+      return tr('Delete the sleep of $day', 'Hapus catatan tidur $day');
+    case 'delete_weight':
+      final day = _day(payload['day']);
+      return tr('Delete the weight of $day', 'Hapus catatan berat $day');
     case 'control_focus':
       final isBreak = payload['kind'] == 'break';
       return switch (payload['action']) {
@@ -261,7 +300,80 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
       ];
     case 'control_focus':
       return [_text(payload['focus_title'])];
-    case 'update_habit' || 'update_class' || 'update_transaction':
+    case 'delete_subscription':
+      final payments = (payload['payment_count'] as num?)?.toInt() ?? 0;
+      return [
+        tr(
+          'Its dates and its reminder go.',
+          'Jadwal dan pengingatnya ikut hilang.',
+        ),
+        if (payments > 0)
+          tr(
+            '$payments recorded payments stay in the wallets.',
+            '$payments pembayaran yang tercatat tetap ada di dompet.',
+          ),
+      ];
+    case 'update_card':
+      return [_text(payload['card_question']), ...changedFields(payload)];
+    case 'delete_card':
+      return [
+        _text(payload['card_question']),
+        if (_text(payload['card_answer']) case final answer
+            when answer.isNotEmpty)
+          '→ $answer',
+      ];
+    case 'delete_card_deck':
+      final cards = (payload['card_count'] as num?)?.toInt() ?? 0;
+      return [
+        tr(
+          'Its $cards ${cards == 1 ? 'card' : 'cards'} and what you '
+              'learned of them go too.',
+          '$cards kartunya dan kemajuan belajarnya ikut hilang.',
+        ),
+      ];
+    case 'delete_grade':
+      final letter = _text(payload['grade_letter']);
+      final parts = (payload['component_count'] as num?)?.toInt() ?? 0;
+      return [
+        [
+          if (letter.isNotEmpty) letter,
+          if (_text(payload['semester']) case final semester
+              when semester.isNotEmpty)
+            semester,
+        ].join(', '),
+        if (parts > 0)
+          tr(
+            'Its $parts components go too.',
+            '$parts komponen nilainya ikut hilang.',
+          ),
+        tr('It no longer counts for the average.', 'IPK dihitung tanpa ini.'),
+      ];
+    case 'delete_journal':
+      return [
+        tr(
+          'The mood and the text of this day go.',
+          'Suasana hati dan tulisan hari itu hilang.',
+        ),
+      ];
+    case 'delete_sleep':
+      return [
+        if (_text(payload['start']).isNotEmpty)
+          '${formatRemindTime(_text(payload['start']))}–'
+              '${formatRemindTime(_text(payload['end']))}',
+      ];
+    case 'delete_weight':
+      return [
+        if (_text(payload['kg']).isNotEmpty)
+          '${_text(payload['kg']).replaceFirst('.', tr('.', ','))} kg',
+      ];
+    case 'update_habit' ||
+        'update_class' ||
+        'update_transaction' ||
+        'update_reminder' ||
+        'update_debt' ||
+        'update_subscription' ||
+        'update_card_deck' ||
+        'set_grade_target':
       return changedFields(payload);
   }
   return null;

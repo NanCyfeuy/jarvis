@@ -162,6 +162,19 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "delete_class": "high",
     "update_transaction": "medium",
     "control_focus": "low",
+    "update_reminder": "low",
+    "update_debt": "medium",
+    "update_subscription": "medium",
+    "delete_subscription": "high",
+    "update_card": "low",
+    "delete_card": "high",
+    "update_card_deck": "low",
+    "delete_card_deck": "high",
+    "set_grade_target": "low",
+    "delete_grade": "high",
+    "delete_journal": "high",
+    "delete_sleep": "high",
+    "delete_weight": "high",
 }
 
 
@@ -216,7 +229,7 @@ def _normalize_action_payload_times(
     user_tz: tzinfo,
 ) -> dict[str, Any]:
     normalized = dict(payload)
-    if action_type == "create_reminder" and "remind_at" in normalized:
+    if action_type in ("create_reminder", "update_reminder") and "remind_at" in normalized:
         normalized["remind_at"] = _localize_naive_timestamp(normalized["remind_at"], user_tz)
     elif action_type in (
         "record_transaction",
@@ -1330,7 +1343,7 @@ async def propose_or_execute_action(
 
     user_tz, _ = resolve_timezone(pref.timezone)
     clean_payload = _normalize_action_payload_times(action_type, clean_payload, user_tz)
-    if action_type == "create_reminder":
+    if action_type in ("create_reminder", "update_reminder"):
         _validate_reminder_not_in_past(clean_payload.get("remind_at"))
     if action_type in ("update_note", "delete_note"):
         # The card names the note, so that the user knows which one it is about.

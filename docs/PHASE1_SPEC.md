@@ -296,9 +296,14 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `update_class` | Level 4 (Undo) | `class`, partial fields, `semester?` | Changes one weekly class. |
 | `update_transaction` | Level 3 (Approve) | `transaction_id`, partial fields | The proposal holds the new values and, under `before`, the old ones. |
 | `control_focus` | Level 4 (Undo) | `action` (`pause`, `resume`, `stop`) | Changes the open session. Undo works until the session has moved on. |
-| `delete_item` | Always approve (Undo) | `kind`, `item` | Creates a `pending` proposal of the type `delete_<kind>`, which says what is lost. |
+| `update_reminder` | Level 4 (Undo) | `reminder`, `title?`, `remind_at?`, `recurrence_rule?` | Changes a reminder, except one that follows a subscription. |
+| `update_debt` | Level 3 (Approve) | `debt`, `person?`, `amount?`, `note?`, `occurred_on?`, `promised_on?` | Corrects a debt and its transaction. |
+| `update_subscription` | Level 3 (Approve) | `subscription`, partial fields | Changes a subscription and its reminder. |
+| `update_flash_cards` | Level 4 (Undo) | `card_id`, `question?`, `answer?`, or `deck`, `name?`, `course?` | Becomes the action `update_card` or `update_card_deck`. |
+| `set_grade_target` | Level 4 (Undo) | `average`, `credits?` | Sets the target of the average; 0 takes it away. |
+| `delete_item` | Always approve | `kind` (`habit`, `class`, `workout`, `subscription`, `flash_card`, `deck`, `grade`, `journal`, `sleep`, `weight`), `item` | Creates a `pending` proposal of the type `delete_<kind>`, which says what is lost. It can be undone, except for a journal entry and a deck of more than 500 cards. |
 | `list_card_decks` | Level 0 | none | Returns the decks of flash cards and how many cards are due. |
-| `read_card_deck` | Level 0 | `deck_id`, `limit?` | Returns the cards of a deck, at most 200. |
+| `read_card_deck` | Level 0 | `deck_id`, `limit?` | Returns the cards of a deck with their IDs, at most 200. |
 | `add_cards` | Level 3 (Approve) | `deck`, `cards`, `course?`, `note_id?` | Adds cards to the deck of this name, which is made if there is none. The proposal holds the cards. |
 | `get_achievements` | Level 0 | none | Returns the level, the points and the badges, without those of habits unless every habit is shared. |
 | `get_statistics` | Level 0 | `period?` | Returns the comparisons that have enough days. The mood is left out unless one of the last three messages of the user speaks about the journal or the mood, and habits unless every habit is shared. |

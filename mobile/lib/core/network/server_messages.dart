@@ -7,6 +7,7 @@ String serverMessage(String code, String message) =>
 
 const _indonesian = <String, String>{
   'ACTION_NOT_PERMITTED': 'Tindakan ini tidak diizinkan.',
+  'DECK_HAS_GROWN': 'Isi dek ini bertambah. Minta dihapus sekali lagi.',
   'UNDO_NOT_POSSIBLE': 'Isinya sudah berubah, jadi ini tidak bisa dikembalikan.',
   'ACTION_NOT_UNDOABLE': 'Tindakan ini tidak bisa dibatalkan lagi.',
   'API_KEY_REQUIRED': 'Isi API key dari penyedia.',

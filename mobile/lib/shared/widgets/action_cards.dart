@@ -58,12 +58,15 @@ import 'app_ui.dart';
     'control_focus' => (icon: LucideIcons.timer, hue: JarvisHue.violet),
     'create_debt' ||
     'record_debt_payment' ||
+    'update_debt' ||
     'split_bill' => (icon: LucideIcons.handCoins, hue: JarvisHue.orange),
     'write_journal' => (icon: LucideIcons.bookHeart, hue: JarvisHue.orange),
     'log_water' => (icon: LucideIcons.droplet, hue: JarvisHue.cyan),
     'log_sleep' => (icon: LucideIcons.moon, hue: JarvisHue.violet),
     'log_weight' => (icon: LucideIcons.scale, hue: JarvisHue.green),
-    'create_subscription' || 'mark_subscription' => (
+    'create_subscription' ||
+    'update_subscription' ||
+    'mark_subscription' => (
       icon: LucideIcons.calendarSync,
       hue: JarvisHue.violet,
     ),
@@ -142,6 +145,9 @@ class ApprovalActionCard extends StatelessWidget {
     'promised_on',
     'next_due_on',
     'text',
+    'question',
+    'answer',
+    'average',
     'place',
     'notes',
     'start_time',
@@ -169,6 +175,7 @@ class ApprovalActionCard extends StatelessWidget {
       actionType == 'send_email' ||
       actionType == 'delete_calendar_event' ||
       actionType == 'delete_debt' ||
+      payload['is_final'] == true ||
       (actionType == 'delete_note' && payload['photo_count'] != null);
   bool get _isCalendarAction =>
       actionType == 'create_calendar_event' ||
@@ -217,6 +224,9 @@ class ApprovalActionCard extends StatelessWidget {
       'promised_on' => tr('Promised for', 'Janji kembali'),
       'next_due_on' => tr('Next date', 'Tanggal berikutnya'),
       'text' => tr('Text', 'Isi'),
+      'question' => tr('Question', 'Pertanyaan'),
+      'answer' => tr('Answer', 'Jawaban'),
+      'average' => tr('Target average', 'Target IPK'),
       'place' => tr('Place', 'Tempat'),
       'notes' => tr('Note', 'Catatan'),
       'start_time' => tr('Start', 'Mulai'),
@@ -890,6 +900,18 @@ class ExecutedActionStrip extends StatelessWidget {
       'delete_class' => tr('Class Deleted', 'Kuliah dihapus'),
       'update_transaction' => tr('Transaction Changed', 'Transaksi diubah'),
       'control_focus' => tr('Done', 'Selesai'),
+      'update_reminder' => tr('Reminder Changed', 'Pengingat diubah'),
+      'update_debt' => tr('Debt Changed', 'Utang diubah'),
+      'update_subscription' => tr('Subscription Changed', 'Langganan diubah'),
+      'delete_subscription' => tr('Subscription Deleted', 'Langganan dihapus'),
+      'update_card' => tr('Flash Card Changed', 'Kartu hafalan diubah'),
+      'delete_card' => tr('Flash Card Deleted', 'Kartu hafalan dihapus'),
+      'update_card_deck' => tr('Deck Changed', 'Dek diubah'),
+      'delete_card_deck' => tr('Deck Deleted', 'Dek dihapus'),
+      'set_grade_target' => tr('Target Changed', 'Target diubah'),
+      'delete_grade' => tr('Grade Deleted', 'Nilai dihapus'),
+      'delete_journal' => tr('Journal Deleted', 'Jurnal dihapus'),
+      'delete_sleep' || 'delete_weight' => tr('Deleted', 'Dihapus'),
       'create_debt' => tr('Debt Written Down', 'Utang dicatat'),
       'record_debt_payment' => tr('Payment Recorded', 'Pembayaran dicatat'),
       'split_bill' => tr('Bill Split', 'Tagihan dibagi'),

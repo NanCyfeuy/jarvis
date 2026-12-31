@@ -25,7 +25,7 @@ const _said = <(String, Map<String, dynamic>, String, String?)>[
       'note': 'Berat',
     },
     'Latihan: Push day',
-    '2 Mar 2020\nPush-up 3 × 12\nLari 1 × 1800 detik, 5 km\nBerat',
+    '2 Mar 2020\nPush-up 3 × 12\nLari 1 × 30 menit, 5 km\nBerat',
   ),
   (
     'create_workout',
@@ -173,6 +173,119 @@ const _said = <(String, Map<String, dynamic>, String, String?)>[
     'Jeda fokus',
     'Laporan',
   ),
+  (
+    'update_reminder',
+    {
+      'reminder_title': 'Kos',
+      'title': 'Bayar kos',
+      'recurrence_rule': null,
+      'status': 'scheduled',
+      'before': {
+        'title': 'Kos',
+        'recurrence_rule': 'FREQ=DAILY',
+        'status': 'completed',
+      },
+    },
+    'Ubah pengingat “Kos”',
+    'Teks: Kos → Bayar kos\nPengulangan: Setiap hari → tidak ada',
+  ),
+  (
+    'update_debt',
+    {
+      'debt_person': 'Dina',
+      'currency': 'IDR',
+      'amount': 60000,
+      'promised_on': '2020-05-04',
+      'before': {'amount': 50000, 'promised_on': null},
+    },
+    'Ubah utang Dina',
+    'Jumlah: Rp50.000 → Rp60.000\nJanji kembali: tidak ada → 4 Mei 2020',
+  ),
+  (
+    'update_subscription',
+    {
+      'subscription_name': 'Netflix',
+      'currency': 'IDR',
+      'frequency': 'yearly',
+      'remind_days': null,
+      'before': {'frequency': 'monthly', 'remind_days': 1},
+    },
+    'Ubah langganan “Netflix”',
+    'Periode: tiap bulan → tiap tahun\n'
+        'Pengingat: 1 hari sebelumnya → Mati',
+  ),
+  (
+    'delete_subscription',
+    {'subscription_name': 'Netflix', 'payment_count': 3},
+    'Hapus langganan “Netflix”',
+    'Jadwal dan pengingatnya ikut hilang.\n'
+        '3 pembayaran yang tercatat tetap ada di dompet.',
+  ),
+  (
+    'update_card',
+    {
+      'card_question': 'Apa itu sel?',
+      'answer': 'Unit hidup',
+      'before': {'answer': 'Unit'},
+    },
+    'Ubah kartu hafalan',
+    'Apa itu sel?\nJawaban: Unit → Unit hidup',
+  ),
+  (
+    'delete_card',
+    {'card_question': 'Apa itu sel?', 'card_answer': 'Unit'},
+    'Hapus kartu hafalan',
+    'Apa itu sel?\n→ Unit',
+  ),
+  (
+    'update_card_deck',
+    {
+      'deck_name': 'Bio',
+      'name': 'Biologi',
+      'before': {'name': 'Bio'},
+    },
+    'Ubah dek “Bio”',
+    'Nama: Bio → Biologi',
+  ),
+  (
+    'delete_card_deck',
+    {'deck_name': 'Bio', 'card_count': 40},
+    'Hapus dek “Bio”',
+    '40 kartunya dan kemajuan belajarnya ikut hilang.',
+  ),
+  (
+    'set_grade_target',
+    {
+      'average': 3.5,
+      'before': {'average': null},
+    },
+    'Target IPK 3,5',
+    'Target IPK: tidak ada → 3,5',
+  ),
+  (
+    'delete_grade',
+    {'grade_course': 'Fisika', 'grade_letter': 'A', 'component_count': 2},
+    'Hapus nilai Fisika',
+    'A\n2 komponen nilainya ikut hilang.\nIPK dihitung tanpa ini.',
+  ),
+  (
+    'delete_journal',
+    {'day': '2020-05-04', 'is_final': true},
+    'Hapus jurnal 4 Mei 2020',
+    'Suasana hati dan tulisan hari itu hilang.',
+  ),
+  (
+    'delete_sleep',
+    {'day': '2020-05-04', 'start': '23:00', 'end': '06:00'},
+    'Hapus catatan tidur 4 Mei 2020',
+    '23.00–06.00',
+  ),
+  (
+    'delete_weight',
+    {'day': '2020-05-04', 'kg': 64.5},
+    'Hapus catatan berat 4 Mei 2020',
+    '64,5 kg',
+  ),
 ];
 
 void main() {
@@ -245,6 +358,28 @@ void main() {
     expect(find.byKey(const Key('action_edit_p')), findsNothing);
     expect(find.byKey(const Key('action_approve_p')), findsOneWidget);
     expect(find.text('Riwayat 3 harinya ikut hilang.'), findsOneWidget);
+  });
+
+  testWidgets('a card says when nothing can bring it back', (tester) async {
+    for (final isFinal in [true, false]) {
+      await show(
+        tester,
+        ApprovalActionCard(
+          proposalId: 'p',
+          actionType: 'delete_card_deck',
+          title: 'Hapus dek “Bio”',
+          payload: {'card_count': 900, 'is_final': isFinal},
+          status: 'pending',
+          onApprove: () async {},
+          onEditApprove: (_) async {},
+          onReject: () async {},
+        ),
+      );
+      expect(
+        find.text('Tidak bisa dikembalikan'),
+        isFinal ? findsOneWidget : findsNothing,
+      );
+    }
   });
 
   test('the strip tells what was done at once', () {

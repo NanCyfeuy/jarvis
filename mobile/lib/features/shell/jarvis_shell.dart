@@ -372,6 +372,9 @@ class _JarvisShellState extends State<JarvisShell> {
     if (_grades.grades != null) {
       _grades.load();
     }
+    if (_notes.hasLoaded) {
+      _notes.load();
+    }
     _finance?.refresh();
     _debts.reload();
     _subscriptions.reload();

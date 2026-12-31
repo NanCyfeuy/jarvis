@@ -438,6 +438,247 @@ async def test_a_session_that_left_nothing_comes_back(tmp_path: Path) -> None:
             await ai.undo(stopped)
 
 
+# Reminders
+
+
+def _soon(hours: int) -> str:
+    moment = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=hours)
+    return moment.isoformat().replace("+00:00", "Z")
+
+
+async def test_a_reminder_is_put_off(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        for title, hours in (("Bayar kos", 5), ("Bayar listrik", 6)):
+            body = {"title": title, "remind_at": _soon(hours)}
+            await ai.send("POST", "/reminders", body)
+        doubt = await ai.fails("update_reminder", reminder="bayar", title="X")
+        assert "Bayar kos at " in doubt and "Bayar listrik at " in doubt
+        later = _soon(30)
+        changed = await ai.runs(
+            "update_reminder", reminder="kos", remind_at=later, recurrence_rule="FREQ=DAILY"
+        )
+        assert set(changed.payload["before"]) == {"remind_at", "recurrence_rule"}
+        found = {item["title"]: item for item in (await ai.get("/reminders"))["items"]}
+        assert found["Bayar kos"]["remind_at"] == later
+        assert found["Bayar kos"]["recurrence_rule"] == "FREQ=DAILY"
+        past = await ai.fails("update_reminder", reminder="kos", remind_at=_soon(-1))
+        assert "in the past" in past
+        await ai.undo(changed)
+        found = {item["title"]: item for item in (await ai.get("/reminders"))["items"]}
+        assert found["Bayar kos"]["recurrence_rule"] is None
+        assert found["Bayar kos"]["remind_at"] != later
+
+
+async def test_a_local_time_without_an_offset_is_understood(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        await ai.send("PATCH", "/preferences", {"timezone": "Asia/Jakarta"})
+        body = {"title": "Bayar kos", "remind_at": _soon(5)}
+        await ai.send("POST", "/reminders", body)
+        await ai.runs("update_reminder", reminder="kos", remind_at=f"{_day(3)}T09:00:00")
+        found = (await ai.get("/reminders"))["items"][0]["remind_at"]
+        assert found == f"{_day(3)}T02:00:00Z"
+
+
+# Debts
+
+
+async def test_a_debt_is_corrected(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        await ai.send("POST", "/finance/wallets", {"name": "BCA", "initial_balance": 100_000})
+        made = await ai.runs(
+            "create_debt", person="Dina", direction="lent", amount=50_000, wallet="BCA"
+        )
+        assert made.result is not None
+        debt_id = made.result["debt_id"]
+        card = await ai.asks("update_debt", debt="dina", amount=60_000, promised_on=_day(4))
+        assert card.payload["before"] == {"amount": 50_000, "promised_on": None}
+        done = await ai.approve(card)
+        assert (await _balances(ai))["BCA"] == 40_000
+
+        await ai.runs("record_debt_payment", debt_id=debt_id, amount=55_000)
+        with pytest.raises(Exception, match="already paid"):
+            await ai.undo(done)
+        assert (await ai.get("/debts"))["items"][0]["amount"] == 60_000
+        assert "already paid" in await ai.fails("update_debt", debt=debt_id, amount=1)
+
+        await ai.send("POST", "/debts", {"person": "Dina", "direction": "lent", "amount": 5})
+        assert "Dina lent 5 of 5" in await ai.fails("update_debt", debt="Dina", note="x")
+
+
+async def test_the_change_of_a_debt_is_undone(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        body = {"person": "Bagas", "direction": "borrowed", "amount": 9_000, "note": "Kopi"}
+        await ai.send("POST", "/debts", body)
+        before = (await ai.get("/debts"))["items"]
+        card = await ai.asks("update_debt", debt="Bagas", person="Bagus", note="")
+        done = await ai.approve(card)
+        after = (await ai.get("/debts"))["items"][0]
+        assert (after["person"], after["note"]) == ("Bagus", None)
+        await ai.undo(done)
+        assert (await ai.get("/debts"))["items"] == before
+
+
+# Subscriptions
+
+
+async def _subscription(ai: Assistant, *, other: bool = False) -> str:
+    body = {
+        "name": "Netflix",
+        "amount": 65_000,
+        "frequency": "monthly",
+        "next_due_on": _day(10),
+        "remind_days": 1,
+    }
+    return (await ai.send("POST", "/subscriptions", body, other=other))["id"]
+
+
+async def test_a_subscription_is_changed_and_deleted(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        subscription_id = await _subscription(ai)
+        before = (await ai.get("/subscriptions"))["items"][0]
+        card = await ai.asks(
+            "update_subscription", subscription="netflix", amount=79_000, remind_days=-1
+        )
+        assert card.payload["before"] == {"amount": 65_000, "remind_days": 1}
+        done = await ai.approve(card)
+        after = (await ai.get("/subscriptions"))["items"][0]
+        assert (after["amount"], after["remind_days"]) == (79_000, None)
+        assert (await ai.get("/reminders"))["items"] == []
+        await ai.undo(done)
+        assert (await ai.get("/subscriptions"))["items"][0] == before
+        reminder = (await ai.get("/reminders"))["items"][0]
+        assert "subscription" in await ai.fails(
+            "update_reminder", reminder=reminder["id"], title="X"
+        )
+
+        await ai.runs("mark_subscription", subscription_id=subscription_id, action="paid")
+        paid = (await ai.get("/subscriptions"))["items"][0]
+        card = await ai.asks("delete_item", kind="subscription", item="Netflix")
+        assert card.payload["payment_count"] == 1
+        gone = await ai.approve(card)
+        assert (await ai.get("/subscriptions"))["items"] == []
+        assert (await ai.get("/finance/transactions"))["total"] == 1
+        await ai.undo(gone)
+        assert (await ai.get("/subscriptions"))["items"] == [paid]
+        payment = (await ai.get("/finance/transactions"))["items"][0]
+        assert payment["recurring_id"] == subscription_id
+        assert len((await ai.get("/reminders"))["items"]) == 1
+
+
+# Flash cards
+
+
+async def _deck_of(ai: Assistant, count: int = 2, *, other: bool = False) -> str:
+    body = {"name": "Biologi", "course": "Biologi"}
+    deck_id = (await ai.send("POST", "/cards/decks", body, other=other))["id"]
+    for start in range(0, count, 50):
+        items = [
+            {"question": f"Q{place}", "answer": f"A{place}"}
+            for place in range(start, min(count, start + 50))
+        ]
+        path = f"/cards/decks/{deck_id}/cards"
+        await ai.send("POST", path, {"items": items}, other=other)
+    return deck_id
+
+
+async def test_flash_cards_are_changed_and_deleted(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        deck_id = await _deck_of(ai)
+        read = (await ai.call("read_card_deck", deck_id=deck_id)).output["cards"]
+        changed = await ai.runs("update_flash_cards", card_id=read[0]["id"], answer="Mitosis")
+        assert changed.action_type == "update_card"
+        assert changed.payload["before"] == {"answer": "A0"}
+        renamed = await ai.runs("update_flash_cards", deck="biologi", name="Sel", course="")
+        assert renamed.action_type == "update_card_deck"
+        deck = (await ai.get("/cards/decks"))["items"][0]
+        assert (deck["name"], deck["course"]) == ("Sel", None)
+        await ai.undo(changed)
+        await ai.undo(renamed)
+        assert (await ai.call("read_card_deck", deck_id=deck_id)).output["cards"] == read
+
+        one = await ai.approve(
+            await ai.asks("delete_item", kind="flash_card", item=read[0]["id"])
+        )
+        assert (await ai.get("/cards/decks"))["items"][0]["cards"] == 1
+        await ai.undo(one)
+        card = await ai.asks("delete_item", kind="deck", item="Biologi")
+        assert (card.payload["card_count"], card.payload["is_final"]) == (2, False)
+        gone = await ai.approve(card)
+        assert (await ai.get("/cards/decks"))["items"] == []
+        await ai.undo(gone)
+        assert (await ai.call("read_card_deck", deck_id=deck_id)).output["cards"] == read
+
+
+async def test_a_large_deck_says_that_it_is_gone_for_good(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        await _deck_of(ai, 501)
+        card = await ai.asks("delete_item", kind="deck", item="Biologi")
+        assert card.payload["is_final"] is True
+        assert (await ai.approve(card)).can_undo is False
+
+
+# Grades
+
+
+async def test_a_grade_is_deleted_and_the_target_is_set(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        await ai.approve(await ai.asks("set_grade", course="Fisika", letter="A", credits=3))
+        before = await ai.get("/grades")
+        card = await ai.asks("delete_item", kind="grade", item="fisika")
+        assert (card.payload["grade_letter"], card.payload["component_count"]) == ("A", 0)
+        gone = await ai.approve(card)
+        assert (await ai.get("/grades"))["terms"] == []
+        await ai.undo(gone)
+        assert await ai.get("/grades") == before
+
+        first = await ai.runs("set_grade_target", average=3.5)
+        assert (await ai.get("/grades"))["target"]["average"] == 3.5
+        second = await ai.runs("set_grade_target", average=0)
+        assert second.payload["before"]["average"] == 3.5
+        assert (await ai.get("/grades"))["target"] is None
+        await ai.undo(second)
+        assert (await ai.get("/grades"))["target"]["average"] == 3.5
+        await ai.undo(first)
+        assert await ai.get("/grades") == before
+        assert await ai.fails("set_grade_target", average=4.5)
+
+
+# Days
+
+
+async def test_a_journal_entry_is_gone_for_good(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        await ai.runs("write_journal", text="Rahasia besar", mood=4)
+        card = await ai.asks("delete_item", kind="journal", item=_day())
+        assert card.payload == {"day": _day(), "is_final": True}
+        gone = await ai.approve(card)
+        assert gone.can_undo is False and "Rahasia" not in str(gone)
+        assert "No journal entry" in await ai.fails("delete_item", kind="journal", item=_day())
+
+
+@pytest.mark.parametrize(
+    ("kind", "tool", "args", "shown"),
+    [
+        ("sleep", "log_sleep", {"start": "23:00", "end": "06:00"}, {"end": "06:00"}),
+        ("weight", "log_weight", {"kg": 64.5}, {"kg": 64.5}),
+    ],
+)
+async def test_a_night_and_a_weight_come_back(
+    tmp_path: Path, kind: str, tool: str, args: dict[str, Any], shown: dict[str, Any]
+) -> None:
+    async with assistant(tmp_path) as ai:
+        await ai.runs(tool, **args)
+        before = await ai.get("/health-log")
+        card = await ai.asks("delete_item", kind=kind, item=_day())
+        assert shown.items() <= card.payload.items()
+        gone = await ai.approve(card)
+        assert await ai.get("/health-log") != before
+        assert "No recorded" in await ai.fails("delete_item", kind=kind, item=_day())
+        await ai.undo(gone)
+        assert await ai.get("/health-log") == before
+        assert await ai.fails("delete_item", kind=kind, item="kemarin")
+
+
 # All of them
 
 
@@ -448,7 +689,18 @@ async def _things_of(ai: Assistant, *, other: bool) -> dict[str, str]:
     lesson = {"course": "Fisika", "weekdays": [1], "start_time": "08:00", "end_time": "09:00"}
     paid = {"tx_type": "expense", "amount": 5, "category": "food", "description": "Kopi"}
     classes = await ai.send("POST", "/classes", lesson, other=other)
+    ring = {"title": "Bayar kos", "remind_at": _soon(9)}
+    debt = {"person": "Dina", "direction": "lent", "amount": 5}
+    deck_id = await _deck_of(ai, 1, other=other)
+    deck = await ai.send("GET", f"/cards/decks/{deck_id}", other=other)
+    grade = {"course": "Fisika", "credits": 3, "letter": "A"}
     return {
+        "reminder": (await ai.send("POST", "/reminders", ring, other=other))["id"],
+        "debt": (await ai.send("POST", "/debts", debt, other=other))["id"],
+        "subscription": await _subscription(ai, other=other),
+        "card_id": deck["items"][0]["id"],
+        "deck": deck_id,
+        "grade": (await ai.send("POST", "/grades", grade, other=other))["id"],
         "workout": await _workout(ai, "Kaki", exercise, other=other),
         "habit": (await ai.send("POST", "/habits", habit, other=other))["id"],
         "class": classes["items"][0]["id"],
@@ -467,12 +719,24 @@ _CHANGES: list[tuple[str, str, dict[str, Any]]] = [
     ("delete_workout", "workout", {}),
     ("delete_habit", "habit", {}),
     ("delete_class", "class", {}),
+    ("update_reminder", "reminder", {"title": "Baru"}),
+    ("update_debt", "debt", {"note": "Baru"}),
+    ("update_subscription", "subscription", {"name": "Baru"}),
+    ("delete_subscription", "subscription", {}),
+    ("update_card", "card_id", {"answer": "Baru"}),
+    ("delete_card", "card_id", {}),
+    ("update_card_deck", "deck", {"name": "Baru"}),
+    ("delete_card_deck", "deck", {}),
+    ("delete_grade", "grade", {}),
 ]
 
 
 def _as_tool(action: str, key: str, ref: str, change: dict[str, Any]) -> dict[str, Any]:
     if action.startswith("delete_"):
-        return {"tool": DELETE_ITEM, "kind": key, "item": ref}
+        kind = "flash_card" if key == "card_id" else key
+        return {"tool": DELETE_ITEM, "kind": kind, "item": ref}
+    if action.startswith("update_card"):
+        return {"tool": "update_flash_cards", key: ref, **change}
     return {"tool": action, key: ref, **change}
 
 
@@ -485,7 +749,7 @@ async def test_nobody_reaches_what_belongs_to_another_user(tmp_path: Path) -> No
                 assert "No " in error or "not found" in error, (action, error)
         # Nor with a card whose payload was tampered with.
         mine = await _things_of(ai, other=False)
-        ids = {"workout": "workout_id", "habit": "habit_id", "class": "class_id"}
+        ids = {key: f"{key}_id" for key in mine if not key.endswith("_id")}
         for action, key, change in _CHANGES:
             card = await ai.asks(
                 **_as_tool(action, key, mine[key], change), require_approval=True
@@ -563,6 +827,16 @@ async def test_outside_text_never_changes_anything_by_itself(
         assert events[0][1]["payload"]
 
 
+async def test_two_changes_at_once_wait_for_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with assistant(tmp_path) as ai:
+        await _deck_of(ai)
+        calls = [("update_flash_cards", {"deck": "Biologi", "name": f"N{i}"}) for i in range(2)]
+        events = await _chat(ai.client, ai.headers, monkeypatch, [calls])
+        assert [name for name, _ in events] == ["action_proposal"] * 2
+
+
 async def _example(ai: Assistant, tool: str) -> dict[str, Any]:
     if tool == "update_transaction":
         found = (await ai.call("list_transactions")).output["items"][0]
@@ -578,4 +852,9 @@ async def _example(ai: Assistant, tool: str) -> dict[str, Any]:
         "update_class": {"class": "Fisika", "place": "Lab"},
         "control_focus": {"action": "pause"},
         "delete_item": {"kind": "habit", "item": "Baca"},
+        "update_reminder": {"reminder": "Bayar kos", "title": "Kos"},
+        "update_debt": {"debt": "Dina", "amount": 6},
+        "update_subscription": {"subscription": "Netflix", "amount": 6},
+        "update_flash_cards": {"deck": "Biologi", "name": "Sel"},
+        "set_grade_target": {"average": 3.5},
     }[tool]

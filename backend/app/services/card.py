@@ -79,7 +79,7 @@ async def _find_deck(db: AsyncSession, user_id: str, deck_id: str) -> CardDeck:
     return deck
 
 
-async def _find_card(db: AsyncSession, user_id: str, card_id: str) -> Card:
+async def find_card(db: AsyncSession, user_id: str, card_id: str) -> Card:
     query = select(Card).join(CardDeck).where(Card.id == card_id, CardDeck.user_id == user_id)
     card = (await db.execute(query)).scalar_one_or_none()
     if card is None:
@@ -240,7 +240,7 @@ async def update_card(
     db: AsyncSession, user_id: str, card_id: str, req: CardUpdate, *, is_tool: bool = False
 ) -> CardOut:
     """The schedule goes on as it was: mostly this mends a mistake."""
-    card = await _find_card(db, user_id, card_id)
+    card = await find_card(db, user_id, card_id)
     for field, value in req.model_dump(exclude_none=True).items():
         setattr(card, field, value)
     await store(db, is_tool=is_tool)
@@ -250,7 +250,7 @@ async def update_card(
 async def delete_card(
     db: AsyncSession, user_id: str, card_id: str, *, is_tool: bool = False
 ) -> None:
-    await db.delete(await _find_card(db, user_id, card_id))
+    await db.delete(await find_card(db, user_id, card_id))
     await store(db, is_tool=is_tool)
 
 
@@ -331,7 +331,7 @@ async def answer_card(
     now: datetime | None = None,
 ) -> CardOut:
     now = now or utcnow()
-    card = await _find_card(db, user_id, card_id)
+    card = await find_card(db, user_id, card_id)
     if card.reviews != req.reviews:
         raise _error(
             "CARD_ALREADY_ANSWERED", "This card was answered before", status.HTTP_409_CONFLICT

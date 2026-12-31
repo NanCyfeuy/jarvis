@@ -1,5 +1,6 @@
 import '../../features/classes/class_labels.dart';
 import '../../features/habits/habit_labels.dart';
+import '../../features/subscriptions/subscription_labels.dart';
 import '../../features/tasks/tasks_format.dart';
 import '../../features/workouts/workout_labels.dart';
 import '../l10n.dart';
@@ -29,8 +30,16 @@ String exerciseText(Map<dynamic, dynamic> item) {
   final target = item['target'];
   final sets = count(target is Map ? target['sets'] : item['sets']);
   final amount = count(target is Map ? target['min'] : item['amount']);
+  final isMinutes =
+      unit == ExerciseUnit.seconds &&
+      target is! Map &&
+      amount != null &&
+      amount >= 120 &&
+      amount % 60 == 0;
   final result = sets == null || amount == null
       ? ''
+      : isMinutes
+      ? '$sets × ${amount ~/ 60} ${tr('min', 'menit')}'
       : '$sets × '
             '${formatAmount(amount, max: target is Map ? count(target['max']) : null, unit: unit, perSide: item['per_side'] == true)}';
   final note = _text(item['note']);
@@ -54,7 +63,19 @@ String _fieldName(String field) => switch (field) {
   'category' => tr('Category', 'Kategori'),
   'wallet_name' => tr('Wallet', 'Dompet'),
   'tx_type' => tr('Type', 'Jenis'),
-  'occurred_at' => tr('Time', 'Waktu'),
+  'occurred_at' || 'remind_at' => tr('Time', 'Waktu'),
+  'title' || 'question' => tr('Text', 'Teks'),
+  'recurrence_rule' => tr('Repetition', 'Pengulangan'),
+  'person' => tr('Who', 'Siapa'),
+  'occurred_on' => tr('Date', 'Tanggal'),
+  'promised_on' => tr('Promised for', 'Janji kembali'),
+  'next_due_on' => tr('Next date', 'Tanggal berikutnya'),
+  'frequency' => tr('Period', 'Periode'),
+  'interval' => tr('Every', 'Setiap'),
+  'remind_days' => tr('Reminder', 'Pengingat'),
+  'answer' => tr('Answer', 'Jawaban'),
+  'average' => tr('Target average', 'Target IPK'),
+  'credits' => tr('In credits', 'Dalam SKS'),
   _ => field,
 };
 
@@ -65,6 +86,9 @@ String _shownValue(String field, Object? value, String currency) {
   }
   if (field == 'remind_minutes') {
     return formatClassReminder((value as num?)?.toInt());
+  }
+  if (field == 'remind_days') {
+    return remindLabel((value as num?)?.toInt());
   }
   if (text.isEmpty) {
     return tr('none', 'tidak ada');
@@ -78,7 +102,16 @@ String _shownValue(String field, Object? value, String currency) {
       text == 'income'
           ? tr('Income', 'Pemasukan')
           : tr('Expense', 'Pengeluaran'),
-    'occurred_at' => switch (DateTime.tryParse(text)) {
+    'recurrence_rule' => formatRepeat(text),
+    'frequency' => everyPeriod(text, 1),
+    'average' => text.replaceFirst('.', tr('.', ',')),
+    'occurred_on' ||
+    'promised_on' ||
+    'next_due_on' => switch (DateTime.tryParse(text)) {
+      final day? => formatShortDay(day),
+      null => text,
+    },
+    'occurred_at' || 'remind_at' => switch (DateTime.tryParse(text)) {
       final time? => formatRelativeDateTime(time),
       null => text,
     },
@@ -87,7 +120,7 @@ String _shownValue(String field, Object? value, String currency) {
 }
 
 /// Fields that the user knows by another one next to them.
-const _hidden = {'wallet_id', 'semester_id', 'follows_semester'};
+const _hidden = {'wallet_id', 'semester_id', 'follows_semester', 'status'};
 
 /// What an action changes, one line for each field: `Amount: Rp20.000 →
 /// Rp25.000`.

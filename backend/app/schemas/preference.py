@@ -73,6 +73,19 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "delete_class": 3,
     "update_transaction": 3,
     "control_focus": 4,
+    "update_reminder": 4,
+    "update_debt": 3,
+    "update_subscription": 3,
+    "delete_subscription": 3,
+    "update_card": 4,
+    "delete_card": 3,
+    "update_card_deck": 4,
+    "delete_card_deck": 3,
+    "set_grade_target": 4,
+    "delete_grade": 3,
+    "delete_journal": 3,
+    "delete_sleep": 3,
+    "delete_weight": 3,
 }
 
 
