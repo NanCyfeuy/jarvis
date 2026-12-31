@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
     <style name="LaunchTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <!-- After a key of a keyboard Android would cover the whole app with a light veil, which
+             stays when it is touched. The app marks what has the focus itself. -->
+        <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
         <!-- Show a splash screen on the activity. Automatically removed when
              the Flutter engine draws its first frame -->
         <item name="android:windowBackground">@drawable/launch_background</item>
@@ -13,11 +16,13 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
     <!-- Only the panel at the bottom is drawn, by Flutter, which also moves it in and out. An
          AppCompat theme, as the question of the app lock needs one. -->
     <style name="VoicePanelTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
