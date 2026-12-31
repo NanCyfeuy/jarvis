@@ -244,6 +244,11 @@ void main() {
     expect(server.changes.last.body, {'start': '23:40', 'end': '06:20'});
     await tap(tester, 'sleep_2028-02-28');
     await tap(tester, 'health_delete');
+    expect(find.text('Delete night?'), findsOneWidget);
+    await tap(tester, 'confirm_delete_cancel');
+    expect(server.changes.last.call, startsWith('PUT'));
+    await tap(tester, 'health_delete');
+    await tap(tester, 'confirm_delete_button');
     expect(server.changes.last.call, 'DELETE /health-log/sleep/2028-02-28');
   });
 

@@ -81,12 +81,13 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
   DebtsController get _controller => widget.tools.debts;
 
   Future<void> _delete(DebtItem debt) async {
+    final amount = shownMoney(debt.amount, debt.currency);
     final withTransactions = await askToDelete(
       context,
       title: tr('Delete this debt?', 'Hapus utang ini?'),
       message: tr(
-        'The debt and its payments cannot be brought back.',
-        'Utang ini dan pembayarannya tidak bisa dikembalikan.',
+        '“${debt.person}, $amount” and its payments cannot be brought back.',
+        '“${debt.person}, $amount” dan pembayarannya tidak bisa dikembalikan.',
       ),
       transactions:
           (debt.hasTransaction ? 1 : 0) +
@@ -308,8 +309,10 @@ class _BillScreenState extends State<BillScreen> {
       context,
       title: tr('Delete this bill?', 'Hapus patungan ini?'),
       message: tr(
-        'The parts of everybody and what they paid cannot be brought back.',
-        'Bagian semua orang dan pembayarannya tidak bisa dikembalikan.',
+        '“${bill.title}” with the parts of everybody and what they paid '
+            'cannot be brought back.',
+        '“${bill.title}” beserta bagian semua orang dan pembayarannya tidak '
+            'bisa dikembalikan.',
       ),
       transactions: transactions,
     );

@@ -36,6 +36,7 @@ class _CardFormScreenState extends State<CardFormScreen> {
   late final TextEditingController _answer = TextEditingController(
     text: widget.card?.answer,
   );
+  final FocusNode _questionFocus = FocusNode();
   String? _problem;
   bool _isSaving = false;
   int _added = 0;
@@ -44,6 +45,7 @@ class _CardFormScreenState extends State<CardFormScreen> {
   void dispose() {
     _question.dispose();
     _answer.dispose();
+    _questionFocus.dispose();
     super.dispose();
   }
 
@@ -88,6 +90,7 @@ class _CardFormScreenState extends State<CardFormScreen> {
         _question.clear();
         _answer.clear();
         _added++;
+        _questionFocus.requestFocus();
       }
     });
   }
@@ -138,9 +141,9 @@ class _CardFormScreenState extends State<CardFormScreen> {
           title: tr('Question', 'Pertanyaan'),
           children: [
             CardField(
-              // A new field for each card takes the keyboard again.
-              key: ValueKey('card_question_$_added'),
+              key: const Key('card_question'),
               controller: _question,
+              focusNode: _questionFocus,
               autofocus: card == null,
               maxLength: kMaxCardSide,
               maxLines: null,
