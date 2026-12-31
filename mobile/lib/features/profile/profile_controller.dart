@@ -305,6 +305,17 @@ class ProfileController extends ChangeNotifier {
     }
   }
 
+  /// The chat also adds and removes memories. What is known stays when this
+  /// fails.
+  Future<void> loadMemories() async {
+    try {
+      _memories = _parseMemories(await _apiClient.getJson('/api/v1/memories'));
+      _safeNotify();
+    } catch (_) {
+      // The page shows what was loaded before.
+    }
+  }
+
   void setMemoryCategoryFilter(String? category) {
     final normalized = (category == null || category.trim().isEmpty)
         ? null

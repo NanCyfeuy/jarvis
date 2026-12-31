@@ -49,6 +49,8 @@ All notable changes to JARVIS are documented in this file.
 
 ### Fixed
 - **Reminders by the assistant:** a time such as "in three minutes" is counted by JARVIS and not by the AI model, which could be some minutes off, and the card in the chat shows the time.
+- **Memory:** what was approved in the chat appears on the page *Memory* at once, not only after a restart.
+- **Memory:** a message that asks for a change, such as "I did three sets of push-ups today", is no longer proposed as something to remember for good, and the card says that it goes to *Memory*.
 - **Chat:** what the assistant did stands there in plain words, not as `create_reminder`.
 - **Reminders on phones that freeze apps:** an alarm that such a phone throws away while the app is in the background is shown two seconds later.
 - **Voice from inside the app:** *Cancel*, *Close* and *Done* stay in the app. Only a request from the home screen or the quick settings goes back to where it came from.

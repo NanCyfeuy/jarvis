@@ -23,6 +23,8 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
   final isBorrowed =
       (payload['debt_direction'] ?? payload['direction']) == 'borrowed';
   switch (actionType) {
+    case 'save_memory':
+      return tr('Keep in Memory', 'Simpan ke Ingatan');
     case 'create_debt':
       return isBorrowed
           ? tr(
@@ -266,6 +268,8 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
             '$trainings catatan latihannya tetap ada di riwayat.',
           ),
       ];
+    case 'save_memory':
+      return [_text(payload['content'])];
     case 'create_reminder':
       final time = DateTime.tryParse(_text(payload['remind_at']));
       return [if (time != null) formatRelativeDateTime(time)];
