@@ -2,6 +2,17 @@ import 'package:flutter/services.dart';
 
 const _channel = MethodChannel('jarvis/quick_voice');
 
+enum TileAnswer {
+  added,
+
+  /// It was there before.
+  present,
+  declined,
+
+  /// The user has to add it by hand.
+  manual,
+}
+
 /// The buttons outside the app that open it to listen.
 class QuickVoiceDevice {
   const QuickVoiceDevice();
@@ -24,10 +35,19 @@ class QuickVoiceDevice {
   /// Shows what the user did before opening the app.
   Future<bool> leaveApp() => _ask('leaveApp');
 
-  /// Both answer false where the phone cannot add the button.
+  /// False where the phone cannot add the button.
   Future<bool> addToHomeScreen() => _ask('addToHomeScreen');
 
-  Future<bool> addToQuickSettings() => _ask('addToQuickSettings');
+  Future<TileAnswer> addToQuickSettings() async {
+    try {
+      final answer = await _channel.invokeMethod<String>('addToQuickSettings');
+      return TileAnswer.values.asNameMap()[answer] ?? TileAnswer.manual;
+    } on PlatformException {
+      return TileAnswer.manual;
+    } on MissingPluginException {
+      return TileAnswer.manual;
+    }
+  }
 
   Future<bool> _ask(String method) async {
     try {

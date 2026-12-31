@@ -45,10 +45,13 @@ class QuickVoice(private val activity: Activity, messenger: BinaryMessenger) {
             manager.requestPinShortcut(ShortcutInfo.Builder(activity, "quick_voice").build(), null)
     }
 
-    /** Answers false where the user has to add the tile by hand. */
+    /**
+     * Answers "added", "present" when it was there before, "declined", or "manual" where the user
+     * has to add the tile by hand.
+     */
     private fun addToQuickSettings(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            result.success(false)
+            result.success("manual")
             return
         }
         activity.getSystemService(StatusBarManager::class.java).requestAddTileService(
@@ -57,7 +60,15 @@ class QuickVoice(private val activity: Activity, messenger: BinaryMessenger) {
             Icon.createWithResource(activity, R.drawable.ic_mic),
             activity.mainExecutor,
         ) { status ->
-            result.success(status < StatusBarManager.TILE_ADD_REQUEST_ERROR_MISMATCHED_PACKAGE)
+            result.success(
+                when (status) {
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "added"
+                    // Android shows nothing in this case.
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "present"
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "declined"
+                    else -> "manual"
+                },
+            )
         }
     }
 
