@@ -4,6 +4,14 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+JARVIS can now change nearly everything in the app, typed or spoken, also from a small panel over other apps. New are notes, flash cards, focus, grades, debts, subscriptions, health, a journal, statistics, achievements and an app lock.
+
+### Upgrading from 0.9.0
+- **Android:** install the new APK over the old one; the data stays, and the database is updated at the first start.
+- **Server:** run the migrations `0014` to `0022`.
+
 ### Added
 - **Voice panel:** the voice buttons on the home screen, in the quick settings, in the shortcuts of the icon and in the widget open a small panel over the app in front, also while JARVIS is closed. It listens at once, shows the reply with *Approve*, *Reject* and *Undo*, closes by itself when nothing is left to decide, and *Open in JARVIS* goes on with the same conversation. It asks for the app lock first. New reminders get their alarms at once.
 - **Notifications open what they are about:** a reminder opens its task, note, debt or subscription, and the reminders under *Tasks* when it belongs to nothing; a habit opens the habits, a workout its training, and a class the schedule of its day. This also works after a snooze, when the app was closed, and for alarms that an earlier version set. When it was deleted meanwhile, the list opens and says so. A locked app is unlocked first, and what was touched before the sign-in is forgotten.
