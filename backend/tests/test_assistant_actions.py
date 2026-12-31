@@ -858,3 +858,19 @@ async def _example(ai: Assistant, tool: str) -> dict[str, Any]:
         "update_flash_cards": {"deck": "Biologi", "name": "Sel"},
         "set_grade_target": {"average": 3.5},
     }[tool]
+
+
+async def test_minutes_from_now_are_counted_by_the_server(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        for tool, args, minutes in (
+            ("create_reminder", {"title": "Teh", "remind_at": _soon(6)}, 3),
+            ("create_reminder", {"title": "Kopi"}, "120"),
+            ("update_reminder", {"reminder": "Teh"}, 0.5),
+        ):
+            start = datetime.now(UTC)
+            done = await ai.runs(tool, **args, in_minutes=minutes)
+            waits = datetime.fromisoformat(done.payload["remind_at"]) - start
+            assert abs(waits - timedelta(minutes=float(minutes))) < timedelta(seconds=10)
+            assert "in_minutes" not in done.payload
+        for wrong in (0, -3, "soon", True, 10**9):
+            assert "in_minutes" in await ai.fails("create_reminder", title="X", in_minutes=wrong)

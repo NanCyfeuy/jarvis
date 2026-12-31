@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/utils/action_labels.dart';
 import 'package:jarvis_mobile/core/utils/action_titles.dart';
 import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
 
@@ -291,6 +292,21 @@ const _said = <(String, Map<String, dynamic>, String, String?)>[
 void main() {
   setUp(() => appLanguage.value = AppLanguage.id);
   tearDown(() => appLanguage.value = AppLanguage.en);
+
+  test('a new reminder says when it rings', () {
+    final detail = doneActionDetail('create_reminder', const {
+      'title': 'Kos',
+      'remind_at': '2020-05-04T09:05:00',
+    });
+    expect(detail, allOf(contains('4 Mei 2020'), endsWith('09.05')));
+    expect(doneActionDetail('create_reminder', const {}), isNull);
+  });
+
+  test('a tool has a name in the language of the user', () {
+    expect(toolName('create_reminder'), 'Membuat pengingat');
+    expect(toolName('list_tasks'), 'Melihat tugas');
+    expect(toolName('something_new'), 'Mengerjakan permintaan');
+  });
 
   test('every action says what it does, and exactly with what', () {
     for (final (action, payload, title, detail) in _said) {

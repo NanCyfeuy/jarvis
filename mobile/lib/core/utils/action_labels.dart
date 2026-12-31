@@ -32,18 +32,9 @@ String actionName(String action) => switch (action) {
     'Menghapus pembayaran utang',
   ),
   'create_subscription' => tr('Add a subscription', 'Menambah langganan'),
-  'update_subscription' => tr(
-    'Change a subscription',
-    'Mengubah langganan',
-  ),
-  'delete_subscription' => tr(
-    'Delete a subscription',
-    'Menghapus langganan',
-  ),
-  'mark_subscription' => tr(
-    'Mark a subscription',
-    'Menandai langganan',
-  ),
+  'update_subscription' => tr('Change a subscription', 'Mengubah langganan'),
+  'delete_subscription' => tr('Delete a subscription', 'Menghapus langganan'),
+  'mark_subscription' => tr('Mark a subscription', 'Menandai langganan'),
   'pay_subscription' => tr(
     'Record a payment of a subscription',
     'Mencatat pembayaran langganan',
@@ -200,6 +191,59 @@ String actionName(String action) => switch (action) {
   'delete_calendar_event' => tr('Delete an event', 'Menghapus acara'),
   _ => _words(action),
 };
+
+/// What a tool of the assistant does. A tool that this version does not know
+/// gets words that fit any.
+String toolName(String tool) {
+  final known = switch (tool) {
+    'list_tasks' => tr('Look at the tasks', 'Melihat tugas'),
+    'list_habits' => tr('Look at the habits', 'Melihat kebiasaan'),
+    'mark_habit' => tr('Mark a habit', 'Menandai kebiasaan'),
+    'list_classes' => tr('Look at the classes', 'Melihat jadwal kuliah'),
+    'list_reminders' => tr('Look at the reminders', 'Melihat pengingat'),
+    'list_workouts' => tr('Look at the workouts', 'Melihat latihan'),
+    'list_notes' || 'read_note' => tr('Look at the notes', 'Melihat catatan'),
+    'list_card_decks' ||
+    'read_card_deck' => tr('Look at the flash cards', 'Melihat kartu hafalan'),
+    'update_flash_cards' => tr('Change flash cards', 'Mengubah kartu hafalan'),
+    'delete_item' => tr('Delete something', 'Menghapus'),
+    'list_grades' => tr('Look at the grades', 'Melihat nilai'),
+    'list_debts' => tr('Look at the debts', 'Melihat utang'),
+    'list_subscriptions' || 'list_recurring_transactions' => tr(
+      'Look at the subscriptions',
+      'Melihat langganan',
+    ),
+    'list_wallets' ||
+    'list_transactions' ||
+    'get_finance_summary' ||
+    'get_finance_stats' => tr('Look at the money', 'Melihat keuangan'),
+    'get_study_time' => tr('Look at the study time', 'Melihat waktu belajar'),
+    'get_health' => tr('Look at the health log', 'Melihat kesehatan'),
+    'get_achievements' => tr('Look at the achievements', 'Melihat pencapaian'),
+    'get_statistics' => tr('Look at the statistics', 'Melihat statistik'),
+    'list_routines' => tr('Look at the routines', 'Melihat rutinitas'),
+    'search_memories' => tr('Search the memories', 'Mencari ingatan'),
+    'list_calendar_events' || 'check_calendar_conflicts' => tr(
+      'Look at the calendar',
+      'Melihat kalender',
+    ),
+    'list_emails' ||
+    'read_email' ||
+    'summarize_emails' => tr('Read the email', 'Membaca email'),
+    'search_drive_files' ||
+    'read_drive_file' => tr('Read files in Drive', 'Membaca berkas di Drive'),
+    'search_notion_pages' ||
+    'read_notion_page' => tr('Read Notion', 'Membaca Notion'),
+    _ => null,
+  };
+  if (known != null) {
+    return known;
+  }
+  final action = actionName(tool);
+  return action == _words(tool)
+      ? tr('Work on it', 'Mengerjakan permintaan')
+      : action;
+}
 
 /// How an action or a run ended.
 String statusName(String status) => switch (status.toLowerCase()) {

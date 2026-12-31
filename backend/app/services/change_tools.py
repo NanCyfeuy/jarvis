@@ -1,5 +1,6 @@
 """How the assistant changes reminders, debts, subscriptions, flash cards and grades."""
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -39,6 +40,33 @@ _DAY = {"type": "string", "description": "YYYY-MM-DD"}
 # A bigger deck would make the undo too large to keep.
 _MOST_KEPT_CARDS = 500
 
+IN_MINUTES = {
+    "type": "number",
+    "description": (
+        "Instead of remind_at, for a time counted from now: 3 for in three minutes, 120 for in "
+        "two hours. Never add it up yourself"
+    ),
+}
+_MOST_MINUTES = 366 * 24 * 60
+
+
+def with_reminder_time(payload: dict[str, Any]) -> dict[str, Any]:
+    """The payload with `remind_at` in place of `in_minutes`, which the model may add up wrong."""
+    clean = {key: value for key, value in payload.items() if key != "in_minutes"}
+    minutes = payload.get("in_minutes")
+    if minutes is None:
+        return clean
+    if isinstance(minutes, bool) or not isinstance(minutes, int | float | str):
+        raise tool_error("INVALID_PAYLOAD", "in_minutes must be a number")
+    try:
+        count = float(minutes)
+    except ValueError as error:
+        raise tool_error("INVALID_PAYLOAD", "in_minutes must be a number") from error
+    if not 0 < count <= _MOST_MINUTES:
+        raise tool_error("INVALID_PAYLOAD", "in_minutes must be more than 0 and within a year")
+    return {**clean, "remind_at": (datetime.now(UTC) + timedelta(minutes=count)).isoformat()}
+
+
 CHANGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "update_reminder",
@@ -52,6 +80,7 @@ CHANGE_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Future ISO 8601 timestamp with UTC offset",
                 },
+                "in_minutes": IN_MINUTES,
                 "recurrence_rule": {
                     "type": "string",
                     "description": "As for create_reminder; empty for no repetition",

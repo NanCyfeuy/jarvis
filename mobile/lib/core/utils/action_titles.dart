@@ -1,6 +1,7 @@
 import '../l10n.dart';
 import '../../features/classes/class_labels.dart';
 import '../../features/habits/habit_labels.dart';
+import '../../features/tasks/tasks_format.dart';
 import '../../features/workouts/workout_labels.dart';
 import 'action_changes.dart';
 import 'currency_formatter.dart';
@@ -76,10 +77,7 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
           : tr('Journal of $day', 'Jurnal $day');
     case 'create_subscription':
       final name = _text(payload['name']);
-      return tr(
-        '$name, ${money('amount')}',
-        '$name, ${money('amount')}',
-      );
+      return tr('$name, ${money('amount')}', '$name, ${money('amount')}');
     case 'mark_subscription':
       final name = _text(payload['subscription_name']);
       return switch (payload['action']) {
@@ -268,6 +266,9 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
             '$trainings catatan latihannya tetap ada di riwayat.',
           ),
       ];
+    case 'create_reminder':
+      final time = DateTime.tryParse(_text(payload['remind_at']));
+      return [if (time != null) formatRelativeDateTime(time)];
     case 'create_habit':
       return [
         '${weekdaysText(payload['weekdays'])}${remind()}',
