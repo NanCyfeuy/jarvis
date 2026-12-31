@@ -41,6 +41,8 @@ void main() {
       expect(details, contains('public String $field;'));
       expect(guard, contains('getString("$field")'));
     }
+    expect(details, contains('public String channelId = '));
+    expect(guard, contains('getString("channelId")'));
   });
 
   test('the guard starts with the app and gets its alarm', () {

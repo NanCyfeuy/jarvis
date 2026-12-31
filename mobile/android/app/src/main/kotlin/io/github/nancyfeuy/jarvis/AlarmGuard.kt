@@ -44,9 +44,19 @@ object AlarmGuard {
         plan(app)
     }
 
+    private fun stored(context: Context) =
+        JSONArray(list(context).getString(PLUGIN_LIST, null) ?: "[]")
+
+    /** The notification channels that the planned alarms name. */
+    fun channels(context: Context): Set<String> {
+        val stored = stored(context)
+        return (0 until stored.length())
+            .map { stored.getJSONObject(it).getString("channelId") }
+            .toSet()
+    }
+
     private fun alarms(context: Context): List<Pair<Long, JSONObject>> {
-        val stored = runCatching { JSONArray(list(context).getString(PLUGIN_LIST, null) ?: "[]") }
-            .getOrElse { JSONArray() }
+        val stored = runCatching { stored(context) }.getOrElse { JSONArray() }
         return (0 until stored.length()).mapNotNull { index ->
             runCatching {
                 val alarm = stored.getJSONObject(index)

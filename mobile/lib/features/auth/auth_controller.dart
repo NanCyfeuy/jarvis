@@ -18,6 +18,7 @@ import '../../core/network/jarvis_api_client.dart';
 import '../../core/notifications/notification_privacy.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/notifications/routine_alerts.dart';
+import '../../core/notifications/sound_settings.dart';
 import '../../core/on_device/on_device_server.dart';
 import '../../core/storage/token_storage.dart';
 import '../../core/theme.dart';
@@ -44,7 +45,9 @@ class AuthController extends ChangeNotifier {
     AppLock? appLock,
     this.homeWidgets = const DeviceHomeWidgets(),
     this.launcherIcon = const DeviceLauncherIcon(),
-  }) : autoBackup =
+    SoundSettings? sounds,
+  }) : sounds = sounds ?? SoundSettings(storage: storage),
+       autoBackup =
            autoBackup ?? AutoBackup(apiClient: apiClient, storage: storage),
        appLock = appLock ?? AppLock(storage: storage),
        _apiClient = apiClient,
@@ -76,6 +79,9 @@ class AuthController extends ChangeNotifier {
   final OnDeviceServer _onDeviceServer;
   final HomeWidgets homeWidgets;
   final LauncherIcon launcherIcon;
+
+  /// The sounds of notifications.
+  final SoundSettings sounds;
 
   JarvisApiClient get apiClient => _apiClient;
   ReminderNotificationScheduler get notificationScheduler =>

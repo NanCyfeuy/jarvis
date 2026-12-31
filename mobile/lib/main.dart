@@ -14,6 +14,7 @@ import 'core/device/quick_voice_device.dart';
 import 'core/l10n.dart';
 import 'core/network/jarvis_api_client.dart';
 import 'core/notifications/notification_privacy.dart';
+import 'core/notifications/notification_sounds.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme.dart';
 import 'core/utils/keyboard_observer.dart';
@@ -37,6 +38,7 @@ Future<void> main() async {
   await loadAppLanguage(storage);
   await loadAssistantName(storage);
   await loadNotificationPrivacy(storage);
+  await loadNotificationSounds(storage);
   // Before the first picture of the app.
   final appLock = AppLock(storage: storage);
   await appLock.load();

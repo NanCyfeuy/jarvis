@@ -28,6 +28,7 @@ class AppActivity : FlutterFragmentActivity() {
     private var quickVoice: QuickVoice? = null
     private var backupFolder: BackupFolder? = null
     private var homeWidgets: HomeWidgetsChannel? = null
+    private var notificationSounds: NotificationSounds? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +42,8 @@ class AppActivity : FlutterFragmentActivity() {
         HomeShortcut.listen(this, flutterEngine.dartExecutor.binaryMessenger)
         quickVoice = QuickVoice(this, flutterEngine.dartExecutor.binaryMessenger)
         backupFolder = BackupFolder(this, flutterEngine.dartExecutor.binaryMessenger)
+        notificationSounds =
+            NotificationSounds(this, flutterEngine.dartExecutor.binaryMessenger)
         homeWidgets =
             HomeWidgetsChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jarvis/launcher_icon")
@@ -79,7 +82,9 @@ class AppActivity : FlutterFragmentActivity() {
     /** Home screens may move the icon or close the app when it changes, so not while it is used. */
     override fun onStop() {
         super.onStop()
-        val isWaiting = pendingSave != null || backupFolder?.isWaiting == true
+        notificationSounds?.stop()
+        val isWaiting = pendingSave != null || backupFolder?.isWaiting == true ||
+            notificationSounds?.isWaiting == true
         if (!isChangingConfigurations && !isWaiting) {
             runCatching { LauncherIcon.apply(applicationContext) }
         }
@@ -127,7 +132,9 @@ class AppActivity : FlutterFragmentActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (backupFolder?.onActivityResult(requestCode, resultCode, data) == true) {
+        if (backupFolder?.onActivityResult(requestCode, resultCode, data) == true ||
+            notificationSounds?.onActivityResult(requestCode, resultCode, data) == true
+        ) {
             return
         }
         if (requestCode != SAVE_FILE_REQUEST) {
