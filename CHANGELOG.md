@@ -46,6 +46,7 @@ All notable changes to JARVIS are documented in this file.
 ### Fixed
 - **Reminders on phones that freeze apps:** an alarm that such a phone throws away while the app is in the background is shown two seconds later.
 - **Voice from inside the app:** *Cancel*, *Close* and *Done* stay in the app. Only a request from the home screen or the quick settings goes back to where it came from.
+- **Quick voice in the quick settings:** the button in Settings says when it is there already, instead of doing nothing.
 
 ## [0.9.0] - 2026-12-30
 

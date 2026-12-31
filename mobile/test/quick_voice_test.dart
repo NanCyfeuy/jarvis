@@ -433,4 +433,26 @@ void main() {
     expect(calls.last, 'addToHomeScreen');
     expect(find.textContaining('Hold the JARVIS icon'), findsOneWidget);
   });
+
+  for (final (answer, text) in [
+    ('added', 'is in the quick settings now'),
+    ('present', 'is already there'),
+    ('manual', 'Edit the quick settings'),
+    ('declined', null),
+  ]) {
+    testWidgets('the button for the quick settings says: $answer', (
+      tester,
+    ) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, (_) async => answer);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: QuickVoiceCard())),
+      );
+      await press(tester, 'quick_voice_add_tile');
+      expect(
+        text == null ? find.byType(SnackBar) : find.textContaining(text),
+        text == null ? findsNothing : findsOneWidget,
+      );
+    });
+  }
 }
