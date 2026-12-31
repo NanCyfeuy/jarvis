@@ -48,6 +48,7 @@ All notable changes to JARVIS are documented in this file.
 - A reminder's notification has the reminder itself as its title, and the notification of the daily summary opens to its whole text.
 
 ### Fixed
+- **One JARVIS among the recent apps:** the app could stand there twice after it was closed with the back button and opened another way, such as by voice and then by its icon.
 - **Reminders by the assistant:** a time such as "in three minutes" is counted by JARVIS and not by the AI model, which could be some minutes off, and the card in the chat shows the time.
 - **Chat:** what the assistant did stands there in plain words, not as `create_reminder`.
 - **Reminders on phones that freeze apps:** an alarm that such a phone throws away while the app is in the background is shown two seconds later.

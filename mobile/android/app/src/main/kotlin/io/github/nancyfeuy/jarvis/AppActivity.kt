@@ -32,6 +32,7 @@ class AppActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppTasks.keepOnly(this)
         if (savedInstanceState == null) {
             HomeWidgetsChannel.readPage(intent)
         }
