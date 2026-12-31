@@ -511,6 +511,7 @@ async def send_message_endpoint(
                     {
                         "code": le.code,
                         "message": _sanitize(le.message, smart_config.api_key),
+                        "reason": le.reason,
                     },
                 )
             except Exception as exc:

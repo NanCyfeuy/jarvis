@@ -108,8 +108,8 @@ void main() {
   }
 
   test('every way into the app on Android leads to the lock', () {
-    // The lock stands before all pages of the one activity that shows any. The
-    // icons, widgets, notifications, shortcuts and the voice button start it.
+    // The lock stands before all pages of the app and before the voice panel,
+    // the only activities that show anything (`voice_panel_test.dart`).
     const main = 'android/app/src/main';
     final manifest = File('$main/AndroidManifest.xml').readAsStringSync();
     String? value(String text, String name) =>
@@ -117,7 +117,9 @@ void main() {
     for (final activity in RegExp(
       r'<activity\s[^>]*>',
     ).allMatches(manifest).map((match) => match[0]!)) {
-      if (value(activity, 'name') != '.AppActivity') {
+      if (value(activity, 'name') == '.VoicePanelActivity') {
+        expect(value(activity, 'exported'), 'false');
+      } else if (value(activity, 'name') != '.AppActivity') {
         expect(value(activity, 'theme'), '@android:style/Theme.NoDisplay');
       }
     }
@@ -134,7 +136,7 @@ void main() {
           r'class (\w+) : Flutter\w*Activity\(',
         ).allMatches(file.readAsStringSync()).map((match) => match[1]),
     ];
-    expect(activities, ['AppActivity']);
+    expect(activities, unorderedEquals(['AppActivity', 'VoicePanelActivity']));
   });
 
   group('the hash of a PIN', () {

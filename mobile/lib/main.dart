@@ -26,6 +26,27 @@ import 'features/auth/auth_gate_screen.dart';
 import 'features/quick_voice/quick_voice_controller.dart';
 import 'features/quick_voice/quick_voice_sheet.dart';
 import 'features/shell/jarvis_shell.dart';
+import 'features/voice_panel/voice_panel_app.dart';
+
+/// What every view needs before its first picture.
+Future<AppLock> _prepare() async {
+  final storage = SecureTokenStorage();
+  await loadAppLanguage(storage);
+  await loadAssistantName(storage);
+  await loadNotificationPrivacy(storage);
+  await loadNotificationSounds(storage);
+  final appLock = AppLock(storage: storage);
+  await appLock.load();
+  return appLock;
+}
+
+/// The voice panel over other apps, in an engine of its own. Android starts it
+/// by this name (`VoicePanelActivity.kt`).
+@pragma('vm:entry-point')
+Future<void> voicePanelMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(VoicePanelApp(appLock: await _prepare()));
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,14 +55,7 @@ Future<void> main() async {
       'Geist',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
-  final storage = SecureTokenStorage();
-  await loadAppLanguage(storage);
-  await loadAssistantName(storage);
-  await loadNotificationPrivacy(storage);
-  await loadNotificationSounds(storage);
-  // Before the first picture of the app.
-  final appLock = AppLock(storage: storage);
-  await appLock.load();
+  final appLock = await _prepare();
   unawaited(
     WorkmanagerBackgroundSyncScheduler().initialize().catchError((_) {}),
   );
@@ -83,8 +97,8 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
   /// A spoken request that came while the app was locked.
   bool _isSpeechWanted = false;
 
-  /// Whether the spoken request came from outside the app.
-  bool _leavesAfterVoice = false;
+  /// A conversation of the voice panel that the app was not ready for yet.
+  String? _wantedConversation;
   final _keyboard = KeyboardObserver();
   final QuickVoiceDevice _quickVoiceDevice = const QuickVoiceDevice();
   QuickVoiceHost? _quickVoiceHost;
@@ -104,6 +118,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
         _controller.appLock.show();
         _controller.clearRoutineAlerts();
         _controller.autoBackup.resume();
+        _showChanges();
       },
     );
     appLanguage.addListener(_showTexts);
@@ -115,10 +130,30 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     }
     _quickVoiceDevice.listen(
       // The navigator exists after the first frame.
-      () => WidgetsBinding.instance
-        ..addPostFrameCallback((_) => _startQuickVoice(isFromOutside: true))
+      onRequest: () => WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _startQuickVoice())
         ..ensureVisualUpdate(),
+      onConversation: (id) {
+        _wantedConversation = id;
+        _openWantedConversation();
+      },
+      onChanged: () => _quickVoiceHost?.refresh?.call(),
     );
+  }
+
+  Future<void> _showChanges() async {
+    if (await _quickVoiceDevice.takeChanges()) {
+      _quickVoiceHost?.refresh?.call();
+    }
+  }
+
+  void _openWantedConversation() {
+    final show = _quickVoiceHost?.showConversation;
+    final id = _wantedConversation;
+    if (show != null && id != null && mounted) {
+      _wantedConversation = null;
+      show(id);
+    }
   }
 
   bool get _isShut => LockGate.isShut(_controller.appLock, _controller);
@@ -139,21 +174,20 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     if (_isSpeechWanted && !_isShut) {
       _isSpeechWanted = false;
       WidgetsBinding.instance
-        ..addPostFrameCallback((_) => _startQuickVoice(isFromOutside: true))
+        ..addPostFrameCallback((_) => _startQuickVoice())
         ..ensureVisualUpdate();
     }
   }
 
   /// Listens in a sheet above whatever the app shows, also while it starts. A
-  /// locked app waits until it is open. A request from outside the app, such as
-  /// from the home screen, goes back there when it is done.
-  Future<void> _startQuickVoice({bool isFromOutside = false}) async {
+  /// locked app waits until it is open. While the app is not in front, the
+  /// voice panel answers instead (`voice_panel_app.dart`).
+  Future<void> _startQuickVoice() async {
     if (_isShut) {
       _isSpeechWanted = true;
       return;
     }
     final running = _quickVoice;
-    _leavesAfterVoice = isFromOutside;
     if (running != null) {
       await running.listen();
       return;
@@ -172,7 +206,6 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     quickVoice.addListener(_checkQuickVoice);
     FocusManager.instance.primaryFocus?.unfocus();
     unawaited(quickVoice.listen());
-    var isDone = false;
     var opensChat = false;
     await showModalBottomSheet<void>(
       context: context,
@@ -180,10 +213,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
       useSafeArea: true,
       builder: (context) => QuickVoiceSheet(
         controller: quickVoice,
-        onDone: () {
-          isDone = true;
-          Navigator.of(context).pop();
-        },
+        onDone: () => Navigator.of(context).pop(),
         onOpenChat: () {
           opensChat = true;
           Navigator.of(context).pop();
@@ -195,8 +225,6 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     quickVoice.dispose();
     if (opensChat) {
       openChat?.call();
-    } else if (isDone && _leavesAfterVoice) {
-      unawaited(_quickVoiceDevice.leaveApp());
     }
   }
 
@@ -216,6 +244,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     // The shell calls this while it builds.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _quickVoice?.setHost(_quickVoiceHost);
+      _openWantedConversation();
     });
   }
 

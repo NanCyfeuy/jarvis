@@ -10,6 +10,7 @@ import 'api_models.dart';
 import 'server_messages.dart';
 import 'http_client_stub.dart'
     if (dart.library.io) 'http_client_io.dart';
+import 'session_lock.dart';
 import 'sse_parser.dart';
 
 class DownloadedBytes {
@@ -208,15 +209,16 @@ class JarvisApiClient {
       );
     }
     // A refresh already in flight must not overwrite the new pair afterwards.
-    await _refreshInFlight;
-    // No stored refresh token means the user signed out while waiting.
-    final stored = await _storage.readRefreshToken();
-    if (stored != null && stored.isNotEmpty) {
-      await _storage.saveTokens(
-        accessToken: pair.accessToken,
-        refreshToken: pair.refreshToken,
-      );
-    }
+    await withSessionLock(() async {
+      // No stored refresh token means the user signed out while waiting.
+      final stored = await _storage.readRefreshToken();
+      if (stored != null && stored.isNotEmpty) {
+        await _storage.saveTokens(
+          accessToken: pair.accessToken,
+          refreshToken: pair.refreshToken,
+        );
+      }
+    });
   }
 
   Future<dynamic> getJson(
@@ -420,14 +422,15 @@ class JarvisApiClient {
       '/api/v1/conversations/$conversationId/messages',
     );
 
+    String? token;
     Future<http.StreamedResponse> openStream() async {
-      final token = await _storage.readAccessToken();
+      token = await _storage.readAccessToken();
       final request = http.Request('POST', uri)
         ..headers.addAll(_appKeyHeader)
         ..headers['Accept'] = 'text/event-stream'
         ..headers['Content-Type'] = 'application/json'
         ..body = jsonEncode(<String, dynamic>{'content': content});
-      if (token != null && token.isNotEmpty) {
+      if (token?.isNotEmpty ?? false) {
         request.headers['Authorization'] = 'Bearer $token';
       }
       try {
@@ -446,11 +449,9 @@ class JarvisApiClient {
     var response = await openStream();
     if (response.statusCode == 401) {
       final errorBody = await response.stream.bytesToString();
-      final refreshed = await _refreshTokens();
-      if (refreshed) {
+      if (await _refreshTokens(token)) {
         response = await openStream();
       } else {
-        await _storage.clearTokens();
         _onSessionExpired?.call();
         throw _parseError(401, errorBody);
       }
@@ -470,13 +471,14 @@ class JarvisApiClient {
     }
   }
 
-  Future<void> _persistAuthSession(String baseUrl, TokenPair pair) async {
-    await _storage.writeServerUrl(baseUrl);
-    await _storage.saveTokens(
-      accessToken: pair.accessToken,
-      refreshToken: pair.refreshToken,
-    );
-  }
+  Future<void> _persistAuthSession(String baseUrl, TokenPair pair) =>
+      withSessionLock(() async {
+        await _storage.writeServerUrl(baseUrl);
+        await _storage.saveTokens(
+          accessToken: pair.accessToken,
+          refreshToken: pair.refreshToken,
+        );
+      });
 
   Future<String> _requireStoredServerUrl() async {
     final stored = await _storage.readServerUrl();
@@ -501,8 +503,9 @@ class JarvisApiClient {
     final baseUrl = await _requireStoredServerUrl();
     final uri = _buildUri(baseUrl, path, queryParameters);
 
+    String? accessToken;
     Future<http.Response> attempt() async {
-      final accessToken = await _storage.readAccessToken();
+      accessToken = await _storage.readAccessToken();
       return _executeRequest(
         method: method,
         uri: uri,
@@ -515,11 +518,9 @@ class JarvisApiClient {
 
     var response = await attempt();
     if (response.statusCode == 401) {
-      final refreshed = await _refreshTokens();
-      if (refreshed) {
+      if (await _refreshTokens(accessToken)) {
         response = await attempt();
       } else {
-        await _storage.clearTokens();
         _onSessionExpired?.call();
         throw _parseError(response.statusCode, response.body);
       }
@@ -616,18 +617,33 @@ class JarvisApiClient {
     }
   }
 
-  Future<bool> _refreshTokens() {
+  /// Gets a new session after the server refused [rejected]. When that fails,
+  /// the user is signed out and the answer is false.
+  Future<bool> _refreshTokens(String? rejected) {
     final existing = _refreshInFlight;
     if (existing != null) {
       return existing;
     }
-    final future = _performRefresh();
+    final future = withSessionLock(() => _replaceSession(rejected));
     _refreshInFlight = future;
     return future.whenComplete(() {
       if (identical(_refreshInFlight, future)) {
         _refreshInFlight = null;
       }
     });
+  }
+
+  Future<bool> _replaceSession(String? rejected) async {
+    // Another part of the app may have done it while this one waited.
+    final stored = await _storage.readAccessToken();
+    if (stored != null && stored.isNotEmpty && stored != rejected) {
+      return true;
+    }
+    if (await _performRefresh()) {
+      return true;
+    }
+    await _storage.clearTokens();
+    return false;
   }
 
   Future<bool> _performRefresh() async {

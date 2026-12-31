@@ -170,12 +170,14 @@ class HomeWidgetReceiver : BroadcastReceiver() {
     }
 }
 
-/** Connects the widgets with the running app. */
-class HomeWidgetsChannel(context: Context, messenger: BinaryMessenger) {
+/** Connects the widgets with the running app, or with the voice panel, which opens no pages. */
+class HomeWidgetsChannel(context: Context, messenger: BinaryMessenger, isApp: Boolean = true) {
     private val channel = MethodChannel(messenger, "jarvis/home_widgets")
 
     init {
-        current = this
+        if (isApp) {
+            current = this
+        }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "show" -> {
@@ -189,8 +191,10 @@ class HomeWidgetsChannel(context: Context, messenger: BinaryMessenger) {
                 "ticks" -> result.success(HomeWidgets.ticks(context).toList())
                 "takeTick" -> result.success(HomeWidgets.takeTick(context, call.arguments()!!))
                 "takePage" -> {
-                    result.success(page)
-                    page = null
+                    result.success(page.takeIf { isApp })
+                    if (isApp) {
+                        page = null
+                    }
                 }
                 else -> result.notImplemented()
             }

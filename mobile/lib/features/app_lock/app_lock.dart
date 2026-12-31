@@ -122,12 +122,7 @@ class AppLock extends ChangeNotifier {
       if (_method == LockMethod.pin && _pinHash == null) {
         _method = null;
       }
-      final tries = await _storage.readLockTries();
-      if (tries != null) {
-        final json = jsonDecode(tries) as Map<String, dynamic>;
-        _wrongTries = json['count'] as int;
-        _lastWrongTry = Duration(milliseconds: json['at'] as int);
-      }
+      await _readTries();
     } catch (_) {
       // The same storage holds the keys to the data, so there is nothing to see
       // when it cannot be read.
@@ -137,6 +132,27 @@ class AppLock extends ChangeNotifier {
       await device.hidePreview(true);
     }
     _notify();
+  }
+
+  /// The app and the voice panel count together.
+  Future<void> _readTries() async {
+    final tries = await _storage.readLockTries();
+    final json = tries == null
+        ? const <String, dynamic>{}
+        : jsonDecode(tries) as Map<String, dynamic>;
+    _wrongTries = json['count'] as int? ?? 0;
+    _lastWrongTry = switch (json['at']) {
+      final int milliseconds => Duration(milliseconds: milliseconds),
+      _ => null,
+    };
+  }
+
+  Future<void> _shareTries() async {
+    try {
+      await _readTries();
+    } catch (_) {
+      // The tries that are known here count on.
+    }
   }
 
   Future<void> _save() async {
@@ -281,6 +297,7 @@ class AppLock extends ChangeNotifier {
 
   /// How long no PIN is taken.
   Future<Duration> waitLeft() async {
+    await _shareTries();
     final last = _lastWrongTry;
     final wait = waitAfter(_wrongTries);
     if (last == null || wait == Duration.zero) {
@@ -307,6 +324,7 @@ class AppLock extends ChangeNotifier {
   );
 
   Future<void> _forgetTries() async {
+    await _shareTries();
     if (_wrongTries > 0) {
       _wrongTries = 0;
       _lastWrongTry = null;

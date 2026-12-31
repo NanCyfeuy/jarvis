@@ -14,11 +14,23 @@ class QuickVoiceSheet extends StatelessWidget {
     required this.controller,
     required this.onDone,
     required this.onOpenChat,
+    this.isPanel = false,
+    this.onOpenSettings,
+    this.onAgain,
   });
 
   final QuickVoiceController controller;
   final VoidCallback onDone;
   final VoidCallback onOpenChat;
+
+  /// Whether this stands over another app. [onOpenChat] opens JARVIS then.
+  final bool isPanel;
+
+  /// Opens what the phone allows JARVIS.
+  final VoidCallback? onOpenSettings;
+
+  /// Listens again, in place of the [controller].
+  final VoidCallback? onAgain;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -27,6 +39,14 @@ class QuickVoiceSheet extends StatelessWidget {
       final tokens = context.jarvis;
       final textTheme = Theme.of(context).textTheme;
       final phase = controller.phase;
+      final window = MediaQuery.of(context);
+      final textScale = window.textScaler.scale(14) / 14;
+      // With little height, such as in landscape, what is said and what is to
+      // be approved come first, and the buttons below move with them.
+      final isTight =
+          isPanel &&
+          (window.size.height - window.viewInsets.bottom) / textScale < 480;
+      final buttons = _buttons(phase, isStacked: isPanel && textScale > 1.3);
       final transcript = controller.transcript;
       final chat = controller.host?.chat;
       final reply = controller.reply;
@@ -101,6 +121,19 @@ class QuickVoiceSheet extends StatelessWidget {
                             : tokens.textPrimary,
                       ),
                     ),
+                    if (isPanel &&
+                        phase == QuickVoicePhase.listening &&
+                        chat == null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        tr(
+                          '$assistantName is still starting. You can speak already.',
+                          '$assistantName masih disiapkan. Anda sudah bisa bicara.',
+                        ),
+                        key: const Key('quick_voice_starting'),
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
                     if (chat != null && reply != null) ...[
                       const SizedBox(height: 14),
                       AssistantMessageBlock(
@@ -124,54 +157,73 @@ class QuickVoiceSheet extends StatelessWidget {
                         case final error?) ...[
                       const SizedBox(height: 10),
                       Text(
-                        error,
+                        isPanel && controller.problem == QuickVoiceProblem.model
+                            ? tr(
+                                'No AI model is set up yet. Open $assistantName, then Settings and AI model.',
+                                'Model AI belum diatur. Buka $assistantName, lalu Pengaturan dan Model AI.',
+                              )
+                            : error,
                         key: const Key('quick_voice_error'),
                         style: textTheme.bodySmall?.copyWith(
                           color: tokens.semanticDanger,
                         ),
                       ),
                     ],
+                    if (isTight) ...[const SizedBox(height: 16), ...buttons],
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            ..._buttons(phase),
+            if (!isTight) ...[const SizedBox(height: 16), ...buttons],
           ],
         ),
       );
     },
   );
 
-  List<Widget> _buttons(QuickVoicePhase phase) {
+  List<Widget> _buttons(QuickVoicePhase phase, {required bool isStacked}) {
     const minimumSize = Size(0, JarvisSpacing.minTouchTarget);
     Widget filled(String key, String label, VoidCallback onPressed) =>
         FilledButton(
           key: Key(key),
           onPressed: onPressed,
           style: FilledButton.styleFrom(minimumSize: minimumSize),
-          child: Text(label),
+          child: Text(label, textAlign: TextAlign.center),
         );
     Widget outlined(String key, String label, VoidCallback onPressed) =>
         OutlinedButton(
           key: Key(key),
           onPressed: onPressed,
           style: OutlinedButton.styleFrom(minimumSize: minimumSize),
-          child: Text(label),
+          child: Text(label, textAlign: TextAlign.center),
         );
-    Widget row(Widget first, Widget second) => Row(
-      children: [
-        Expanded(child: first),
-        const SizedBox(width: JarvisSpacing.buttonGap),
-        Expanded(child: second),
-      ],
-    );
+    const gap = SizedBox(height: JarvisSpacing.buttonGap);
+    Widget row(Widget first, Widget second) => isStacked
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [second, gap, first],
+          )
+        : Row(
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: JarvisSpacing.buttonGap),
+              Expanded(child: second),
+            ],
+          );
     final again = outlined(
       'quick_voice_again_button',
       phase == QuickVoicePhase.failed ? tr('Try Again', 'Coba lagi') : tr('Ask Again', 'Tanya lagi'),
-      controller.listen,
+      onAgain ?? controller.listen,
     );
     final done = filled('quick_voice_done_button', tr('Done', 'Selesai'), onDone);
+    final problem = controller.problem;
+    final close = outlined('quick_voice_close_button', tr('Close', 'Tutup'), onDone);
+    final openApp = tr('Open in $assistantName', 'Buka di $assistantName');
+    final openChat = TextButton(
+      key: const Key('quick_voice_open_chat_button'),
+      onPressed: onOpenChat,
+      child: Text(isPanel ? openApp : tr('Open Chat', 'Buka percakapan')),
+    );
 
     return switch (phase) {
       QuickVoicePhase.listening => [
@@ -184,22 +236,37 @@ class QuickVoiceSheet extends StatelessWidget {
       QuickVoicePhase.savedAsTask => [row(again, done)],
       QuickVoicePhase.answered => [
         row(again, done),
-        TextButton(
-          key: const Key('quick_voice_open_chat_button'),
-          onPressed: onOpenChat,
-          child: Text(tr('Open Chat', 'Buka percakapan')),
+        openChat,
+      ],
+      QuickVoicePhase.failed when problem == QuickVoiceProblem.signedOut => [
+        filled(
+          'quick_voice_open_app_button',
+          tr('Open $assistantName', 'Buka $assistantName'),
+          onOpenChat,
         ),
+        gap,
+        close,
       ],
       QuickVoicePhase.failed => [
+        if (problem == QuickVoiceProblem.microphone &&
+            onOpenSettings != null) ...[
+          filled(
+            'quick_voice_settings_button',
+            tr('Open phone settings', 'Buka setelan HP'),
+            onOpenSettings!,
+          ),
+          gap,
+        ],
         if (controller.host != null && controller.transcript.isNotEmpty) ...[
           filled(
             'quick_voice_save_task_button',
             tr('Save as Task', 'Simpan sebagai tugas'),
             controller.saveAsTask,
           ),
-          const SizedBox(height: JarvisSpacing.buttonGap),
+          gap,
         ],
-        row(again, outlined('quick_voice_close_button', tr('Close', 'Tutup'), onDone)),
+        row(again, close),
+        if (isPanel) openChat,
       ],
     };
   }

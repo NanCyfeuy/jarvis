@@ -5,6 +5,7 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Voice panel:** the voice buttons on the home screen, in the quick settings, in the shortcuts of the icon and in the widget open a small panel over the app in front, also while JARVIS is closed. It listens at once, shows the reply with *Approve*, *Reject* and *Undo*, closes by itself when nothing is left to decide, and *Open in JARVIS* goes on with the same conversation. It asks for the app lock first. New reminders get their alarms at once.
 - **Notifications open what they are about:** a reminder opens its task, note, debt or subscription, and the reminders under *Tasks* when it belongs to nothing; a habit opens the habits, a workout its training, and a class the schedule of its day. This also works after a snooze, when the app was closed, and for alarms that an earlier version set. When it was deleted meanwhile, the list opens and says so. A locked app is unlocked first, and what was touched before the sign-in is forgotten.
 - **Notification sounds:** *Settings* gives tasks, habits and workouts, classes, focus, money and the summaries a sound each: the default of the phone, one of its own sounds, one of four that come with the app, or vibration only. The four can be heard first. Alarms that are set move to the new sound without a moment in which they are missing, and what is off or silent in the settings of the phone stays so. When a sound of the phone is gone, the default rings and the page says so. The choice belongs to this phone and is not in the backup. Nothing changes for who chooses nothing.
 - **The assistant can do more, typed or spoken:** record a training or single exercises, plan, change and delete workouts; add, change and delete habits and classes, a whole timetable in one approval; change a transaction, with the old and the new value on the card; pause, resume and stop the focus; put off or change a reminder; correct a debt; change or delete a subscription; change or delete flash cards and decks; set the target of the average; and delete a grade, a journal entry, a night or a weight. When a name fits several things it asks which one is meant (`list_workouts`, `record_workout`, `create_workout`, `update_workout`, `create_habit`, `update_habit`, `add_classes`, `update_class`, `update_transaction`, `control_focus`, `update_reminder`, `update_debt`, `update_subscription`, `update_flash_cards`, `set_grade_target`, `delete_item`).
@@ -43,18 +44,21 @@ All notable changes to JARVIS are documented in this file.
 - **App icon** of its own, a J that winks, also as a themed icon, and icons for each kind of notification.
 
 ### Changed
+- The setting that reads replies aloud is kept when the app is closed, and is deleted with the other settings on signing out.
+- When the AI model cannot be reached, the chat says to check the internet connection. The `error` event of a chat stream has a `reason`.
 - **Deleting by the assistant always asks,** also where it was allowed to run at once, and the card says what is lost. The page *Permissions* no longer lists it as a choice.
 - After the assistant has read a mail, a file, a page or an invitation, or has run a routine, every change in the same answer needs approval.
 - The app is drawn smaller than before; *Large* is the size of 0.9.0.
 - A reminder's notification has the reminder itself as its title, and the notification of the daily summary opens to its whole text.
 
 ### Fixed
+- **One JARVIS among the recent apps:** the app could stand there twice after it was closed with the back button and opened another way, such as by voice and then by its icon.
 - **Reminders by the assistant:** a time such as "in three minutes" is counted by JARVIS and not by the AI model, which could be some minutes off, and the card in the chat shows the time.
 - **Memory:** what was approved in the chat appears on the page *Memory* at once, not only after a restart.
 - **Memory:** a message that asks for a change, such as "I did three sets of push-ups today", is no longer proposed as something to remember for good, and the card says that it goes to *Memory*.
 - **Chat:** what the assistant did stands there in plain words, not as `create_reminder`.
 - **Reminders on phones that freeze apps:** an alarm that such a phone throws away while the app is in the background is shown two seconds later.
-- **Voice from inside the app:** *Cancel*, *Close* and *Done* stay in the app. Only a request from the home screen or the quick settings goes back to where it came from.
+- **Voice from inside the app:** *Cancel*, *Close* and *Done* stay in the app.
 - **Quick voice in the quick settings:** the button in Settings says when it is there already, instead of doing nothing.
 
 ## [0.9.0] - 2026-12-30
