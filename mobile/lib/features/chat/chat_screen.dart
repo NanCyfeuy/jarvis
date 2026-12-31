@@ -5,6 +5,7 @@ import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
+import '../../core/utils/action_labels.dart';
 import '../../core/utils/action_titles.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/action_cards.dart';
@@ -1211,7 +1212,7 @@ class _ToolStatusPill extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final hasRunning = badges.any((b) => b.state == 'running');
     final hasFailed = badges.any((b) => b.state == 'failed');
-    final toolsLabel = badges.map((b) => b.tool).join(' · ');
+    final toolsLabel = {for (final badge in badges) toolName(badge.tool)}.join(' · ');
 
     final icon = hasFailed
         ? Icon(LucideIcons.circleAlert, size: 15, color: tokens.semanticDanger)

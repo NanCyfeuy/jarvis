@@ -16,6 +16,7 @@ from app.services.achievement import get_achievements_for_ai
 from app.services.autonomy import propose_or_execute_action, runs_without_approval
 from app.services.calendar import detect_calendar_conflicts, list_calendar_events
 from app.services.card import get_deck_cards, get_overview
+from app.services.change_tools import IN_MINUTES, with_reminder_time
 from app.services.class_schedule import list_classes
 from app.services.debt_tools import DEBT_TOOLS, DEBT_WRITE_TOOLS, read_debts
 from app.services.drive import read_drive_file_text, search_drive_files
@@ -367,6 +368,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                         "(e.g. 2026-12-18T09:00:00+07:00) when reminder should fire"
                     ),
                 },
+                "in_minutes": IN_MINUTES,
                 "task_id": {"type": "string", "description": "Optional associated task ID"},
                 "note_id": {"type": "string", "description": "Optional associated note ID"},
                 "debt_id": {"type": "string", "description": "Optional associated debt ID"},
@@ -380,7 +382,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     ),
                 },
             },
-            "required": ["title", "remind_at"],
+            "required": ["title"],
         },
     },
     {
@@ -1329,6 +1331,9 @@ async def dispatch_tool_call(
     clean_args = {k: v for k, v in arguments.items() if k != "user_id"}
 
     try:
+        if tool_name in ("create_reminder", "update_reminder"):
+            clean_args = with_reminder_time(clean_args)
+
         if tool_name == "list_tasks":
             res = await list_tasks(
                 db,

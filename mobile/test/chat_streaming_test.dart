@@ -184,7 +184,8 @@ void main() {
       find.textContaining('Done — I scheduled your 10:00 standup alarm and prepared a 3-step milestone breakdown.'),
       findsOneWidget,
     );
-    expect(find.textContaining('create_reminder'), findsWidgets);
+    expect(find.textContaining('create_reminder'), findsNothing);
+    expect(find.text('Set a reminder'), findsOneWidget);
     expect(find.textContaining('Flutter v0.1 Release Breakdown'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const Key('action_approve_p-batch')));
