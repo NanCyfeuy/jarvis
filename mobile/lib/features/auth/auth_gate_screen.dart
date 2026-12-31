@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/network/api_models.dart';
+import '../../core/network/server_address.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
@@ -418,9 +419,13 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
-              Expanded(child: Text(tr('Server URL', 'Alamat server'), style: textTheme.titleSmall)),
+              Text(tr('Server URL', 'Alamat server'), style: textTheme.titleSmall),
               if (health != null && health.isOk)
                 _StatusPill(
                   label: tr('Healthy · ${_formatDbLabel(health.db)}', 'Siap · ${_formatDbLabel(health.db)}'),
@@ -560,6 +565,10 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
             caption,
             style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
           ),
+        ],
+        if (isExposedServer(controller.serverUrl ?? '')) ...[
+          const SizedBox(height: 12),
+          const _ExposedServerWarning(),
         ],
         const SizedBox(height: 14),
         if (mode == AuthFormMode.setup || mode == AuthFormMode.register) ...[
@@ -740,6 +749,51 @@ class _StatusPill extends StatelessWidget {
         style: Theme.of(
           context,
         ).textTheme.labelSmall?.copyWith(color: foreground),
+      ),
+    );
+  }
+}
+
+/// Stands above the password, before anything is sent.
+class _ExposedServerWarning extends StatelessWidget {
+  const _ExposedServerWarning();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    return Container(
+      key: const Key('auth_exposed_server_warning'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tokens.semanticWarningSurface,
+        borderRadius: BorderRadius.circular(JarvisRadii.button),
+        border: Border.all(color: tokens.semanticWarningBorder),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            LucideIcons.triangleAlert,
+            size: 18,
+            color: tokens.semanticWarning,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              tr(
+                'This server has no encryption (http://). Over the internet, '
+                    'others can read your password and your data on the way. '
+                    'Use an address with https://.',
+                'Server ini tanpa enkripsi (http://). Lewat internet, orang '
+                    'lain bisa membaca kata sandi dan data Anda di jalan. '
+                    'Pakai alamat dengan https://.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: tokens.semanticWarning,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
