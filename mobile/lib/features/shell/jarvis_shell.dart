@@ -7,6 +7,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/models/note_item.dart';
 import '../../core/network/api_models.dart';
 import '../../core/notifications/notification_privacy.dart';
+import '../../core/notifications/notification_sounds.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -150,6 +151,8 @@ class _JarvisShellState extends State<JarvisShell> {
     amountsHidden.addListener(_showAmounts);
     hidesNotificationContents.addListener(_resetAlarms);
     chosenAssistantName.addListener(_renameAlarms);
+    notificationSounds.addListener(_moveAlarms);
+    _repairSounds().ignore();
     weeklySummaryIsWanted.addListener(_openWantedWeek);
     focusIsWanted.addListener(_openWantedFocus);
     cardsAreWanted.addListener(_openWantedCards);
@@ -194,6 +197,23 @@ class _JarvisShellState extends State<JarvisShell> {
     if (hidesNotificationContents.value) {
       _resetAlarms();
     }
+  }
+
+  /// The channels of the old sound go only after the alarms have left them.
+  void _moveAlarms() {
+    final sounds = widget.authController.sounds;
+    if (sounds.isSupported) {
+      _refreshAlarms().whenComplete(sounds.removeUnusedChannels).ignore();
+    }
+  }
+
+  /// Ends a change of the sound that the app did not live to finish.
+  Future<void> _repairSounds() async {
+    final sounds = widget.authController.sounds;
+    if (await sounds.repair() && mounted) {
+      await _refreshAlarms();
+    }
+    await sounds.removeUnusedChannels();
   }
 
   /// Loads everything that has alarms, which also sets them.
@@ -487,6 +507,7 @@ class _JarvisShellState extends State<JarvisShell> {
     amountsHidden.removeListener(_showAmounts);
     hidesNotificationContents.removeListener(_resetAlarms);
     chosenAssistantName.removeListener(_renameAlarms);
+    notificationSounds.removeListener(_moveAlarms);
     weeklySummaryIsWanted.removeListener(_openWantedWeek);
     focusIsWanted.removeListener(_openWantedFocus);
     cardsAreWanted.removeListener(_openWantedCards);

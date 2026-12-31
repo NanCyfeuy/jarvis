@@ -13,12 +13,17 @@ const Duration kReminderSnooze = Duration(minutes: 10);
 /// Marks an alarm that the user postponed among all alarms of the app.
 const String _snoozePrefix = 'snooze:';
 
+/// Marks the alarm of a debt or a subscription, so that it keeps its sound when
+/// the user postpones it.
+const String _moneyPrefix = 'money:';
+
 /// What a reminder notification carries: enough to ring again without a server.
 class ReminderPayload {
   const ReminderPayload({
     required this.reminderId,
     required this.title,
     this.isSnoozed = false,
+    this.isMoney = false,
   });
 
   /// Alarms that an older version of the app set hold only the reminder id.
@@ -28,22 +33,28 @@ class ReminderPayload {
     }
     final (:payload, time: _, repeat: _) = readAlarmTime(text);
     final isSnoozed = payload.startsWith(_snoozePrefix);
-    final content = isSnoozed
+    final marked = isSnoozed
         ? payload.substring(_snoozePrefix.length)
         : payload;
+    final isMoney = marked.startsWith(_moneyPrefix);
+    final content = isMoney ? marked.substring(_moneyPrefix.length) : marked;
     final split = content.indexOf('\n');
     return ReminderPayload(
       reminderId: split < 0 ? content : content.substring(0, split),
       title: split < 0 ? '' : content.substring(split + 1),
       isSnoozed: isSnoozed,
+      isMoney: isMoney,
     );
   }
 
   final String reminderId;
   final String title;
   final bool isSnoozed;
+  final bool isMoney;
 
-  String encode() => '${isSnoozed ? _snoozePrefix : ''}$reminderId\n$title';
+  String encode() =>
+      '${isSnoozed ? _snoozePrefix : ''}${isMoney ? _moneyPrefix : ''}'
+      '$reminderId\n$title';
 }
 
 /// Tells the server which reminders the user finished from a notification.

@@ -12,6 +12,7 @@ import '../../shared/widgets/app_ui.dart';
 import '../app_lock/app_lock_page.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_page.dart';
+import '../notification_sounds/notification_sounds_page.dart';
 import '../quick_voice/quick_voice_card.dart';
 import 'account_page.dart';
 import 'ai_model_page.dart';
@@ -290,6 +291,14 @@ class SettingsScreen extends StatelessWidget {
                   label: tr('Icon on the home screen', 'Ikon di layar utama'),
                   value: auth.icon.label,
                   onTap: () => _chooseIcon(context),
+                ),
+              if (auth.sounds.isSupported)
+                ValueRow(
+                  key: const Key('settings_sounds'),
+                  icon: LucideIcons.bellRing,
+                  label: tr('Notification sounds', 'Suara notifikasi'),
+                  onTap: () =>
+                      open(NotificationSoundsPage(settings: auth.sounds)),
                 ),
             ],
           ),

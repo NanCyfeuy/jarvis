@@ -12,6 +12,7 @@ import '../models/domain_models.dart';
 import '../storage/token_storage.dart';
 import 'alarm_plan.dart';
 import 'notification_privacy.dart';
+import 'notification_sounds.dart';
 import 'reminder_actions.dart';
 import 'routine_alerts.dart';
 
@@ -56,6 +57,7 @@ Future<void> onReminderAction(NotificationResponse response) async {
   await loadAppLanguage(storage);
   await loadAssistantName(storage);
   await loadNotificationPrivacy(storage);
+  await loadNotificationSounds(storage);
   await handleReminderAction(
     response,
     LocalReminderNotificationService(),
@@ -191,44 +193,77 @@ class LocalReminderNotificationService
   LocalReminderNotificationService({FlutterLocalNotificationsPlugin? plugin})
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
-  static const String _channelId = 'jarvis_reminders';
-  static const String _briefingChannelId = 'jarvis_briefings';
-  static const String _routineChannelId = 'jarvis_routines';
-  static const String _habitChannelId = 'jarvis_habits';
-  static const String _classChannelId = 'jarvis_classes';
-  static const String _workoutChannelId = 'jarvis_workouts';
-  static const String _weeklyChannelId = 'jarvis_weekly_summary';
-  static const String _focusChannelId = 'jarvis_focus';
-  static const String _cardChannelId = 'jarvis_cards';
-
   /// Behind the small icon and on the buttons.
   static const _brand = Color(0xFF2456E6);
-  static NotificationDetails get _reminderDetails => NotificationDetails(
-    android: AndroidNotificationDetails(
-      _channelId,
-      tr('Reminders', 'Pengingat'),
-      channelDescription: tr(
-        'Rings at the time of a reminder',
-        'Berbunyi pada waktu pengingat',
-      ),
-      icon: 'ic_notify_reminder',
+
+  /// The name, the sound and the rest of [channel] with the sound of [choice].
+  static AndroidNotificationDetails _detailsOf(
+    AlertChannel channel,
+    SoundChoice choice, {
+    required String icon,
+    String? subText,
+    AndroidNotificationCategory? category,
+    StyleInformation? style,
+    List<AndroidNotificationAction>? actions,
+  }) {
+    final id = choice.channelId(channel);
+    final namesake = channel.namesakeOf(id);
+    return AndroidNotificationDetails(
+      id,
+      namesake.label,
+      channelDescription: namesake.description,
+      icon: icon,
       color: _brand,
-      subText: tr('Reminder', 'Pengingat'),
-      category: AndroidNotificationCategory.reminder,
-      importance: Importance.high,
-      priority: Priority.high,
-      actions: <AndroidNotificationAction>[
-        AndroidNotificationAction(
-          kReminderDoneActionId,
-          tr('Done', 'Selesai'),
-        ),
-        AndroidNotificationAction(
-          kReminderSnoozeActionId,
-          tr('Snooze 10 min', 'Tunda 10 menit'),
-        ),
-      ],
-    ),
+      subText: subText,
+      category: category,
+      styleInformation: style,
+      // Used when the plugin has to make the channel, and before Android 8.
+      playSound: choice.played.isAudible,
+      sound: choice.played.source,
+      importance: channel.importance,
+      priority: channel.importance == Importance.high
+          ? Priority.high
+          : Priority.defaultPriority,
+      actions: actions,
+    );
+  }
+
+  static AndroidNotificationDetails _reminderDetails(
+    AlertChannel channel,
+    SoundChoice choice,
+  ) => _detailsOf(
+    channel,
+    choice,
+    icon: 'ic_notify_reminder',
+    subText: tr('Reminder', 'Pengingat'),
+    category: AndroidNotificationCategory.reminder,
+    actions: <AndroidNotificationAction>[
+      AndroidNotificationAction(kReminderDoneActionId, tr('Done', 'Selesai')),
+      AndroidNotificationAction(
+        kReminderSnoozeActionId,
+        tr('Snooze 10 min', 'Tunda 10 menit'),
+      ),
+    ],
   );
+
+  /// Hands a notification with the chosen sound to the plugin. The plugin
+  /// refuses one whose sound is not in the app, so that gets the default.
+  static Future<void> _withSound(
+    AlertChannel channel,
+    AndroidNotificationDetails Function(SoundChoice choice) detailsOf,
+    Future<void> Function(NotificationDetails details) send,
+  ) async {
+    try {
+      await send(
+        NotificationDetails(android: detailsOf(soundOf(channel.group))),
+      );
+    } on PlatformException catch (error) {
+      if (error.code != 'invalid_sound') {
+        rethrow;
+      }
+      await send(NotificationDetails(android: detailsOf(const SoundChoice())));
+    }
+  }
 
   static String _shownTitle(String title) =>
       hidesNotificationContents.value ? assistantName : title;
@@ -489,27 +524,43 @@ class LocalReminderNotificationService
   Future<void> snooze(ReminderPayload reminder, DateTime now) async {
     await initialize();
     final time = now.add(kReminderSnooze);
-    await _plugin.zonedSchedule(
-      id: reminderSnoozeId(reminder.reminderId),
-      scheduledDate: tz.TZDateTime.from(time, tz.UTC),
-      notificationDetails: _reminderDetails,
-      androidScheduleMode: await _resolveScheduleMode(),
-      title: _shownTitle(reminder.title),
-      body: _hint,
-      payload: markAlarmTime(
-        ReminderPayload(
-          reminderId: reminder.reminderId,
-          title: reminder.title,
-          isSnoozed: true,
-        ).encode(),
-        time,
-        AlarmRepeat.once,
+    final scheduleMode = await _resolveScheduleMode();
+    final channel = _reminderChannel(isMoney: reminder.isMoney);
+    await _withSound(
+      channel,
+      (choice) => _reminderDetails(channel, choice),
+      (details) => _plugin.zonedSchedule(
+        id: reminderSnoozeId(reminder.reminderId),
+        scheduledDate: tz.TZDateTime.from(time, tz.UTC),
+        notificationDetails: details,
+        androidScheduleMode: scheduleMode,
+        title: _shownTitle(reminder.title),
+        body: _hint,
+        payload: markAlarmTime(
+          ReminderPayload(
+            reminderId: reminder.reminderId,
+            title: reminder.title,
+            isSnoozed: true,
+            isMoney: reminder.isMoney,
+          ).encode(),
+          time,
+          AlarmRepeat.once,
+        ),
       ),
     );
   }
 
-  static String _payloadOf(ReminderItem reminder) =>
-      ReminderPayload(reminderId: reminder.id, title: reminder.title).encode();
+  static AlertChannel _reminderChannel({required bool isMoney}) =>
+      isMoney ? AlertChannel.money : AlertChannel.reminders;
+
+  static bool _isMoney(ReminderItem reminder) =>
+      reminder.debtId != null || reminder.recurringId != null;
+
+  static String _payloadOf(ReminderItem reminder) => ReminderPayload(
+    reminderId: reminder.id,
+    title: reminder.title,
+    isMoney: _isMoney(reminder),
+  ).encode();
 
   static PlannedAlarm _planned(_Alarm alarm) => PlannedAlarm(
     payload: _payloadOf(alarm.reminder),
@@ -524,17 +575,22 @@ class LocalReminderNotificationService
     AndroidScheduleMode scheduleMode,
   ) async {
     try {
-      await _plugin.zonedSchedule(
-        id: reminderAlarmId(alarm.reminder.id, alarm.index),
-        scheduledDate: tz.TZDateTime.from(alarm.time, tz.UTC),
-        notificationDetails: _reminderDetails,
-        androidScheduleMode: scheduleMode,
-        title: _shownTitle(alarm.reminder.title),
-        body: _hint,
-        payload: markAlarmTime(
-          _payloadOf(alarm.reminder),
-          alarm.time,
-          AlarmRepeat.once,
+      final channel = _reminderChannel(isMoney: _isMoney(alarm.reminder));
+      await _withSound(
+        channel,
+        (choice) => _reminderDetails(channel, choice),
+        (details) => _plugin.zonedSchedule(
+          id: reminderAlarmId(alarm.reminder.id, alarm.index),
+          scheduledDate: tz.TZDateTime.from(alarm.time, tz.UTC),
+          notificationDetails: details,
+          androidScheduleMode: scheduleMode,
+          title: _shownTitle(alarm.reminder.title),
+          body: _hint,
+          payload: markAlarmTime(
+            _payloadOf(alarm.reminder),
+            alarm.time,
+            AlarmRepeat.once,
+          ),
         ),
       );
       return true;
@@ -662,16 +718,8 @@ class LocalReminderNotificationService
       'This routine is due. Tap to open $assistantName and run it.',
       'Waktunya rutinitas ini. Ketuk untuk membuka $assistantName dan menjalankannya.',
     ),
-    channel: AndroidNotificationDetails(
-      _routineChannelId,
-      tr('Routines', 'Rutinitas'),
-      channelDescription: tr(
-        'Tells when a routine is due while JARVIS is closed',
-        'Memberi tahu waktu rutinitas saat JARVIS ditutup',
-      ),
-      icon: 'ic_notify_routine',
-      color: _brand,
-    ),
+    channel: AlertChannel.routines,
+    icon: 'ic_notify_routine',
   );
 
   @override
@@ -679,19 +727,9 @@ class LocalReminderNotificationService
     alerts,
     prefix: kHabitAlertPayloadPrefix,
     body: tr('Time for your habit', 'Waktunya kebiasaan Anda'),
-    channel: AndroidNotificationDetails(
-      _habitChannelId,
-      tr('Habits', 'Kebiasaan'),
-      channelDescription: tr(
-        'Reminds you of your habits',
-        'Mengingatkan kebiasaan Anda',
-      ),
-      icon: 'ic_notify_habit',
-      color: _brand,
-      category: AndroidNotificationCategory.reminder,
-      importance: Importance.high,
-      priority: Priority.high,
-    ),
+    channel: AlertChannel.habits,
+    icon: 'ic_notify_habit',
+    category: AndroidNotificationCategory.reminder,
     askPermission: true,
   );
 
@@ -700,19 +738,9 @@ class LocalReminderNotificationService
     alerts,
     prefix: kClassAlertPayloadPrefix,
     body: tr('Your class starts soon', 'Kuliah Anda segera mulai'),
-    channel: AndroidNotificationDetails(
-      _classChannelId,
-      tr('Classes', 'Kuliah'),
-      channelDescription: tr(
-        'Reminds you of your classes',
-        'Mengingatkan jadwal kuliah Anda',
-      ),
-      icon: 'ic_class',
-      color: _brand,
-      category: AndroidNotificationCategory.event,
-      importance: Importance.high,
-      priority: Priority.high,
-    ),
+    channel: AlertChannel.classes,
+    icon: 'ic_class',
+    category: AndroidNotificationCategory.event,
     askPermission: true,
   );
 
@@ -721,19 +749,9 @@ class LocalReminderNotificationService
     alerts,
     prefix: kWorkoutAlertPayloadPrefix,
     body: tr('Time for your workout', 'Waktunya olahraga'),
-    channel: AndroidNotificationDetails(
-      _workoutChannelId,
-      tr('Workouts', 'Olahraga'),
-      channelDescription: tr(
-        'Reminds you of your workouts',
-        'Mengingatkan jadwal olahraga Anda',
-      ),
-      icon: 'ic_workout',
-      color: _brand,
-      category: AndroidNotificationCategory.reminder,
-      importance: Importance.high,
-      priority: Priority.high,
-    ),
+    channel: AlertChannel.workouts,
+    icon: 'ic_workout',
+    category: AndroidNotificationCategory.reminder,
     askPermission: true,
   );
 
@@ -745,16 +763,8 @@ class LocalReminderNotificationService
       'See what you did this week and what comes next.',
       'Lihat hasil minggu ini dan yang menunggu minggu depan.',
     ),
-    channel: AndroidNotificationDetails(
-      _weeklyChannelId,
-      tr('Summary of the week', 'Ringkasan mingguan'),
-      channelDescription: tr(
-        'Tells on Sunday when the summary of the week is ready',
-        'Memberi tahu tiap Minggu saat ringkasan siap',
-      ),
-      icon: 'ic_notify_summary',
-      color: _brand,
-    ),
+    channel: AlertChannel.weekly,
+    icon: 'ic_notify_summary',
     askPermission: true,
   );
 
@@ -763,19 +773,9 @@ class LocalReminderNotificationService
     alerts,
     prefix: kFocusAlertPayloadPrefix,
     body: tr('The time is up', 'Waktunya habis'),
-    channel: AndroidNotificationDetails(
-      _focusChannelId,
-      tr('Focus', 'Fokus'),
-      channelDescription: tr(
-        'Rings at the end of a focus session and of a break',
-        'Berbunyi saat sesi fokus dan istirahat selesai',
-      ),
-      icon: 'ic_notify_focus',
-      color: _brand,
-      category: AndroidNotificationCategory.alarm,
-      importance: Importance.high,
-      priority: Priority.high,
-    ),
+    channel: AlertChannel.focus,
+    icon: 'ic_notify_focus',
+    category: AndroidNotificationCategory.alarm,
     askPermission: true,
   );
 
@@ -787,17 +787,9 @@ class LocalReminderNotificationService
       'A few minutes now keep them in mind.',
       'Beberapa menit sekarang membuatnya tetap ingat.',
     ),
-    channel: AndroidNotificationDetails(
-      _cardChannelId,
-      tr('Flash cards', 'Kartu hafalan'),
-      channelDescription: tr(
-        'Tells how many flash cards wait for a review',
-        'Memberi tahu jumlah kartu yang menunggu diulang',
-      ),
-      icon: 'ic_notify_cards',
-      color: _brand,
-      category: AndroidNotificationCategory.reminder,
-    ),
+    channel: AlertChannel.cards,
+    icon: 'ic_notify_cards',
+    category: AndroidNotificationCategory.reminder,
     askPermission: true,
   );
 
@@ -805,15 +797,28 @@ class LocalReminderNotificationService
     List<RepeatingAlert> alerts, {
     required String prefix,
     required String body,
-    required AndroidNotificationDetails channel,
+    required AlertChannel channel,
+    required String icon,
+    AndroidNotificationCategory? category,
     bool askPermission = false,
   }) =>
       // One at a time, so that an earlier call cannot add alarms after a later
       // one removed them.
       _alertWork = _alertWork
           .then(
-            (_) =>
-                _setAlerts(alerts, prefix, body, channel, askPermission),
+            (_) => _setAlerts(
+              alerts,
+              prefix,
+              body,
+              channel,
+              (choice) => _detailsOf(
+                channel,
+                choice,
+                icon: icon,
+                category: category,
+              ),
+              askPermission,
+            ),
           )
           .catchError((_) {});
 
@@ -821,7 +826,8 @@ class LocalReminderNotificationService
     List<RepeatingAlert> alerts,
     String prefix,
     String body,
-    AndroidNotificationDetails channel,
+    AlertChannel channel,
+    AndroidNotificationDetails Function(SoundChoice choice) detailsOf,
     bool askPermission,
   ) async {
     final startEpoch = _cancelEpoch;
@@ -836,37 +842,53 @@ class LocalReminderNotificationService
         ),
     ];
     await initialize();
-    for (final request in await _pendingRequests()) {
-      if (_belongsTo(request, prefix)) {
-        await _cancelNotificationId(request.id);
-      }
-    }
-    if (alerts.isEmpty ||
-        !await _ensurePermission(allowPrompt: askPermission)) {
-      return;
-    }
-    final scheduleMode = await _resolveScheduleMode();
-    for (final alert in alerts) {
-      if (_cancelEpoch != startEpoch) {
-        return;
-      }
-      await _plugin.zonedSchedule(
-        id: reminderNotificationId(
+    final old = {
+      for (final request in await _pendingRequests())
+        if (_belongsTo(request, prefix)) request.id,
+    };
+    if (alerts.isNotEmpty &&
+        await _ensurePermission(allowPrompt: askPermission)) {
+      final scheduleMode = await _resolveScheduleMode();
+      for (final alert in alerts) {
+        if (_cancelEpoch != startEpoch) {
+          return;
+        }
+        final id = reminderNotificationId(
           '${alert.payload}:'
           '${alert.repeats ? alert.weekday : alert.firstTime.toIso8601String()}',
-        ),
-        scheduledDate: alert.firstTime,
-        notificationDetails: NotificationDetails(android: channel),
-        androidScheduleMode: scheduleMode,
-        matchDateTimeComponents: !alert.repeats
-            ? null
-            : alert.weekday == null
-            ? DateTimeComponents.time
-            : DateTimeComponents.dayOfWeekAndTime,
-        title: _shownTitle(alert.name),
-        body: hidesNotificationContents.value ? body : alert.body ?? body,
-        payload: markAlarmTime(alert.payload, alert.firstTime, alert.repeat),
-      );
+        );
+        // It takes the place of the old one, which stays when this fails.
+        old.remove(id);
+        try {
+          await _withSound(
+            channel,
+            detailsOf,
+            (details) => _plugin.zonedSchedule(
+              id: id,
+              scheduledDate: alert.firstTime,
+              notificationDetails: details,
+              androidScheduleMode: scheduleMode,
+              matchDateTimeComponents: !alert.repeats
+                  ? null
+                  : alert.weekday == null
+                  ? DateTimeComponents.time
+                  : DateTimeComponents.dayOfWeekAndTime,
+              title: _shownTitle(alert.name),
+              body: hidesNotificationContents.value ? body : alert.body ?? body,
+              payload: markAlarmTime(
+                alert.payload,
+                alert.firstTime,
+                alert.repeat,
+              ),
+            ),
+          );
+        } catch (error) {
+          debugPrint('Unable to set an alarm: $error');
+        }
+      }
+    }
+    for (final id in old) {
+      await _cancelNotificationId(id);
     }
   }
 
@@ -961,27 +983,22 @@ class LocalReminderNotificationService
     }
     final shownBody = _hint ?? body;
     try {
-      await _plugin.show(
-        id: kDailyBriefingNotificationId,
-        title: _shownTitle(title),
-        body: shownBody,
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            _briefingChannelId,
-            tr('Daily summary', 'Ringkasan harian'),
-            channelDescription: tr(
-              'A summary of the day',
-              'Ringkasan hari ini',
-            ),
-            icon: 'ic_notify_summary',
-            color: _brand,
-            // Opens to the whole text.
-            styleInformation: BigTextStyleInformation(shownBody),
-            importance: Importance.defaultImportance,
-            priority: Priority.defaultPriority,
-          ),
+      await _withSound(
+        AlertChannel.briefings,
+        (choice) => _detailsOf(
+          AlertChannel.briefings,
+          choice,
+          icon: 'ic_notify_summary',
+          // Opens to the whole text.
+          style: BigTextStyleInformation(shownBody),
         ),
-        payload: payload,
+        (details) => _plugin.show(
+          id: kDailyBriefingNotificationId,
+          title: _shownTitle(title),
+          body: shownBody,
+          notificationDetails: details,
+          payload: payload,
+        ),
       );
       return true;
     } on MissingPluginException {

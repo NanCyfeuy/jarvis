@@ -95,6 +95,13 @@ abstract class TokenStorage {
 
   Future<void> writeHideNotifications(bool hide);
 
+  /// The sounds of notifications on this phone, as JSON. Null while all of them
+  /// are the default. Kept by [clearTokens] and [clearAll], like the
+  /// notification channels of Android that belong to them.
+  Future<String?> readNotificationSounds();
+
+  Future<void> writeNotificationSounds(String sounds);
+
   /// Whether a notification tells about the summary of the week.
   Future<bool> readWeeklyNotice();
 
@@ -156,6 +163,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _appLockKey = 'jarvis_app_lock';
   static const String _lockTriesKey = 'jarvis_app_lock_tries';
   static const String _hideNotificationsKey = 'jarvis_hide_notifications';
+  static const String _notificationSoundsKey = 'jarvis_notification_sounds';
   static const String _weeklyNoticeKey = 'jarvis_weekly_notice';
   static const String _lastBriefingNotifiedDateKey =
       'jarvis_last_briefing_notified_date';
@@ -332,6 +340,14 @@ class SecureTokenStorage implements TokenStorage {
       _storage.write(key: _hideNotificationsKey, value: '$hide');
 
   @override
+  Future<String?> readNotificationSounds() =>
+      _storage.read(key: _notificationSoundsKey);
+
+  @override
+  Future<void> writeNotificationSounds(String sounds) =>
+      _storage.write(key: _notificationSoundsKey, value: sounds);
+
+  @override
   Future<bool> readWeeklyNotice() async =>
       await _storage.read(key: _weeklyNoticeKey) == 'on';
 
@@ -434,6 +450,7 @@ class MemoryTokenStorage implements TokenStorage {
   String? _appLock;
   String? _lockTries;
   bool _hideNotifications = false;
+  String? _notificationSounds;
   bool _weeklyNotice = false;
   String? _lastBriefingNotifiedDate;
 
@@ -585,6 +602,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeHideNotifications(bool hide) async {
     _hideNotifications = hide;
+  }
+
+  @override
+  Future<String?> readNotificationSounds() async => _notificationSounds;
+
+  @override
+  Future<void> writeNotificationSounds(String sounds) async {
+    _notificationSounds = sounds;
   }
 
   @override

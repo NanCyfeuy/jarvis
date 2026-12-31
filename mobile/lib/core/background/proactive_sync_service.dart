@@ -9,6 +9,7 @@ import '../models/domain_models.dart';
 import '../network/api_models.dart';
 import '../network/jarvis_api_client.dart';
 import '../notifications/notification_privacy.dart';
+import '../notifications/notification_sounds.dart';
 import '../notifications/reminder_actions.dart';
 import '../notifications/reminder_notification_service.dart';
 import '../on_device/on_device_server.dart';
@@ -394,6 +395,7 @@ void jarvisBackgroundCallbackDispatcher() {
     await loadAppLanguage(storage);
     await loadAssistantName(storage);
     await loadNotificationPrivacy(storage);
+    await loadNotificationSounds(storage);
     final apiClient = JarvisApiClient(storage: storage);
     final scheduler = LocalReminderNotificationService();
     try {
