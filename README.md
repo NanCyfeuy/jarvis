@@ -1,80 +1,59 @@
-# JARVIS — Personal AI Operating Layer
+# JARVIS
 
 [![CI](https://github.com/NanCyfeuy/jarvis/actions/workflows/ci.yml/badge.svg)](https://github.com/NanCyfeuy/jarvis/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/NanCyfeuy/jarvis)](https://github.com/NanCyfeuy/jarvis/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-JARVIS is an open-source, self-hostable personal AI assistant built as a mobile-first digital control center. It unifies conversational AI, hybrid personal memory, productivity workflows, connected workspace tools, personal finance, visual receipt/note extraction, and user-defined routines behind a risk-tiered supervised autonomy engine.
+A personal assistant for Android that keeps your day in one place: tasks, reminders, habits, classes, notes and money. Tell it what to do by typing or speaking, and it asks before anything that matters. Your data stays on your phone or on your own server.
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/app-dark.png">
+  <img src="docs/screenshots/app-light.png" alt="Six pages of the app: Today, the chat, the voice panel over another app, Tasks, Habits and Money" width="820">
+</picture>
 
-## Key Capabilities (`v0.10.0`)
+## Install on Android
 
-- **On-Device Mode:** the Android app can run without a server: all data stays on the phone, it works offline, and an encrypted backup file moves it to another phone. See [On-Device Mode](docs/ON_DEVICE.md).
+1. Download the APK from the [latest release](https://github.com/NanCyfeuy/jarvis/releases/latest). It needs Android 7.0 or later on a 64-bit ARM phone.
+2. Open it, and choose to keep everything on this phone. No server and no account are needed.
+3. For the chat and voice requests, connect an AI service in Settings: paste a key of Gemini, OpenAI, Anthropic or OpenRouter, or enter the address of your own Ollama. Everything else works without one.
 
-### Core Intelligence & Autonomy
-- **Self-Hostable & Privacy-First:** Single-user default (`ALLOW_SIGNUP=false`) with `user_id`-scoped multi-tenant schema, Argon2 password hashing, JWT access/refresh rotation, and Fernet encryption at rest for API keys and OAuth tokens.
-- **Dual-Mode Database:** Zero-Docker SQLite quick-start or production PostgreSQL + `pgvector` via Docker Compose and reversible Alembic migrations (`0001`–`0022`).
-- **Multi-Provider BYOK LLM Adapter:** Supports **Google Gemini**, **OpenAI**, **Anthropic**, **OpenRouter**, and local keyless **Ollama** across `smart` and `fast` slots (text, tool calling, reasoning signatures, and multimodal image analysis).
-- **Supervised Autonomy (Levels 0–4):** Low-risk explicit actions execute with one-tap **Undo**; destructive, batch, implicit memory, vision-extracted, and external write actions always require explicit confirmation via inline **Approval Cards** (`Approve` / `Edit` / `Reject`) with immutable **Audit Logs**.
+The app speaks Indonesian and English. Make a backup in *Settings → Backup* before you change phones; it is one encrypted file.
 
-### Personal Intelligence
-- **Daily Briefing & Proactive Insights:** Timezone-aware daily briefings with caching, LLM narrative generation + deterministic fallback, `proactivity_level` controls, and cross-midnight `quiet_hours`.
-- **Smart Personal Memory:** Local 64-dim hybrid retrieval (`BM25/IDF + cosine + tag + recency`), exact deduplication with undo safety, and explicit vs implicit memory gates.
-- **On-Device Voice & Background Sync:** Zero-cost Android/Web Speech-to-Text (`speech_to_text`), Text-to-Speech (`flutter_tts`) with auto-read toggle, a quick voice button for the home screen and quick settings that answers in a panel over other apps, home screen widgets for the day, the next class and to-dos, Android scheduled local reminder alarms, and `WorkManager` periodic background sync.
+## What it does
 
-### Connected Workspace
-- **Google Calendar:** Dual-mode connector supporting OAuth2 Google Calendar REST v3 (read + approval-gated write) and read-only RFC 5545 `.ics` feeds, repeating events, a week view with overlaps, and the Home agenda.
-- **Gmail Intelligence:** Search, read, and summarize inbox threads, extract deadlines/tasks strictly as `pending` proposals, and create drafts or send emails through CRLF-hardened Approval Cards.
-- **Google Drive & Notion (Read-Only):** Search and read Docs/Slides/Sheets/text files in Google Drive and pages/blocks in Notion directly from Chat assistant tools.
+**Assistant**
+- Adds, changes and finds things in nearly every part of the app, by chat, by voice, or from a small panel over other apps.
+- Shows every action as a card. Everyday ones can be undone, and deleting always asks first.
+- Remembers what you allow it to remember. You can read, change and switch off each memory.
+- Reads receipts, notes and documents from a photo, writes a daily briefing, and runs routines that you put together.
 
-### Personal Digital Control Center
-- **Focus & Grades:** Focus sessions with breaks and study time by course, and grades with the weighted average, a target and a simulation of the final exam.
-- **Habits, Workouts & Classes:** Habits with streaks and quiet reminders, workout plans with the progress of each exercise, a weekly class schedule by semester, and a page that looks back at the week.
-- **Notes & Search:** Notes with lines to tick, photos, a course and a reminder, an AI summary on request, and one search over tasks, notes, flash cards, classes, grades, transactions, debts, subscriptions, habits, health and the journal.
-- **Debts & Split Bills:** Who owes whom, payments in parts, and bills split evenly or by amounts. The money moves in a wallet only when that is chosen, and never counts as income or spending.
-- **Subscriptions:** Next dates with a reminder, one touch to record a payment, and what they all cost per month and per year.
-- **Journal:** A mood and a text for each day, and the month in colours. The AI provider gets the text only when the user asks about the journal in the chat.
-- **Health:** Nights of sleep, glasses of water with a goal, and weight with a target of one's own, each usable alone and by voice.
-- **App Lock:** Fingerprint, the lock of the phone, or a PIN of the app; nothing of the app is seen while it is locked, and nobody loses data over a forgotten PIN.
-- **Flash Cards:** Decks with questions and answers, written by hand or made from a note by the AI model and corrected before they are stored, reviewed on the FSRS schedule without a connection.
-- **Achievements:** A level and badges for what was really done, computed from the data; undone work gives its points back, and a break costs nothing.
-- **Statistics:** Days after a long night, with a workout or of a weekend next to the others, with the number of days on both sides and no claim about a cause. Computed without AI; the assistant gets the summary on request.
-- **Personal Finance:** Decimal-accurate (`Numeric(14, 2)`) expense/income tracking, deterministic auto-categorization, multiple wallets with transfers, custom categories, recurring transactions, statistics and a calendar, CSV export, monthly budgets with Daily Briefing alerts, savings goals, assistant tools, and a Home `Finance Snapshot` card.
-- **Camera & Visual Input:** Snap or pick photos of receipts, notes, or documents (`JPEG`/`PNG`/`WEBP`, magic-byte verified, 5 MiB limit) from Chat or 1-tap `Scan Receipt` on Home to extract `pending` transactions, tasks, reminders, or memories.
-- **User-Defined Routines & Scheduler:** Built-in idempotent presets (*Morning Kickoff*, *Evening Wrap-Up*, *Weekly Review*), custom multi-step pipelines across Tasks/Calendar/Gmail/Finance/Briefing, `dry_run` preview, `auto_execute` trusted automation vs approval gates, and an automatic `asyncio` server-side routine scheduler (`POST /api/v1/routines/run-due`).
+**Day and study**
+- Tasks with steps, to-dos, reminders that ring while the app is closed, and a calendar by month.
+- Habits with streaks, workouts with the progress of each exercise, sleep, water, weight and a journal.
+- Classes by semester, notes with photos, flash cards on the FSRS schedule, focus sessions, and grades with a target.
+- Search over everything, a look back at the week, statistics that compare your days, and achievements.
 
----
+**Money**
+- Wallets, transfers, budgets, savings goals, recurring transactions, charts and a calendar, with CSV export.
+- Debts, split bills, and subscriptions with a reminder before each payment.
 
-## Architecture & Repository Layout
+**Around the app**
+- Home screen widgets, a quick settings button, a sound for each kind of notification, and an app lock with fingerprint or PIN.
+- Optional connections to Google Calendar, Gmail, Google Drive and Notion, with your own credentials.
 
-```text
-Jarvis/
-├── backend/                  # Python 3.12 FastAPI server (uv + SQLAlchemy + Alembic)
-│   ├── app/
-│   │   ├── api/v1/           # REST & SSE endpoints (auth, chat, tasks, finance, vision, routines, integrations)
-│   │   ├── core/             # Settings, dual-mode DB, JWT & Fernet security
-│   │   ├── models/           # SQLAlchemy ORM models
-│   │   ├── schemas/          # Pydantic v2 contracts & validators
-│   │   └── services/         # Domain logic, LLM adapter, Autonomy Engine, Routine Scheduler
-│   ├── alembic/              # Reversible schema migrations (0001–0022)
-│   ├── scripts/smoke_e2e.py  # Cross-process real HTTP/SSE end-to-end smoke check
-│   └── tests/                # Pytest async test suite, on SQLite and PostgreSQL
-├── mobile/                   # Flutter Android-first & Web client
-│   ├── lib/                  # App (Today, Tasks, JARVIS chat, Habits, Finance, Settings)
-│   └── test/                 # Flutter unit & widget test suite
-├── docs/                     # Architecture, API spec, deploy guide, design assets, PRD
-├── docker-compose.yml        # FastAPI + PostgreSQL (pgvector) production stack
-├── render.yaml               # One-click Docker deployment blueprint
-├── CHANGELOG.md              # Release history (v0.1.0 – v0.10.0)
-└── .env.example              # Environment configuration template
-```
+## Privacy and control
 
----
+- **On the phone** nothing is sent anywhere until you connect a service. The local server inside the app answers only the app.
+- **Voice:** speech is turned into text by the speech service of the phone, which may use the internet.
+- **AI service:** a question goes to the provider you chose, with the data that is needed for the answer. The text of the journal is sent only when you speak about the journal. With Ollama it stays on your own machine.
+- **Levels of autonomy:** for each kind of action you choose whether JARVIS asks first or acts and offers *Undo*. After it has read a mail, a file, a page or an invitation, every change in the same answer needs your approval. All actions are listed in the history.
+- **Keys** are encrypted, and the app shows only their last characters.
 
-## Quick Start
+## Run your own server
 
-### 1. Backend (Zero-Docker SQLite Mode)
+The app contains the server, so this is only needed to use JARVIS on a server or in the browser, or to develop it.
+
+### 1. Backend with SQLite, without Docker
 Requires **Python 3.12+** and [`uv`](https://docs.astral.sh/uv/).
 ```bash
 cp .env.example .env
@@ -89,7 +68,7 @@ Verify the server is running:
 curl http://localhost:8000/health
 ```
 
-### 2. Backend (Production Docker Compose — PostgreSQL + pgvector)
+### 2. Backend with Docker Compose (PostgreSQL)
 ```bash
 cp .env.example .env
 # Set strong POSTGRES_PASSWORD, JARVIS_JWT_SECRET, and JARVIS_ENCRYPTION_KEY in .env
@@ -99,7 +78,7 @@ The container automatically runs `alembic upgrade head` before starting `uvicorn
 
 The server itself speaks plain HTTP. Before it can be reached from the internet, put it behind HTTPS, with a reverse proxy or a hosting service, or reach it through a private network such as Tailscale. The app warns before signing in to an `http://` address outside a private network.
 
-### 3. Mobile & Web Client (Flutter)
+### 3. Android app and web client (Flutter)
 Requires **Flutter 3.x** (Dart SDK `^3.11.5`). The Android app contains the backend, so that it can work without a server ([On-Device Mode](docs/ON_DEVICE.md)). Build it with `tool/build_apk.py`, which also needs [uv](https://docs.astral.sh/uv/) and a JDK; plain `flutter build apk` and `flutter run` fail for Android. It supports 64-bit ARM phones.
 ```bash
 cd mobile
@@ -115,9 +94,7 @@ python tool/build_apk.py --release --dart-define=JARVIS_DEFAULT_SERVER_URL=https
 ```
 Without a release key the APK is signed with the debug key of your machine. That works for your own phone. To give the APK to others, see [Signing the Android APK](docs/ANDROID_SIGNING.md).
 
----
-
-## Verification & Testing
+## Tests
 
 ```bash
 # Backend lint & test suite
@@ -136,21 +113,27 @@ flutter analyze
 flutter test
 ```
 
----
+## How it is built
 
-## Documentation
-- [Technical Architecture](docs/ARCHITECTURE.md)
-- [Phase 1 Specification & API Contract](docs/PHASE1_SPEC.md)
-- [Finance API](docs/FINANCE_API.md)
-- [On-Device Mode](docs/ON_DEVICE.md)
-- [Free Cloud Deployment Guide](docs/DEPLOY_FREE.md)
-- [Signing the Android APK](docs/ANDROID_SIGNING.md)
+```text
+backend/     FastAPI server: SQLAlchemy, Alembic, SQLite or PostgreSQL
+mobile/      Flutter app for Android, and a web client; the APK contains the backend
+docs/        architecture, API, deployment
+```
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [API](docs/API.md) and [Finance API](docs/FINANCE_API.md)
+- [On-device mode](docs/ON_DEVICE.md)
+- [Free cloud deployment](docs/DEPLOY_FREE.md)
+- [Signing the APK](docs/ANDROID_SIGNING.md)
+- [Design system](DESIGN.md)
+- [First product requirements](docs/ref/PRD.md), from before the first version
 - [Changelog](CHANGELOG.md)
-- [Product Requirements Document](docs/ref/PRD%20Jarvis.md)
 
 ## Security
 
 Please report a vulnerability in private, as described in [SECURITY.md](SECURITY.md).
 
 ## License
-MIT — see [LICENSE](LICENSE).
+
+MIT, see [LICENSE](LICENSE).

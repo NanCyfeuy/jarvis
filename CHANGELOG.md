@@ -8,6 +8,9 @@ All notable changes to JARVIS are documented in this file.
 - **Warning before signing in without encryption:** the app says so above the password when the address of a server starts with `http://` and lies outside this device, a home network or a private network, and again under *Account*.
 - `SECURITY.md` tells how to report a vulnerability in private.
 
+### Documentation
+- The README starts with pictures and the installation. `docs/API.md` replaces `docs/PHASE1_SPEC.md`, the architecture describes the app as it is, and the drawings of the first version are gone.
+
 ### Fixed
 - The state of the server on the sign-in page moves below its title when both do not fit, such as with large text on a small screen.
 
