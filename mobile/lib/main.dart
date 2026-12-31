@@ -80,6 +80,8 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
 
   /// A spoken request that came while the app was locked.
   bool _isSpeechWanted = false;
+
+  /// Whether the spoken request came from outside the app.
   bool _leavesAfterVoice = false;
   final _keyboard = KeyboardObserver();
   final QuickVoiceDevice _quickVoiceDevice = const QuickVoiceDevice();
@@ -368,14 +370,8 @@ class _BootstrapLoadingView extends StatelessWidget {
                     const SizedBox(height: 14),
                     Text(
                       onDevice
-                          ? tr(
-                              'Starting $assistantName...',
-                              'Menyiapkan $assistantName...',
-                            )
-                          : tr(
-                              'Connecting to $assistantName...',
-                              'Menghubungi $assistantName...',
-                            ),
+                          ? tr('Starting $assistantName...', 'Menyiapkan $assistantName...')
+                          : tr('Connecting to $assistantName...', 'Menghubungi $assistantName...'),
                       style: textTheme.titleSmall,
                       textAlign: TextAlign.center,
                     ),
@@ -417,14 +413,8 @@ class _BootstrapLoadingView extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   onDevice
-                                      ? tr(
-                                          'JARVIS did not start',
-                                          'JARVIS gagal dimulai',
-                                        )
-                                      : tr(
-                                          'Unable to reach server',
-                                          'Server tidak bisa dihubungi',
-                                        ),
+                                      ? tr('JARVIS did not start', 'JARVIS gagal dimulai')
+                                      : tr('Unable to reach server', 'Server tidak bisa dihubungi'),
                                   style: textTheme.titleSmall,
                                 ),
                               ),
@@ -443,11 +433,7 @@ class _BootstrapLoadingView extends StatelessWidget {
                             onPressed: onDevice
                                 ? controller.restartApp
                                 : controller.bootstrap,
-                            child: Text(
-                              onDevice
-                                  ? tr('Restart', 'Mulai ulang')
-                                  : tr('Retry', 'Coba lagi'),
-                            ),
+                            child: Text(onDevice ? tr('Restart', 'Mulai ulang') : tr('Retry', 'Coba lagi')),
                           ),
                           const SizedBox(height: 8),
                           if (onDevice)
