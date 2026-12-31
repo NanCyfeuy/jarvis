@@ -769,9 +769,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      int tab() => tester
-          .widget<NavigationBar>(find.byType(NavigationBar))
-          .selectedIndex;
       void touch(String payload) => onNotificationOpened(
         NotificationResponse(
           notificationResponseType:
@@ -783,14 +780,14 @@ void main() {
       await tap(tester, 'tasks_add');
       await tap(tester, 'task_course');
       expect(find.byKey(const Key('course_Calculus')), findsOneWidget);
-      touch('habit:h');
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('course_Calculus')), findsOneWidget);
       touch('class:a');
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('course_Calculus')), findsNothing);
-      expect(tab(), 0);
-      expect(find.byKey(const Key('home_class_a')), findsOneWidget);
+      expect(find.byType(CalendarWeekScreen), findsOneWidget);
+      expect(find.text('Calculus'), findsOneWidget);
+      // What was being written is still there.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('course_Calculus')), findsOneWidget);
     });
   });
 

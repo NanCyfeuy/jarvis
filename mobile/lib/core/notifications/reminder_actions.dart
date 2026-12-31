@@ -5,6 +5,7 @@ import '../network/api_models.dart';
 import '../network/jarvis_api_client.dart';
 import '../storage/token_storage.dart';
 import 'alarm_plan.dart';
+import 'notification_target.dart';
 
 const String kReminderDoneActionId = 'reminder_done';
 const String kReminderSnoozeActionId = 'reminder_snooze';
@@ -24,9 +25,11 @@ class ReminderPayload {
     required this.title,
     this.isSnoozed = false,
     this.isMoney = false,
+    this.target,
   });
 
-  /// Alarms that an older version of the app set hold only the reminder id.
+  /// Alarms that an older version of the app set hold only the reminder id, or
+  /// that and the title.
   static ReminderPayload? parse(String? text) {
     if (text == null || text.isEmpty) {
       return null;
@@ -39,8 +42,10 @@ class ReminderPayload {
     final isMoney = marked.startsWith(_moneyPrefix);
     final content = isMoney ? marked.substring(_moneyPrefix.length) : marked;
     final split = content.indexOf('\n');
+    final ids = (split < 0 ? content : content.substring(0, split)).split(' ');
     return ReminderPayload(
-      reminderId: split < 0 ? content : content.substring(0, split),
+      reminderId: ids.first,
+      target: ids.length < 2 ? null : NotificationTarget.decode(ids[1]),
       title: split < 0 ? '' : content.substring(split + 1),
       isSnoozed: isSnoozed,
       isMoney: isMoney,
@@ -52,9 +57,13 @@ class ReminderPayload {
   final bool isSnoozed;
   final bool isMoney;
 
+  /// The task, note, debt or subscription that it belongs to. Null when there is
+  /// none, or when an older version of the app set the alarm.
+  final NotificationTarget? target;
+
   String encode() =>
       '${isSnoozed ? _snoozePrefix : ''}${isMoney ? _moneyPrefix : ''}'
-      '$reminderId\n$title';
+      '$reminderId${target == null ? '' : ' ${target!.encode()}'}\n$title';
 }
 
 /// Tells the server which reminders the user finished from a notification.

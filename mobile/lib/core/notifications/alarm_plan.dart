@@ -58,6 +58,23 @@ DateTime? nextAlarmTime(DateTime time, AlarmRepeat repeat, DateTime now) {
   return after(days);
 }
 
+/// When an alarm that first rings at [time] rang last. Its first time while it
+/// has not rung.
+DateTime lastAlarmTime(DateTime time, AlarmRepeat repeat, DateTime now) {
+  final next = nextAlarmTime(time, repeat, now);
+  if (repeat == AlarmRepeat.once || next == null) {
+    return time;
+  }
+  final last = DateTime(
+    next.year,
+    next.month,
+    next.day - (repeat == AlarmRepeat.daily ? 1 : 7),
+    next.hour,
+    next.minute,
+  );
+  return last.isBefore(time) ? time : last;
+}
+
 /// An alarm that the app wants on this phone, or that is set on it.
 class PlannedAlarm {
   const PlannedAlarm({
