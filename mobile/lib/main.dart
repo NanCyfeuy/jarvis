@@ -80,6 +80,9 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
 
   /// A spoken request that came while the app was locked.
   bool _isSpeechWanted = false;
+
+  /// Whether the spoken request came from outside the app.
+  bool _leavesAfterVoice = false;
   final _keyboard = KeyboardObserver();
   final QuickVoiceDevice _quickVoiceDevice = const QuickVoiceDevice();
   QuickVoiceHost? _quickVoiceHost;
@@ -111,7 +114,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     _quickVoiceDevice.listen(
       // The navigator exists after the first frame.
       () => WidgetsBinding.instance
-        ..addPostFrameCallback((_) => _startQuickVoice())
+        ..addPostFrameCallback((_) => _startQuickVoice(isFromOutside: true))
         ..ensureVisualUpdate(),
     );
   }
@@ -134,19 +137,21 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     if (_isSpeechWanted && !_isShut) {
       _isSpeechWanted = false;
       WidgetsBinding.instance
-        ..addPostFrameCallback((_) => _startQuickVoice())
+        ..addPostFrameCallback((_) => _startQuickVoice(isFromOutside: true))
         ..ensureVisualUpdate();
     }
   }
 
   /// Listens in a sheet above whatever the app shows, also while it starts. A
-  /// locked app waits until it is open.
-  Future<void> _startQuickVoice() async {
+  /// locked app waits until it is open. A request from outside the app, such as
+  /// from the home screen, goes back there when it is done.
+  Future<void> _startQuickVoice({bool isFromOutside = false}) async {
     if (_isShut) {
       _isSpeechWanted = true;
       return;
     }
     final running = _quickVoice;
+    _leavesAfterVoice = isFromOutside;
     if (running != null) {
       await running.listen();
       return;
@@ -165,7 +170,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     quickVoice.addListener(_checkQuickVoice);
     FocusManager.instance.primaryFocus?.unfocus();
     unawaited(quickVoice.listen());
-    var leaves = false;
+    var isDone = false;
     var opensChat = false;
     await showModalBottomSheet<void>(
       context: context,
@@ -174,7 +179,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
       builder: (context) => QuickVoiceSheet(
         controller: quickVoice,
         onDone: () {
-          leaves = true;
+          isDone = true;
           Navigator.of(context).pop();
         },
         onOpenChat: () {
@@ -188,7 +193,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     quickVoice.dispose();
     if (opensChat) {
       openChat?.call();
-    } else if (leaves) {
+    } else if (isDone && _leavesAfterVoice) {
       unawaited(_quickVoiceDevice.leaveApp());
     }
   }
