@@ -8,6 +8,7 @@ import '../../core/models/note_item.dart';
 import '../../core/network/api_models.dart';
 import '../../core/notifications/notification_privacy.dart';
 import '../../core/notifications/notification_sounds.dart';
+import '../../core/notifications/notification_target.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -20,7 +21,9 @@ import '../achievements/achievements_screen.dart';
 import '../all_features/all_features_screen.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_card.dart';
+import '../app_lock/app_lock.dart';
 import '../app_lock/app_lock_page.dart';
+import '../app_lock/lock_gate.dart';
 import '../calendar/calendar_week_screen.dart';
 import '../cards/card_form_screen.dart';
 import '../cards/cards_controller.dart';
@@ -77,6 +80,7 @@ import '../tasks/tasks_format.dart';
 import '../tasks/tasks_screen.dart';
 import '../weekly_summary/weekly_summary_controller.dart';
 import '../weekly_summary/weekly_summary_screen.dart';
+import '../workouts/session_screen.dart';
 import '../workouts/workouts_controller.dart';
 
 class JarvisShell extends StatefulWidget {
@@ -129,6 +133,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late CardsController _cards;
   late AchievementsController _achievements;
   late StatisticsOverviewController _statistics;
+  late AppLock _lock;
 
   /// Null until the Money page is opened for the first time.
   FinanceController? _finance;
@@ -139,6 +144,9 @@ class _JarvisShellState extends State<JarvisShell> {
   final Map<_PageKind, Route<void>> _pages = <_PageKind, Route<void>>{};
   bool _editingCreated = false;
 
+  /// Counts the notifications that were touched. Only the last one opens.
+  int _targetTurn = 0;
+
   /// The route that holds the menu.
   ModalRoute<Object?>? _route;
   String? _savedLanguage;
@@ -147,7 +155,7 @@ class _JarvisShellState extends State<JarvisShell> {
   void initState() {
     super.initState();
     _initTabControllers();
-    openedClassAlerts.addListener(_showToday);
+    wantedTarget.addListener(_openWantedTarget);
     amountsHidden.addListener(_showAmounts);
     hidesNotificationContents.addListener(_resetAlarms);
     chosenAssistantName.addListener(_renameAlarms);
@@ -161,6 +169,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _openWantedWeek();
       _openWantedFocus();
       _openWantedCards();
+      _openWantedTarget();
     });
   }
 
@@ -183,6 +192,189 @@ class _JarvisShellState extends State<JarvisShell> {
       cardsAreWanted.value = false;
       _openCards();
     }
+  }
+
+  /// Waits until the app is unlocked, as a message behind the lock is not seen.
+  void _openWantedTarget() {
+    final target = wantedTarget.value;
+    if (mounted &&
+        target != null &&
+        !LockGate.isShut(_lock, widget.authController)) {
+      wantedTarget.value = null;
+      _openTarget(target).ignore();
+    }
+  }
+
+  Future<void> _openTarget(NotificationTarget wanted) async {
+    final turn = ++_targetTurn;
+    var target = wanted;
+    var isGone = false;
+
+    // Null with [isGone] when the server says so, and without it when the
+    // server cannot be asked.
+    Future<T?> fetch<T>(Future<T> Function(String id) read) async {
+      try {
+        return await read(target.id);
+      } on ApiException catch (error) {
+        isGone = error.statusCode == 404;
+      } catch (_) {}
+      return null;
+    }
+
+    Future<T?> find<T extends Object>(
+      T? Function(String id) read, {
+      required Future<void> Function() load,
+      required bool Function() isLoading,
+      required String? Function() error,
+    }) async {
+      var item = read(target.id);
+      if (item == null) {
+        do {
+          // Another load that started meanwhile ends this one without an answer.
+          await load();
+          item = read(target.id);
+        } while (item == null && isLoading() && turn == _targetTurn);
+        isGone = item == null && error() == null;
+      }
+      return item;
+    }
+
+    if (target.kind == TargetKind.reminder) {
+      // Without an owner, or set by a version of the app that did not say.
+      final reminder =
+          _tasks.reminders.where((item) => item.id == target.id).firstOrNull ??
+          await fetch(_tasks.fetchReminder);
+      target = reminder == null
+          ? target
+          : LocalReminderNotificationService.targetOf(reminder) ?? target;
+    }
+    final VoidCallback open;
+    switch (target.kind) {
+      case TargetKind.reminder:
+        // Where one that rang comes first and can be marked as done.
+        open = () => _showTasks(TasksTab.reminders);
+      case TargetKind.task:
+        final task =
+            _tasks.taskById(target.id) ?? await fetch(_tasks.fetchTask);
+        open = task != null
+            ? () => _openFoundTask(task)
+            : () => _showTasks(TasksTab.tasks);
+      case TargetKind.note:
+        final note =
+            await fetch(_notes.fetch) ??
+            // Its page says why it cannot be read.
+            (isGone
+                ? null
+                : _notes.notes
+                      .where((item) => item.id == target.id)
+                      .firstOrNull);
+        open = note != null
+            ? () => _openNote(note)
+            : () => _reopen(_PageKind.notes, _openNotes);
+      case TargetKind.debt:
+        final debt = await find(
+          _debts.debtById,
+          load: _debts.load,
+          isLoading: () => _debts.isLoading,
+          error: () => _debts.loadError,
+        );
+        open = debt != null
+            ? () => _openDebt(debt.id)
+            : () => _reopen(_PageKind.debts, _openDebts);
+      case TargetKind.subscription:
+        final subscription = await find(
+          _subscriptions.byId,
+          load: _subscriptions.load,
+          isLoading: () => _subscriptions.isLoading,
+          error: () => _subscriptions.loadError,
+        );
+        open = subscription != null
+            ? () => _openSubscription(subscription.id)
+            : () => _reopen(_PageKind.subscriptions, _openSubscriptions);
+      case TargetKind.habit:
+        await find(
+          _habits.habitById,
+          load: _habits.load,
+          isLoading: () => _habits.isLoading,
+          error: () => _habits.errorMessage,
+        );
+        open = () => _showHabits(HabitsTab.habits);
+      case TargetKind.workout:
+        final workout = await find(
+          _workouts.workoutById,
+          load: _workouts.load,
+          isLoading: () => _workouts.isLoading,
+          error: () => _workouts.errorMessage,
+        );
+        open = workout != null
+            ? () => _push(
+                SessionScreen(
+                  controller: _workouts,
+                  workout: workout,
+                  day: _workouts.today,
+                ),
+                target: target,
+              )
+            : () => _showHabits(HabitsTab.workouts);
+      case TargetKind.lesson:
+        final lesson = await find(
+          _classes.classById,
+          load: _classes.load,
+          isLoading: () => _classes.isLoading,
+          error: () => _classes.errorMessage,
+        );
+        // The reminder of a class after midnight rings on the day before.
+        final rang = (target.rangAt ?? DateTime.now()).toLocal();
+        final weekday = lesson?.weekday ?? rang.weekday;
+        final day = DateTime(
+          rang.year,
+          rang.month,
+          rang.day + (weekday - rang.weekday) % DateTime.daysPerWeek,
+        );
+        open = () =>
+            _reopen(_PageKind.calendar, () => _openCalendar(day: day));
+    }
+    if (!mounted || turn != _targetTurn || _shownPage == target.encode()) {
+      return;
+    }
+    _dropFocus();
+    open();
+    if (isGone) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('This no longer exists.', 'Ini sudah tidak ada.')),
+        ),
+      );
+    }
+  }
+
+  /// The name of the page on top, for one that shows a single thing.
+  String? get _shownPage {
+    String? name;
+    Navigator.of(context).popUntil((route) {
+      name = route.settings.name;
+      return true;
+    });
+    return name;
+  }
+
+  /// Opens a page on top that may be open below others.
+  void _reopen(_PageKind kind, VoidCallback open) {
+    final route = _pages.remove(kind);
+    if (route != null && route.isActive) {
+      Navigator.of(context).removeRoute(route);
+    }
+    open();
+  }
+
+  void _showTasks(TasksTab tab) {
+    _tasks.setTab(tab);
+    _showTab(_Tab.tasks);
+  }
+
+  void _showHabits(HabitsTab tab) {
+    _habits.setTab(tab);
+    _showTab(_Tab.habits);
   }
 
   void _showAmounts() => rebuildTexts(context);
@@ -226,11 +418,6 @@ class _JarvisShellState extends State<JarvisShell> {
     ]);
   }
 
-  void _showToday() {
-    _closePages();
-    _select(_Tab.today);
-  }
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -241,6 +428,7 @@ class _JarvisShellState extends State<JarvisShell> {
     final auth = widget.authController;
     final scheduler =
         widget.notificationScheduler ?? auth.notificationScheduler;
+    _lock = auth.appLock..addListener(_openWantedTarget);
     late final HomeController home;
     late final TasksController tasks;
     late final HabitsController habits;
@@ -433,6 +621,8 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _disposeTabControllers() {
     widget.onQuickVoiceHost?.call(null);
+    _targetTurn++;
+    _lock.removeListener(_openWantedTarget);
     _homeWidgets.dispose();
     final controllers = <ChangeNotifier>[
       _home,
@@ -496,7 +686,7 @@ class _JarvisShellState extends State<JarvisShell> {
 
   @override
   void dispose() {
-    openedClassAlerts.removeListener(_showToday);
+    wantedTarget.removeListener(_openWantedTarget);
     amountsHidden.removeListener(_showAmounts);
     hidesNotificationContents.removeListener(_resetAlarms);
     chosenAssistantName.removeListener(_renameAlarms);
@@ -529,21 +719,30 @@ class _JarvisShellState extends State<JarvisShell> {
     ]);
   }
 
-  Future<void> _push(Widget page) {
+  /// [target] names the one thing that the page shows.
+  Future<void> _push(Widget page, {NotificationTarget? target}) {
     _dropFocus();
-    return Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => page));
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => page,
+        settings: RouteSettings(name: target?.encode()),
+      ),
+    );
   }
 
-  Future<void> _openTask(TaskItem task) =>
-      _push(TaskDetailScreen(controller: _tasks, task: task));
+  Future<void> _openTask(TaskItem task) => _push(
+    TaskDetailScreen(controller: _tasks, task: task),
+    target: NotificationTarget(TargetKind.task, task.id),
+  );
 
   /// To-dos and steps have no page of their own to read.
   Future<void> _openFoundTask(TaskItem task) =>
       task.kind == 'task' && task.parentTaskId == null
       ? _openTask(task)
-      : _push(TaskFormScreen(controller: _tasks, task: task));
+      : _push(
+          TaskFormScreen(controller: _tasks, task: task),
+          target: NotificationTarget(TargetKind.task, task.id),
+        );
 
   void _openNotes() => _openPage(
     _PageKind.notes,
@@ -573,6 +772,7 @@ class _JarvisShellState extends State<JarvisShell> {
         note: note,
         course: course,
       ),
+      target: note == null ? null : NotificationTarget(TargetKind.note, note.id),
     );
   }
 
@@ -626,7 +826,10 @@ class _JarvisShellState extends State<JarvisShell> {
       await debts.load();
     }
     if (mounted && identical(debts, _debts)) {
-      await _push(DebtDetailScreen(tools: _debtTools, debtId: id));
+      await _push(
+        DebtDetailScreen(tools: _debtTools, debtId: id),
+        target: NotificationTarget(TargetKind.debt, id),
+      );
     }
   }
 
@@ -670,7 +873,10 @@ class _JarvisShellState extends State<JarvisShell> {
       tools.finance.load().ignore();
     }
     if (mounted && identical(subscriptions, _subscriptions)) {
-      await _push(SubscriptionScreen(tools: tools, id: id));
+      await _push(
+        SubscriptionScreen(tools: tools, id: id),
+        target: NotificationTarget(TargetKind.subscription, id),
+      );
     }
   }
 
@@ -831,13 +1037,14 @@ class _JarvisShellState extends State<JarvisShell> {
     );
   }
 
-  void _openCalendar() => _openPage(
+  void _openCalendar({DateTime? day}) => _openPage(
     _PageKind.calendar,
     (_) => CalendarWeekScreen(
       apiClient: widget.authController.apiClient,
       classesController: _classes,
       tasksController: _tasks,
       onOpenTask: _openTask,
+      day: day,
     ),
   );
 
@@ -945,10 +1152,7 @@ class _JarvisShellState extends State<JarvisShell> {
       icon: LucideIcons.repeat,
       hue: JarvisHue.green,
       name: tr('Habits', 'Kebiasaan'),
-      open: () {
-        _habits.setTab(HabitsTab.habits);
-        _showTab(_Tab.habits);
-      },
+      open: () => _showHabits(HabitsTab.habits),
     ),
     AppFeature(
       id: 'workouts',
@@ -956,10 +1160,7 @@ class _JarvisShellState extends State<JarvisShell> {
       icon: LucideIcons.dumbbell,
       hue: JarvisHue.violet,
       name: tr('Workouts', 'Olahraga'),
-      open: () {
-        _habits.setTab(HabitsTab.workouts);
-        _showTab(_Tab.habits);
-      },
+      open: () => _showHabits(HabitsTab.workouts),
     ),
     AppFeature(
       id: 'journal',

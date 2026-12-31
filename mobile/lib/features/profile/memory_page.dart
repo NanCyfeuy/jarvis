@@ -36,6 +36,12 @@ class _MemoryPageState extends State<MemoryPage> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    widget.controller.loadMemories();
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();

@@ -34,6 +34,7 @@ from app.services.preference import get_user_preferences
 from app.services.tools import (
     ASSISTANT_TOOLS,
     OUTSIDE_TEXT_TOOLS,
+    WRITE_TOOLS,
     dispatch_tool_call,
     runs_unattended,
 )
@@ -268,6 +269,7 @@ async def send_message_endpoint(
                 completed_without_tools = False
                 has_auto_executed = False
                 has_read_outside_text = False
+                has_asked_for_change = False
 
                 for _ in range(4):
                     resp = await call_llm(smart_config, prompt_messages, tools=tools)
@@ -309,6 +311,9 @@ async def send_message_endpoint(
                             assistant_turn["raw_turn"] = resp.raw_turn
                         prompt_messages.append(assistant_turn)
 
+                        has_asked_for_change = has_asked_for_change or any(
+                            tc.name in WRITE_TOOLS for tc in resp.tool_calls
+                        )
                         for tc in resp.tool_calls:
                             yield _format_sse(
                                 "tool_status",
@@ -417,11 +422,14 @@ async def send_message_endpoint(
                     }
                     await stream_db.commit()
 
-                if fast_config is not None:
+                # A message that asked for a change has its place there and is no fact to keep.
+                if fast_config is not None and not has_asked_for_change:
                     try:
                         ext_prompt = (
                             "Extract durable personal facts, preferences, or profile info "
-                            "from the user message.\n"
+                            "from the user message: only what will still be true in months. "
+                            "Leave out what was done or happened on a day, plans, tasks, requests "
+                            "and questions. Write the fact in the language of the message.\n"
                             "Return JSON with format:\n"
                             '{"candidates": [{"category": "profile"|"persistent"|"contextual", '
                             '"content": "fact", "tags": ["tag1"]}]}\n'

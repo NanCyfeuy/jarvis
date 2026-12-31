@@ -27,6 +27,12 @@ class AppActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         FlutterWindows.prepareEngines(this)
+        // Android builds an app that it closed again with the intent of its first start. A
+        // notification that was touched then has been opened already. One that is touched now
+        // comes later, as a new intent.
+        if (savedInstanceState != null && intent.action == NOTIFICATION_ACTION) {
+            intent = Intent(intent).setAction(Intent.ACTION_MAIN)
+        }
         super.onCreate(savedInstanceState)
         AppTasks.keepOnly(this)
         if (savedInstanceState == null) {
@@ -152,6 +158,9 @@ class AppActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val SAVE_FILE_REQUEST = 7301
+
+        /** The action that flutter_local_notifications gives the intent of a touch. */
+        private const val NOTIFICATION_ACTION = "SELECT_NOTIFICATION"
 
         /** Whether the app can be seen, so that no panel has to stand over it. */
         var isInSight = false

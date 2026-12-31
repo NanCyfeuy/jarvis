@@ -75,6 +75,9 @@ class ClassesController extends ChangeNotifier {
   List<ClassItem> get current =>
       _classes.where((item) => !item.isEnded(today)).toList(growable: false);
 
+  ClassItem? classById(String id) =>
+      _classes.where((item) => item.id == id).firstOrNull;
+
   List<String> get courses =>
       distinctCourses(_classes.map((item) => item.course));
 
