@@ -4,6 +4,10 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-31
+
+A small release for those who run their own server. Nothing changes for the app on the phone alone, and there is no migration.
+
 ### Added
 - **Warning before signing in without encryption:** the app says so above the password when the address of a server starts with `http://` and lies outside this device, a home network or a private network, and again under *Account*.
 - `SECURITY.md` tells how to report a vulnerability in private.
