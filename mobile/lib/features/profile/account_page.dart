@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/l10n.dart';
+import '../../core/network/server_address.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../auth/auth_controller.dart';
@@ -73,6 +74,18 @@ class AccountPage extends StatelessWidget {
           ] else ...[
             if (serverUrl != null && serverUrl.isNotEmpty)
               SettingsNote('Server: $serverUrl'),
+            if (isExposedServer(serverUrl ?? ''))
+              SettingsNote(
+                key: const Key('profile_exposed_server_warning'),
+                tr(
+                  'This address has no encryption. Over the internet, others '
+                      'can read your data on the way. Sign out and use an '
+                      'address with https://.',
+                  'Alamat ini tanpa enkripsi. Lewat internet, orang lain bisa '
+                      'membaca data Anda di jalan. Keluar, lalu pakai alamat '
+                      'dengan https://.',
+                ),
+              ),
             OutlinedButton(
               key: const Key('profile_sign_out_button'),
               onPressed: auth.isSigningOut ? null : auth.logout,

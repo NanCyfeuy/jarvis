@@ -4,6 +4,13 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Warning before signing in without encryption:** the app says so above the password when the address of a server starts with `http://` and lies outside this device, a home network or a private network, and again under *Account*.
+- `SECURITY.md` tells how to report a vulnerability in private.
+
+### Fixed
+- The state of the server on the sign-in page moves below its title when both do not fit, such as with large text on a small screen.
+
 ## [0.10.0] - 2026-12-31
 
 JARVIS can now change nearly everything in the app, typed or spoken, also from a small panel over other apps. New are notes, flash cards, focus, grades, debts, subscriptions, health, a journal, statistics, achievements and an app lock.
