@@ -251,16 +251,14 @@ class _JarvisShellState extends State<JarvisShell> {
     final VoidCallback open;
     switch (target.kind) {
       case TargetKind.reminder:
-        open = () => _reopen(_PageKind.alarms, _openAlarms);
+        // Where one that rang comes first and can be marked as done.
+        open = () => _showTasks(TasksTab.reminders);
       case TargetKind.task:
         final task =
             _tasks.taskById(target.id) ?? await fetch(_tasks.fetchTask);
         open = task != null
             ? () => _openFoundTask(task)
-            : () {
-                _tasks.setTab(TasksTab.tasks);
-                _showTab(_Tab.tasks);
-              };
+            : () => _showTasks(TasksTab.tasks);
       case TargetKind.note:
         final note =
             await fetch(_notes.fetch) ??
@@ -367,6 +365,11 @@ class _JarvisShellState extends State<JarvisShell> {
       Navigator.of(context).removeRoute(route);
     }
     open();
+  }
+
+  void _showTasks(TasksTab tab) {
+    _tasks.setTab(tab);
+    _showTab(_Tab.tasks);
   }
 
   void _showHabits(HabitsTab tab) {

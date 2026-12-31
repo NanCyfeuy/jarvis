@@ -17,7 +17,6 @@ import 'package:jarvis_mobile/core/notifications/notification_target.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_actions.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
-import 'package:jarvis_mobile/features/alarms/alarms_screen.dart';
 import 'package:jarvis_mobile/features/app_lock/app_lock.dart';
 import 'package:jarvis_mobile/features/app_lock/lock_screen.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
@@ -31,6 +30,8 @@ import 'package:jarvis_mobile/features/shell/jarvis_shell.dart';
 import 'package:jarvis_mobile/features/subscriptions/subscriptions_screen.dart';
 import 'package:jarvis_mobile/features/tasks/task_detail_screen.dart';
 import 'package:jarvis_mobile/features/tasks/task_form_screen.dart';
+import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
+import 'package:jarvis_mobile/features/tasks/tasks_screen.dart';
 import 'package:jarvis_mobile/features/workouts/session_screen.dart';
 import 'package:jarvis_mobile/main.dart';
 
@@ -490,13 +491,16 @@ void main() {
     testWidgets('opens the reminders for one without an owner', (tester) async {
       server.bodies['/reminders/r'] = _reminderJson('r');
       await start(tester);
+      void expectReminders() {
+        final screen = tester.widget<TasksScreen>(find.byType(TasksScreen));
+        expect(screen.controller.tab, TasksTab.reminders);
+      }
+
       await touch(tester, _payload('r'));
-      expect(find.byType(AlarmsScreen), findsOneWidget);
+      expectReminders();
       expect(find.text(_gone), findsNothing);
-      await touch(tester, _payload('r'));
-      expect(find.byType(AlarmsScreen, skipOffstage: false), findsOneWidget);
       await touch(tester, _payload('deleted'));
-      expect(find.byType(AlarmsScreen), findsOneWidget);
+      expectReminders();
       expect(find.text(_gone), findsOneWidget);
       await close(tester);
     });
