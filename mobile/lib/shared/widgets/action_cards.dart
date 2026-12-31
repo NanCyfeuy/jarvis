@@ -33,7 +33,9 @@ import 'app_ui.dart';
     ),
     'create_email_draft' => (icon: LucideIcons.mail, hue: JarvisHue.blue),
     'send_email' => (icon: LucideIcons.send, hue: JarvisHue.red),
-    'record_transaction' || 'set_budget' || 'update_savings_goal' => (
+    'record_transaction' ||
+    'update_transaction' ||
+    'set_budget' || 'update_savings_goal' => (
       icon: LucideIcons.wallet,
       hue: JarvisHue.green,
     ),
@@ -41,14 +43,30 @@ import 'app_ui.dart';
       icon: LucideIcons.notebookPen,
       hue: JarvisHue.green,
     ),
+    'record_workout' || 'create_workout' || 'update_workout' => (
+      icon: LucideIcons.dumbbell,
+      hue: JarvisHue.orange,
+    ),
+    'create_habit' || 'update_habit' => (
+      icon: LucideIcons.repeat,
+      hue: JarvisHue.green,
+    ),
+    'add_classes' || 'update_class' => (
+      icon: LucideIcons.graduationCap,
+      hue: JarvisHue.blue,
+    ),
+    'control_focus' => (icon: LucideIcons.timer, hue: JarvisHue.violet),
     'create_debt' ||
     'record_debt_payment' ||
+    'update_debt' ||
     'split_bill' => (icon: LucideIcons.handCoins, hue: JarvisHue.orange),
     'write_journal' => (icon: LucideIcons.bookHeart, hue: JarvisHue.orange),
     'log_water' => (icon: LucideIcons.droplet, hue: JarvisHue.cyan),
     'log_sleep' => (icon: LucideIcons.moon, hue: JarvisHue.violet),
     'log_weight' => (icon: LucideIcons.scale, hue: JarvisHue.green),
-    'create_subscription' || 'mark_subscription' => (
+    'create_subscription' ||
+    'update_subscription' ||
+    'mark_subscription' => (
       icon: LucideIcons.calendarSync,
       hue: JarvisHue.violet,
     ),
@@ -127,10 +145,27 @@ class ApprovalActionCard extends StatelessWidget {
     'promised_on',
     'next_due_on',
     'text',
+    'question',
+    'answer',
+    'average',
+    'place',
+    'notes',
+    'start_time',
+    'end_time',
+    'remind_time',
+    'occurred_at',
   ];
 
+  /// One that deletes has nothing to correct, only things that it names.
+  bool get _canEdit =>
+      !actionType.startsWith('delete_') ||
+      _structuredEditKeys.any(payload.containsKey);
+
   /// Whether the user has to see the whole text before it is stored.
-  bool get _showsAll => actionType == 'save_memory' || actionType == 'add_cards';
+  bool get _showsAll =>
+      actionType == 'save_memory' ||
+      actionType == 'add_cards' ||
+      showsWholeAction(actionType);
 
   bool get _isEmailAction =>
       actionType == 'create_email_draft' || actionType == 'send_email';
@@ -140,6 +175,7 @@ class ApprovalActionCard extends StatelessWidget {
       actionType == 'send_email' ||
       actionType == 'delete_calendar_event' ||
       actionType == 'delete_debt' ||
+      payload['is_final'] == true ||
       (actionType == 'delete_note' && payload['photo_count'] != null);
   bool get _isCalendarAction =>
       actionType == 'create_calendar_event' ||
@@ -188,6 +224,15 @@ class ApprovalActionCard extends StatelessWidget {
       'promised_on' => tr('Promised for', 'Janji kembali'),
       'next_due_on' => tr('Next date', 'Tanggal berikutnya'),
       'text' => tr('Text', 'Isi'),
+      'question' => tr('Question', 'Pertanyaan'),
+      'answer' => tr('Answer', 'Jawaban'),
+      'average' => tr('Target average', 'Target IPK'),
+      'place' => tr('Place', 'Tempat'),
+      'notes' => tr('Note', 'Catatan'),
+      'start_time' => tr('Start', 'Mulai'),
+      'end_time' => tr('End', 'Selesai'),
+      'remind_time' => tr('Reminder', 'Pengingat'),
+      'occurred_at' => tr('Time (ISO-8601)', 'Waktu (ISO-8601)'),
       _ => key,
     };
   }
@@ -197,7 +242,11 @@ class ApprovalActionCard extends StatelessWidget {
       'to' || 'cc' || 'bcc' => 'name@example.com',
       'subject' => tr('Email subject', 'Subjek email'),
       'body' => tr('Email message body', 'Isi email'),
-      'due_at' || 'remind_at' || 'start' || 'end' => 'YYYY-MM-DDTHH:MM:SSZ',
+      'due_at' ||
+      'remind_at' ||
+      'occurred_at' ||
+      'start' ||
+      'end' => 'YYYY-MM-DDTHH:MM:SSZ',
       'priority' => tr('low, medium, high, urgent', 'low, medium, high, atau urgent'),
       'recurrence_rule' => tr('FREQ=DAILY, FREQ=WEEKLY, or FREQ=MONTHLY', 'FREQ=DAILY, FREQ=WEEKLY, atau FREQ=MONTHLY'),
       'tx_type' => tr('expense or income', 'expense atau income'),
@@ -207,7 +256,9 @@ class ApprovalActionCard extends StatelessWidget {
       'add_amount' ||
       'target_amount' => 'e.g. 250000',
       'currency' => 'IDR, USD',
-      'name' => tr('Goal name', 'Nama target'),
+      'start_time' || 'end_time' || 'remind_time' => 'HH:MM',
+      'name' when actionType == 'update_savings_goal' =>
+        tr('Goal name', 'Nama target'),
       _ => null,
     };
   }
@@ -413,11 +464,12 @@ class ApprovalActionCard extends StatelessWidget {
                     onPressed: isBusy ? null : () => onReject(),
                     child: Text(tr('Reject', 'Tolak')),
                   ),
-                  TextButton(
-                    key: Key('action_edit_$proposalId'),
-                    onPressed: isBusy ? null : () => _openEditDialog(context),
-                    child: Text(tr('Edit', 'Ubah')),
-                  ),
+                  if (_canEdit)
+                    TextButton(
+                      key: Key('action_edit_$proposalId'),
+                      onPressed: isBusy ? null : () => _openEditDialog(context),
+                      child: Text(tr('Edit', 'Ubah')),
+                    ),
                   FilledButton(
                     key: Key('action_approve_$proposalId'),
                     onPressed: isBusy ? null : () => onApprove(),
@@ -806,6 +858,7 @@ class ExecutedActionStrip extends StatelessWidget {
     required this.summary,
     required this.canUndo,
     required this.status,
+    this.detail,
     this.isBusy = false,
     required this.onUndo,
     this.onEdit,
@@ -816,6 +869,9 @@ class ExecutedActionStrip extends StatelessWidget {
   final String summary;
   final bool canUndo;
   final String status;
+
+  /// What exactly was done, below the title.
+  final String? detail;
   final bool isBusy;
   final Future<void> Function() onUndo;
 
@@ -832,6 +888,30 @@ class ExecutedActionStrip extends StatelessWidget {
       'add_cards' => tr('Flash Cards Added', 'Kartu hafalan ditambahkan'),
       'update_note' => tr('Note Changed', 'Catatan diubah'),
       'delete_note' => tr('Note Deleted', 'Catatan dihapus'),
+      'record_workout' => tr('Training Recorded', 'Latihan dicatat'),
+      'create_workout' => tr('Workout Added', 'Latihan ditambah'),
+      'update_workout' => tr('Workout Changed', 'Latihan diubah'),
+      'delete_workout' => tr('Workout Deleted', 'Latihan dihapus'),
+      'create_habit' => tr('Habit Added', 'Kebiasaan ditambah'),
+      'update_habit' => tr('Habit Changed', 'Kebiasaan diubah'),
+      'delete_habit' => tr('Habit Deleted', 'Kebiasaan dihapus'),
+      'add_classes' => tr('Classes Added', 'Kuliah ditambah'),
+      'update_class' => tr('Class Changed', 'Kuliah diubah'),
+      'delete_class' => tr('Class Deleted', 'Kuliah dihapus'),
+      'update_transaction' => tr('Transaction Changed', 'Transaksi diubah'),
+      'control_focus' => tr('Done', 'Selesai'),
+      'update_reminder' => tr('Reminder Changed', 'Pengingat diubah'),
+      'update_debt' => tr('Debt Changed', 'Utang diubah'),
+      'update_subscription' => tr('Subscription Changed', 'Langganan diubah'),
+      'delete_subscription' => tr('Subscription Deleted', 'Langganan dihapus'),
+      'update_card' => tr('Flash Card Changed', 'Kartu hafalan diubah'),
+      'delete_card' => tr('Flash Card Deleted', 'Kartu hafalan dihapus'),
+      'update_card_deck' => tr('Deck Changed', 'Dek diubah'),
+      'delete_card_deck' => tr('Deck Deleted', 'Dek dihapus'),
+      'set_grade_target' => tr('Target Changed', 'Target diubah'),
+      'delete_grade' => tr('Grade Deleted', 'Nilai dihapus'),
+      'delete_journal' => tr('Journal Deleted', 'Jurnal dihapus'),
+      'delete_sleep' || 'delete_weight' => tr('Deleted', 'Dihapus'),
       'create_debt' => tr('Debt Written Down', 'Utang dicatat'),
       'record_debt_payment' => tr('Payment Recorded', 'Pembayaran dicatat'),
       'split_bill' => tr('Bill Split', 'Tagihan dibagi'),
@@ -904,6 +984,13 @@ class ExecutedActionStrip extends StatelessWidget {
                         color: isUndone ? tokens.textSecondary : null,
                       ),
                     ),
+                    if (detail case final String detail)
+                      Text(
+                        detail,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: tokens.textSecondary,
+                        ),
+                      ),
                     Text(
                       isUndone
                           ? tr('Undone', 'Diurungkan')

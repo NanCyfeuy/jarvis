@@ -5,6 +5,7 @@ import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
+import '../../core/utils/action_titles.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/action_cards.dart';
 import '../../shared/widgets/app_ui.dart';
@@ -1188,6 +1189,7 @@ class AssistantMessageBlock extends StatelessWidget {
               summary: action.createdItem?.displayTitle ?? action.summary,
               canUndo: action.canUndo,
               status: action.status,
+              detail: doneActionDetail(action.actionType, action.payload),
               isBusy: busyProposalIds.contains(action.proposalId),
               onUndo: () => onUndo(action.proposalId),
               onEdit: _editCallback(action),

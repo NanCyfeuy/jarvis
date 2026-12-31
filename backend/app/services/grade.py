@@ -28,6 +28,7 @@ from app.schemas.grade import (
     Term,
 )
 from app.services.audit import record_audit_log
+from app.services.common import store
 from app.services.reminder import get_user_zone
 
 _CAN_BE_EMPTIED = {"semester_id", "letter", "target_letter"}
@@ -343,11 +344,14 @@ async def update_grade(db: AsyncSession, user_id: str, grade_id: str, req: Grade
     return _grade_out(grade, await _scale(db, user_id))
 
 
-async def delete_grade(db: AsyncSession, user_id: str, grade_id: str) -> None:
+async def delete_grade(
+    db: AsyncSession, user_id: str, grade_id: str, *, is_tool: bool = False
+) -> None:
     grade = await _find_grade(db, user_id, grade_id)
-    await _audit(db, user_id, "delete_grade", grade)
+    if not is_tool:
+        await _audit(db, user_id, "delete_grade", grade)
     await db.delete(grade)
-    await db.commit()
+    await store(db, is_tool=is_tool)
 
 
 async def set_grade(
@@ -530,11 +534,13 @@ async def set_scale(db: AsyncSession, user_id: str, req: ScaleIn) -> None:
     await db.commit()
 
 
-async def set_target(db: AsyncSession, user_id: str, req: TargetIn | None) -> None:
+async def set_target(
+    db: AsyncSession, user_id: str, req: TargetIn | None, *, is_tool: bool = False
+) -> None:
     settings = await _settings(db, user_id)
     settings.target_average = req.average if req else None
     settings.target_credits = req.credits if req else None
-    await db.commit()
+    await store(db, is_tool=is_tool)
 
 
 async def _audit(db: AsyncSession, user_id: str, action_type: str, grade: CourseGrade) -> None:

@@ -103,6 +103,11 @@ String _categoryName(String key, String name) {
   return name == en ? tr(en, id) : name;
 }
 
+/// The name of a category of which only the key is known.
+String categoryKeyName(String key) => key.isEmpty
+    ? key
+    : _categoryName(key, '${key[0].toUpperCase()}${key.substring(1)}');
+
 class FinanceCategoryItem {
   const FinanceCategoryItem({
     this.id,

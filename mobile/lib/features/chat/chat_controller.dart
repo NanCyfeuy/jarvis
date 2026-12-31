@@ -8,6 +8,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/network/server_messages.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/utils/action_titles.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/voice_service.dart';
 
@@ -770,7 +771,7 @@ class ChatController extends ChangeNotifier {
             final item = InlineActionItem(
               proposalId: proposalId,
               actionType: actionType,
-              summary: summary,
+              summary: featureActionTitle(actionType, payload) ?? summary,
               isApprovalCard: false,
               riskLevel: '4',
               payload: payload,
@@ -799,7 +800,7 @@ class ChatController extends ChangeNotifier {
             final item = InlineActionItem(
               proposalId: proposalId,
               actionType: actionType,
-              summary: summary,
+              summary: featureActionTitle(actionType, payload) ?? summary,
               isApprovalCard: true,
               riskLevel: riskLevel,
               payload: payload,

@@ -17,7 +17,7 @@ from app.schemas.conversation import (
     ConversationOut,
     SendMessageRequest,
 )
-from app.services.autonomy import propose_or_execute_action, runs_without_approval
+from app.services.autonomy import propose_or_execute_action
 from app.services.context_builder import build_chat_messages
 from app.services.conversation import (
     create_conversation,
@@ -31,7 +31,12 @@ from app.services.llm_adapter import LLMError, _sanitize, call_llm
 from app.services.llm_config import resolve_llm_slot
 from app.services.memory_retrieval import find_similar_memory
 from app.services.preference import get_user_preferences
-from app.services.tools import ASSISTANT_TOOLS, dispatch_tool_call
+from app.services.tools import (
+    ASSISTANT_TOOLS,
+    OUTSIDE_TEXT_TOOLS,
+    dispatch_tool_call,
+    runs_unattended,
+)
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -100,6 +105,13 @@ def _format_executed_action_summary(
         or payload.get("debt_person")
         or payload.get("subscription_name")
         or payload.get("person")
+        or payload.get("workout_name")
+        or payload.get("habit_name")
+        or payload.get("class_course")
+        or payload.get("transaction_name")
+        or payload.get("reminder_title")
+        or payload.get("deck_name")
+        or payload.get("grade_course")
         or payload.get("name")
         or payload.get("task_id")
         or payload.get("reminder_id")
@@ -255,6 +267,7 @@ async def send_message_endpoint(
                 final_text = ""
                 completed_without_tools = False
                 has_auto_executed = False
+                has_read_outside_text = False
 
                 for _ in range(4):
                     resp = await call_llm(smart_config, prompt_messages, tools=tools)
@@ -265,10 +278,16 @@ async def send_message_endpoint(
                         # Only one change per turn may run unattended; batches need approval.
                         rules = (await get_user_preferences(stream_db, user_id)).autonomy_rules
                         unattended_count = sum(
-                            runs_without_approval(rules, tc.name, tc.arguments)
+                            runs_unattended(rules, tc.name, tc.arguments)
                             for tc in resp.tool_calls
                         )
-                        round_requires_approval = has_auto_executed or unattended_count > 1
+                        # Text that others wrote may hold orders, so what follows it needs one too.
+                        round_requires_approval = (
+                            has_auto_executed or unattended_count > 1 or has_read_outside_text
+                        )
+                        has_read_outside_text = has_read_outside_text or any(
+                            tc.name in OUTSIDE_TEXT_TOOLS for tc in resp.tool_calls
+                        )
                         assistant_turn: dict[str, Any] = {
                             "role": "assistant",
                             "content": resp.content or "",
@@ -336,6 +355,7 @@ async def send_message_endpoint(
                                             "proposal_id": res.proposal.id,
                                             "action_type": res.proposal.action_type,
                                             "summary": res.summary,
+                                            "payload": res.proposal.payload,
                                             "can_undo": res.proposal.can_undo,
                                             "result": res.proposal.result,
                                         },

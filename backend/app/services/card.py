@@ -34,6 +34,7 @@ from app.schemas.card import (
     SuggestedCards,
 )
 from app.services.audit import record_audit_log
+from app.services.common import store
 from app.services.fsrs import CardMemory, Rating, review
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
@@ -78,7 +79,7 @@ async def _find_deck(db: AsyncSession, user_id: str, deck_id: str) -> CardDeck:
     return deck
 
 
-async def _find_card(db: AsyncSession, user_id: str, card_id: str) -> Card:
+async def find_card(db: AsyncSession, user_id: str, card_id: str) -> Card:
     query = select(Card).join(CardDeck).where(Card.id == card_id, CardDeck.user_id == user_id)
     card = (await db.execute(query)).scalar_one_or_none()
     if card is None:
@@ -162,22 +163,28 @@ async def create_deck(db: AsyncSession, user_id: str, req: DeckCreate) -> DeckOu
     return DeckOut(id=deck.id, name=deck.name, course=deck.course, cards=0, due=0)
 
 
-async def update_deck(db: AsyncSession, user_id: str, deck_id: str, req: DeckUpdate) -> DeckOut:
+async def update_deck(
+    db: AsyncSession, user_id: str, deck_id: str, req: DeckUpdate, *, is_tool: bool = False
+) -> DeckOut:
     deck = await _find_deck(db, user_id, deck_id)
     for field, value in req.model_dump(exclude_unset=True).items():
         if field != "name" or value is not None:
             setattr(deck, field, value)
-    await _audit(db, user_id, "update_card_deck", deck)
-    await db.commit()
+    if not is_tool:
+        await _audit(db, user_id, "update_card_deck", deck)
+    await store(db, is_tool=is_tool)
     return await _to_deck_out(db, deck, utcnow())
 
 
-async def delete_deck(db: AsyncSession, user_id: str, deck_id: str) -> None:
+async def delete_deck(
+    db: AsyncSession, user_id: str, deck_id: str, *, is_tool: bool = False
+) -> None:
     deck = await _find_deck(db, user_id, deck_id)
     out = await _to_deck_out(db, deck, utcnow())
-    await _audit(db, user_id, "delete_card_deck", deck, cards=out.cards)
+    if not is_tool:
+        await _audit(db, user_id, "delete_card_deck", deck, cards=out.cards)
     await db.delete(deck)
-    await db.commit()
+    await store(db, is_tool=is_tool)
 
 
 async def get_deck_cards(db: AsyncSession, user_id: str, deck_id: str) -> DeckCards:
@@ -229,18 +236,22 @@ async def create_cards(db: AsyncSession, user_id: str, deck_id: str, req: CardsC
     return await get_deck_cards(db, user_id, deck_id)
 
 
-async def update_card(db: AsyncSession, user_id: str, card_id: str, req: CardUpdate) -> CardOut:
+async def update_card(
+    db: AsyncSession, user_id: str, card_id: str, req: CardUpdate, *, is_tool: bool = False
+) -> CardOut:
     """The schedule goes on as it was: mostly this mends a mistake."""
-    card = await _find_card(db, user_id, card_id)
+    card = await find_card(db, user_id, card_id)
     for field, value in req.model_dump(exclude_none=True).items():
         setattr(card, field, value)
-    await db.commit()
+    await store(db, is_tool=is_tool)
     return CardOut.model_validate(card)
 
 
-async def delete_card(db: AsyncSession, user_id: str, card_id: str) -> None:
-    await db.delete(await _find_card(db, user_id, card_id))
-    await db.commit()
+async def delete_card(
+    db: AsyncSession, user_id: str, card_id: str, *, is_tool: bool = False
+) -> None:
+    await db.delete(await find_card(db, user_id, card_id))
+    await store(db, is_tool=is_tool)
 
 
 def _review(
@@ -320,7 +331,7 @@ async def answer_card(
     now: datetime | None = None,
 ) -> CardOut:
     now = now or utcnow()
-    card = await _find_card(db, user_id, card_id)
+    card = await find_card(db, user_id, card_id)
     if card.reviews != req.reviews:
         raise _error(
             "CARD_ALREADY_ANSWERED", "This card was answered before", status.HTTP_409_CONFLICT

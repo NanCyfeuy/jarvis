@@ -59,6 +59,11 @@ from app.services.debt_tools import (
     run_debt_action,
     undo_debt_action,
 )
+from app.services.feature_tools import (
+    FEATURE_ACTIONS,
+    FEATURE_UNDO_ACTIONS,
+    undo_feature_action,
+)
 from app.services.finance import (
     create_savings_goal,
     create_transaction,
@@ -145,7 +150,37 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "log_water": "low",
     "log_sleep": "low",
     "log_weight": "low",
+    "record_workout": "low",
+    "create_workout": "low",
+    "update_workout": "low",
+    "delete_workout": "high",
+    "create_habit": "low",
+    "update_habit": "low",
+    "delete_habit": "high",
+    "add_classes": "medium",
+    "update_class": "low",
+    "delete_class": "high",
+    "update_transaction": "medium",
+    "control_focus": "low",
+    "update_reminder": "low",
+    "update_debt": "medium",
+    "update_subscription": "medium",
+    "delete_subscription": "high",
+    "update_card": "low",
+    "delete_card": "high",
+    "update_card_deck": "low",
+    "delete_card_deck": "high",
+    "set_grade_target": "low",
+    "delete_grade": "high",
+    "delete_journal": "high",
+    "delete_sleep": "high",
+    "delete_weight": "high",
 }
+
+
+def always_asks(action_type: str) -> bool:
+    """Whether the user approves each one, whatever the level."""
+    return action_type in EXTERNAL_WRITE_ACTIONS or action_type.startswith("delete_")
 
 
 def _resolve_rule_key(action_type: str, payload: dict[str, Any]) -> str:
@@ -160,7 +195,7 @@ def runs_without_approval(
 ) -> bool:
     if (
         action_type not in ACTION_RISK_LEVEL
-        or action_type in EXTERNAL_WRITE_ACTIONS
+        or always_asks(action_type)
         or not isinstance(payload, dict)
     ):
         return False
@@ -194,11 +229,13 @@ def _normalize_action_payload_times(
     user_tz: tzinfo,
 ) -> dict[str, Any]:
     normalized = dict(payload)
-    if action_type == "create_reminder" and "remind_at" in normalized:
+    if action_type in ("create_reminder", "update_reminder") and "remind_at" in normalized:
         normalized["remind_at"] = _localize_naive_timestamp(normalized["remind_at"], user_tz)
-    elif action_type in ("record_transaction", "transfer_between_wallets") and (
-        "occurred_at" in normalized
-    ):
+    elif action_type in (
+        "record_transaction",
+        "update_transaction",
+        "transfer_between_wallets",
+    ) and ("occurred_at" in normalized):
         normalized["occurred_at"] = _localize_naive_timestamp(normalized["occurred_at"], user_tz)
     elif action_type == "update_savings_goal" and "target_date" in normalized:
         normalized["target_date"] = _localize_naive_timestamp(normalized["target_date"], user_tz)
@@ -250,6 +287,8 @@ def _validate_reminder_not_in_past(raw_remind_at: Any) -> None:
 
 
 def _infer_target_type(action_type: str) -> str:
+    if action_type in FEATURE_ACTIONS:
+        return FEATURE_ACTIONS[action_type].target_type
     if "task" in action_type:
         return "task"
     if "habit" in action_type:
@@ -344,6 +383,8 @@ async def _execute_action_inner(
     *,
     settings: Settings | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None, str, str | None]:
+    if action_type in FEATURE_ACTIONS:
+        return await FEATURE_ACTIONS[action_type].run(db, user_id, action_type, payload)
     if action_type in DEBT_WRITE_TOOLS:
         return await run_debt_action(db, user_id, action_type, payload)
     if action_type in SUBSCRIPTION_WRITE_TOOLS:
@@ -865,6 +906,8 @@ async def _perform_undo(
 ) -> tuple[str, str | None]:
     undo_action = undo_payload.get("undo_action")
 
+    if undo_action in FEATURE_UNDO_ACTIONS:
+        return await undo_feature_action(db, user_id, undo_payload)
     if undo_action in DEBT_UNDO_ACTIONS:
         return await undo_debt_action(db, user_id, undo_payload)
     if undo_action in SUBSCRIPTION_UNDO_ACTIONS:
@@ -1300,7 +1343,7 @@ async def propose_or_execute_action(
 
     user_tz, _ = resolve_timezone(pref.timezone)
     clean_payload = _normalize_action_payload_times(action_type, clean_payload, user_tz)
-    if action_type == "create_reminder":
+    if action_type in ("create_reminder", "update_reminder"):
         _validate_reminder_not_in_past(clean_payload.get("remind_at"))
     if action_type in ("update_note", "delete_note"):
         # The card names the note, so that the user knows which one it is about.
@@ -1308,6 +1351,9 @@ async def propose_or_execute_action(
         clean_payload["note_title"] = note.name
         if action_type == "delete_note" and note.photo_ids:
             clean_payload["photo_count"] = len(note.photo_ids)
+    if action_type in FEATURE_ACTIONS:
+        feature = FEATURE_ACTIONS[action_type]
+        clean_payload = await feature.describe(db, user_id, action_type, clean_payload)
     if action_type in DEBT_WRITE_TOOLS:
         clean_payload = await describe_debt(db, user_id, action_type, clean_payload)
     if action_type in SUBSCRIPTION_WRITE_TOOLS:
@@ -1321,7 +1367,7 @@ async def propose_or_execute_action(
     if action_type == "set_grade":
         await check_letter(db, user_id, SetGradePayload.model_validate(clean_payload).letter)
 
-    if (require_approval or action_type in EXTERNAL_WRITE_ACTIONS) and level >= 4:
+    if (require_approval or always_asks(action_type)) and level >= 4:
         level = 3
 
     if level >= 4:

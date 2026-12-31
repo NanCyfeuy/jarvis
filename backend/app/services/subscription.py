@@ -214,7 +214,7 @@ async def _finish(
     return (await subscriptions_out(db, row.user_id, [row]))[0]
 
 
-async def _set_reminder(db: AsyncSession, row: Row) -> None:
+async def set_reminder(db: AsyncSession, row: Row) -> None:
     """Make the one reminder of the subscription fit its next date."""
     preference = await get_or_create_preference(db, row.user_id)
     zone = await get_user_zone(db, row.user_id)
@@ -296,7 +296,7 @@ async def create_subscription(
         # The same request came in between.
         await db.rollback()
         return await get_subscription(db, user_id, str(req.id))
-    await _set_reminder(db, row)
+    await set_reminder(db, row)
     return await _finish(
         db, row, "create_subscription", record_audit=record_audit, commit=commit
     )
@@ -323,7 +323,7 @@ async def adopt_recurring(
         )
     row.is_subscription = True
     row.remind_days = req.remind_days
-    await _set_reminder(db, row)
+    await set_reminder(db, row)
     return await _finish(db, row, "create_subscription", record_audit=True, commit=True)
 
 
@@ -402,7 +402,7 @@ async def update_subscription(
         await _reschedule(db, row, req, today)
     if "remind_days" in given:
         row.remind_days = given["remind_days"]
-    await _set_reminder(db, row)
+    await set_reminder(db, row)
     return await _finish(
         db, row, "update_subscription", record_audit=record_audit, commit=commit
     )
@@ -457,7 +457,7 @@ async def settle_period(
     row.last_run_date = due
     row.next_due_date = following
     row.is_active = following is not None
-    await _set_reminder(db, row)
+    await set_reminder(db, row)
     return await _finish(db, row, action, record_audit=record_audit, commit=commit)
 
 
@@ -492,7 +492,7 @@ async def reopen_period(
     )
     row.next_due_date = due_on
     row.is_active = True
-    await _set_reminder(db, row)
+    await set_reminder(db, row)
     return await _finish(
         db, row, "reopen_subscription", record_audit=record_audit, commit=commit
     )
