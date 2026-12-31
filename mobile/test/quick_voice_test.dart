@@ -392,6 +392,30 @@ void main() {
     );
   });
 
+  testWidgets(
+    'cancelling stays in the app unless the request came from outside',
+    (tester) async {
+      requested = false;
+      await open(tester);
+      await tester.pumpAndSettle();
+      await press(tester, 'home_speak');
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await press(tester, 'quick_voice_cancel_button');
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(calls, isNot(contains('leaveApp')));
+
+      requested = true;
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        _channel.name,
+        _channel.codec.encodeMethodCall(const MethodCall('requested')),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+      await press(tester, 'quick_voice_cancel_button');
+      expect(calls, contains('leaveApp'));
+    },
+  );
+
   testWidgets('nothing listens while signed out', (tester) async {
     await open(tester, signedIn: false);
     await tester.pumpAndSettle();
