@@ -23,7 +23,9 @@ class ChatController extends ChangeNotifier {
         _onWorkspaceMutated = onWorkspaceMutated,
         _voiceService = voiceService ?? DeviceVoiceInteractionService(),
         _visionPicker = visionPicker ?? DeviceVisionImagePicker(),
-        _preferredLanguageGetter = preferredLanguageGetter;
+        _preferredLanguageGetter = preferredLanguageGetter {
+    unawaited(_loadReadAloud());
+  }
 
   final JarvisApiClient _apiClient;
   final VoidCallback? _onWorkspaceMutated;
@@ -50,6 +52,12 @@ class ChatController extends ChangeNotifier {
   String? _voiceErrorMessage;
   String? _speakingMessageId;
   bool _autoReadReplies = false;
+
+  /// While nobody sees the replies, none is read aloud.
+  bool isOutOfSight = false;
+
+  /// Something was written elsewhere while a reply came in here.
+  bool _isStale = false;
   int _speechGeneration = 0;
   int _listenGeneration = 0;
 
@@ -106,6 +114,17 @@ class ChatController extends ChangeNotifier {
     super.dispose();
   }
 
+  Future<void> _loadReadAloud() async {
+    try {
+      if (await _apiClient.storage.readReadAloud()) {
+        _autoReadReplies = true;
+        _safeNotify();
+      }
+    } catch (_) {
+      // It is off then.
+    }
+  }
+
   void clearVoiceError() {
     if (_voiceErrorMessage == null) {
       return;
@@ -117,6 +136,9 @@ class ChatController extends ChangeNotifier {
   Future<void> toggleAutoReadReplies() async {
     _autoReadReplies = !_autoReadReplies;
     _safeNotify();
+    unawaited(
+      _apiClient.storage.writeReadAloud(_autoReadReplies).catchError((_) {}),
+    );
     if (!_autoReadReplies && _speakingMessageId != null) {
       await stopSpeaking();
     }
@@ -351,6 +373,73 @@ class ChatController extends ChangeNotifier {
       _hasLoadedConversations = true;
       _safeNotify();
     }
+  }
+
+  void _catchUp() {
+    if (_isStale && !_disposed) {
+      unawaited(refresh());
+    }
+  }
+
+  /// Shows what was written in this conversation elsewhere, such as in the
+  /// voice panel, without a sign of loading. What cannot be loaded stays.
+  Future<void> refresh() async {
+    if (!_hasLoadedConversations || _isLoadingConversations) {
+      // The first load brings all of it.
+      return;
+    }
+    if (_isStreaming || _isAnalyzingImage) {
+      _isStale = true;
+      return;
+    }
+    _isStale = false;
+    final active = _activeConversation?.id;
+    if (active == null) {
+      await loadConversations();
+      return;
+    }
+    final before = _messages;
+    final generation = _messagesGeneration;
+    final listGeneration = _conversationListGeneration;
+    try {
+      final (list, conversation) = await (
+        _apiClient.getJson('/api/v1/conversations'),
+        _apiClient.getJson('/api/v1/conversations/$active'),
+      ).wait;
+      if (_disposed) {
+        return;
+      }
+      if (listGeneration == _conversationListGeneration &&
+          list is Map<String, dynamic> &&
+          list['items'] is List) {
+        _conversations = _parseConversations(list['items'] as List);
+        final total = list['total'];
+        _conversationTotal = total is int ? total : _conversations.length;
+      }
+      if (generation == _messagesGeneration &&
+          identical(before, _messages) &&
+          conversation is Map<String, dynamic>) {
+        _activeConversation = ConversationSummary.fromJson(conversation);
+        _messages = _parseMessages(conversation['messages']);
+        _resetOlderMessages(hasMore: conversation['has_more'] == true);
+      }
+      _safeNotify();
+    } catch (_) {
+      // The next load tries again.
+    }
+  }
+
+  /// Opens the conversation [id] with everything that was written in it.
+  Future<void> showConversation(String id) async {
+    if (_activeConversation?.id == id && _hasLoadedConversations) {
+      await refresh();
+      return;
+    }
+    final messages = selectConversation(id);
+    if (!_isLoadingConversations) {
+      await loadConversations();
+    }
+    await messages;
   }
 
   Future<void> loadMoreConversations() async {
@@ -836,6 +925,12 @@ class ChatController extends ChangeNotifier {
               _errorCode!,
               (event.data['message'] ?? tr('Assistant stream error', 'Jawaban terputus')).toString(),
             );
+            if (event.data['reason'] == 'network') {
+              _errorMessage = tr(
+                'The AI model cannot be reached. Check the internet connection of this phone, then try again.',
+                'Model AI tidak bisa dihubungi. Periksa koneksi internet HP ini, lalu coba lagi.',
+              );
+            }
             _isStreaming = false;
             rollbackOrFinalizeFailedTurn();
             _safeNotify();
@@ -846,7 +941,7 @@ class ChatController extends ChangeNotifier {
       updateAssistant((msg) => msg.copyWith(isStreaming: false));
       _isStreaming = false;
       _safeNotify();
-      if (_autoReadReplies) {
+      if (_autoReadReplies && !isOutOfSight) {
         final finalAssistant = _messages.cast<ChatMessageItem?>().firstWhere(
           (msg) => msg != null && msg.id == assistantMsgId,
           orElse: () => null,
@@ -871,6 +966,8 @@ class ChatController extends ChangeNotifier {
       rollbackOrFinalizeFailedTurn();
       _safeNotify();
       return false;
+    } finally {
+      _catchUp();
     }
   }
 
@@ -1042,6 +1139,7 @@ class ChatController extends ChangeNotifier {
     } finally {
       _isAnalyzingImage = false;
       _safeNotify();
+      _catchUp();
     }
   }
 

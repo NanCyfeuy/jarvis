@@ -464,6 +464,21 @@ class TasksController extends ChangeNotifier {
     }
   }
 
+  static const _maxTitle = 255;
+
+  /// Keeps what was said. Returns null when it is saved, or what went wrong.
+  Future<String?> createSpokenTask(String text) async {
+    final fits = text.length <= _maxTitle;
+    final task = await createTask(
+      title: fits ? text : '${text.substring(0, _maxTitle - 1)}…',
+      description: fits ? null : text,
+    );
+    return task == null
+        ? errorMessage ??
+              tr('The task was not saved.', 'Tugas belum tersimpan.')
+        : null;
+  }
+
   Future<TaskItem?> createTask({
     required String title,
     String? description,

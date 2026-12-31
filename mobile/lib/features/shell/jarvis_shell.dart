@@ -364,18 +364,17 @@ class _JarvisShellState extends State<JarvisShell> {
     widget.onQuickVoiceHost?.call(
       QuickVoiceHost(
         chat: chat,
-        saveTask: (text) async {
-          final fits = text.length <= _maxTaskTitle;
-          final task = await tasks.createTask(
-            title: fits ? text : '${text.substring(0, _maxTaskTitle - 1)}…',
-            description: fits ? null : text,
-          );
-          return task == null
-              ? tasks.errorMessage ??
-                    tr('The task was not saved.', 'Tugas belum tersimpan.')
-              : null;
-        },
+        saveTask: tasks.createSpokenTask,
         openChat: _openChat,
+        showConversation: (id) {
+          _openChat();
+          chat.showConversation(id);
+        },
+        refresh: () {
+          home.load();
+          _reloadChanged();
+          chat.refresh();
+        },
       ),
     );
   }
@@ -401,8 +400,6 @@ class _JarvisShellState extends State<JarvisShell> {
     _journal.reload();
     _health.reload();
   }
-
-  static const _maxTaskTitle = 255;
 
   /// The next spoken request may come before the server has answered.
   void _rememberLanguage() {

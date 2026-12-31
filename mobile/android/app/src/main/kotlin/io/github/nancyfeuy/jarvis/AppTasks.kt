@@ -14,9 +14,10 @@ import android.os.Build
  * intents. So the app takes the old entries away itself.
  */
 object AppTasks {
-    /** These never show the app itself, and have tasks of their own. */
+    /** These never show a page of the app, and have tasks of their own. */
     private val helpers = setOf(
         QuickVoiceActivity::class.java.name,
+        VoicePanelActivity::class.java.name,
         OpenAppActivity::class.java.name,
     )
 

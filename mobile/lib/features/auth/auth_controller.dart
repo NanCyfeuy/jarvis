@@ -43,6 +43,7 @@ class AuthController extends ChangeNotifier {
     OnDeviceServer? onDeviceServer,
     AutoBackup? autoBackup,
     AppLock? appLock,
+    this.isPanel = false,
     this.homeWidgets = const DeviceHomeWidgets(),
     this.launcherIcon = const DeviceLauncherIcon(),
     SoundSettings? sounds,
@@ -63,6 +64,10 @@ class AuthController extends ChangeNotifier {
     _look.addListener(_safeNotify);
     _look.addListener(_showIcon);
   }
+
+  /// The panel for the voice is there only for a moment. It leaves the
+  /// automatic backup and the alarms of the routines to the app.
+  final bool isPanel;
 
   /// Idle unless the data is on this phone.
   final AutoBackup autoBackup;
@@ -394,7 +399,9 @@ class AuthController extends ChangeNotifier {
   Future<void> _openOnDevice({String? username, String? assistantName}) async {
     _bootstrapErrorDetails = null;
     await forgetNextWakeUp();
-    unawaited(clearRoutineAlerts());
+    if (!isPanel) {
+      unawaited(clearRoutineAlerts());
+    }
     try {
       final address = await _onDeviceServer.start();
       _apiClient.appKey = address.appKey;
@@ -418,7 +425,9 @@ class AuthController extends ChangeNotifier {
       }
       _bootstrapError = null;
       _phase = AuthPhase.authenticated;
-      unawaited(autoBackup.open());
+      if (!isPanel) {
+        unawaited(autoBackup.open());
+      }
       unawaited(
         _backgroundSyncScheduler
             .schedulePeriodicSync(onDevice: true)

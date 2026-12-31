@@ -14,6 +14,8 @@ class QuickVoiceHost {
     required this.chat,
     required this.saveTask,
     required this.openChat,
+    this.showConversation,
+    this.refresh,
   });
 
   final ChatController chat;
@@ -21,6 +23,12 @@ class QuickVoiceHost {
   /// Returns null when it is saved, or what went wrong.
   final Future<String?> Function(String text) saveTask;
   final VoidCallback openChat;
+
+  /// Goes on with a conversation from the voice panel.
+  final void Function(String id)? showConversation;
+
+  /// Shows what the voice panel changed.
+  final VoidCallback? refresh;
 }
 
 enum QuickVoicePhase {
@@ -33,6 +41,9 @@ enum QuickVoicePhase {
   savedAsTask,
   failed,
 }
+
+/// What stands in the way, when the user can do something about it.
+enum QuickVoiceProblem { microphone, model, signedOut }
 
 /// One spoken request: listen, send it to the chat, show the reply. It listens
 /// before the app has finished starting.
@@ -50,6 +61,7 @@ class QuickVoiceController extends ChangeNotifier {
   QuickVoicePhase _phase = QuickVoicePhase.listening;
   String _transcript = '';
   String? _error;
+  QuickVoiceProblem? _problem;
   int _turn = 0;
 
   /// The last message before the request, which is not its reply.
@@ -60,6 +72,7 @@ class QuickVoiceController extends ChangeNotifier {
   QuickVoicePhase get phase => _phase;
   String get transcript => _transcript;
   String? get error => _error;
+  QuickVoiceProblem? get problem => _problem;
 
   ChatMessageItem? get reply {
     if (_phase != QuickVoicePhase.sending &&
@@ -80,6 +93,7 @@ class QuickVoiceController extends ChangeNotifier {
     final turn = ++_turn;
     _transcript = '';
     _error = null;
+    _problem = null;
     _setPhase(QuickVoicePhase.listening);
 
     await _host?.chat.stopVoiceInteraction();
@@ -91,6 +105,7 @@ class QuickVoiceController extends ChangeNotifier {
     if (!available) {
       _fail(
         tr('Voice input is not available. Allow the microphone for JARVIS in the phone settings.', 'Suara tidak tersedia. Izinkan mikrofon untuk JARVIS di setelan HP.'),
+        QuickVoiceProblem.microphone,
       );
       return;
     }
@@ -111,7 +126,12 @@ class QuickVoiceController extends ChangeNotifier {
         if (!_disposed &&
             turn == _turn &&
             _phase == QuickVoicePhase.listening) {
-          _fail(_explain(message));
+          _fail(
+            _explain(message),
+            message.contains('permission')
+                ? QuickVoiceProblem.microphone
+                : null,
+          );
         }
       },
     );
@@ -183,13 +203,16 @@ class QuickVoiceController extends ChangeNotifier {
     _phase = QuickVoicePhase.sending;
     _lastMessageBefore = chat.messages.lastOrNull?.id;
     final sent = await chat.sendMessage(_transcript);
-    if (_disposed) {
+    if (_disposed || _problem == QuickVoiceProblem.signedOut) {
       return;
     }
     if (sent) {
       _setPhase(QuickVoicePhase.answered);
     } else {
-      _fail(chat.errorMessage ?? tr('$assistantName could not answer.', '$assistantName tidak bisa menjawab.'));
+      _fail(
+        chat.errorMessage ?? tr('$assistantName could not answer.', '$assistantName tidak bisa menjawab.'),
+        chat.errorCode == 'LLM_NOT_CONFIGURED' ? QuickVoiceProblem.model : null,
+      );
     }
   }
 
@@ -218,8 +241,21 @@ class QuickVoiceController extends ChangeNotifier {
     }
   }
 
-  void _fail(String message) {
+  /// Nobody is signed in, so it does not matter what is said.
+  void refuse(String message) {
+    if (_disposed || _problem == QuickVoiceProblem.signedOut) {
+      return;
+    }
+    _turn++;
+    if (_phase == QuickVoicePhase.listening) {
+      unawaited(_voice.cancelListening());
+    }
+    _fail(message, QuickVoiceProblem.signedOut);
+  }
+
+  void _fail(String message, [QuickVoiceProblem? problem]) {
     _error = message;
+    _problem = problem;
     _setPhase(QuickVoicePhase.failed);
   }
 

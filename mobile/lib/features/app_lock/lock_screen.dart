@@ -32,10 +32,15 @@ class LockScreen extends StatefulWidget {
     super.key,
     required this.lock,
     required this.authController,
+    this.onOpenApp,
   });
 
   final AppLock lock;
   final AuthController authController;
+
+  /// Set in the voice panel. The lock is as small as it can be there, and the
+  /// app itself replaces a forgotten PIN.
+  final VoidCallback? onOpenApp;
 
   @override
   State<LockScreen> createState() => _LockScreenState();
@@ -129,139 +134,142 @@ class _LockScreenState extends State<LockScreen> {
     final textTheme = Theme.of(context).textTheme;
     final hasPin = _lock.method == LockMethod.pin;
     final minutes = describeMinutes(_lock.minutes);
-    return Scaffold(
-      backgroundColor: tokens.bgCanvas,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: constraints.maxWidth,
-                minHeight: constraints.maxHeight,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 32, 24, 20),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      children: [
-                        SizedBox(height: _showsPad ? 0 : 88),
-                        JarvisMark(
-                          face: widget.authController.face,
-                          size: _showsPad ? 52 : 84,
-                        ),
-                        const SizedBox(height: 20),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            tr(
-                              '$assistantName is locked',
-                              '$assistantName terkunci',
-                            ),
-                            textAlign: TextAlign.center,
-                            style: textTheme.headlineSmall?.copyWith(
-                              fontSize: 24,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                      ],
+    final isInPanel = widget.onOpenApp != null;
+    Widget frame({required Widget child}) => isInPanel
+        ? SingleChildScrollView(child: child)
+        : Scaffold(
+            backgroundColor: tokens.bgCanvas,
+            body: SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: constraints.maxWidth,
+                      minHeight: constraints.maxHeight,
                     ),
-                    if (_showsPad)
-                      PinPad(
-                        title: tr(
-                          'Enter the PIN of the app',
-                          'Isi PIN aplikasi',
-                        ),
-                        waitLeft: _lock.waitLeft,
-                        onPin: (pin) async =>
-                            describePinAnswer(await _lock.tryPin(pin)),
-                      )
-                    else
-                      Column(
-                        children: [
-                          Text(
-                            _message ??
-                                (_hasFingerprint
-                                    ? tr(
-                                        'Touch the sensor to open it',
-                                        'Tempelkan jari untuk membuka',
-                                      )
-                                    : tr(
-                                        'Open it with the lock of the phone',
-                                        'Buka dengan kunci HP',
-                                      )),
-                            textAlign: TextAlign.center,
-                            style: textTheme.bodyLarge?.copyWith(
-                              color: tokens.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 56),
-                          SizedBox.square(
-                            dimension: 112,
-                            child: IconButton(
-                              key: const Key('lock_ask'),
-                              tooltip: tr(
-                                'Open $assistantName',
-                                'Buka $assistantName',
-                              ),
-                              onPressed: _lock.isAsking ? null : _ask,
-                              style: IconButton.styleFrom(
-                                backgroundColor: tokens.brandAccentContainer,
-                                disabledBackgroundColor:
-                                    tokens.brandAccentContainer,
-                                foregroundColor: tokens.brandAccent,
-                                disabledForegroundColor: tokens.brandAccent,
-                              ),
-                              icon: Icon(
-                                _hasFingerprint
-                                    ? LucideIcons.fingerprint
-                                    : LucideIcons.lockKeyhole,
-                                size: 56,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    Column(
-                      children: [
-                        const SizedBox(height: 16),
-                        if (hasPin && !_showsPad)
-                          TextButton(
-                            key: const Key('lock_use_pin'),
-                            onPressed: () => setState(() => _showsPad = true),
-                            child: Text(tr('Use the PIN', 'Pakai PIN')),
-                          )
-                        else if (hasPin)
-                          TextButton(
-                            key: const Key('lock_forgot'),
-                            onPressed: () => showForgottenPinSheet(
-                              context,
-                              widget.authController,
-                            ),
-                            child: Text(tr('Forgot the PIN?', 'Lupa PIN?')),
-                          ),
-                        Text(
-                          _lock.minutes == 0
-                              ? tr(
-                                  'Locks again as soon as you leave it.',
-                                  'Terkunci lagi begitu ditinggal.',
-                                )
-                              : tr(
-                                  'Locks again $minutes after you leave it.',
-                                  'Terkunci lagi $minutes setelah ditinggal.',
-                                ),
-                          textAlign: TextAlign.center,
-                          style: textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ],
+                    child: child,
+                  ),
                 ),
               ),
             ),
-          ),
+          );
+    return frame(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(24, isInPanel ? 24 : 32, 24, 20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: isInPanel ? MainAxisSize.min : MainAxisSize.max,
+          children: [
+            Column(
+              children: [
+                if (!isInPanel) ...[
+                  SizedBox(height: _showsPad ? 0 : 88),
+                  JarvisMark(
+                    face: widget.authController.face,
+                    size: _showsPad ? 52 : 84,
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                Semantics(
+                  header: true,
+                  child: Text(
+                    tr('$assistantName is locked', '$assistantName terkunci'),
+                    textAlign: TextAlign.center,
+                    style: textTheme.headlineSmall?.copyWith(
+                      fontSize: isInPanel ? 20 : 24,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+            ),
+            if (_showsPad)
+              PinPad(
+                title: tr('Enter the PIN of the app', 'Isi PIN aplikasi'),
+                waitLeft: _lock.waitLeft,
+                onPin: (pin) async =>
+                    describePinAnswer(await _lock.tryPin(pin)),
+              )
+            else
+              Column(
+                children: [
+                  Text(
+                    _message ??
+                        (_hasFingerprint
+                            ? tr(
+                                'Touch the sensor to open it',
+                                'Tempelkan jari untuk membuka',
+                              )
+                            : tr(
+                                'Open it with the lock of the phone',
+                                'Buka dengan kunci HP',
+                              )),
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                  SizedBox(height: isInPanel ? 24 : 56),
+                  SizedBox.square(
+                    dimension: 112,
+                    child: IconButton(
+                      key: const Key('lock_ask'),
+                      tooltip: tr('Open $assistantName', 'Buka $assistantName'),
+                      onPressed: _lock.isAsking ? null : _ask,
+                      style: IconButton.styleFrom(
+                        backgroundColor: tokens.brandAccentContainer,
+                        disabledBackgroundColor: tokens.brandAccentContainer,
+                        foregroundColor: tokens.brandAccent,
+                        disabledForegroundColor: tokens.brandAccent,
+                      ),
+                      icon: Icon(
+                        _hasFingerprint
+                            ? LucideIcons.fingerprint
+                            : LucideIcons.lockKeyhole,
+                        size: 56,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            Column(
+              children: [
+                const SizedBox(height: 16),
+                if (hasPin && !_showsPad)
+                  TextButton(
+                    key: const Key('lock_use_pin'),
+                    onPressed: () => setState(() => _showsPad = true),
+                    child: Text(tr('Use the PIN', 'Pakai PIN')),
+                  )
+                else if (hasPin)
+                  TextButton(
+                    key: const Key('lock_forgot'),
+                    onPressed:
+                        widget.onOpenApp ??
+                        () => showForgottenPinSheet(
+                          context,
+                          widget.authController,
+                        ),
+                    child: Text(tr('Forgot the PIN?', 'Lupa PIN?')),
+                  ),
+                // About the app, which this does not open.
+                if (!isInPanel)
+                  Text(
+                    _lock.minutes == 0
+                        ? tr(
+                            'Locks again as soon as you leave it.',
+                            'Terkunci lagi begitu ditinggal.',
+                          )
+                        : tr(
+                            'Locks again $minutes after you leave it.',
+                            'Terkunci lagi $minutes setelah ditinggal.',
+                          ),
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodySmall,
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -108,6 +108,18 @@
             android:noHistory="true"
             android:taskAffinity="io.github.nancyfeuy.jarvis.quickvoice"
             android:theme="@android:style/Theme.NoDisplay" />
+        <!-- The panel over the app in front. Its window is see-through, so Android keeps drawing
+             what is behind it. -->
+        <activity
+            android:name=".VoicePanelActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:taskAffinity="io.github.nancyfeuy.jarvis.voicepanel"
+            android:theme="@style/VoicePanelTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
         <activity
             android:name=".OpenAppActivity"
             android:exported="false"

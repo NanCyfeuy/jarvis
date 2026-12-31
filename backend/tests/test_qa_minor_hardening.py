@@ -262,7 +262,7 @@ async def test_executed_action_survives_in_history_when_followup_llm_fails(
                 ],
                 usage=LLMUsage(model="stub-smart"),
             )
-        raise LLMError("LLM_PROVIDER_ERROR", "HTTP 503: upstream busy")
+        raise LLMError("LLM_PROVIDER_ERROR", "HTTP 503: upstream busy", "busy")
 
     async def _spy_next_turn(
         _cfg: Any, messages: list[dict[str, Any]], **_kwargs: Any
@@ -290,7 +290,7 @@ async def test_executed_action_survives_in_history_when_followup_llm_fails(
         events = _parse_sse(chat.text)
         event_names = [name for name, _ in events]
         assert "action_executed" in event_names
-        assert "error" in event_names
+        assert next(data for name, data in events if name == "error")["reason"] == "busy"
 
         # Conversation history must contain a non-empty assistant record of the executed action
         conv_detail = (

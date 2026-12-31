@@ -17,12 +17,24 @@ enum TileAnswer {
 class QuickVoiceDevice {
   const QuickVoiceDevice();
 
-  /// Calls [onRequest] when the user pressed such a button, also when that is
-  /// what started the app.
-  void listen(void Function() onRequest) {
+  /// Calls [onRequest] when the user pressed such a button while the app was in
+  /// front. The voice panel stands over everything else, and tells the app about
+  /// a conversation that goes on here, and that it changed something. All of
+  /// that also counts when it came before this call.
+  void listen({
+    required void Function() onRequest,
+    required void Function(String conversationId) onConversation,
+    required void Function() onChanged,
+  }) {
     Future<void> check() async {
       if (await _ask('takeRequest')) {
         onRequest();
+      }
+      if (await _read('takeConversation') case final String id) {
+        onConversation(id);
+      }
+      if (await _ask('takeChanges')) {
+        onChanged();
       }
     }
 
@@ -49,13 +61,18 @@ class QuickVoiceDevice {
     }
   }
 
-  Future<bool> _ask(String method) async {
+  /// Whether the voice panel changed something since the last question.
+  Future<bool> takeChanges() => _ask('takeChanges');
+
+  Future<bool> _ask(String method) async => await _read(method) == true;
+
+  Future<Object?> _read(String method) async {
     try {
-      return await _channel.invokeMethod<bool>(method) ?? false;
+      return await _channel.invokeMethod<Object?>(method);
     } on PlatformException {
-      return false;
+      return null;
     } on MissingPluginException {
-      return false;
+      return null;
     }
   }
 }
