@@ -276,7 +276,18 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   }
 
   Future<void> _remove(TaskItem task) async {
-    final isSure = await confirmDelete(
+    final steps = _controller.stepListOf(task.id);
+    final withSteps = steps.isEmpty
+        ? null
+        : await confirmDeleteWithSteps(
+            context,
+            name: task.title,
+            count: steps.length,
+          );
+    if (!mounted || steps.isNotEmpty && withSteps == null) {
+      return;
+    }
+    final isSure = steps.isNotEmpty || await confirmDelete(
       context,
       kind: _isStep
           ? tr('step', 'langkah')
@@ -288,10 +299,19 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     if (!isSure || !mounted) {
       return;
     }
-    final reminder = _reminder;
-    final isGone = await _controller.deleteTask(task.id);
-    if (isGone && reminder != null) {
-      await _controller.deleteReminder(reminder.id);
+    final reminders = [
+      ?_reminder,
+      if (withSteps ?? false)
+        for (final step in steps) ?_controller.reminderOf(step.id),
+    ];
+    final isGone = await _controller.deleteTask(
+      task.id,
+      withSteps: withSteps ?? false,
+    );
+    if (isGone) {
+      for (final reminder in reminders) {
+        await _controller.deleteReminder(reminder.id);
+      }
     }
     if (!mounted) {
       return;
@@ -379,7 +399,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               ),
             ),
           ),
-        if (!_isStep) _buildValues(),
+        if (_isStep) AppCard(children: [_buildDue()]) else _buildValues(),
         if (task == null && !_isTodo) _buildSteps(),
         if (!_isTodo || (task?.description ?? '').isNotEmpty)
           AppCard(
@@ -397,10 +417,23 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     );
   }
 
+  Widget _buildDue() {
+    final due = _dueAt;
+    return ValueRow(
+      key: const Key('task_due'),
+      icon: LucideIcons.calendarDays,
+      label: tr('Deadline', 'Tenggat'),
+      value: due == null
+          ? tr('None', 'Belum ada')
+          : formatRelativeDateTime(due),
+      onTap: _pickDue,
+      onClear: due == null ? null : () => setState(() => _dueAt = null),
+    );
+  }
+
   Widget _buildValues() {
     final course = _course?.trim() ?? '';
     final given = _givenOn;
-    final due = _dueAt;
     final time = _remindAt;
     final none = tr('None', 'Belum ada');
     return AppCard(
@@ -436,14 +469,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             value: given == null ? none : formatDay(given),
             onTap: _pickGiven,
           ),
-          ValueRow(
-            key: const Key('task_due'),
-            icon: LucideIcons.calendarDays,
-            label: tr('Deadline', 'Tenggat'),
-            value: due == null ? none : formatRelativeDateTime(due),
-            onTap: _pickDue,
-            onClear: due == null ? null : () => setState(() => _dueAt = null),
-          ),
+          _buildDue(),
           ValueRow(
             key: const Key('task_priority'),
             icon: LucideIcons.flag,

@@ -173,7 +173,8 @@ void main() {
     await tester.tap(find.byKey(const Key('calendar_events_retry')));
     await tester.pumpAndSettle();
     expect(find.text('Server is down'), findsNothing);
-    expect(server.count(_events), 2);
+    // Each load asks for the own activities on their own too.
+    expect(server.count(_events), 4);
     expect(server.count(_conflicts), 2);
   });
 

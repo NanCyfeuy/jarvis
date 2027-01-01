@@ -201,8 +201,11 @@ class QuickVoiceController extends ChangeNotifier {
 
   Future<void> _send(ChatController chat) async {
     _phase = QuickVoicePhase.sending;
-    _lastMessageBefore = chat.messages.lastOrNull?.id;
-    final sent = await chat.sendMessage(_transcript);
+    // An approval belongs to the reply that asked for it.
+    _lastMessageBefore = chat.isAnswer(_transcript)
+        ? null
+        : chat.messages.lastOrNull?.id;
+    final sent = await chat.sendMessage(_transcript, isSpoken: true);
     if (_disposed || _problem == QuickVoiceProblem.signedOut) {
       return;
     }

@@ -4,7 +4,36 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-01
+
+### Upgrading from 0.10.1
+- **Server:** run the migrations `0023`, `0024` and `0025`. The app on the phone alone does this by itself.
+
+### Added
+- **Activities in the schedule:** the round button of the calendar adds an activity, such as a meeting or a training, or a class. An activity has a day or some days, times or *All day*, a place, a note, a reminder, and it can repeat every day, week, two weeks, month or year. It is stored in JARVIS and works offline. With Google sign-in it is also in Google Calendar: what was added offline goes there later, and changes made there come back. The search finds activities, a reminder opens its day, and the assistant adds, changes and deletes them, typed or spoken (`add_events`, `update_event`, `delete_item`). **API:** `/api/v1/events`.
+- **Spoken conversation:** what is asked by voice is answered aloud, and what is typed stays silent. Before it changes something, the assistant says what it would do and hears *approve* or *reject*; the buttons stay. Deletions, mails and other risky actions need *approve* or *yes, delete*, and an unclear answer does nothing. Long replies are read in part, and a tap ends the voice. *Settings → Spoken replies* chooses when it speaks, the voice and the speed.
+- **Cancelling a message:** while the assistant works on a reply, the send button becomes one that takes the message back into the field. Nothing is done after that; what was done before stays visible with its undo. **API:** `POST /api/v1/conversations/{id}/messages/{message_id}/stop`, and an optional `message_id` when a message or a photo is sent.
+- **Photos in the chat:** up to five photos wait above the field until the message is sent, typed or spoken, and each can be removed. The model of the chat sees them and can use all of its tools; a change after a photo always needs approval. Photos stay in the conversation, open over the whole screen, and go along with later questions (migration 0025). **API:** `images` when a message is sent, and `GET /api/v1/conversations/{id}/images/{image_id}`.
+- **Another try:** the last reply can be made again, and a message can be edited and sent again after a long press. The old pair stays until the new reply is there. What was done or proposed is never replaced. **API:** `replaces` when a message is sent.
+- **Conversations:** they are grouped by age, found by title or content, and can be renamed. **API:** `q` on `GET /api/v1/conversations`, and `PATCH /api/v1/conversations/{id}`.
+- **Chat:** replies can be copied, a button leads back to the newest message, and an empty chat offers questions.
+- **Deleting a task with steps** asks whether the steps go too or stay as tasks of their own, in the app and when the assistant does it. Before, they always stayed. **API:** `with_steps` on `DELETE /api/v1/tasks/{id}`.
+- **Steps by the assistant:** it can make one main task with steps, add a step to a task, turn separate tasks into steps of one, and take a step out again, and put steps in another order. Steps show their deadline, and without an order of their own the nearest comes first. One card shows it all, and one undo takes it all back.
+- **Faces for the moods** of the journal, on the question of the day, in the month, in the search and on the cards of the assistant.
+
+### Changed
+- A message whose reply failed before anything was done is not kept on the server; the app gives the words back.
+- A message spoken in the chat is sent as soon as the user stops speaking.
+- The field of the chat is empty as soon as a message is sent, and gets the words back when that fails.
+- `GET /api/v1/calendar/events` answers `200` with the activities and a `warning_code` when the connected calendar cannot be reached, in place of an error.
+
 ### Fixed
+- The assistant could offer to delete a task that was gone already; approving it only said so. A card now needs something that exists, and tasks can also be named by their title.
+- The assistant did not know whether its earlier cards were approved or refused, and told of changes that it had not made.
+- Cards of the chat name what they are about, such as *Delete task “Report”* in place of *Proposed delete_task*, and show what changes in a task.
+- The assistant made steps again under shorter names, asked to approve what changed nothing, answered a question about a card with another card, offered to arrange steps when it was asked to delete some, and spoke of a card after a change had failed.
+- Approved cards show what was done in words, in place of names such as `propose_task_breakdown`.
+- A reminder that exists already is not made a second time when the assistant is only told *yes* or *setuju*.
 - After a key of a hardware keyboard the whole app stood behind a light veil, which stayed until the app was closed.
 
 ## [0.10.1] - 2026-12-31

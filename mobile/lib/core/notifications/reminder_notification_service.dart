@@ -517,7 +517,10 @@ class LocalReminderNotificationService
       isExact: await _resolveScheduleMode() == AndroidScheduleMode.alarmClock,
       isReadable: pending != null,
       isFull:
-          _wantedReminders.values.fold(0, (sum, alarms) => sum + alarms.length) >
+          _wantedReminders.values.fold(
+            0,
+            (sum, alarms) => sum + alarms.length,
+          ) >
           kMaxReminderAlarms,
     );
   }
@@ -588,6 +591,7 @@ class LocalReminderNotificationService
       (TargetKind.note, reminder.noteId),
       (TargetKind.debt, reminder.debtId),
       (TargetKind.subscription, reminder.recurringId),
+      (TargetKind.event, reminder.eventId),
     ]) {
       if (id != null) {
         return NotificationTarget(kind, id);
@@ -855,12 +859,8 @@ class LocalReminderNotificationService
               prefix,
               body,
               channel,
-              (choice) => _detailsOf(
-                channel,
-                choice,
-                icon: icon,
-                category: category,
-              ),
+              (choice) =>
+                  _detailsOf(channel, choice, icon: icon, category: category),
               askPermission,
             ),
           )

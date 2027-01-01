@@ -611,7 +611,7 @@ async def test_routine_holdout_connected_gmail_and_calendar_steps_succeed(
             items=[],
         )
 
-    monkeypatch.setattr(routine_svc, "list_calendar_events", _fake_calendar)
+    monkeypatch.setattr(routine_svc, "list_schedule", _fake_calendar)
     monkeypatch.setattr(routine_svc, "summarize_gmail_messages", _fake_gmail)
 
     async for client, _app, _cfg in _make_app_client(tmp_path / "connected_steps.db"):

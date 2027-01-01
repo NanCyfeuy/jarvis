@@ -13,7 +13,6 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/failure_card.dart';
 import '../../shared/widgets/list_page.dart';
 import '../../shared/widgets/month_grid.dart';
-import '../finance/finance_ui.dart' show onApiColor;
 import '../notes/notes_controller.dart' show describeError;
 import 'journal_controller.dart';
 import 'journal_labels.dart';
@@ -445,7 +444,7 @@ class _JournalScreenState extends State<JournalScreen> {
   }
 }
 
-/// The five moods as circles with their names.
+/// The five moods as faces with their names.
 class _MoodRow extends StatelessWidget {
   const _MoodRow({required this.selected, required this.onSelect});
 
@@ -472,7 +471,11 @@ class _MoodRow extends StatelessWidget {
                   child: Column(
                     spacing: 7,
                     children: [
-                      _MoodCircle(mood: mood, isSelected: mood == selected),
+                      _MoodCircle(
+                        mood: mood,
+                        isSelected: mood == selected,
+                        isPassedOver: selected != null && mood != selected,
+                      ),
                       // Five names side by side.
                       MediaQuery.withClampedTextScaling(
                         maxScaleFactor: 1.15,
@@ -501,10 +504,17 @@ class _MoodRow extends StatelessWidget {
 }
 
 class _MoodCircle extends StatelessWidget {
-  const _MoodCircle({required this.mood, required this.isSelected});
+  const _MoodCircle({
+    required this.mood,
+    required this.isSelected,
+    required this.isPassedOver,
+  });
 
   final int mood;
   final bool isSelected;
+
+  /// Whether another mood was chosen.
+  final bool isPassedOver;
 
   @override
   Widget build(BuildContext context) {
@@ -514,17 +524,42 @@ class _MoodCircle extends StatelessWidget {
       height: 46,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: isSelected ? color : context.jarvis.bgSurface,
-        border: Border.all(color: color, width: 2),
+        color: isSelected
+            ? Color.alphaBlend(
+                color.withValues(alpha: 0.3),
+                context.jarvis.bgSurface,
+              )
+            : context.jarvis.bgSurface,
+        border: isSelected ? Border.all(color: color, width: 3) : null,
       ),
-      child: isSelected
-          ? Icon(LucideIcons.check, size: 22, color: onApiColor(color))
-          : null,
+      alignment: Alignment.center,
+      child: Opacity(
+        opacity: isPassedOver ? 0.45 : 1,
+        child: _MoodFace(mood, size: 24),
+      ),
     );
   }
 }
 
-/// A day in the colour of its mood.
+class _MoodFace extends StatelessWidget {
+  const _MoodFace(this.mood, {required this.size});
+
+  final int mood;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Text(
+      moodEmoji(mood),
+      textScaler: TextScaler.noScaling,
+      style: Theme.of(
+        context,
+      ).textTheme.bodyMedium?.copyWith(fontSize: size, height: 1.2),
+    ),
+  );
+}
+
+/// A day in the colour of its mood, with its face.
 class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
@@ -565,7 +600,14 @@ class _DayCell extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 2),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: color ?? (onTap == null ? null : tokens.bgSurface),
+            color: color != null
+                ? Color.alphaBlend(
+                    color.withValues(alpha: 0.3),
+                    tokens.bgSurface,
+                  )
+                : onTap == null
+                ? null
+                : tokens.bgSurface,
             borderRadius: BorderRadius.circular(10),
             border: isSelected
                 ? Border.all(color: tokens.textPrimary, width: 2)
@@ -573,17 +615,20 @@ class _DayCell extends StatelessWidget {
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              // A day with only a text has a dot in place of a colour.
-              '${day.day}${mood == null && hasText ? '•' : ''}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: color != null
-                    ? onApiColor(color)
-                    : onTap == null
-                    ? tokens.textSecondary
-                    : tokens.textPrimary,
-                fontWeight: isToday ? FontWeight.w800 : FontWeight.w500,
-              ),
+            child: Column(
+              children: [
+                Text(
+                  // A day with only a text has a dot in place of a face.
+                  '${day.day}${mood == null && hasText ? '•' : ''}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: onTap == null
+                        ? tokens.textSecondary
+                        : tokens.textPrimary,
+                    fontWeight: isToday ? FontWeight.w800 : FontWeight.w500,
+                  ),
+                ),
+                if (mood != null) _MoodFace(mood, size: 15),
+              ],
             ),
           ),
         ),

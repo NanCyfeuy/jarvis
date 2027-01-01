@@ -51,17 +51,20 @@ Identifiers share one namespace because login accepts either: an email or userna
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/v1/conversations` | Lists user conversations, most recent first: `last_message_at` (or `created_at` when there are no messages) `DESC`, then `created_at DESC`, `id DESC`. Paged with `limit` (1-200, default 50) and `offset`; returns `items` and `total`. |
+| `GET` | `/api/v1/conversations` | Lists user conversations, most recent first: `last_message_at` (or `created_at` when there are no messages) `DESC`, then `created_at DESC`, `id DESC`. Paged with `limit` (1-200, default 50) and `offset`; returns `items` and `total`. `q` finds conversations by their title or messages. |
 | `POST` | `/api/v1/conversations` | Creates a new conversation (optional `title`). |
 | `GET` | `/api/v1/conversations/{id}` | Returns conversation metadata and one page of messages in ascending `(created_at, id)` order: the newest `limit` (1-500, default 100), or those directly before the message given by `before`. `has_more` is true while earlier messages exist; `total_messages` counts all of them. A `before` that is not a message of this conversation returns `400 INVALID_CURSOR`. Every message has `actions`: what the assistant did or proposed there, with the present state and title. |
+| `PATCH` | `/api/v1/conversations/{id}` | Renames a conversation (`title`). |
+| `GET` | `/api/v1/conversations/{id}/images/{image_id}` | A photo of a message. The `metadata.images` of the message lists the IDs. |
 | `DELETE` | `/api/v1/conversations/{id}` | Deletes a conversation and its messages. |
-| `POST` | `/api/v1/conversations/{id}/messages` | Sends a user message and responds with `text/event-stream` (SSE). |
+| `POST` | `/api/v1/conversations/{id}/messages` | Sends a user message and responds with `text/event-stream` (SSE). An optional `message_id` (UUID) lets the client stop the reply at any time. `images` holds up to 5 photos (`image_base64`, `mime_type`: JPEG, PNG or WebP, 5 MB each); `content` may then be empty. `replaces` is the ID of the last user message, whose place this one takes together with the reply; its photos stay unless new ones are given. It returns `409 MESSAGE_NOT_REPLACEABLE` when a later message exists or something was done or proposed. |
+| `POST` | `/api/v1/conversations/{id}/messages/{message_id}/stop` | Stops the reply to a message. `removed` tells whether the message is gone; it stays when something was done or proposed already. |
 
 #### SSE Event Protocol (`POST /api/v1/conversations/{id}/messages`)
 
 | Event Name | Payload Shape | UI Behavior |
 |---|---|---|
-| `message_start` | `{ "conversation_id", "user_message_id", "assistant_message_id", "title" }` | Creates assistant placeholder bubble; updates the conversation title and moves the conversation to the top of the list. |
+| `message_start` | `{ "conversation_id", "user_message_id", "assistant_message_id", "title", "image_ids" }` | Creates assistant placeholder bubble; updates the conversation title and moves the conversation to the top of the list. |
 | `tool_status` | `{ "tool", "state": "running\|completed\|failed", "summary" }` | Shows non-blocking inline progress pill (e.g. `"Checking tasks..."`). |
 | `token` | `{ "delta": "text chunk" }` | Appends streaming text to assistant bubble. |
 | `action_executed` | `{ "proposal_id", "action_type", "summary", "can_undo": true, "result" }` | Renders inline confirmation card with **Undo**, plus **Edit** for a created task or reminder. `result` is the stored action result (`{ "task_id", "task" }` for `create_task`, `{ "reminder_id", "reminder" }` for `create_reminder`). |
@@ -87,7 +90,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/tasks` | Creates a task. `kind` is `task` (default), `todo` for a small thing, or `someday` for one without a day. `given_on` is the current day unless it is sent; `completed_at` follows `status`. |
 | `GET` | `/api/v1/tasks/{id}` | Gets single task with subtasks and linked reminders. |
 | `PATCH` | `/api/v1/tasks/{id}` | Updates fields or transitions status. Finishing a task completes its reminders that do not repeat; reopening it sets those that are still to come again. |
-| `DELETE` | `/api/v1/tasks/{id}` | Deletes task (and unlinks/deletes child reminders). |
+| `DELETE` | `/api/v1/tasks/{id}` | Deletes a task and unlinks its reminders. Its steps become tasks of their own, or go too with `with_steps=true`. |
 | `GET` | `/api/v1/reminders` | Lists reminders filterable by `status`, time range, and `upcoming_hours`. |
 | `POST` | `/api/v1/reminders` | Creates a reminder (`title`, `remind_at` ISO-8601 UTC, optional `task_id`, `note_id` or `debt_id`, optional `recurrence_rule`). |
 | `GET` | `/api/v1/reminders/{id}` | Gets a single reminder, shaped like a list item including `next_occurrences`. `404 REMINDER_NOT_FOUND` when it is missing or belongs to another user. |
@@ -102,6 +105,10 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `POST` | `/api/v1/classes` | Creates one class for each of `weekdays` (1–7 from Monday) and returns them as `items`: `course`, `start_time` and `end_time` `HH:MM` local, `place`, `note`, `remind_minutes` (0–180 before the start), `until` (last day), `semester_id` and `follows_semester`. A class with a semester takes place from its first to its last day (`since`, `until`), and has its reminder when `follows_semester` is set. Classes may overlap. |
 | `PATCH` | `/api/v1/classes/{id}` | Updates a class (`weekday` for its day). An end that is not after the start is refused with `422 CLASS_END_BEFORE_START`. |
 | `DELETE` | `/api/v1/classes/{id}` | Deletes a class. |
+| `POST` | `/api/v1/events` | Creates an activity: `title`, `day` and `end_day`, `start_time` and `end_time` (`HH:MM` local, both `null` for all day; without an end it lasts an hour), `place`, `note`, `remind_minutes` (0–10,080 before the start; all day counts from 08:00) and the repetition: `repeat` (`daily`, `weekly` or `monthly`), `repeat_every` and `repeat_until`. `sync` tells about the copy in Google Calendar: `local`, `waiting`, `synced`, or `refused` with a `sync_error`. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/events/{id}` | Reads, changes or deletes an activity with its reminder. A change applies to all of its times. |
+| `GET` | `/api/v1/calendar/events` | Lists what takes place between `time_min` and `time_max`: the activities (`source` `jarvis`, with the whole `event`) and the events of the connected calendar, and brings both in line with Google Calendar. When that calendar cannot be reached, the activities are still listed, and `warning` with `warning_code` says why the rest is missing. `only_own=true` leaves the connected calendar alone. |
+| `GET` | `/api/v1/calendar/conflicts` | Lists the entries of the same range that overlap. |
 | `GET` | `/api/v1/weekly-summary` | Looks back at the week, Monday to Sunday in the zone of the user, that holds `week` (`YYYY-MM-DD`, today by default): `tasks` (`done`, `due_next`), `workouts` (`done`, `planned`, `extra`, `missed` names), `habits` (`percent` of the days on which they were due, `best`), `expenses` in the currency of the default wallet (`total`, seven `days`, `top_category`) and `next_week` with the open tasks due in the week after. A part without data is `null`. A coming week or one before 2000 is refused with `400 WEEK_OUT_OF_RANGE`. |
 | `GET` | `/api/v1/achievements` | Computes the `points` and the `level` from the stored data: `points_by_kind` with what `each` is worth and how many there were this week, and all `badges` with `goal`, `progress` and `earned_on`. Badges that were reached since the last request are stored and stay. |
 | `GET` | `/api/v1/statistics?period=month\|semester\|year` | Compares two kinds of days: with at least seven hours of sleep and less, with and without a workout, weekends and other days. The period ends with the day before the present one. Each of the `comparisons` has a `measure`, a `split`, the number of `days` and the `value` of both sides, and `is_clear`, by the rank test of Mann and Whitney. `value` is an average, or for `spending` the median by the rule of the finance statistics; it is `null` while one side has fewer than `least_days`. Days without a record are left out. The `sleep` split by workouts is that of the night after the day. |
@@ -135,7 +142,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `PUT` / `DELETE` | `/api/v1/health-log/sleep/{day}` | Writes the night that ended on this day with `start` and `end` as `HH:MM`, or deletes it. Equal times answer `400 SLEEP_WITHOUT_LENGTH`. |
 | `PUT` / `DELETE` | `/api/v1/health-log/weight/{day}` | Writes `kg` (20 to 500) for this day, or deletes it. |
 | `PATCH` | `/api/v1/health-log/settings` | Sets `water_goal` (1 to 30) or `weight_target`, which `null` takes away. |
-| `GET` | `/api/v1/search` | Finds tasks, notes, classes, grades, transactions, debts, subscriptions, habits, days of the journal, `decks` (by name and course) and `cards` (by question and answer) that hold every word of `q`, whatever its case. In `health` it finds the latest night, water and weight by their names. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
+| `GET` | `/api/v1/search` | Finds tasks, notes, `events`, classes, grades, transactions, debts, subscriptions, habits, days of the journal, `decks` (by name and course) and `cards` (by question and answer) that hold every word of `q`, whatever its case. In `health` it finds the latest night, water and weight by their names. A grade is found by its course, its semester or its whole letter. Each kind has at most `limit` `items` (20, up to 100) and the `total` found. |
 | `GET` | `/api/v1/cards/decks` | Lists the decks of flash cards with the number of `cards` in each and of those `due` today, the `remind_time`, and in `days` how many cards wait on each of the next seven days if none is answered. |
 | `POST` | `/api/v1/cards/decks` | Creates a deck: `name` and `course?`. |
 | `GET` / `PATCH` / `DELETE` | `/api/v1/cards/decks/{id}` | Reads a deck with its cards, changes it, or deletes it with its cards. |
@@ -226,10 +233,10 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | Tool Name | Autonomy Default | Input Summary | Output / Side Effect |
 |---|---|---|---|
 | `list_tasks` | Level 0 | `status?`, `priority?`, `overdue_only?`, `limit?` | Returns matching user tasks. |
-| `create_task` | Level 4 (Undo) | `title`, `description?`, `priority?`, `due_at?`, `project_tag?`, `kind?`, `given_on?` | Persists task immediately + returns undoable `action_executed`. |
-| `update_task` | Level 4 (Undo) | `task_id`, partial fields | Updates task + stores previous state in `undo_payload_json`. |
-| `delete_task` | Level 3 (Approve) | `task_id`, `reason` | Creates `pending` proposal; executes only after user approves. |
-| `propose_task_breakdown` | Level 3 (Approve) | `project_title`, `tasks[]` | Creates single batch `pending` proposal for multiple tasks. |
+| `create_task` | Level 4 (Undo) | `title`, `description?`, `priority?`, `due_at?`, `project_tag?`, `kind?`, `given_on?`, `parent_task_id?` | Persists task immediately + returns undoable `action_executed`. |
+| `update_task` | Level 4 (Undo) | `task_id` (ID or title), partial fields, `parent_task_id?` (empty for no main task) | Updates task + stores previous state in `undo_payload_json`. |
+| `delete_task` | Level 3 (Approve) | `task_id` (ID or title), `reason`, `with_steps` (required for a task with steps) | Creates `pending` proposal; executes only after user approves. |
+| `propose_task_breakdown` | Level 3 (Approve) | `project_title`, `tasks[]` (new, or `task_id` of an existing one), `parent_task_id?`, `due_at?`, `description?`, `priority?`, `project_tag?` | Creates one `pending` proposal for a main task with its steps. Uses an open main task of that title if there is one. The steps get the order of `tasks[]` (`step_order`). |
 | `list_habits` | Level 0 | none | Returns the habits the user shares with the assistant. |
 | `mark_habit` | Level 4 (Undo) | `habit_id`, `day?`, `done?` | Marks a shared habit as done or not done. |
 | `get_study_time` | Level 0 | `period?` | Returns the study time of a period and the open session. |
@@ -265,6 +272,8 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `update_workout` | Level 4 (Undo) | `workout`, `name?`, `weekdays?`, `remind_time?`, `exercises?`, `remove_exercises?` | Changes a workout; exercises that are not named stay. |
 | `create_habit` | Level 4 (Undo) | `name`, `weekdays?`, `remind_time?` | Adds a habit that is shared with the assistant. |
 | `update_habit` | Level 4 (Undo) | `habit`, `name?`, `weekdays?`, `remind_time?` | Changes a shared habit. |
+| `add_events` | Level 4 (Auto + Undo) | `events[]` | Activities with the fields of `POST /api/v1/events`. |
+| `update_event` | Level 4 (Auto + Undo) | `event`, changed fields | Finds the activity by its title and changes all of its times. `delete_event` (Level 3) is reached with `delete_item`. |
 | `add_classes` | Level 3 (Approve) | `classes[]`, `semester?` | One proposal for a whole timetable, in the semester that runs or comes next. |
 | `update_class` | Level 4 (Undo) | `class`, partial fields, `semester?` | Changes one weekly class. |
 | `update_transaction` | Level 3 (Approve) | `transaction_id`, partial fields | The proposal holds the new values and, under `before`, the old ones. |
@@ -297,7 +306,7 @@ On every turn the messages are put together in this order (`app/services/context
 2. **Profile:** the active memories of the category `profile`.
 3. **Related memories:** at most eight others that fit the message, by words, similarity, tags and age.
 4. **Workload:** the number of overdue tasks, the next five, and the reminders of the next 24 hours.
-5. **Classes, calendar and connected services,** when there are any. Calendar events cover 48 hours.
+5. **Classes, calendar and connected services,** when there are any. Activities and calendar events cover 48 hours.
 6. **The latest messages** of the conversation.
 
 After the answer, the `fast` model looks for lasting facts about the user that are not stored yet, and proposes them as a memory. A message that asks for a change is left out. Nothing is stored without approval.

@@ -18,6 +18,15 @@ String formatClassTime(ClassItem item) =>
 String formatClassReminder(int? minutes) => switch (minutes) {
   null => tr('None', 'Tidak ada'),
   0 => tr('At the start', 'Saat mulai'),
+  1440 => tr('A day before', 'Sehari sebelumnya'),
+  _ when minutes % 1440 == 0 => tr(
+    '${minutes ~/ 1440} days before',
+    '${minutes ~/ 1440} hari sebelumnya',
+  ),
+  _ when minutes > 60 && minutes % 60 == 0 => tr(
+    '${minutes ~/ 60} hours before',
+    '${minutes ~/ 60} jam sebelumnya',
+  ),
   _ => tr('$minutes min before', '$minutes menit sebelumnya'),
 };
 

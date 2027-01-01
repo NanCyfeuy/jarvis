@@ -229,6 +229,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   : () => _toggleStep(step),
             ),
             title: step.title,
+            subtitle: switch (step.dueAt) {
+              final due? => formatDay(due.toLocal()),
+              null => null,
+            },
             titleStyle: step.isDone
                 ? TextStyle(
                     color: context.jarvis.textSecondary,

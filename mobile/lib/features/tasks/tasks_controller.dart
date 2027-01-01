@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/device/home_widgets.dart';
@@ -143,7 +145,7 @@ class TasksController extends ChangeNotifier {
 
   List<TaskItem> stepListOf(String taskId) =>
       _tasks.where((task) => task.parentTaskId == taskId).toList()
-        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        ..sort(TaskItem.compareSteps);
 
   /// How many steps a task has, and how many of them are done.
   ({int done, int total}) stepsOf(String taskId) {
@@ -617,7 +619,8 @@ class TasksController extends ChangeNotifier {
   }
 
   /// Whether the task is gone.
-  Future<bool> deleteTask(String taskId) async {
+  /// Deletes a task. Its steps become tasks of their own unless [withSteps].
+  Future<bool> deleteTask(String taskId, {bool withSteps = false}) async {
     if (_busyTaskIds.contains(taskId)) {
       return false;
     }
@@ -626,15 +629,18 @@ class TasksController extends ChangeNotifier {
     _safeNotify();
 
     try {
-      await _apiClient.delete('/api/v1/tasks/$taskId');
+      await _apiClient.delete(
+        '/api/v1/tasks/$taskId',
+        queryParameters: withSteps ? {'with_steps': 'true'} : null,
+      );
+      final before = _tasks.length;
       _tasks = <TaskItem>[
         for (final item in _tasks)
-          if (item.id != taskId)
+          if (item.id != taskId &&
+              !(withSteps && item.parentTaskId == taskId))
             item.parentTaskId == taskId ? _detached(item) : item,
       ];
-      if (_taskTotal > 0) {
-        _taskTotal--;
-      }
+      _taskTotal = max(0, _taskTotal - (before - _tasks.length));
       _onWorkspaceMutated?.call();
       return true;
     } on ApiException catch (e) {
@@ -649,7 +655,7 @@ class TasksController extends ChangeNotifier {
     }
   }
 
-  /// The server keeps the subtasks of a deleted task, without a parent.
+  /// A kept step of a deleted task, which the server leaves without a parent.
   TaskItem _detached(TaskItem task) => TaskItem(
     id: task.id,
     title: task.title,

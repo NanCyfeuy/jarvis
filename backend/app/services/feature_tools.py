@@ -23,6 +23,8 @@ from app.services.change_tools import (
 )
 from app.services.class_tools import CLASS_TOOLS, describe_class, run_class_action
 from app.services.day_tools import describe_day, run_day_action
+from app.services.event_tools import EVENT_TOOLS, describe_event, run_event_action
+from app.services.events import after_undo
 from app.services.focus_tools import (
     CONTROL_FOCUS,
     FOCUS_TOOLS,
@@ -60,6 +62,7 @@ class Feature(NamedTuple):
 
 
 _HABIT = Feature("habit", describe_habit, run_habit_action)
+_EVENT = Feature("event", describe_event, run_event_action)
 _CLASS = Feature("class", describe_class, run_class_action)
 _WORKOUT = Feature("workout", describe_workout, run_workout_action)
 _SUBSCRIPTION = Feature("subscription", describe_subscription_change, run_subscription_change)
@@ -71,6 +74,9 @@ FEATURE_ACTIONS: dict[str, Feature] = {
     "create_habit": _HABIT,
     "update_habit": _HABIT,
     "delete_habit": _HABIT,
+    "add_events": _EVENT,
+    "update_event": _EVENT,
+    "delete_event": _EVENT,
     "add_classes": _CLASS,
     "update_class": _CLASS,
     "delete_class": _CLASS,
@@ -101,6 +107,7 @@ DELETE_ITEM = "delete_item"
 # The kinds that the assistant names, with what the action calls them.
 _KINDS = {
     "habit": "habit",
+    "event": "event",
     "class": "class",
     "workout": "workout",
     "subscription": "subscription",
@@ -116,6 +123,7 @@ UPDATE_FLASH_CARDS = "update_flash_cards"
 FEATURE_TOOLS: list[dict[str, Any]] = [
     *WORKOUT_TOOLS,
     *HABIT_TOOLS,
+    *EVENT_TOOLS,
     *CLASS_TOOLS,
     *TRANSACTION_TOOLS,
     *FOCUS_TOOLS,
@@ -172,6 +180,9 @@ async def undo_feature_action(
         if row is not None and row.user_id == user_id:
             await set_reminder(db, row)
             await db.flush()
+    if undo["target_type"] == "event":
+        for kept in undo["rows"]:
+            await after_undo(db, user_id, kept["key"][0])
     if undo["target_type"] == "debt":
         await check_debt_after_undo(db, user_id, undo["target_id"])
     if undo["target_type"] == "workout_session":

@@ -84,6 +84,16 @@ void main() {
         _cardJson('q', 'What is anova?', 'A test of means'),
         _cardJson('q2', 'Formula of F', 'F of anova'),
       ]),
+      'events': _group([
+        eventJson(
+          'e',
+          'Anova talk',
+          DateTime(2026, 12, 30),
+          start: '14:00',
+          end: '15:00',
+          place: 'Hall',
+        ),
+      ]),
       'classes': _group([classJson('c', 'Anova lab', 1, place: 'Room 204')]),
       'grades': _group([
         {
@@ -123,7 +133,7 @@ void main() {
     WidgetTester tester, {
     SearchKind? kind,
     JarvisApiClient? client,
-    Size size = const Size(390, 2100),
+    Size size = const Size(390, 2300),
     double scale = 1,
   }) async {
     setView(tester, size, scale);
@@ -138,6 +148,7 @@ void main() {
           onOpenDeck: (deck) async => opened.add(deck.name),
           onOpenCard: (card, deckId) async =>
               opened.add('${card.question} in $deckId'),
+          onOpenEvent: (item) async => opened.add(item.title),
           onOpenClass: (item) async => opened.add(item.course),
           onOpenGrade: (id) async => opened.add('grade $id'),
           onOpenTransaction: (item) async => opened.add(item.description),
@@ -171,11 +182,12 @@ void main() {
     await type(tester, ' anova ');
     expect(server.reads.single.queryParameters, {'q': 'anova', 'limit': '50'});
     for (final label in [
-      'All 74',
+      'All 75',
       'Tasks 2',
       'Notes 1',
       'Decks 1',
       'Flash cards 2',
+      'Activities 1',
       'Classes 1',
       'Grades 2',
       'Money 60',
@@ -193,6 +205,7 @@ void main() {
     expect(find.textContaining('about anova'), findsOneWidget);
     expect(find.textContaining('MSB'), findsNothing);
     expect(find.text('2 cards'), findsOneWidget);
+    expect(find.text('30 Dec 14:00 · Hall'), findsOneWidget);
     expect(find.textContaining('F of anova'), findsOneWidget);
     expect(find.textContaining('A test of means'), findsNothing);
     expect(find.textContaining(RegExp('Mon.* · Room 204')), findsOneWidget);

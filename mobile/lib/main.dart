@@ -222,9 +222,12 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     );
     _quickVoice = null;
     final openChat = quickVoice.host?.openChat;
+    final chat = quickVoice.host?.chat;
     quickVoice.dispose();
     if (opensChat) {
       openChat?.call();
+    } else {
+      unawaited(chat?.endSpokenTurn());
     }
   }
 

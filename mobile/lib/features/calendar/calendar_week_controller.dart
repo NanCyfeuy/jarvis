@@ -152,8 +152,48 @@ class CalendarWeekController extends ChangeNotifier {
       _eventsError = null;
       _conflictsError = null;
     }
-    await Future.wait<void>([_loadEvents(), _loadConflicts()]);
+    await Future.wait<void>([_loadEvents(), _loadConflicts(), _loadOwn()]);
   }
+
+  /// Shows the activities of JARVIS while the connected calendar is asked.
+  Future<void> _loadOwn() async {
+    final ticket = _eventsTicket;
+    try {
+      final decoded = await _apiClient.getJson(
+        '/api/v1/calendar/events',
+        queryParameters: <String, String>{
+          ..._range(),
+          'max_results': '$calendarEventLimit',
+          'only_own': 'true',
+        },
+      );
+      if (ticket != _eventsTicket ||
+          !_isLoadingEvents ||
+          decoded is! Map<String, dynamic>) {
+        return;
+      }
+      final own = [
+        for (final item in CalendarEventsSnapshot.fromJson(decoded).items)
+          if (item.own != null) item,
+      ];
+      final before = _events;
+      if (before == null && own.isEmpty) {
+        return;
+      }
+      _events = (before ?? _unanswered).withOwn(own);
+      _notify();
+    } catch (_) {
+      // The full answer tells what is wrong.
+    }
+  }
+
+  static const _unanswered = CalendarEventsSnapshot(
+    connected: true,
+    authType: null,
+    items: [],
+    total: 0,
+    warning: null,
+  );
 
   /// Repeats the request for the events. When the overlap check failed for the
   /// same reason, only one message is shown, so both are repeated.

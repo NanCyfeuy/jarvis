@@ -1,6 +1,6 @@
+import base64
 import json
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
@@ -15,21 +15,37 @@ from app.schemas.conversation import (
     ConversationDetailOut,
     ConversationListResponse,
     ConversationOut,
+    ConversationUpdate,
     SendMessageRequest,
+    StopReplyOut,
 )
 from app.services.autonomy import propose_or_execute_action
-from app.services.context_builder import build_chat_messages
+from app.services.context_builder import build_chat_messages, describe_action
 from app.services.conversation import (
     create_conversation,
     delete_conversation,
     get_conversation,
     get_conversation_detail,
+    get_message_image,
     list_conversations,
+    rename_conversation,
 )
+from app.services.image import validate_and_decode_image
 from app.services.journal_tools import READ_JOURNAL, speaks_of_journal
 from app.services.llm_adapter import LLMError, _sanitize, call_llm
 from app.services.llm_config import resolve_llm_slot
 from app.services.memory_retrieval import find_similar_memory
+from app.services.message_turn import (
+    as_model_images,
+    content_of,
+    drop_failed_turn,
+    drop_messages,
+    is_stopped,
+    photos_of,
+    replaceable_turn,
+    start_turn,
+    stop_reply,
+)
 from app.services.preference import get_user_preferences
 from app.services.tools import (
     ASSISTANT_TOOLS,
@@ -40,6 +56,11 @@ from app.services.tools import (
 )
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
+
+_FAILED_NOTE = (
+    "Nothing was changed and the user sees no approval card for this call. "
+    "Never say that one is ready; correct the call, or tell the user what went wrong."
+)
 
 _EMPTY_REPLY_FALLBACK = (
     "Maaf, saya belum bisa menyusun jawaban teks untuk permintaan ini. "
@@ -53,8 +74,9 @@ async def list_conversations_endpoint(
     current_user: CurrentUserDep,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0, le=1_000_000_000),
+    q: str | None = Query(default=None, max_length=200),
 ) -> ConversationListResponse:
-    return await list_conversations(db, current_user.id, limit=limit, offset=offset)
+    return await list_conversations(db, current_user.id, limit=limit, offset=offset, search=q)
 
 
 @router.post("", response_model=ConversationOut, status_code=status.HTTP_201_CREATED)
@@ -80,6 +102,39 @@ async def get_conversation_endpoint(
     )
 
 
+@router.patch("/{conversation_id}", response_model=ConversationOut)
+async def rename_conversation_endpoint(
+    conversation_id: str,
+    payload: ConversationUpdate,
+    db: DbSessionDep,
+    current_user: CurrentUserDep,
+) -> ConversationOut:
+    renamed = await rename_conversation(db, current_user.id, conversation_id, payload.title)
+    if renamed is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found"},
+        )
+    return renamed
+
+
+@router.get("/{conversation_id}/images/{image_id}")
+async def get_message_image_endpoint(
+    conversation_id: str, image_id: str, db: DbSessionDep, current_user: CurrentUserDep
+) -> Response:
+    image = await get_message_image(db, current_user.id, conversation_id, image_id)
+    if image is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "IMAGE_NOT_FOUND", "message": "Image not found"},
+        )
+    return Response(
+        content=image.content,
+        media_type=image.mime_type,
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_conversation_endpoint(
     conversation_id: str,
@@ -92,36 +147,6 @@ async def delete_conversation_endpoint(
 
 def _format_sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
-
-
-def _format_executed_action_summary(
-    action_type: str, payload: dict[str, Any], fallback: str
-) -> str:
-    label = (
-        payload.get("title")
-        or payload.get("summary")
-        or payload.get("content")
-        or payload.get("project_title")
-        or payload.get("note_title")
-        or payload.get("debt_person")
-        or payload.get("subscription_name")
-        or payload.get("person")
-        or payload.get("workout_name")
-        or payload.get("habit_name")
-        or payload.get("class_course")
-        or payload.get("transaction_name")
-        or payload.get("reminder_title")
-        or payload.get("deck_name")
-        or payload.get("grade_course")
-        or payload.get("name")
-        or payload.get("task_id")
-        or payload.get("reminder_id")
-        or payload.get("memory_id")
-        or payload.get("event_id")
-    )
-    if isinstance(label, str) and label.strip():
-        return f"{action_type}: {label.strip()}"
-    return fallback
 
 
 async def _persist_partial_executed_actions(
@@ -147,6 +172,21 @@ async def _persist_partial_executed_actions(
                 "executed_actions": list(executed_summaries),
             }
             await stream_db.commit()
+    except Exception:
+        await stream_db.rollback()
+
+
+async def _forget(stream_db: Any, turn: tuple[Message, Message] | None) -> None:
+    """Drops a message whose reply failed before anything came of it."""
+    if turn is None:
+        return
+    try:
+        if not stream_db.is_active:
+            await stream_db.rollback()
+        for row in turn:
+            await stream_db.refresh(row)
+        if not turn[1].content:
+            await drop_failed_turn(stream_db, *turn)
     except Exception:
         await stream_db.rollback()
 
@@ -185,12 +225,32 @@ async def send_message_endpoint(
     )
 
     user_id = current_user.id
-    user_content = payload.content
+    photos = [
+        (
+            image.mime_type,
+            base64.b64decode(validate_and_decode_image(image.image_base64, image.mime_type)),
+        )
+        for image in payload.images
+    ]
+    replaced: list[str] = []
+    if payload.replaces is not None:
+        old_id = str(payload.replaces)
+        replaced = await replaceable_turn(db, user_id, conversation_id, old_id)
+        photos = photos or await photos_of(db, old_id)
+        if not payload.content and not photos:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={"code": "EMPTY_MESSAGE", "message": "content or images are required"},
+            )
+    user_content = content_of(payload.content, has_photo=bool(photos))
 
     async def event_generator() -> AsyncGenerator[str, None]:
         session_factory = getattr(request.app.state, "db_session_factory", async_session_factory)
         async with session_factory() as stream_db:
             assistant_msg_id: str | None = None
+            turn: tuple[Message, Message] | None = None
+            # The replaced message stays until something has come of the new one.
+            outdated = list(replaced)
             executed_summaries: list[str] = []
             try:
                 conv_stmt = select(Conversation).where(
@@ -206,34 +266,15 @@ async def send_message_endpoint(
                     )
                     return
 
-                user_now = datetime.now(UTC)
-                user_msg = Message(
-                    conversation_id=conversation_id,
-                    user_id=user_id,
-                    role="user",
-                    content=user_content,
-                    created_at=user_now,
+                turn = await start_turn(
+                    stream_db,
+                    curr_conv,
+                    user_content,
+                    message_id=payload.message_id,
+                    photos=photos,
                 )
-                stream_db.add(user_msg)
-                await stream_db.flush()
-
-                assistant_msg = Message(
-                    conversation_id=conversation_id,
-                    user_id=user_id,
-                    role="assistant",
-                    content="",
-                    created_at=user_now + timedelta(microseconds=1000),
-                )
-                stream_db.add(assistant_msg)
-                await stream_db.flush()
+                user_msg, assistant_msg = turn
                 assistant_msg_id = assistant_msg.id
-
-                curr_conv.last_message_at = datetime.now(UTC)
-                if curr_conv.title == "New Conversation":
-                    first_line = user_content.strip().split("\n")[0][:40]
-                    curr_conv.title = first_line if first_line else "New Conversation"
-
-                await stream_db.commit()
 
                 yield _format_sse(
                     "message_start",
@@ -242,6 +283,7 @@ async def send_message_endpoint(
                         "user_message_id": user_msg.id,
                         "assistant_message_id": assistant_msg.id,
                         "title": curr_conv.title,
+                        "image_ids": (user_msg.metadata_json or {}).get("images", []),
                     },
                 )
 
@@ -250,7 +292,8 @@ async def send_message_endpoint(
                     user_id,
                     conversation_id,
                     user_message=user_content,
-                    exclude_message_ids={user_msg.id, assistant_msg.id},
+                    exclude_message_ids={user_msg.id, assistant_msg.id, *replaced},
+                    images=as_model_images(photos),
                     settings=settings,
                 )
 
@@ -268,13 +311,16 @@ async def send_message_endpoint(
                 final_text = ""
                 completed_without_tools = False
                 has_auto_executed = False
-                has_read_outside_text = False
+                # What is written in a photo comes from others too.
+                has_read_outside_text = any("images" in entry for entry in prompt_messages)
                 has_asked_for_change = False
 
                 for _ in range(4):
                     resp = await call_llm(smart_config, prompt_messages, tools=tools)
                     total_prompt_tokens += resp.usage.prompt_tokens
                     total_completion_tokens += resp.usage.completion_tokens
+                    if await is_stopped(stream_db, assistant_msg_id):
+                        return
 
                     if resp.tool_calls:
                         # Only one change per turn may run unattended; batches need approval.
@@ -315,6 +361,8 @@ async def send_message_endpoint(
                             tc.name in WRITE_TOOLS for tc in resp.tool_calls
                         )
                         for tc in resp.tool_calls:
+                            if await is_stopped(stream_db, assistant_msg_id):
+                                return
                             yield _format_sse(
                                 "tool_status",
                                 {
@@ -345,14 +393,15 @@ async def send_message_endpoint(
                             )
 
                             if res.proposal is not None:
+                                await drop_messages(stream_db, outdated)
+                                outdated = []
                                 if res.proposal.status == "executed":
                                     has_auto_executed = True
                                     executed_summaries.append(
-                                        _format_executed_action_summary(
-                                            res.proposal.action_type,
-                                            res.proposal.payload,
-                                            res.summary,
+                                        describe_action(
+                                            res.proposal.action_type, res.proposal.payload
                                         )
+                                        or res.summary
                                     )
                                     yield _format_sse(
                                         "action_executed",
@@ -377,12 +426,15 @@ async def send_message_endpoint(
                                         },
                                     )
 
+                            output = res.output
+                            if res.state == "failed" and tc.name in WRITE_TOOLS:
+                                output = {**output, "note": _FAILED_NOTE}
                             prompt_messages.append(
                                 {
                                     "role": "tool",
                                     "tool_call_id": tc.id,
                                     "name": tc.name,
-                                    "content": json.dumps(res.output),
+                                    "content": json.dumps(output),
                                 }
                             )
                     else:
@@ -403,6 +455,8 @@ async def send_message_endpoint(
 
                 if not final_text.strip():
                     final_text = _EMPTY_REPLY_FALLBACK
+                if await is_stopped(stream_db, assistant_msg_id):
+                    return
 
                 chunk_size = 32
                 for i in range(0, len(final_text), chunk_size):
@@ -421,9 +475,10 @@ async def send_message_endpoint(
                         "completion_tokens": total_completion_tokens,
                     }
                     await stream_db.commit()
+                    await drop_messages(stream_db, outdated)
 
                 # A message that asked for a change has its place there and is no fact to keep.
-                if fast_config is not None and not has_asked_for_change:
+                if fast_config is not None and payload.content and not has_asked_for_change:
                     try:
                         ext_prompt = (
                             "Extract durable personal facts, preferences, or profile info "
@@ -434,7 +489,7 @@ async def send_message_endpoint(
                             '{"candidates": [{"category": "profile"|"persistent"|"contextual", '
                             '"content": "fact", "tags": ["tag1"]}]}\n'
                             'If none, return {"candidates": []}.\n'
-                            f"Message: {user_content}"
+                            f"Message: {payload.content}"
                         )
                         ext_res = await call_llm(
                             fast_config,
@@ -506,6 +561,7 @@ async def send_message_endpoint(
                 await _persist_partial_executed_actions(
                     stream_db, assistant_msg_id, executed_summaries, le.code
                 )
+                await _forget(stream_db, turn)
                 yield _format_sse(
                     "error",
                     {
@@ -518,6 +574,7 @@ async def send_message_endpoint(
                 await _persist_partial_executed_actions(
                     stream_db, assistant_msg_id, executed_summaries, "INTERNAL_ERROR"
                 )
+                await _forget(stream_db, turn)
                 yield _format_sse(
                     "error",
                     {
@@ -531,3 +588,11 @@ async def send_message_endpoint(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/{conversation_id}/messages/{message_id}/stop", response_model=StopReplyOut)
+async def stop_reply_endpoint(
+    conversation_id: str, message_id: str, db: DbSessionDep, current_user: CurrentUserDep
+) -> StopReplyOut:
+    removed = await stop_reply(db, current_user.id, conversation_id, message_id)
+    return StopReplyOut(removed=removed)

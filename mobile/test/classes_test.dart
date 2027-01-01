@@ -573,7 +573,7 @@ void main() {
     expect(top('Calculus'), lessThan(top('Study group')));
     expect(top('Study group'), lessThan(top('Physics')));
     expect(find.text('2 a week'), findsOneWidget);
-    expect(find.text('No events'), findsNWidgets(6));
+    expect(find.text('Nothing planned'), findsNWidgets(6));
     await tap(tester, 'calendar_week_next');
     expect(find.text('Physics'), findsOneWidget);
     expect(find.text('Calculus'), findsNothing, reason: 'the term is over');
@@ -665,7 +665,7 @@ void main() {
       ),
     );
     expect(find.text('Physics'), findsOneWidget);
-    expect(find.text('No classes'), findsNWidgets(6));
+    expect(find.text('Nothing planned'), findsNWidgets(6));
     expect(find.text('No calendar connected'), findsOneWidget);
   });
 

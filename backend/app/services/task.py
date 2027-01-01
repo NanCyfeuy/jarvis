@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.productivity import Reminder, Task
@@ -148,7 +148,13 @@ async def get_task_detail(db: AsyncSession, user_id: str, task_id: str) -> TaskD
     sub_result = await db.execute(
         select(Task)
         .where(Task.parent_task_id == task_id, Task.user_id == user_id)
-        .order_by(Task.due_at.is_(None), Task.due_at.asc(), Task.created_at.desc())
+        .order_by(
+            Task.step_order.is_(None),
+            Task.step_order,
+            Task.due_at.is_(None),
+            Task.due_at,
+            Task.created_at,
+        )
     )
     subtasks = [TaskOut.model_validate(row) for row in sub_result.scalars().all()]
 
@@ -266,9 +272,11 @@ async def delete_task(
     user_id: str,
     task_id: str,
     *,
+    with_steps: bool = False,
     record_audit: bool = True,
     commit: bool = True,
 ) -> None:
+    """Deletes a task. Its steps become tasks of their own unless `with_steps`."""
     result = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
     task = result.scalar_one_or_none()
     if task is None:
@@ -281,16 +289,22 @@ async def delete_task(
             },
         )
 
+    gone = [task_id]
+    if with_steps:
+        gone += await db.scalars(
+            select(Task.id).where(Task.parent_task_id == task_id, Task.user_id == user_id)
+        )
     await db.execute(
         update(Task)
-        .where(Task.parent_task_id == task_id, Task.user_id == user_id)
+        .where(Task.parent_task_id.in_(gone), Task.user_id == user_id)
         .values(parent_task_id=None)
     )
     await db.execute(
         update(Reminder)
-        .where(Reminder.task_id == task_id, Reminder.user_id == user_id)
+        .where(Reminder.task_id.in_(gone), Reminder.user_id == user_id)
         .values(task_id=None)
     )
+    await db.execute(delete(Task).where(Task.id.in_(gone[1:]), Task.user_id == user_id))
     if record_audit:
         await record_audit_log(
             db,
@@ -300,7 +314,7 @@ async def delete_task(
             target_type="task",
             target_id=task_id,
             status="success",
-            details={"deleted_task_id": task_id},
+            details={"deleted_task_id": task_id, "deleted_steps": len(gone) - 1},
             commit=False,
         )
     await db.delete(task)

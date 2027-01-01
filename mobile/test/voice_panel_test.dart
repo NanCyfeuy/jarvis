@@ -10,6 +10,7 @@ import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/notifications/reminder_notification_service.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/voice/speech_settings.dart';
 import 'package:jarvis_mobile/features/app_lock/app_lock.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/voice_panel/voice_panel_app.dart';
@@ -189,10 +190,175 @@ void main() {
     expect(asked().sublist(1), ['hide', 'finish']);
   });
 
+  testWidgets('it asks aloud before it does something, and hears the answer', (
+    tester,
+  ) async {
+    server.hasProposal = true;
+    voice.speaksLong = true;
+    await open(tester);
+    await say(tester, 'remind me to pay rent');
+    expect(
+      voice.spoken.single,
+      'Done. Add the reminder “Pay rent”. Approve or reject?',
+    );
+    // It does not listen to itself.
+    expect(voice.locales, hasLength(1));
+
+    voice.finishSpeaking!();
+    await settle(tester);
+    expect(voice.locales, hasLength(2));
+    expect(status(tester), 'Approve or reject?');
+    await tester.pump(const Duration(seconds: 8));
+    expect(asked(), isNot(contains('hide')));
+
+    voice.say('approve', false);
+    await settle(tester);
+    expect(server.calls, isNot(contains('POST /api/v1/actions/p1/approve')));
+    await say(tester, 'Approve.');
+    expect(server.calls, contains('POST /api/v1/actions/p1/approve'));
+    // It was an answer, not a message.
+    expect(server.asked, ['remind me to pay rent']);
+    expect(voice.spoken.last, 'Done.');
+    voice.finishSpeaking!();
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(asked(), contains('hide'));
+  });
+
+  testWidgets('approving what is done already asks for nothing', (tester) async {
+    server.executes = true;
+    await open(tester);
+    await say(tester, 'milk');
+    await press(tester, 'quick_voice_again_button');
+    await say(tester, 'setuju');
+    expect(server.asked, ['milk']);
+    expect(voice.spoken.last, contains('Nothing waits for you'));
+
+    // A question may be answered with the same word.
+    server.reply = 'Shall I?';
+    await press(tester, 'quick_voice_again_button');
+    await say(tester, 'bread');
+    await press(tester, 'quick_voice_again_button');
+    await say(tester, 'yes');
+    expect(server.asked, ['milk', 'bread', 'yes']);
+  });
+
+  testWidgets('a spoken refusal leaves it', (tester) async {
+    server.hasProposal = true;
+    await open(tester);
+    await say(tester, 'remind me to pay rent');
+    await say(tester, 'tidak');
+    expect(server.calls, contains('POST /api/v1/actions/p1/reject'));
+    expect(voice.spoken.last, 'All right, I leave it.');
+  });
+
+  testWidgets('an unclear answer is asked again once, and does nothing', (
+    tester,
+  ) async {
+    server.hasProposal = true;
+    await open(tester);
+    await say(tester, 'remind me to pay rent');
+    await say(tester, 'yes but at three');
+    expect(voice.spoken.last, contains('Approve or reject?'));
+    expect(voice.locales, hasLength(3));
+    await say(tester, 'the weather is nice');
+    expect(voice.spoken.last, contains('nothing was done'));
+    expect(voice.locales, hasLength(3));
+    expect(server.calls.where((call) => call.contains('/actions/p1')), isEmpty);
+    expect(find.text('Approve'), findsOneWidget);
+  });
+
+  testWidgets('a deletion needs more than yes', (tester) async {
+    server
+      ..hasProposal = true
+      ..proposalType = 'delete_task';
+    await open(tester);
+    await say(tester, 'delete the task');
+    await say(tester, 'yes');
+    expect(server.calls.where((call) => call.contains('/actions/p1')), isEmpty);
+    expect(voice.spoken.last, contains('Say approve, or reject.'));
+    await say(tester, 'yes, delete it');
+    expect(server.calls, contains('POST /api/v1/actions/p1/approve'));
+  });
+
+  testWidgets('silence ends the listening and keeps the buttons', (
+    tester,
+  ) async {
+    server.hasProposal = true;
+    await open(tester);
+    await say(tester, 'remind me to pay rent');
+    expect(voice.isListening, isTrue);
+    await tester.pump(const Duration(seconds: 13));
+    expect(voice.isListening, isFalse);
+    // Words that arrive later do nothing.
+    await say(tester, 'approve');
+    expect(server.calls.where((call) => call.contains('/actions/p1')), isEmpty);
+    // Said after the button of the microphone, they count again.
+    await press(tester, 'quick_voice_again_button');
+    await say(tester, 'approve');
+    expect(server.calls, contains('POST /api/v1/actions/p1/approve'));
+    expect(server.asked, hasLength(1));
+  });
+
+  testWidgets('a button ends the question and the microphone', (tester) async {
+    server.hasProposal = true;
+    await open(tester);
+    await say(tester, 'remind me to pay rent');
+    expect(voice.isListening, isTrue);
+    await tester.tap(find.text('Reject'));
+    await settle(tester);
+    expect(voice.isListening, isFalse);
+    expect(server.calls, contains('POST /api/v1/actions/p1/reject'));
+    await say(tester, 'approve');
+    expect(server.calls, isNot(contains('POST /api/v1/actions/p1/approve')));
+  });
+
+  testWidgets('a tap ends the voice, also on its button', (tester) async {
+    server.hasProposal = true;
+    voice.speaksLong = true;
+    await open(tester);
+    await say(tester, 'remind me to pay rent');
+    expect(find.byTooltip('Stop'), findsOneWidget);
+    await tester.tap(find.byTooltip('Stop'));
+    await settle(tester);
+    expect(find.byTooltip('Listen'), findsOneWidget);
+    expect(voice.spoken, hasLength(1));
+    // Who ends it does not want to answer by voice.
+    expect(voice.locales, hasLength(1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byTooltip('Listen'));
+    await settle(tester);
+    expect(voice.spoken.last, 'Done.');
+  });
+
+  testWidgets('closing the panel while it waits for an answer ends that', (
+    tester,
+  ) async {
+    server.hasProposal = true;
+    await open(tester);
+    await say(tester, 'remind me to pay rent');
+    await tester.tapAt(const Offset(200, 40));
+    await settle(tester);
+    expect(voice.isListening, isFalse);
+    await say(tester, 'approve');
+    expect(server.calls, isNot(contains('POST /api/v1/actions/p1/approve')));
+  });
+
+  testWidgets('it stays silent when that was chosen', (tester) async {
+    server.hasProposal = true;
+    await storage.writeSpeech(
+      const SpeechSettings(replies: SpokenReplies.never).encode(),
+    );
+    await open(tester);
+    await say(tester, 'remind me to pay rent');
+    expect(voice.spoken, isEmpty);
+    expect(voice.isListening, isFalse);
+    expect(voice.locales, hasLength(1));
+  });
+
   testWidgets('it stays while it speaks, and when it asks something', (
     tester,
   ) async {
-    await storage.writeReadAloud(true);
     voice.speaksLong = true;
     await open(tester);
     await say(tester, 'one');
@@ -282,7 +448,6 @@ void main() {
   testWidgets('a request on its way is finished before the panel ends', (
     tester,
   ) async {
-    await storage.writeReadAloud(true);
     server.holds = Completer();
     await open(tester);
     await say(tester, 'add milk to my list');

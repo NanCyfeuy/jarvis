@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/assistant_name.dart';
@@ -8,11 +11,14 @@ import '../../core/theme.dart';
 import '../../core/utils/action_labels.dart';
 import '../../core/utils/action_titles.dart';
 import '../../core/vision/vision_image_picker.dart';
+import '../../core/voice/speech_settings.dart';
 import '../../shared/widgets/action_cards.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/markdown_message_text.dart';
-import '../tasks/confirm_delete_dialog.dart';
+import '../../shared/widgets/speech_stopper.dart';
 import 'chat_controller.dart';
+import 'chat_photos.dart';
+import 'conversation_sheet.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -20,10 +26,14 @@ class ChatScreen extends StatefulWidget {
     required this.controller,
     this.onOpenAiSettings,
     this.onEditCreated,
+    this.onOpenSpeech,
   });
 
   final ChatController controller;
   final VoidCallback? onOpenAiSettings;
+
+  /// Opens how replies are read aloud.
+  final VoidCallback? onOpenSpeech;
 
   /// Opens what an executed action created; without it there is no Edit button.
   final Future<void> Function(String proposalId, CreatedItem item)?
@@ -41,9 +51,31 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _scrollScheduled = false;
   bool _pendingAnimate = false;
 
+  /// Whether what stands in the field was spoken.
+  bool _isDictated = false;
+  late final AppLifecycleListener _lifecycle;
+
+  /// The message whose words stand in the field to be changed.
+  ChatMessageItem? _edited;
+  final _inputFocus = FocusNode();
+
+  /// Whether the newest message is out of sight.
+  final _isAway = ValueNotifier(false);
+
   @override
   void initState() {
     super.initState();
+    // Nothing speaks or listens behind another app.
+    _lifecycle = AppLifecycleListener(
+      onHide: () {
+        widget.controller.isOutOfSight = true;
+        widget.controller.endSpokenTurn();
+      },
+      onShow: () => widget.controller.isOutOfSight = false,
+    );
+    _scrollController.addListener(
+      () => _isAway.value = _scrollController.offset > 240,
+    );
     _lastScrollSignature = _computeScrollSignature();
     _lastMessageId = widget.controller.messages.lastOrNull?.id;
     widget.controller.addListener(_handleControllerChanged);
@@ -74,8 +106,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     widget.controller.removeListener(_handleControllerChanged);
     _inputController.dispose();
+    _inputFocus.dispose();
+    _isAway.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -162,215 +197,166 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _sendMessage() async {
+    final controller = widget.controller;
+    if (controller.isReplying || controller.isLoadingMessages) {
+      return;
+    }
+    if (controller.isListening) {
+      await controller.stopListening();
+    }
     final text = _inputController.text;
-    if (text.trim().isEmpty ||
-        widget.controller.isStreaming ||
-        widget.controller.isLoadingMessages ||
-        widget.controller.isAnalyzingImage) {
+    final edited = _edited;
+    if (text.trim().isEmpty &&
+        controller.attachedPhotos.isEmpty &&
+        !(edited?.hasPhoto ?? false)) {
       return;
     }
-    if (widget.controller.isListening) {
-      await widget.controller.stopListening();
+    final isSpoken = _isDictated;
+    _inputController.clear();
+    _isDictated = false;
+    if (edited != null) {
+      setState(() => _edited = null);
     }
-    final ok = await widget.controller.sendMessage(text);
-    if (ok && mounted) {
-      _inputController.clear();
+    final ok = await controller.sendMessage(
+      text,
+      isSpoken: isSpoken,
+      replaces: edited,
+    );
+    if (!ok && mounted) {
+      _giveBack(text);
     }
   }
 
-  Future<void> _openVisionCaptureSheet() async {
-    if (widget.controller.isStreaming || widget.controller.isAnalyzingImage) {
-      return;
+  /// Puts words that were not sent into the field again.
+  void _giveBack(String text) {
+    if (_inputController.text.isEmpty) {
+      _inputController.text = text;
+      _inputController.selection = TextSelection.collapsed(offset: text.length);
     }
-    final initialDraft = _inputController.text.trim();
-    final selection = await showModalBottomSheet<_VisionCaptureSelection>(
+  }
+
+  void _stopReply() {
+    if (widget.controller.stopReply() case final text?) {
+      _giveBack(text);
+    }
+  }
+
+  Future<void> _addPhoto() async {
+    final source = await showModalBottomSheet<VisionImageSource>(
       context: context,
-      isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _VisionCaptureSheet(initialPrompt: initialDraft),
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          key: const Key('vision_capture_sheet'),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppRow(
+                key: const Key('vision_take_photo_btn'),
+                leading: const Icon(LucideIcons.camera, size: 22),
+                title: tr('Take a photo', 'Ambil foto'),
+                onTap: () => Navigator.pop(context, VisionImageSource.camera),
+              ),
+              AppRow(
+                key: const Key('vision_gallery_btn'),
+                leading: const Icon(LucideIcons.images, size: 22),
+                title: tr('Choose from the gallery', 'Pilih dari galeri'),
+                onTap: () => Navigator.pop(context, VisionImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    if (selection == null || !mounted) {
-      return;
-    }
-    final ok = await widget.controller.analyzePickedImage(
-      source: selection.source,
-      mode: selection.mode,
-      prompt: selection.prompt,
-    );
-    if (ok &&
-        mounted &&
-        initialDraft.isNotEmpty &&
-        _inputController.text.trim() == initialDraft) {
-      _inputController.clear();
+    if (source != null && mounted) {
+      await widget.controller.attachPhotos(source);
     }
   }
 
+  void _edit(ChatMessageItem message) {
+    setState(() => _edited = message);
+    _isDictated = false;
+    _inputController.text = message.words;
+    _inputController.selection = TextSelection.collapsed(
+      offset: message.words.length,
+    );
+    _inputFocus.requestFocus();
+  }
+
+  void _stopEditing() {
+    setState(() => _edited = null);
+    _inputController.clear();
+  }
+
+  Future<void> _showMessageMenu(ChatMessageItem message) async {
+    final act = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (message.words.isNotEmpty)
+                AppRow(
+                  key: const Key('chat_copy_message'),
+                  leading: const Icon(LucideIcons.copy, size: 22),
+                  title: tr('Copy', 'Salin'),
+                  onTap: () => Navigator.pop(
+                    context,
+                    () => Clipboard.setData(
+                      ClipboardData(text: message.words),
+                    ),
+                  ),
+                ),
+              if (!widget.controller.isReplying)
+                AppRow(
+                  key: const Key('chat_edit_message'),
+                  leading: const Icon(LucideIcons.pencil, size: 22),
+                  title: tr('Edit and send again', 'Edit dan kirim lagi'),
+                  onTap: () => Navigator.pop(context, () => _edit(message)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted) {
+      act?.call();
+    }
+  }
+
+  /// What is said is sent as soon as the user stops speaking.
   Future<void> _toggleVoiceInput() async {
     await widget.controller.toggleListening(
       onTranscript: (words) {
         if (!mounted) {
           return;
         }
+        _isDictated = words.isNotEmpty;
         _inputController.text = words;
         _inputController.selection = TextSelection.collapsed(
           offset: words.length,
         );
+      },
+      onSpoken: () {
+        if (mounted && _isDictated) {
+          _sendMessage();
+        }
       },
     );
   }
 
   Future<void> _cancelVoiceInput() async {
     await widget.controller.cancelListening();
-    if (mounted) {
+    if (mounted && _isDictated) {
       _inputController.clear();
+      _isDictated = false;
     }
   }
 
-  Future<void> _openConversationSheet() async {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: ListenableBuilder(
-            listenable: widget.controller,
-            builder: (context, _) {
-              final conversations = widget.controller.conversations;
-              final activeId = widget.controller.activeConversation?.id;
-              final hasMore = widget.controller.hasMoreConversations;
-
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            tr('Conversations', 'Percakapan'),
-                            textScaler: MediaQuery.textScalerOf(
-                              context,
-                            ).clamp(maxScaleFactor: 1.3),
-                            style: textTheme.titleLarge,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            Navigator.of(sheetContext).pop();
-                            await widget.controller.createNewConversation();
-                          },
-                          child: Text(tr('New', 'Buat baru')),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (conversations.isEmpty &&
-                        widget.controller.isLoadingConversations)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 20),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: tokens.brandAccent,
-                          ),
-                        ),
-                      )
-                    else if (conversations.isEmpty && !hasMore)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 20),
-                        child: Text(
-                          tr('No conversations yet. Start a new chat.', 'Belum ada percakapan.'),
-                          style: textTheme.bodySmall?.copyWith(
-                            color: tokens.textMuted,
-                          ),
-                        ),
-                      )
-                    else
-                      Flexible(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: conversations.length + (hasMore ? 1 : 0),
-                          separatorBuilder: (_, _) => const SizedBox.shrink(),
-                          itemBuilder: (context, index) {
-                            if (index == conversations.length) {
-                              return _LoadMoreButton(
-                                buttonKey: const Key('conversations_load_more'),
-                                label: tr('Show more', 'Tampilkan lagi'),
-                                isLoading: widget
-                                    .controller
-                                    .isLoadingMoreConversations,
-                                errorMessage:
-                                    widget.controller.moreConversationsError,
-                                onPressed:
-                                    widget.controller.loadMoreConversations,
-                              );
-                            }
-                            final item = conversations[index];
-                            final isSelected = item.id == activeId;
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                LucideIcons.messageCircle,
-                                size: 18,
-                                color: isSelected
-                                    ? tokens.brandAccent
-                                    : tokens.textSecondary,
-                              ),
-                              title: Text(
-                                _titleOf(item)!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.bodyLarge?.copyWith(
-                                  color: isSelected
-                                      ? tokens.brandAccent
-                                      : tokens.textPrimary,
-                                ),
-                              ),
-                              trailing: IconButton(
-                                tooltip: tr('Delete', 'Hapus'),
-                                icon: Icon(
-                                  LucideIcons.trash2,
-                                  size: 20,
-                                  color: tokens.textMuted,
-                                ),
-                                onPressed: () async {
-                                  if (await confirmDelete(
-                                    context,
-                                    kind: tr('conversation', 'percakapan'),
-                                    name: _titleOf(item)!,
-                                  )) {
-                                    await widget.controller.deleteConversation(
-                                      item.id,
-                                    );
-                                  }
-                                },
-                              ),
-                              onTap: () async {
-                                Navigator.of(sheetContext).pop();
-                                await widget.controller.selectConversation(
-                                  item.id,
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
 
   Widget _buildComposer(
     BuildContext context, {
@@ -378,6 +364,14 @@ class _ChatScreenState extends State<ChatScreen> {
     required int maxLines,
   }) {
     final controller = widget.controller;
+    final photos = controller.attachedPhotos;
+    final hasPhoto = photos.isNotEmpty || (_edited?.hasPhoto ?? false);
+    final micButton = IconButton(
+      key: const Key('chat_photo_mic_button'),
+      tooltip: tr('Speak a message', 'Ucapkan pesan'),
+      onPressed: isBusy ? null : _toggleVoiceInput,
+      icon: const Icon(LucideIcons.mic, size: 22),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Material(
@@ -385,66 +379,122 @@ class _ChatScreenState extends State<ChatScreen> {
         borderRadius: BorderRadius.circular(26),
         child: Padding(
           padding: const EdgeInsets.all(2),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconButton(
-                key: const Key('chat_camera_button'),
-                tooltip: tr('Add a photo', 'Tambah foto'),
-                onPressed: isBusy ? null : _openVisionCaptureSheet,
-                icon: controller.isAnalyzingImage
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(LucideIcons.image, size: 22),
-              ),
-              Expanded(
-                child: TextField(
-                  key: const Key('chat_input_field'),
-                  controller: _inputController,
-                  minLines: 1,
-                  maxLines: maxLines,
-                  textInputAction: TextInputAction.send,
-                  textCapitalization: TextCapitalization.sentences,
-                  onSubmitted: (_) => _sendMessage(),
-                  decoration: InputDecoration(
-                    hintText: tr('Message $assistantName...', 'Tulis pesan'),
-                    hintMaxLines: 1,
-                    filled: false,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
+              if (_edited != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 16, right: 2),
+                  child: Row(
+                    children: [
+                      const Icon(LucideIcons.pencil, size: 16),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr('Editing a message', 'Mengedit pesan'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('chat_stop_editing'),
+                        tooltip: tr('Stop editing', 'Batal mengedit'),
+                        onPressed: _stopEditing,
+                        icon: const Icon(LucideIcons.x, size: 18),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              // The microphone gives way to the send button once there is text.
-              ListenableBuilder(
-                listenable: _inputController,
-                builder: (context, _) =>
-                    _inputController.text.trim().isEmpty &&
-                        !controller.isStreaming
-                    ? _RoundButton(
-                        key: const Key('chat_mic_button'),
-                        icon: controller.isListening
-                            ? LucideIcons.square
-                            : LucideIcons.mic,
-                        label: controller.isListening
-                            ? tr('Stop listening', 'Berhenti mendengarkan')
-                            : tr('Speak a message', 'Ucapkan pesan'),
-                        onPressed: isBusy ? null : _toggleVoiceInput,
-                      )
-                    : _RoundButton(
-                        key: const Key('chat_send_button'),
-                        icon: LucideIcons.arrowUp,
-                        label: tr('Send message', 'Kirim pesan'),
-                        isBusy: controller.isStreaming,
-                        onPressed: isBusy || controller.isLoadingMessages
-                            ? null
-                            : _sendMessage,
+              if (photos.isNotEmpty)
+                AttachedPhotos(photos: photos, onRemove: controller.removePhoto),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  IconButton(
+                    key: const Key('chat_camera_button'),
+                    tooltip: tr('Add a photo', 'Tambah foto'),
+                    onPressed: isBusy || photos.length >= kMostPhotos
+                        ? null
+                        : _addPhoto,
+                    icon: const Icon(LucideIcons.image, size: 22),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('chat_input_field'),
+                      controller: _inputController,
+                      focusNode: _inputFocus,
+                      minLines: 1,
+                      maxLines: maxLines,
+                      textInputAction: TextInputAction.send,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (text) {
+                        if (text.trim().isEmpty) {
+                          _isDictated = false;
+                        }
+                      },
+                      onSubmitted: (_) => _sendMessage(),
+                      decoration: InputDecoration(
+                        hintText: !hasPhoto
+                            ? tr('Message $assistantName...', 'Tulis pesan')
+                            : tr('Ask about the photo', 'Tanya soal foto ini'),
+                        hintMaxLines: 1,
+                        filled: false,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                       ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  // The microphone gives way to the send button once there is
+                  // something to send, and that to the one that stops a reply.
+                  ListenableBuilder(
+                    listenable: _inputController,
+                    builder: (context, _) {
+                      final isEmpty = _inputController.text.trim().isEmpty;
+                      if (controller.isReplying) {
+                        return _RoundButton(
+                          key: const Key('chat_stop_button'),
+                          icon: LucideIcons.square,
+                          label: tr('Cancel the message', 'Batalkan pesan'),
+                          onPressed: _stopReply,
+                        );
+                      }
+                      if (isEmpty &&
+                          (controller.isListening || !hasPhoto)) {
+                        return _RoundButton(
+                          key: const Key('chat_mic_button'),
+                          icon: controller.isListening
+                              ? LucideIcons.square
+                              : LucideIcons.mic,
+                          label: controller.isListening
+                              ? tr('Stop listening', 'Berhenti mendengarkan')
+                              : tr('Speak a message', 'Ucapkan pesan'),
+                          onPressed: isBusy ? null : _toggleVoiceInput,
+                        );
+                      }
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isEmpty) micButton,
+                          _RoundButton(
+                            key: const Key('chat_send_button'),
+                            icon: LucideIcons.arrowUp,
+                            label: tr('Send message', 'Kirim pesan'),
+                            onPressed: isBusy || controller.isLoadingMessages
+                                ? null
+                                : _sendMessage,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -461,7 +511,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        final activeTitle = _titleOf(widget.controller.activeConversation);
+        final activeTitle = conversationTitle(widget.controller.activeConversation);
         final messages = widget.controller.messages;
         final errorMessage = widget.controller.errorMessage;
         final errorCode = widget.controller.errorCode;
@@ -469,13 +519,15 @@ class _ChatScreenState extends State<ChatScreen> {
         final isAnalyzingImage = widget.controller.isAnalyzingImage;
         final isComposerBusy = widget.controller.isStreaming || isAnalyzingImage;
         final voiceErrorMessage = widget.controller.voiceErrorMessage;
-        final autoReadReplies = widget.controller.autoReadReplies;
+        final replies = speechSettings.value.replies;
         final speakingMessageId = widget.controller.speakingMessageId;
 
         return Material(
           color: tokens.bgCanvas,
           child: SafeArea(
             bottom: false,
+            child: SpeechStopper(
+            onTap: widget.controller.interruptSpeech,
             child: LayoutBuilder(
             builder: (context, constraints) {
             // The banners share a limited height and scroll inside it, so that
@@ -498,18 +550,18 @@ class _ChatScreenState extends State<ChatScreen> {
                 actions: [
                   IconButton(
                     key: const Key('chat_auto_read_button'),
-                    onPressed: () => widget.controller.toggleAutoReadReplies(),
-                    tooltip: autoReadReplies
-                        ? tr('Auto-read replies: ON', 'Jawaban dibacakan: nyala')
-                        : tr(
-                            'Auto-read replies: OFF',
-                            'Jawaban dibacakan: mati',
-                          ),
-                    color: autoReadReplies ? tokens.brandAccent : null,
+                    onPressed: widget.onOpenSpeech,
+                    tooltip: tr(
+                      'Read replies aloud: ${replies.label}',
+                      'Jawaban dibacakan: ${replies.label}',
+                    ),
+                    color: replies == SpokenReplies.always
+                        ? tokens.brandAccent
+                        : null,
                     icon: Icon(
-                      autoReadReplies
-                          ? LucideIcons.volume2
-                          : LucideIcons.volumeX,
+                      replies == SpokenReplies.never
+                          ? LucideIcons.volumeX
+                          : LucideIcons.volume2,
                       size: 22,
                     ),
                   ),
@@ -523,7 +575,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   IconButton(
                     key: const Key('chat_drawer_button'),
-                    onPressed: _openConversationSheet,
+                    onPressed: () =>
+                        showConversationSheet(context, widget.controller),
                     tooltip: tr('Conversations', 'Percakapan'),
                     icon: const Icon(LucideIcons.history, size: 22),
                   ),
@@ -560,11 +613,33 @@ class _ChatScreenState extends State<ChatScreen> {
                                 textAlign: TextAlign.center,
                                 style: textTheme.bodySmall,
                               ),
+                              const SizedBox(height: 16),
+                              for (final (index, words) in _suggestions.indexed)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton(
+                                      key: Key('chat_suggestion_$index'),
+                                      onPressed: isComposerBusy
+                                          ? null
+                                          : () => widget.controller.sendMessage(
+                                              words,
+                                            ),
+                                      child: Text(
+                                        words,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
                       )
-                    : Align(
+                    : Stack(
+                        children: [
+                        Align(
                         alignment: Alignment.topCenter,
                         child: ListView.separated(
                           controller: _scrollController,
@@ -595,7 +670,11 @@ class _ChatScreenState extends State<ChatScreen> {
                             final message =
                                 messages[messages.length - 1 - index];
                             if (message.role == 'user') {
-                              return _UserMessageBubble(message: message);
+                              return _UserMessageBubble(
+                                message: message,
+                                controller: widget.controller,
+                                onLongPress: () => _showMessageMenu(message),
+                              );
                             }
                             return AssistantMessageBlock(
                               message: message,
@@ -616,9 +695,42 @@ class _ChatScreenState extends State<ChatScreen> {
                               onUndo: (id) =>
                                   widget.controller.undoInlineAction(id),
                               onEditCreated: widget.onEditCreated,
+                              onRetry: widget.controller.canRetry(message)
+                                  ? widget.controller.retry
+                                  : null,
                             );
                           },
                         ),
+                      ),
+                          Positioned(
+                            right: 16,
+                            bottom: 8,
+                            child: ValueListenableBuilder(
+                              valueListenable: _isAway,
+                              builder: (_, isAway, _) => isAway
+                                  ? IconButton.filledTonal(
+                                      key: const Key('chat_to_newest'),
+                                      tooltip: tr(
+                                        'To the newest message',
+                                        'Ke pesan terbaru',
+                                      ),
+                                      onPressed: () =>
+                                          _scrollController.animateTo(
+                                            0,
+                                            duration: const Duration(
+                                              milliseconds: 250,
+                                            ),
+                                            curve: Curves.easeOut,
+                                          ),
+                                      icon: const Icon(
+                                        LucideIcons.arrowDown,
+                                        size: 20,
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ),
+                        ],
                       ),
               ),
               if (errorMessage != null)
@@ -715,7 +827,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            tr('Listening... Speak now', 'Mendengarkan... silakan bicara'),
+                            widget.controller.isAwaitingAnswer
+                                ? tr('Approve or reject?', 'Setuju atau tolak?')
+                                : tr('Listening... it is sent when you stop', 'Mendengarkan... terkirim saat Anda selesai'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.bodySmall?.copyWith(
@@ -808,7 +922,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           );
             },
-          ),
+          ),),
         ),
       );
       },
@@ -816,11 +930,18 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
-/// A conversation has the title of the server until its first message names it.
-String? _titleOf(ConversationSummary? conversation) =>
-    conversation?.title == 'New Conversation'
-    ? tr('New conversation', 'Percakapan baru')
-    : conversation?.title;
+/// Questions to begin with.
+List<String> get _suggestions => [
+  tr('What should I do today?', 'Apa yang perlu saya kerjakan hari ini?'),
+  tr(
+    'Which deadlines come this week?',
+    'Tenggat apa saja minggu ini?',
+  ),
+  tr(
+    'How much did I spend this month?',
+    'Berapa pengeluaran saya bulan ini?',
+  ),
+];
 
 /// Round button at the end of the message field.
 class _RoundButton extends StatelessWidget {
@@ -829,24 +950,17 @@ class _RoundButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.isBusy = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
-  final bool isBusy;
 
   @override
   Widget build(BuildContext context) => IconButton.filled(
     tooltip: label,
-    onPressed: isBusy ? null : onPressed,
-    icon: isBusy
-        ? const SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-        : Icon(icon, size: 20),
+    onPressed: onPressed,
+    icon: Icon(icon, size: 20),
   );
 }
 
@@ -917,132 +1031,17 @@ class _LoadMoreButton extends StatelessWidget {
   }
 }
 
-class _VisionCaptureSelection {
-  const _VisionCaptureSelection({
-    required this.source,
-    required this.mode,
-    required this.prompt,
+class _UserMessageBubble extends StatelessWidget {
+  const _UserMessageBubble({
+    required this.message,
+    required this.controller,
+    required this.onLongPress,
   });
 
-  final VisionImageSource source;
-  final String mode;
-  final String prompt;
-}
-
-class _VisionCaptureSheet extends StatefulWidget {
-  const _VisionCaptureSheet({required this.initialPrompt});
-
-  final String initialPrompt;
-
-  @override
-  State<_VisionCaptureSheet> createState() => _VisionCaptureSheetState();
-}
-
-class _VisionCaptureSheetState extends State<_VisionCaptureSheet> {
-  List<({String value, String label, Key key})> get _modes => [
-    (value: 'auto', label: tr('Auto', 'Otomatis'), key: Key('vision_mode_auto')),
-    (value: 'receipt', label: tr('Receipt', 'Struk'), key: Key('vision_mode_receipt')),
-    (value: 'note', label: tr('Note', 'Catatan'), key: Key('vision_mode_note')),
-    (value: 'document', label: tr('Document', 'Dokumen'), key: Key('vision_mode_document')),
-  ];
-
-  late final TextEditingController _promptController;
-  String _selectedMode = 'auto';
-
-  @override
-  void initState() {
-    super.initState();
-    _promptController = TextEditingController(text: widget.initialPrompt);
-  }
-
-  @override
-  void dispose() {
-    _promptController.dispose();
-    super.dispose();
-  }
-
-  void _submit(VisionImageSource source) {
-    Navigator.of(context).pop(
-      _VisionCaptureSelection(
-        source: source,
-        mode: _selectedMode,
-        prompt: _promptController.text.trim(),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 20 + bottomInset),
-        child: SizedBox(
-          key: const Key('vision_capture_sheet'),
-          width: double.infinity,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr('Scan Photo', 'Pindai foto'), style: textTheme.titleMedium),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in _modes)
-                    ChoicePill(
-                      key: option.key,
-                      label: option.label,
-                      isSelected: _selectedMode == option.value,
-                      onTap: () => setState(() => _selectedMode = option.value),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('vision_prompt_field'),
-                controller: _promptController,
-                minLines: 1,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText: tr('Optional note or instruction...', 'Keterangan (boleh kosong)'),
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  key: const Key('vision_take_photo_btn'),
-                  onPressed: () => _submit(VisionImageSource.camera),
-                  icon: const Icon(LucideIcons.camera, size: 18),
-                  label: Text(tr('Take Photo', 'Ambil foto')),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  key: const Key('vision_gallery_btn'),
-                  onPressed: () => _submit(VisionImageSource.gallery),
-                  icon: const Icon(LucideIcons.images, size: 18),
-                  label: Text(tr('Choose from Gallery', 'Pilih dari galeri')),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _UserMessageBubble extends StatelessWidget {
-  const _UserMessageBubble({required this.message});
-
   final ChatMessageItem message;
+
+  final ChatController controller;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -1055,19 +1054,55 @@ class _UserMessageBubble extends StatelessWidget {
         constraints: BoxConstraints(
           maxWidth: MediaQuery.sizeOf(context).width * 0.82,
         ),
-        child: Container(
+        child: Material(
+          color: tokens.brandAccentContainer,
+          borderRadius: const BorderRadius.all(
+            Radius.circular(JarvisRadii.card),
+          ).copyWith(bottomRight: const Radius.circular(4)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+          onLongPress: onLongPress,
+          child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: tokens.brandAccentContainer,
-            borderRadius: const BorderRadius.all(
-              Radius.circular(JarvisRadii.card),
-            ).copyWith(bottomRight: const Radius.circular(4)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (message.imageIds.isNotEmpty)
+                MessagePhotos(
+                  controller: controller,
+                  conversationId: message.conversationId,
+                  ids: message.imageIds,
+                )
+              else if (message.hasPhoto)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.image,
+                      size: 18,
+                      color: tokens.brandOnAccentContainer,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      tr('Photo', 'Foto'),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: tokens.brandOnAccentContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              if (message.hasPhoto && message.words.isNotEmpty)
+                const SizedBox(height: 8),
+              if (message.words.isNotEmpty)
+                Text(
+                  message.words,
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: tokens.brandOnAccentContainer,
+                  ),
+                ),
+            ],
           ),
-          child: Text(
-            message.content,
-            style: textTheme.bodyLarge?.copyWith(
-              color: tokens.brandOnAccentContainer,
-            ),
+          ),
           ),
         ),
       ),
@@ -1088,9 +1123,13 @@ class AssistantMessageBlock extends StatelessWidget {
     required this.onReject,
     required this.onUndo,
     required this.onEditCreated,
+    this.onRetry,
   });
 
   final ChatMessageItem message;
+
+  /// Makes another reply. Null when this one cannot be replaced.
+  final VoidCallback? onRetry;
   final Set<String> busyProposalIds;
   final bool isSpeaking;
   final Future<void> Function() onToggleSpeak;
@@ -1138,29 +1177,29 @@ class AssistantMessageBlock extends StatelessWidget {
           ),
         if (message.content.trim().isNotEmpty && !message.isStreaming) ...[
           const SizedBox(height: 6),
-          TextButton.icon(
-            key: Key('chat_speak_button_${message.id}'),
-            onPressed: onToggleSpeak,
-            style: TextButton.styleFrom(
-              foregroundColor: isSpeaking
-                  ? tokens.brandAccent
-                  : tokens.textSecondary,
-              minimumSize: const Size(0, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            icon: Icon(
-              isSpeaking
-                  ? LucideIcons.circleStop
-                  : LucideIcons.volume2,
-              size: 16,
-            ),
-            label: Text(
-              isSpeaking ? tr('Stop', 'Berhenti') : tr('Listen', 'Dengarkan'),
-              style: textTheme.labelMedium?.copyWith(
-                color: isSpeaking ? tokens.brandAccent : tokens.textSecondary,
+          Row(
+            children: [
+              _CopyButton(
+                key: Key('chat_copy_button_${message.id}'),
+                words: message.content,
               ),
-            ),
+              _ReplyButton(
+                key: Key('chat_speak_button_${message.id}'),
+                icon: isSpeaking ? LucideIcons.circleStop : LucideIcons.volume2,
+                label: isSpeaking
+                    ? tr('Stop', 'Berhenti')
+                    : tr('Listen', 'Dengarkan'),
+                isActive: isSpeaking,
+                onPressed: onToggleSpeak,
+              ),
+              if (onRetry case final retry?)
+                _ReplyButton(
+                  key: Key('chat_retry_button_${message.id}'),
+                  icon: LucideIcons.refreshCw,
+                  label: tr('Try again', 'Coba lagi'),
+                  onPressed: retry,
+                ),
+            ],
           ),
         ],
         for (final action in message.inlineActions) ...[
@@ -1199,6 +1238,70 @@ class AssistantMessageBlock extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Copies a reply. A tick says so for a moment, where a message would cover the
+/// field.
+class _CopyButton extends StatefulWidget {
+  const _CopyButton({super.key, required this.words});
+
+  final String words;
+
+  @override
+  State<_CopyButton> createState() => _CopyButtonState();
+}
+
+class _CopyButtonState extends State<_CopyButton> {
+  Timer? _tick;
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.words));
+    _tick?.cancel();
+    setState(() {
+      _tick = Timer(const Duration(seconds: 2), () {
+        setState(() => _tick = null);
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => _ReplyButton(
+    icon: _tick == null ? LucideIcons.copy : LucideIcons.check,
+    label: _tick == null ? tr('Copy', 'Salin') : tr('Copied', 'Disalin'),
+    isActive: _tick != null,
+    onPressed: _copy,
+  );
+}
+
+class _ReplyButton extends StatelessWidget {
+  const _ReplyButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.isActive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final bool isActive;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: label,
+    onPressed: onPressed,
+    color: isActive
+        ? context.jarvis.brandAccent
+        : context.jarvis.textSecondary,
+    icon: Icon(icon, size: 18),
+  );
 }
 
 class _ToolStatusPill extends StatelessWidget {

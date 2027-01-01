@@ -8,12 +8,14 @@ import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
+import '../../core/voice/speech_settings.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../app_lock/app_lock_page.dart';
 import '../auth/auth_controller.dart';
 import '../backup/backup_page.dart';
 import '../notification_sounds/notification_sounds_page.dart';
 import '../quick_voice/quick_voice_card.dart';
+import '../quick_voice/speech_page.dart';
 import 'account_page.dart';
 import 'ai_model_page.dart';
 import 'ai_slots_page.dart';
@@ -387,6 +389,17 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () =>
                       showProfileSheet(context, (_) => const ShortcutSheet()),
                 ),
+              ValueListenableBuilder(
+                valueListenable: speechSettings,
+                builder: (context, speech, _) => ValueRow(
+                  key: const Key('settings_speech'),
+                  icon: LucideIcons.volume2,
+                  label: tr('Spoken replies', 'Jawaban bersuara'),
+                  value: speech.replies.label,
+                  onTap: () =>
+                      open(SpeechPage(storage: auth.apiClient.storage)),
+                ),
+              ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ValueRow(
                   key: const Key('settings_quick_voice'),

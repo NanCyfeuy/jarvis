@@ -95,6 +95,9 @@ class TaskServer {
     final row = rows.firstWhere((r) => r['id'] == id);
     if (request.method == 'DELETE') {
       rows.remove(row);
+      if (request.url.queryParameters['with_steps'] == 'true') {
+        tasks.removeWhere((t) => t['parent_task_id'] == id);
+      }
       return http.Response('', 204);
     }
     if (request.method == 'PATCH') {

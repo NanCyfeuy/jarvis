@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -8,9 +9,46 @@ import '../../core/models/domain_models.dart';
 import '../../core/network/server_messages.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/storage/token_storage.dart';
 import '../../core/utils/action_titles.dart';
 import '../../core/vision/vision_image_picker.dart';
+import '../../core/voice/speech_settings.dart';
+import '../../core/voice/spoken_decision.dart';
 import '../../core/voice/voice_service.dart';
+import 'spoken_reply.dart';
+
+/// The [summary] of the server is only for actions that came without a payload.
+String _titleOf(
+  String actionType,
+  Map<String, dynamic> payload,
+  String summary,
+) => payload.isEmpty
+    ? featureActionTitle(actionType, payload) ?? summary
+    : actionTitle(actionType, payload);
+
+/// An ID for a message, made here so that its reply can be stopped before the
+/// server has answered.
+String _newMessageId() {
+  final random = Random.secure();
+  final hex = [
+    for (var i = 0; i < 16; i++)
+      switch (random.nextInt(256)) {
+        final byte when i == 6 => byte & 0x0f | 0x40,
+        final byte when i == 8 => byte & 0x3f | 0x80,
+        final byte => byte,
+      }.toRadixString(16).padLeft(2, '0'),
+  ].join();
+  return [
+    for (final (start, end) in const [(0, 8), (8, 12), (12, 16), (16, 20), (20, 32)])
+      hex.substring(start, end),
+  ].join('-');
+}
+
+/// How many photos go with one message, as on the server.
+const kMostPhotos = 5;
+
+/// How many photos are kept in memory. The server has all of them.
+const _mostPhotosInMemory = 30;
 
 class ChatController extends ChangeNotifier {
   ChatController({
@@ -24,7 +62,8 @@ class ChatController extends ChangeNotifier {
         _voiceService = voiceService ?? DeviceVoiceInteractionService(),
         _visionPicker = visionPicker ?? DeviceVisionImagePicker(),
         _preferredLanguageGetter = preferredLanguageGetter {
-    unawaited(_loadReadAloud());
+    speechSettings.addListener(_onSpeechSettings);
+    unawaited(loadSpeechSettings(_apiClient.storage));
   }
 
   final JarvisApiClient _apiClient;
@@ -51,13 +90,58 @@ class ChatController extends ChangeNotifier {
   String _liveTranscript = '';
   String? _voiceErrorMessage;
   String? _speakingMessageId;
-  bool _autoReadReplies = false;
+  bool _isAwaitingAnswer = false;
+  Timer? _answerLimit;
 
-  /// While nobody sees the replies, none is read aloud.
+  /// Whether the last message was spoken.
+  bool _isSpokenTurn = false;
+  String? _interruptedMessageId;
+  Timer? _interruption;
+
+  /// While nobody sees the replies, none is read aloud and nothing listens.
   bool isOutOfSight = false;
 
   /// Something was written elsewhere while a reply came in here.
   bool _isStale = false;
+
+  /// Counts the messages, so that a stopped one changes nothing any more.
+  int _turn = 0;
+  String? _turnMessageId;
+  List<PickedVisionImage> _attached = const [];
+  List<PickedVisionImage> _sent = const [];
+  final Map<String, Uint8List> _photos = {};
+
+  /// What the message on its way takes the place of, to be put back when
+  /// nothing comes of it.
+  List<ChatMessageItem> _replaced = const [];
+  bool _isRetry = false;
+
+  /// The photos that go with the next message.
+  List<PickedVisionImage> get attachedPhotos => _attached;
+
+  /// The photo [id] of a message, when it does not have to be loaded.
+  Uint8List? photoInMemory(String id) => _photos[id];
+
+  Future<Uint8List> loadPhoto(String conversationId, String id) async {
+    if (_photos[id] case final bytes?) {
+      return bytes;
+    }
+    final answer = await _apiClient.getBytes(
+      '/api/v1/conversations/$conversationId/images/$id',
+    );
+    _keepPhoto(id, answer.bytes);
+    return answer.bytes;
+  }
+
+  void _keepPhoto(String id, Uint8List bytes) {
+    _photos[id] = bytes;
+    if (_photos.length > _mostPhotosInMemory) {
+      _photos.remove(_photos.keys.first);
+    }
+  }
+
+  /// Whether a reply is on its way.
+  bool get isReplying => _isStreaming || _isAnalyzingImage;
   int _speechGeneration = 0;
   int _listenGeneration = 0;
 
@@ -82,6 +166,9 @@ class ChatController extends ChangeNotifier {
   bool get isLoadingOlder => _isLoadingOlder;
   String? get olderMessagesError => _olderMessagesError;
 
+  /// Where the settings of the voice are kept.
+  TokenStorage get storage => _apiClient.storage;
+
   List<ConversationSummary> get conversations =>
       List<ConversationSummary>.unmodifiable(_conversations);
   ConversationSummary? get activeConversation => _activeConversation;
@@ -99,7 +186,9 @@ class ChatController extends ChangeNotifier {
   String get liveTranscript => _liveTranscript;
   String? get voiceErrorMessage => _voiceErrorMessage;
   String? get speakingMessageId => _speakingMessageId;
-  bool get autoReadReplies => _autoReadReplies;
+
+  /// Whether it listens for an approval or a refusal.
+  bool get isAwaitingAnswer => _isAwaitingAnswer;
 
   void _safeNotify() {
     if (!_disposed) {
@@ -110,19 +199,19 @@ class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _answerLimit?.cancel();
+    _interruption?.cancel();
+    speechSettings.removeListener(_onSpeechSettings);
     unawaited(_voiceService.dispose());
     super.dispose();
   }
 
-  Future<void> _loadReadAloud() async {
-    try {
-      if (await _apiClient.storage.readReadAloud()) {
-        _autoReadReplies = true;
-        _safeNotify();
-      }
-    } catch (_) {
-      // It is off then.
+  void _onSpeechSettings() {
+    if (speechSettings.value.replies == SpokenReplies.never &&
+        _speakingMessageId != null) {
+      unawaited(stopSpeaking());
     }
+    _safeNotify();
   }
 
   void clearVoiceError() {
@@ -133,20 +222,9 @@ class ChatController extends ChangeNotifier {
     _safeNotify();
   }
 
-  Future<void> toggleAutoReadReplies() async {
-    _autoReadReplies = !_autoReadReplies;
-    _safeNotify();
-    unawaited(
-      _apiClient.storage.writeReadAloud(_autoReadReplies).catchError((_) {}),
-    );
-    if (!_autoReadReplies && _speakingMessageId != null) {
-      await stopSpeaking();
-    }
-  }
-
   Future<void> toggleListening({
     void Function(String transcript)? onTranscript,
-    VoidCallback? onCleared,
+    VoidCallback? onSpoken,
   }) async {
     if (_isListening) {
       await stopListening();
@@ -187,9 +265,13 @@ class ChatController extends ChangeNotifier {
         _liveTranscript = recognizedWords;
         onTranscript?.call(recognizedWords);
         if (finalResult) {
+          _listenGeneration++;
           _isListening = false;
         }
         _safeNotify();
+        if (finalResult) {
+          onSpoken?.call();
+        }
       },
       onError: (message) {
         if (_disposed || listenGen != _listenGeneration) {
@@ -213,6 +295,8 @@ class ChatController extends ChangeNotifier {
 
   Future<void> stopListening() async {
     _listenGeneration++;
+    _answerLimit?.cancel();
+    _isAwaitingAnswer = false;
     if (!_isListening) {
       return;
     }
@@ -223,6 +307,8 @@ class ChatController extends ChangeNotifier {
 
   Future<void> cancelListening() async {
     _listenGeneration++;
+    _answerLimit?.cancel();
+    _isAwaitingAnswer = false;
     _isListening = false;
     _liveTranscript = '';
     await _voiceService.cancelListening();
@@ -230,6 +316,11 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> speakMessage(ChatMessageItem message) async {
+    if (_interruptedMessageId == message.id) {
+      // The touch has ended it already.
+      _interruptedMessageId = null;
+      return;
+    }
     if (_speakingMessageId == message.id) {
       await stopSpeaking();
       return;
@@ -237,30 +328,264 @@ class ChatController extends ChangeNotifier {
     if (_isListening) {
       await stopListening();
     }
-    final cleaned = sanitizeTextForSpeech(message.content);
-    if (cleaned.isEmpty) {
+    await _say(message.id, sanitizeTextForSpeech(sentencesOfLines(message.content)));
+  }
+
+  /// Reads [text] aloud as a part of the message with [id]. [then] follows when
+  /// it was heard to its end.
+  Future<void> _say(String id, String text, {VoidCallback? then}) async {
+    if (text.isEmpty) {
       return;
     }
-
     final generation = ++_speechGeneration;
     await _voiceService.stopSpeaking();
-    if (_disposed || generation != _speechGeneration) {
+    if (_disposed || isOutOfSight || generation != _speechGeneration) {
       return;
     }
-    _speakingMessageId = message.id;
+    _speakingMessageId = id;
     _safeNotify();
 
-    final languageCode = _preferredLanguageGetter?.call() ?? 'id';
     await _voiceService.speak(
-      cleaned,
-      languageCode: languageCode,
+      text,
+      languageCode: _preferredLanguageGetter?.call() ?? 'id',
       onComplete: () {
         if (!_disposed && generation == _speechGeneration) {
           _speakingMessageId = null;
+          then?.call();
           _safeNotify();
         }
       },
     );
+  }
+
+  /// Reads a new reply aloud, and listens for the answer when it asks for an
+  /// approval in a spoken conversation.
+  void _speakReply(ChatMessageItem message, {required bool isSpoken}) {
+    final pending = pendingActions(message);
+    final asks = isSpoken && pending.isNotEmpty && pending.length <= 3;
+    unawaited(
+      _say(
+        message.id,
+        spokenReply(message, asks: asks),
+        then: asks ? () => _listenForAnswer(message.id, pending) : null,
+      ),
+    );
+  }
+
+  /// Hears whether [asked] may be done.
+  Future<void> _listenForAnswer(
+    String messageId,
+    List<InlineActionItem> asked, {
+    bool isSecond = false,
+  }) async {
+    if (_disposed || isOutOfSight || _isStreaming || _isListening) {
+      return;
+    }
+    final generation = ++_listenGeneration;
+    bool isOver() => _disposed || generation != _listenGeneration;
+    _isAwaitingAnswer = true;
+    _liveTranscript = '';
+    // The loudspeaker is silent for certain then.
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (isOver() || !await _voiceService.initializeSpeech()) {
+      if (!isOver()) {
+        _endAnswer();
+      }
+      return;
+    }
+    if (isOver()) {
+      return;
+    }
+    _isListening = true;
+    _safeNotify();
+    _answerLimit?.cancel();
+    _answerLimit = Timer(const Duration(seconds: 12), () {
+      if (!isOver()) {
+        unawaited(cancelListening());
+      }
+    });
+    final language = _preferredLanguageGetter?.call() ?? 'id';
+    await _voiceService.startListening(
+      localeId: language.toLowerCase().startsWith('en') ? 'en_US' : 'id_ID',
+      onResult: (words, isFinal) {
+        if (isOver()) {
+          return;
+        }
+        _liveTranscript = words;
+        if (isFinal) {
+          _endAnswer();
+          unawaited(_answer(messageId, asked, words, isSecond: isSecond));
+        } else {
+          _safeNotify();
+        }
+      },
+      // Silence. The buttons are still there.
+      onError: (_) {
+        if (!isOver()) {
+          _endAnswer();
+        }
+      },
+    );
+  }
+
+  /// A button has answered what the voice still asks or waits for.
+  void _endQuestion() {
+    if (_isAwaitingAnswer) {
+      unawaited(cancelListening());
+    }
+    if (_speakingMessageId != null) {
+      unawaited(stopSpeaking());
+    }
+  }
+
+  void _endAnswer() {
+    _listenGeneration++;
+    _answerLimit?.cancel();
+    _isAwaitingAnswer = false;
+    _isListening = false;
+    _safeNotify();
+  }
+
+  Future<void> _answer(
+    String messageId,
+    List<InlineActionItem> asked,
+    String words, {
+    required bool isSecond,
+  }) async {
+    final isStrict = asked.any(needsClearYes);
+    final decision = readDecision(words, isStrict: isStrict);
+    if (decision != SpokenDecision.unclear) {
+      await _decide(messageId, asked, decision);
+      return;
+    }
+    if (words.trim().isEmpty) {
+      return;
+    }
+    await _say(
+      messageId,
+      isSecond
+          ? tr(
+              'I am still not sure, so nothing was done. Decide on the screen.',
+              'Saya masih belum yakin, jadi belum ada yang dijalankan. '
+                  'Putuskan di layar.',
+            )
+          : isStrict
+          ? tr(
+              'I am not sure. Say approve, or reject.',
+              'Saya belum yakin. Ucapkan setuju, atau tolak.',
+            )
+          : tr(
+              'I did not get that. Approve or reject?',
+              'Saya kurang paham. Setuju atau tolak?',
+            ),
+      then: isSecond
+          ? null
+          : () => _listenForAnswer(messageId, asked, isSecond: true),
+    );
+  }
+
+  /// Does with [asked] what was said, as far as it still waits.
+  Future<void> _decide(
+    String messageId,
+    List<InlineActionItem> asked,
+    SpokenDecision decision,
+  ) async {
+    List<InlineActionItem> now() {
+      final ids = {for (final action in asked) action.proposalId};
+      return [
+        for (final message in _messages)
+          for (final action in message.inlineActions)
+            if (ids.contains(action.proposalId)) action,
+      ];
+    }
+
+    final approves = decision == SpokenDecision.approve;
+    for (final action in now()) {
+      if (action.status != 'pending') {
+        continue;
+      }
+      if (approves) {
+        await approveInlineAction(action.proposalId);
+      } else {
+        await rejectInlineAction(action.proposalId);
+      }
+      if (_disposed || _errorMessage != null) {
+        break;
+      }
+    }
+    if (_disposed || !_isHeard) {
+      return;
+    }
+    final isDone = now().every(
+      (action) => action.status == (approves ? 'executed' : 'rejected'),
+    );
+    await _say(
+      messageId,
+      !isDone
+          ? tr(
+              'That did not work. Look at the screen.',
+              'Belum berhasil. Lihat di layar.',
+            )
+          : approves
+          ? tr('Done.', 'Selesai.')
+          : tr('All right, I leave it.', 'Baik, tidak jadi.'),
+    );
+  }
+
+  /// The actions of the last reply that [words] approve or reject.
+  List<InlineActionItem> _decidedBy(String words) {
+    final last = _messages.lastOrNull;
+    final pending = last == null || last.role != 'assistant'
+        ? const <InlineActionItem>[]
+        : pendingActions(last);
+    return pending.isEmpty ||
+            readDecision(words, isStrict: pending.any(needsClearYes)) ==
+                SpokenDecision.unclear
+        ? const []
+        : pending;
+  }
+
+  /// Whether [words] approve what the last reply has done already, so that the
+  /// assistant would look for something else to do.
+  bool _approvesNothing(String words) {
+    final last = _messages.lastOrNull;
+    return last != null &&
+        last.role == 'assistant' &&
+        !last.content.contains('?') &&
+        pendingActions(last).isEmpty &&
+        last.inlineActions.any((action) => action.status == 'executed') &&
+        readDecision(words, isStrict: false) == SpokenDecision.approve;
+  }
+
+  /// Whether [words] belong to the last reply and are not a new request.
+  bool isAnswer(String words) =>
+      _decidedBy(words).isNotEmpty || _approvesNothing(words);
+
+  bool get _isHeard => switch (speechSettings.value.replies) {
+    SpokenReplies.whenSpoken => _isSpokenTurn,
+    SpokenReplies.always => true,
+    SpokenReplies.never => false,
+  };
+
+  /// Ends the voice after a touch of the screen. A button that was touched may
+  /// want the same.
+  void interruptSpeech() {
+    final id = _speakingMessageId;
+    if (id == null) {
+      return;
+    }
+    _interruptedMessageId = id;
+    _interruption?.cancel();
+    _interruption = Timer(const Duration(milliseconds: 400), () {
+      _interruptedMessageId = null;
+    });
+    unawaited(stopSpeaking());
+  }
+
+  /// Nobody listens any more, so a reply on its way stays silent.
+  Future<void> endSpokenTurn() async {
+    _isSpokenTurn = false;
+    await stopVoiceInteraction();
   }
 
   Future<void> stopSpeaking() async {
@@ -271,7 +596,7 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> stopVoiceInteraction() async {
-    if (_isListening) {
+    if (_isListening || _isAwaitingAnswer) {
       await stopListening();
     }
     if (_speakingMessageId != null) {
@@ -683,6 +1008,39 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// The conversations with [words] in their title or messages.
+  Future<List<ConversationSummary>> searchConversations(String words) async {
+    final found = await _apiClient.getJson(
+      '/api/v1/conversations',
+      queryParameters: {'q': words},
+    );
+    return found is Map && found['items'] is List
+        ? _parseConversations(found['items'] as List)
+        : const [];
+  }
+
+  Future<void> renameConversation(String id, String title) async {
+    try {
+      final answer = await _apiClient.patchJson(
+        '/api/v1/conversations/$id',
+        body: {'title': title},
+      );
+      final renamed = ConversationSummary.fromJson(
+        answer as Map<String, dynamic>,
+      );
+      _conversations = [
+        for (final item in _conversations) item.id == id ? renamed : item,
+      ];
+      if (_activeConversation?.id == id) {
+        _activeConversation = renamed;
+      }
+    } on ApiException catch (error) {
+      _errorCode = error.code;
+      _errorMessage = error.message;
+    }
+    _safeNotify();
+  }
+
   /// Applies the server's title and moves the conversation to the front.
   void _markConversationUsed(String id, String title) {
     final index = _conversations.indexWhere((c) => c.id == id);
@@ -711,13 +1069,76 @@ class ChatController extends ChangeNotifier {
     }
   }
 
-  Future<bool> sendMessage(String text) async {
+  /// Whether [message] is the last one of the user and nothing was done or
+  /// proposed after it, so that another one can take its place.
+  bool canReplace(ChatMessageItem message) {
+    final index = _messages.lastIndexWhere((item) => item.role == 'user');
+    return !isReplying &&
+        index >= 0 &&
+        _messages[index].id == message.id &&
+        _messages.skip(index).every((item) => item.inlineActions.isEmpty);
+  }
+
+  /// Whether [reply] can be made once more.
+  bool canRetry(ChatMessageItem reply) =>
+      reply.role == 'assistant' &&
+      _messages.length > 1 &&
+      _messages.last.id == reply.id &&
+      canReplace(_messages[_messages.length - 2]);
+
+  /// Asks for another reply to the last message.
+  Future<bool> retry() async {
+    final message = _messages.lastWhere((item) => item.role == 'user');
+    return sendMessage(message.words, replaces: message, isRetry: true);
+  }
+
+  /// Sends [text] with the attached photos, in place of [replaces] when that
+  /// can be replaced. [isSpoken] when the user said it,
+  /// which can also answer an approval. False when it was not sent; a message
+  /// that was stopped is dealt with by [stopReply].
+  Future<bool> sendMessage(
+    String text, {
+    bool isSpoken = false,
+    ChatMessageItem? replaces,
+    bool isRetry = false,
+  }) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty || _isStreaming || _isAnalyzingImage) {
+    final old = replaces != null && canReplace(replaces) ? replaces : null;
+    // Attached photos wait for a message of their own while a reply is retried.
+    final photos = isRetry ? const <PickedVisionImage>[] : _attached;
+    if (trimmed.isEmpty && photos.isEmpty && !(old?.hasPhoto ?? false) ||
+        isReplying) {
       return false;
     }
 
     await stopVoiceInteraction();
+    _isSpokenTurn = isSpoken;
+    final isPlain = photos.isEmpty && old == null;
+    if (isPlain && isSpoken && _isHeard && _approvesNothing(trimmed)) {
+      unawaited(
+        _say(
+          _messages.last.id,
+          tr(
+            'That is done already. Nothing waits for you.',
+            'Itu sudah dijalankan. Tidak ada yang menunggu persetujuan.',
+          ),
+        ),
+      );
+      return true;
+    }
+    final decided = isPlain
+        ? _decidedBy(trimmed)
+        : const <InlineActionItem>[];
+    if (decided.isNotEmpty) {
+      await _decide(
+        _messages.last.id,
+        decided,
+        readDecision(trimmed, isStrict: decided.any(needsClearYes)),
+      );
+      return true;
+    }
+    // The settings may have changed in the app while the panel was ready.
+    unawaited(loadSpeechSettings(_apiClient.storage));
     _errorMessage = null;
     _errorCode = null;
     _safeNotify();
@@ -731,15 +1152,32 @@ class ChatController extends ChangeNotifier {
 
     final convId = _activeConversation!.id;
     final now = DateTime.now().toUtc();
-    var userMsgId = 'local-user-${++_tempIdCounter}';
+    var userMsgId = _newMessageId();
+    final turn = ++_turn;
+    _turnMessageId = userMsgId;
     var assistantMsgId = 'local-assistant-${++_tempIdCounter}';
+    final imageIds = photos.isEmpty
+        ? old?.imageIds ?? const <String>[]
+        : [for (final _ in photos) 'local-photo-${++_tempIdCounter}'];
+    for (final (index, photo) in photos.indexed) {
+      _keepPhoto(imageIds[index], photo.bytes);
+    }
+    final hasPhoto = imageIds.isNotEmpty || (old?.hasPhoto ?? false);
+    _sent = photos;
+    _isRetry = isRetry;
+    if (!isRetry) {
+      _attached = const [];
+    }
+    _replaced = old == null
+        ? const []
+        : _messages.sublist(_messages.indexWhere((item) => item.id == old.id));
 
     final userMessage = ChatMessageItem(
       id: userMsgId,
       conversationId: convId,
       role: 'user',
-      content: trimmed,
-      metadata: null,
+      content: hasPhoto ? '[Foto] $trimmed'.trim() : trimmed,
+      metadata: hasPhoto ? {'photo': true, 'images': imageIds} : null,
       createdAt: now,
     );
     final assistantPlaceholder = ChatMessageItem(
@@ -753,14 +1191,12 @@ class ChatController extends ChangeNotifier {
     );
 
     _messages = <ChatMessageItem>[
-      ..._messages,
+      ..._messages.take(_messages.length - _replaced.length),
       userMessage,
       assistantPlaceholder,
     ];
     _isStreaming = true;
     _safeNotify();
-
-    var receivedStreamOutput = false;
 
     void updateAssistant(
       ChatMessageItem Function(ChatMessageItem current) transform,
@@ -771,22 +1207,62 @@ class ChatController extends ChangeNotifier {
     }
 
     void rollbackOrFinalizeFailedTurn() {
-      if (!receivedStreamOutput) {
-        _messages = _messages
-            .where((msg) => msg.id != userMsgId && msg.id != assistantMsgId)
-            .toList();
+      final reply = _messages
+          .where((msg) => msg.id == assistantMsgId)
+          .firstOrNull;
+      // The server forgets a message that nothing came of.
+      if (reply == null ||
+          reply.inlineActions.isEmpty && reply.content.isEmpty) {
+        _messages = [
+          for (final msg in _messages)
+            if (msg.id != userMsgId && msg.id != assistantMsgId) msg,
+          ..._replaced,
+        ];
+        if (_attached.isEmpty) {
+          _attached = photos;
+        }
       } else {
         updateAssistant((msg) => msg.copyWith(isStreaming: false));
       }
     }
 
     try {
-      await for (final event in _apiClient.streamChatMessage(convId, trimmed)) {
+      final events = _apiClient.streamChatMessage(
+        convId,
+        trimmed,
+        messageId: userMsgId,
+        images: [
+          for (final photo in photos)
+            {
+              'image_base64': base64Encode(photo.bytes),
+              'mime_type': inferVisionMimeType(photo.bytes)!,
+            },
+        ],
+        replaces: old?.id,
+      );
+      await for (final event in events) {
+        if (turn != _turn) {
+          return true;
+        }
         switch (event.event) {
           case 'message_start':
             final serverUserId = event.data['user_message_id']?.toString();
             final serverAssistantId =
                 event.data['assistant_message_id']?.toString();
+            if (event.data['image_ids'] case final List ids
+                when ids.length == imageIds.length && ids.isNotEmpty) {
+              for (final (index, id) in ids.indexed) {
+                if (_photos[imageIds[index]] case final bytes?) {
+                  _keepPhoto('$id', bytes);
+                }
+              }
+              _messages = [
+                for (final msg in _messages)
+                  msg.id == userMsgId
+                      ? msg.copyWith(metadata: {'photo': true, 'images': ids})
+                      : msg,
+              ];
+            }
             if (serverUserId != null && serverUserId.isNotEmpty) {
               final oldUserId = userMsgId;
               userMsgId = serverUserId;
@@ -815,7 +1291,6 @@ class ChatController extends ChangeNotifier {
             _safeNotify();
 
           case 'tool_status':
-            receivedStreamOutput = true;
             final tool = (event.data['tool'] ?? '').toString();
             final state = (event.data['state'] ?? 'running').toString();
             final summary = (event.data['summary'] ?? '').toString();
@@ -841,7 +1316,6 @@ class ChatController extends ChangeNotifier {
           case 'token':
             final delta = event.data['delta']?.toString() ?? '';
             if (delta.isNotEmpty) {
-              receivedStreamOutput = true;
               updateAssistant(
                 (msg) => msg.copyWith(content: '${msg.content}$delta'),
               );
@@ -849,7 +1323,6 @@ class ChatController extends ChangeNotifier {
             }
 
           case 'action_executed':
-            receivedStreamOutput = true;
             final proposalId = (event.data['proposal_id'] ?? '').toString();
             final actionType = (event.data['action_type'] ?? '').toString();
             final summary = (event.data['summary'] ?? actionType).toString();
@@ -860,7 +1333,7 @@ class ChatController extends ChangeNotifier {
             final item = InlineActionItem(
               proposalId: proposalId,
               actionType: actionType,
-              summary: featureActionTitle(actionType, payload) ?? summary,
+              summary: _titleOf(actionType, payload, summary),
               isApprovalCard: false,
               riskLevel: '4',
               payload: payload,
@@ -877,7 +1350,6 @@ class ChatController extends ChangeNotifier {
             _onWorkspaceMutated?.call();
 
           case 'action_proposal':
-            receivedStreamOutput = true;
             final proposalId = (event.data['proposal_id'] ?? '').toString();
             final actionType = (event.data['action_type'] ?? '').toString();
             final riskLevel = (event.data['risk_level'] ?? '3').toString();
@@ -889,7 +1361,7 @@ class ChatController extends ChangeNotifier {
             final item = InlineActionItem(
               proposalId: proposalId,
               actionType: actionType,
-              summary: featureActionTitle(actionType, payload) ?? summary,
+              summary: _titleOf(actionType, payload, summary),
               isApprovalCard: true,
               riskLevel: riskLevel,
               payload: payload,
@@ -938,30 +1410,28 @@ class ChatController extends ChangeNotifier {
         }
       }
 
+      if (turn != _turn) {
+        return true;
+      }
       updateAssistant((msg) => msg.copyWith(isStreaming: false));
       _isStreaming = false;
       _safeNotify();
-      if (_autoReadReplies && !isOutOfSight) {
+      if (_isHeard && !isOutOfSight) {
         final finalAssistant = _messages.cast<ChatMessageItem?>().firstWhere(
           (msg) => msg != null && msg.id == assistantMsgId,
           orElse: () => null,
         );
-        if (finalAssistant != null &&
-            finalAssistant.content.trim().isNotEmpty) {
-          unawaited(speakMessage(finalAssistant));
+        if (finalAssistant != null) {
+          _speakReply(finalAssistant, isSpoken: _isSpokenTurn);
         }
       }
       return true;
-    } on ApiException catch (e) {
-      _errorCode = e.code;
-      _errorMessage = e.message;
-      _isStreaming = false;
-      rollbackOrFinalizeFailedTurn();
-      _safeNotify();
-      return false;
     } catch (e) {
-      _errorCode = 'STREAM_ERROR';
-      _errorMessage = e.toString();
+      if (turn != _turn) {
+        return true;
+      }
+      _errorCode = e is ApiException ? e.code : 'STREAM_ERROR';
+      _errorMessage = e is ApiException ? e.message : e.toString();
       _isStreaming = false;
       rollbackOrFinalizeFailedTurn();
       _safeNotify();
@@ -971,55 +1441,163 @@ class ChatController extends ChangeNotifier {
     }
   }
 
-  Future<bool> analyzePickedImage({
-    required VisionImageSource source,
-    String mode = 'auto',
-    String? prompt,
+  /// Stops the reply that is on its way. Returns the words of the message, to
+  /// be sent another way, or null when it stays because something was done.
+  String? stopReply() {
+    final conversation = _activeConversation?.id;
+    final message = _messages
+        .where((message) => message.id == _turnMessageId)
+        .firstOrNull;
+    if (!isReplying || conversation == null || message == null) {
+      return null;
+    }
+    _turn++;
+    _isStreaming = false;
+    _isSpokenTurn = false;
+    final wasPhoto = _isAnalyzingImage;
+    _isAnalyzingImage = false;
+    final reply = _messages.last;
+    final isGone =
+        reply.inlineActions.isEmpty && (wasPhoto || reply.content.isEmpty);
+    if (isGone) {
+      _messages = [
+        for (final item in _messages)
+          if (item.id != message.id && item.id != reply.id) item,
+        ..._replaced,
+      ];
+      if (_attached.isEmpty) {
+        _attached = _sent;
+      }
+    } else {
+      _messages = [
+        for (final item in _messages)
+          item.id == reply.id ? item.copyWith(isStreaming: false) : item,
+      ];
+    }
+    _safeNotify();
+    unawaited(_stopOnServer(conversation, message.id, isGone: isGone));
+    return isGone && !_isRetry ? message.words : null;
+  }
+
+  Future<void> _stopOnServer(
+    String conversationId,
+    String messageId, {
+    required bool isGone,
   }) async {
-    if (_isStreaming || _isAnalyzingImage || _isPickingImage) {
+    for (var attempt = 0; attempt < 4 && !_disposed; attempt++) {
+      try {
+        final answer = await _apiClient.postJson(
+          '/api/v1/conversations/$conversationId/messages/$messageId/stop',
+        );
+        final isGoneThere = answer is Map && answer['removed'] == true;
+        if (!_disposed && (isGoneThere != isGone || !isGone)) {
+          // The server knows what was done before it stopped.
+          await refresh();
+          _onWorkspaceMutated?.call();
+        }
+        return;
+      } on ApiException catch (error) {
+        if (error.statusCode != 404) {
+          return;
+        }
+        // The message may still be on its way there.
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    }
+  }
+
+  void removePhoto(PickedVisionImage photo) {
+    _attached = [
+      for (final item in _attached)
+        if (!identical(item, photo)) item,
+    ];
+    _safeNotify();
+  }
+
+  /// Lets the user pick photos, which join those of the next message.
+  Future<bool> attachPhotos(VisionImageSource source) async {
+    final room = kMostPhotos - _attached.length;
+    if (room <= 0) {
       return false;
     }
+    final picked = await _pick(source, limit: room);
+    _attached = [..._attached, ...picked];
+    _safeNotify();
+    return picked.isNotEmpty;
+  }
 
+  /// Lets the user pick a receipt, which is read at once.
+  Future<bool> scanReceipt(VisionImageSource source) async {
+    final picked = await _pick(source, limit: 1);
+    return picked.isNotEmpty &&
+        await _sendPhoto(picked.single, '', mode: 'receipt');
+  }
+
+  /// The picked photos that can be sent. The error tells of another one.
+  Future<List<PickedVisionImage>> _pick(
+    VisionImageSource source, {
+    required int limit,
+  }) async {
+    if (isReplying || _isPickingImage) {
+      return const [];
+    }
     _isPickingImage = true;
-    PickedVisionImage? picked;
     try {
       await stopVoiceInteraction();
-      picked = await _visionPicker.pickImage(source);
+      final picked = source == VisionImageSource.camera
+          ? [?await _visionPicker.pickImage(source)]
+          : await _visionPicker.pickImages(limit: limit);
+      if (picked.isNotEmpty) {
+        _errorCode = null;
+        _errorMessage = null;
+      }
+      return [
+        for (final photo in picked)
+          if (_isUsable(photo)) photo,
+      ];
     } catch (e) {
       _errorCode = 'IMAGE_PICK_ERROR';
       _errorMessage = e.toString();
-      _safeNotify();
-      return false;
+      return const [];
     } finally {
       _isPickingImage = false;
-    }
-
-    if (picked == null) {
-      return false;
-    }
-
-    if (picked.bytes.isEmpty) {
-      _errorCode = 'EMPTY_IMAGE';
-      _errorMessage = tr('Selected image is empty.', 'Gambar yang dipilih kosong.');
       _safeNotify();
-      return false;
     }
+  }
 
-    if (picked.bytes.length > kMaxVisionImageBytes) {
-      _errorCode = 'IMAGE_TOO_LARGE';
-      _errorMessage = tr('Image exceeds the 5 MB limit.', 'Gambar lebih besar dari 5 MB.');
-      _safeNotify();
-      return false;
+  bool _isUsable(PickedVisionImage photo) {
+    final error = photo.bytes.isEmpty
+        ? (
+            'EMPTY_IMAGE',
+            tr('Selected image is empty.', 'Gambar yang dipilih kosong.'),
+          )
+        : photo.bytes.length > kMaxVisionImageBytes
+        ? (
+            'IMAGE_TOO_LARGE',
+            tr('Image exceeds the 5 MB limit.', 'Gambar lebih besar dari 5 MB.'),
+          )
+        : inferVisionMimeType(photo.bytes) == null
+        ? (
+            'UNSUPPORTED_IMAGE_FORMAT',
+            tr(
+              'Only JPEG, PNG, and WEBP images are supported.',
+              'Hanya gambar JPEG, PNG, dan WEBP yang didukung.',
+            ),
+          )
+        : null;
+    if (error == null) {
+      return true;
     }
+    _errorCode = error.$1;
+    _errorMessage = error.$2;
+    return false;
+  }
 
-    final detectedMime = inferVisionMimeType(picked.bytes);
-    if (detectedMime == null) {
-      _errorCode = 'UNSUPPORTED_IMAGE_FORMAT';
-      _errorMessage = tr('Only JPEG, PNG, and WEBP images are supported.', 'Hanya gambar JPEG, PNG, dan WEBP yang didukung.');
-      _safeNotify();
-      return false;
-    }
-
+  Future<bool> _sendPhoto(
+    PickedVisionImage photo,
+    String prompt, {
+    String mode = 'auto',
+  }) async {
     _errorCode = null;
     _errorMessage = null;
     _safeNotify();
@@ -1032,25 +1610,33 @@ class ChatController extends ChangeNotifier {
     }
 
     final convId = _activeConversation!.id;
-    final trimmedPrompt = prompt?.trim() ?? '';
     final now = DateTime.now().toUtc();
-    final userMsgId = 'local-vision-user-${++_tempIdCounter}';
+    final userMsgId = _newMessageId();
+    final turn = ++_turn;
+    _turnMessageId = userMsgId;
+    _replaced = const [];
+    _isRetry = false;
+    _sent = [photo];
+    final imageId = 'local-photo-${++_tempIdCounter}';
+    _keepPhoto(imageId, photo.bytes);
     final assistantMsgId = 'local-vision-assistant-${++_tempIdCounter}';
 
     final userMessage = ChatMessageItem(
       id: userMsgId,
       conversationId: convId,
       role: 'user',
-      content:
-          tr('[Photo · $mode] ${trimmedPrompt.isNotEmpty ? trimmedPrompt : picked.fileName}', '[Foto · $mode] ${trimmedPrompt.isNotEmpty ? trimmedPrompt : picked.fileName}'),
-      metadata: null,
+      content: '[Foto] $prompt'.trim(),
+      metadata: {
+        'photo': true,
+        'images': [imageId],
+      },
       createdAt: now,
     );
     final assistantPlaceholder = ChatMessageItem(
       id: assistantMsgId,
       conversationId: convId,
       role: 'assistant',
-      content: tr('Analyzing image...', 'Memeriksa gambar...'),
+      content: '',
       metadata: null,
       createdAt: now,
       isStreaming: true,
@@ -1074,15 +1660,19 @@ class ChatController extends ChangeNotifier {
       final decoded = await _apiClient.postJson(
         '/api/v1/vision/analyze',
         body: <String, dynamic>{
-          'image_base64': base64Encode(picked.bytes),
-          'mime_type': detectedMime,
+          'image_base64': base64Encode(photo.bytes),
+          'mime_type': inferVisionMimeType(photo.bytes),
           'mode': mode,
-          if (trimmedPrompt.isNotEmpty) 'prompt': trimmedPrompt,
+          if (prompt.isNotEmpty) 'prompt': prompt,
           'conversation_id': convId,
+          'message_id': userMsgId,
           'create_proposals': true,
         },
         timeout: _apiClient.startupTimeout,
       );
+      if (turn != _turn) {
+        return true;
+      }
       if (decoded is! Map<String, dynamic>) {
         throw ApiException(
           statusCode: 500,
@@ -1114,6 +1704,7 @@ class ChatController extends ChangeNotifier {
           .map(
             (msg) => msg.id == assistantMsgId
                 ? msg.copyWith(
+                    id: decoded['assistant_message_id']?.toString(),
                     content: summaryText,
                     isStreaming: false,
                     inlineActions: inlineActions,
@@ -1125,20 +1716,26 @@ class ChatController extends ChangeNotifier {
       if (result.proposals.isNotEmpty) {
         _onWorkspaceMutated?.call();
       }
+      if (_isHeard && !isOutOfSight) {
+        _speakReply(_messages.last, isSpoken: _isSpokenTurn);
+      }
       return true;
-    } on ApiException catch (e) {
-      _errorCode = e.code;
-      _errorMessage = e.message;
-      rollbackPlaceholder();
-      return false;
     } catch (e) {
-      _errorCode = 'VISION_ANALYZE_ERROR';
-      _errorMessage = e.toString();
+      if (turn != _turn) {
+        return true;
+      }
+      _errorCode = e is ApiException ? e.code : 'VISION_ANALYZE_ERROR';
+      _errorMessage = e is ApiException ? e.message : e.toString();
       rollbackPlaceholder();
+      if (_attached.isEmpty) {
+        _attached = [photo];
+      }
       return false;
     } finally {
-      _isAnalyzingImage = false;
-      _safeNotify();
+      if (turn == _turn) {
+        _isAnalyzingImage = false;
+        _safeNotify();
+      }
       _catchUp();
     }
   }
@@ -1185,6 +1782,7 @@ class ChatController extends ChangeNotifier {
     _busyProposalIds.add(proposalId);
     _errorMessage = null;
     _errorCode = null;
+    _endQuestion();
     _safeNotify();
 
     try {
@@ -1231,6 +1829,7 @@ class ChatController extends ChangeNotifier {
     _busyProposalIds.add(proposalId);
     _errorMessage = null;
     _errorCode = null;
+    _endQuestion();
     _safeNotify();
 
     try {

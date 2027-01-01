@@ -261,7 +261,7 @@ async def test_level3_delete_and_breakdown_require_approval_and_support_override
 
         tasks_after = await client.get("/api/v1/tasks", headers=headers)
         titles = {t["title"] for t in tasks_after.json()["items"]}
-        assert titles == {"Milestone Alpha", "Milestone Beta"}
+        assert titles == {"launch", "Milestone Alpha", "Milestone Beta"}
 
         undo_bd = await client.post(
             f"/api/v1/actions/{breakdown_prop.id}/undo",

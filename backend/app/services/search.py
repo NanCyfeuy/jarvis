@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.card import Card, CardDeck
 from app.models.class_schedule import Semester
 from app.models.debt import Debt
+from app.models.event import Event
 from app.models.finance import FinanceRecurringTransaction, FinanceTransaction, FinanceWallet
 from app.models.grade import CourseGrade
 from app.models.habit import Habit
@@ -25,6 +26,7 @@ from app.schemas.task import TaskOut
 from app.services.card import get_overview
 from app.services.class_schedule import list_classes
 from app.services.debt import debts_out
+from app.services.events import event_out, is_linked
 from app.services.finance import to_transaction_out
 from app.services.health import search_health
 from app.services.note import list_notes
@@ -138,6 +140,15 @@ async def search_everything(
         db, Habit, user_id, holds_words(words, Habit.name), [Habit.created_at], limit
     )
     notes = await list_notes(db, user_id, q=q, limit=limit)
+    events, event_total = await _find(
+        db,
+        Event,
+        user_id,
+        holds_words(words, Event.title, Event.place, Event.note),
+        [Event.day.desc()],
+        limit,
+    )
+    linked = await is_linked(db, user_id)
     # A few dozen at most. The week order of the list stays, the latest term comes first.
     schedule = await list_classes(db, user_id)
     classes = sorted(
@@ -179,6 +190,9 @@ async def search_everything(
     return SearchResponse(
         tasks=SearchGroup(items=[TaskOut.model_validate(t) for t in tasks], total=task_total),
         notes=SearchGroup(items=notes.items, total=notes.total),
+        events=SearchGroup(
+            items=[event_out(event, linked=linked) for event in events], total=event_total
+        ),
         classes=SearchGroup(items=classes[:limit], total=len(classes)),
         grades=SearchGroup(items=grades[:limit], total=len(grades)),
         transactions=SearchGroup(

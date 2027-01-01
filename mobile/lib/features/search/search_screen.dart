@@ -9,6 +9,7 @@ import '../../core/models/class_item.dart';
 import '../../core/models/debt_models.dart';
 import '../../core/models/subscription_models.dart';
 import '../../core/models/domain_models.dart';
+import '../../core/models/event_item.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/models/note_item.dart';
 import '../../core/network/jarvis_api_client.dart';
@@ -31,6 +32,7 @@ enum SearchKind {
   notes,
   decks,
   cards,
+  events,
   classes,
   grades,
   transactions,
@@ -45,6 +47,7 @@ enum SearchKind {
     notes => tr('Notes', 'Catatan'),
     decks => tr('Decks', 'Dek'),
     cards => tr('Flash cards', 'Kartu hafalan'),
+    events => tr('Activities', 'Kegiatan'),
     classes => tr('Classes', 'Jadwal'),
     grades => tr('Grades', 'Nilai'),
     transactions => tr('Money', 'Uang'),
@@ -78,6 +81,7 @@ class SearchScreen extends StatefulWidget {
     required this.onOpenNote,
     required this.onOpenDeck,
     required this.onOpenCard,
+    required this.onOpenEvent,
     required this.onOpenClass,
     required this.onOpenGrade,
     required this.onOpenTransaction,
@@ -96,6 +100,7 @@ class SearchScreen extends StatefulWidget {
   final Future<void> Function(NoteItem note) onOpenNote;
   final Future<void> Function(CardDeck deck) onOpenDeck;
   final Future<void> Function(FlashCard card, String deckId) onOpenCard;
+  final Future<void> Function(EventItem item) onOpenEvent;
   final Future<void> Function(ClassItem item) onOpenClass;
   final Future<void> Function(String gradeId) onOpenGrade;
   final Future<void> Function(FinanceTransactionItem transaction)
@@ -284,6 +289,24 @@ class _SearchScreenState extends State<SearchScreen> {
           amount: null,
           open: () => widget.onOpenCard(card, '${json['deck_id']}'),
         );
+      case SearchKind.events:
+        final item = EventItem.fromJson(json);
+        final start = item.start;
+        return (
+          id: item.id,
+          icon: LucideIcons.calendarDays,
+          hue: JarvisHue.blue,
+          title: item.title,
+          subtitle: describe(item.title, [
+            '${formatShortDay(item.day)}'
+                '${start == null ? '' : ' ${formatMinutes(start)}'}',
+            if (item.repeat != null)
+              eventRepeatLabel(item.repeat, item.repeatEvery),
+            item.place ?? '',
+          ], item.note),
+          amount: null,
+          open: () => widget.onOpenEvent(item),
+        );
       case SearchKind.classes:
         final item = ClassItem.fromJson(json);
         return (
@@ -343,7 +366,9 @@ class _SearchScreenState extends State<SearchScreen> {
           hue: JarvisHue.orange,
           title: debt.person,
           subtitle: describe(debt.person, [
-            debt.isLent ? tr('Lent', 'Dipinjam orang') : tr('Borrowed', 'Saya pinjam'),
+            debt.isLent
+                ? tr('Lent', 'Dipinjam orang')
+                : tr('Borrowed', 'Saya pinjam'),
             formatShortDay(debt.occurredOn),
             if (debt.isSettled) tr('Paid', 'Lunas'),
           ], debt.note),
@@ -380,7 +405,7 @@ class _SearchScreenState extends State<SearchScreen> {
           hue: JarvisHue.orange,
           title: [
             formatShortDay(day),
-            if (mood is int) moodLabel(mood),
+            if (mood is int) '${moodEmoji(mood)} ${moodLabel(mood)}',
           ].join(' · '),
           subtitle: '${json['excerpt'] ?? ''}',
           amount: null,
@@ -413,7 +438,8 @@ class _SearchScreenState extends State<SearchScreen> {
           icon: icon,
           hue: hue,
           title: title,
-          subtitle: '$amount · ${formatShortDay(DateTime.parse('${json['day']}'))}',
+          subtitle:
+              '$amount · ${formatShortDay(DateTime.parse('${json['day']}'))}',
           amount: null,
           open: widget.onOpenHealth,
         );
@@ -532,9 +558,9 @@ class _SearchScreenState extends State<SearchScreen> {
                     'Menemukan kata di semua catatan Anda.',
                   )
                 : tr(
-                    'Finds tasks, notes, flash cards, classes, grades, transactions, '
+                    'Finds tasks, notes, flash cards, activities, classes, grades, transactions, '
                         'debts, subscriptions, habits, health and your journal.',
-                    'Menemukan tugas, catatan, kartu hafalan, jadwal, nilai, transaksi, '
+                    'Menemukan tugas, catatan, kartu hafalan, kegiatan, jadwal, nilai, transaksi, '
                         'utang, langganan, kebiasaan, kesehatan, dan jurnal.',
                   ),
           )

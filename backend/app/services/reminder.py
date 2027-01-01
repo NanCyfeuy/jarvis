@@ -35,16 +35,24 @@ async def get_user_zone(db: AsyncSession, user_id: str) -> tzinfo:
     return resolve_timezone(result.scalar_one_or_none())[0]
 
 
+def _next_times(
+    reminder: Reminder, zone: tzinfo, *, after: datetime, count: int
+) -> list[datetime]:
+    return next_occurrences(
+        reminder.remind_at,
+        reminder.recurrence_rule,
+        zone,
+        after=after,
+        count=count,
+        lead=timedelta(minutes=reminder.lead_minutes or 0),
+        until=reminder.repeat_until,
+    )
+
+
 def to_reminder_out(reminder: Reminder, zone: tzinfo, now: datetime) -> ReminderOut:
     out = ReminderOut.model_validate(reminder)
     if out.status == "scheduled":
-        out.next_occurrences = next_occurrences(
-            out.remind_at,
-            out.recurrence_rule,
-            zone,
-            after=now,
-            count=_LISTED_OCCURRENCES,
-        )
+        out.next_occurrences = _next_times(reminder, zone, after=now, count=_LISTED_OCCURRENCES)
     return out
 
 
@@ -79,9 +87,7 @@ async def find_upcoming_reminders(
         due = ensure_utc(reminder.remind_at)
         assert due is not None
         if due < now:
-            following = next_occurrences(
-                due, reminder.recurrence_rule, zone, after=now, count=1
-            )
+            following = _next_times(reminder, zone, after=now, count=1)
             if not following or following[0] > end:
                 continue
             due = following[0]
@@ -158,9 +164,7 @@ async def _upcoming_first(
 
     upcoming: list[tuple[datetime, Reminder]] = []
     for reminder in candidates:
-        following = next_occurrences(
-            reminder.remind_at, reminder.recurrence_rule, zone, after=now, count=1
-        )
+        following = _next_times(reminder, zone, after=now, count=1)
         if following:
             upcoming.append((following[0], reminder))
     upcoming.sort(key=lambda pair: pair[0])
@@ -315,9 +319,7 @@ def _anchor_monthly_rule(
 def _move_to_next_repeat(reminder: Reminder, zone: tzinfo, now: datetime) -> None:
     remind_at = ensure_utc(reminder.remind_at)
     assert remind_at is not None
-    following = next_occurrences(
-        remind_at, reminder.recurrence_rule, zone, after=max(now, remind_at), count=1
-    )
+    following = _next_times(reminder, zone, after=max(now, remind_at), count=1)
     if following:
         reminder.remind_at = following[0]
         reminder.status = "scheduled"

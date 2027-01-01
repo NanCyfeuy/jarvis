@@ -5,8 +5,9 @@ from app.models.base import TimestampMixin, generate_uuid, utcnow
 from app.models.briefing import DailyBriefing
 from app.models.card import Card, CardDeck, CardSettings
 from app.models.class_schedule import Semester, WeeklyClass
-from app.models.conversation import Conversation, Message
+from app.models.conversation import Conversation, Message, MessageImage
 from app.models.debt import Bill, Debt, DebtPayment
+from app.models.event import DeletedEvent, Event
 from app.models.finance import (
     FinanceBudget,
     FinanceCategory,
@@ -48,8 +49,10 @@ __all__ = [
     "DailyBriefing",
     "Debt",
     "DebtPayment",
+    "DeletedEvent",
     "EarlierSemester",
     "EarnedBadge",
+    "Event",
     "Exercise",
     "FinanceBudget",
     "FinanceCategory",
@@ -72,6 +75,7 @@ __all__ = [
     "WeightEntry",
     "Memory",
     "Message",
+    "MessageImage",
     "Note",
     "NotePhoto",
     "RefreshToken",

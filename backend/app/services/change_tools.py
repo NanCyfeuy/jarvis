@@ -15,6 +15,7 @@ from app.models.finance import (
     FinanceWallet,
 )
 from app.models.grade import CourseGrade, GradeSettings
+from app.models.memory import Memory
 from app.models.productivity import Reminder
 from app.schemas.card import CardUpdate, DeckUpdate
 from app.schemas.debt import DebtUpdate
@@ -166,6 +167,30 @@ CHANGE_TOOLS: list[dict[str, Any]] = [
 ]
 
 type _Result = tuple[dict[str, Any], dict[str, Any] | None, str, str]
+
+NAMED_DELETIONS = frozenset({"delete_reminder", "delete_memory", "delete_transaction"})
+
+
+async def name_deletion(
+    db: AsyncSession, user_id: str, action_type: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """The payload with the words of what goes, so that no card asks about what is not there."""
+    row: Reminder | Memory | FinanceTransaction | None
+    if action_type == "delete_reminder":
+        row = await db.get(Reminder, str(payload.get("reminder_id") or ""))
+        named = {"reminder_title": row.title} if row else {}
+    elif action_type == "delete_memory":
+        row = await db.get(Memory, str(payload.get("memory_id") or ""))
+        named = {"memory_text": row.content} if row else {}
+    else:
+        row = await db.get(FinanceTransaction, str(payload.get("transaction_id") or ""))
+        named = {"transaction_name": row.description} if row else {}
+    if row is None or row.user_id != user_id:
+        kind = action_type.removeprefix("delete_")
+        raise tool_error(
+            f"{kind.upper()}_NOT_FOUND", f"No {kind} has this ID; look it up in the list", 404
+        )
+    return {**payload, **named}
 
 
 # Reminders

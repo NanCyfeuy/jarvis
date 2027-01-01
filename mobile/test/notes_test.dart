@@ -165,7 +165,7 @@ class NoteServer {
   );
 }
 
-class _Picker implements VisionImagePicker {
+class _Picker extends VisionImagePicker {
   _Picker([this.failure]);
 
   final String? failure;

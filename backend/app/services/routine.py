@@ -28,11 +28,12 @@ from app.schemas.routine import (
 from app.services.audit import record_audit_log
 from app.services.autonomy import propose_or_execute_action
 from app.services.briefing import get_or_generate_today_briefing
-from app.services.calendar import detect_calendar_conflicts, list_calendar_events
+from app.services.calendar import detect_calendar_conflicts
 from app.services.common import ensure_utc, resolve_timezone
 from app.services.finance import get_finance_summary
 from app.services.gmail import summarize_gmail_messages
 from app.services.preference import get_or_create_preference
+from app.services.schedule import list_schedule
 from app.services.task import list_tasks
 
 ROUTINE_PRESETS: tuple[RoutinePresetOut, ...] = (
@@ -558,7 +559,7 @@ async def _run_single_step(
             )
 
         if step_type == "check_calendar":
-            cal_res = await list_calendar_events(
+            cal_res = await list_schedule(
                 db,
                 user_id,
                 settings,
@@ -566,7 +567,9 @@ async def _run_single_step(
                 time_max=day_end_utc,
                 max_results=50,
             )
-            if not cal_res.connected:
+            if cal_res.warning is not None:
+                raise ValueError(cal_res.warning)
+            if not cal_res.connected and not cal_res.items:
                 return RoutineRunStepResult(
                     step_type=step_type,
                     status="skipped",
@@ -586,7 +589,7 @@ async def _run_single_step(
                 status="completed",
                 summary=summary,
                 data={
-                    "connected": True,
+                    "connected": cal_res.connected,
                     "event_count": cal_res.total,
                     "conflict_count": len(conflicts),
                 },

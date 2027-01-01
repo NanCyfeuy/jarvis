@@ -82,5 +82,6 @@ async def delete_task_by_id(
     task_id: str,
     current_user: CurrentUserDep,
     db: DbSessionDep,
+    with_steps: bool = False,
 ) -> None:
-    await delete_task(db, current_user.id, task_id)
+    await delete_task(db, current_user.id, task_id, with_steps=with_steps)

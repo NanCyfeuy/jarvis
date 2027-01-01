@@ -101,6 +101,7 @@ class _TodayPageState extends State<TodayPage> {
       onOpenSettings: () => _open('settings'),
       onOpenAiSettings: () => _open('ai'),
       onOpenCalendar: () => _open('calendar'),
+      onOpenEvent: (event) => _open('event ${event.id}'),
       onOpenTask: (TaskItem task) => _open(task.id),
       onOpenTodos: () => _open('todos'),
       onOpenHabits: () => _open('habits'),

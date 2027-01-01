@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.event import EventOut
+
 
 class CalendarEventOut(BaseModel):
     id: str
@@ -13,7 +15,9 @@ class CalendarEventOut(BaseModel):
     end: datetime
     all_day: bool = False
     html_link: str | None = None
-    source: Literal["google_calendar"] = "google_calendar"
+    source: Literal["google_calendar", "jarvis"] = "google_calendar"
+    # The whole event, if it is one of JARVIS. The rest is this one of its times.
+    event: EventOut | None = None
 
 
 class CalendarEventListResponse(BaseModel):
@@ -21,7 +25,9 @@ class CalendarEventListResponse(BaseModel):
     auth_type: str | None = None
     items: list[CalendarEventOut] = Field(default_factory=list)
     total: int = 0
+    # Why the events of the connected calendar are missing.
     warning: str | None = None
+    warning_code: str | None = None
 
 
 class CalendarConflictItem(BaseModel):

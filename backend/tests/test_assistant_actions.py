@@ -694,7 +694,9 @@ async def _things_of(ai: Assistant, *, other: bool) -> dict[str, str]:
     deck_id = await _deck_of(ai, 1, other=other)
     deck = await ai.send("GET", f"/cards/decks/{deck_id}", other=other)
     grade = {"course": "Fisika", "credits": 3, "letter": "A"}
+    event = {"title": "Seminar", "day": "2099-01-05"}
     return {
+        "event": (await ai.send("POST", "/events", event, other=other))["id"],
         "reminder": (await ai.send("POST", "/reminders", ring, other=other))["id"],
         "debt": (await ai.send("POST", "/debts", debt, other=other))["id"],
         "subscription": await _subscription(ai, other=other),
@@ -716,6 +718,8 @@ _CHANGES: list[tuple[str, str, dict[str, Any]]] = [
     ("update_habit", "habit", {"name": "Baru"}),
     ("update_class", "class", {"course": "Baru"}),
     ("update_transaction", "transaction_id", {"amount": 7}),
+    ("update_event", "event", {"title": "Baru"}),
+    ("delete_event", "event", {}),
     ("delete_workout", "workout", {}),
     ("delete_habit", "habit", {}),
     ("delete_class", "class", {}),
@@ -848,6 +852,8 @@ async def _example(ai: Assistant, tool: str) -> dict[str, Any]:
         "update_workout": {"workout": "Kaki", "weekdays": [2]},
         "create_habit": {"name": "Tidur awal"},
         "update_habit": {"habit": "Baca", "weekdays": [2]},
+        "add_events": {"events": [{"title": "Rapat", "day": "2099-01-05"}]},
+        "update_event": {"event": "Seminar", "place": "Aula"},
         "add_classes": {"classes": [lesson]},
         "update_class": {"class": "Fisika", "place": "Lab"},
         "control_focus": {"action": "pause"},

@@ -850,7 +850,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('home_calendar_card')), findsOneWidget);
-      expect(find.text('No events today'), findsOneWidget);
+      expect(find.text('Nothing planned today'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

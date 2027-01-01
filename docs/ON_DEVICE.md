@@ -99,6 +99,7 @@ The password, the folder and the list of files of the automatic backup are one e
 ## 9. Online services
 
 - **Language models:** unchanged, with the user's own API key.
+- **Activities:** stored on the phone and usable offline. With Google sign-in, changes are sent and fetched when the calendar or *Today* is read; what was changed offline waits until then.
 - **Calendar links (ICS) and Notion token:** unchanged.
 - **Google sign-in:** the user's own OAuth client, entered in the app instead of in server settings. It has to be of the type *Desktop app*: Google supports the loopback redirect for that type and has [blocked it for Android clients](https://developers.google.com/identity/protocols/oauth2/resources/loopback-migration). The redirect uses the current port, and PKCE is added. The client is stored encrypted in the database, so a backup holds it. While the consent screen of the Google project has the status *Testing*, Google ends each sign-in after seven days. **To verify:** the full flow from the phone's browser back to the app.
 - **Notion OAuth:** not offered in this mode; the token covers it.

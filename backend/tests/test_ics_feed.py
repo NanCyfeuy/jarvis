@@ -65,8 +65,8 @@ async def test_a_link_that_gives_no_calendar_is_an_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str
 ) -> None:
     response = await _get(tmp_path, monkeypatch, body, "events")
-    assert response.status_code == 503, response.text
-    assert "CALENDAR_UPSTREAM_UNAVAILABLE" in response.text
+    assert response.status_code == 200, response.text
+    assert response.json()["warning_code"] == "CALENDAR_UPSTREAM_UNAVAILABLE"
     assert "The calendar link did not return a calendar" in response.text
 
 

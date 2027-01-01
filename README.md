@@ -25,10 +25,10 @@ The app speaks Indonesian and English. Make a backup in *Settings → Backup* be
 - Adds, changes and finds things in nearly every part of the app, by chat, by voice, or from a small panel over other apps.
 - Shows every action as a card. Everyday ones can be undone, and deleting always asks first.
 - Remembers what you allow it to remember. You can read, change and switch off each memory.
-- Reads receipts, notes and documents from a photo, writes a daily briefing, and runs routines that you put together.
+- Sees the photos that you send in the chat, reads receipts, notes and documents from them, writes a daily briefing, and runs routines that you put together.
 
 **Day and study**
-- Tasks with steps, to-dos, reminders that ring while the app is closed, and a calendar by month.
+- Tasks with steps, to-dos, reminders that ring while the app is closed, and a calendar by month with your own activities, also offline.
 - Habits with streaks, workouts with the progress of each exercise, sleep, water, weight and a journal.
 - Classes by semester, notes with photos, flash cards on the FSRS schedule, focus sessions, and grades with a target.
 - Search over everything, a look back at the week, statistics that compare your days, and achievements.
@@ -39,7 +39,7 @@ The app speaks Indonesian and English. Make a backup in *Settings → Backup* be
 
 **Around the app**
 - Home screen widgets, a quick settings button, a sound for each kind of notification, and an app lock with fingerprint or PIN.
-- Optional connections to Google Calendar, Gmail, Google Drive and Notion, with your own credentials.
+- Optional connections to Google Calendar (your activities are kept in step with it), Gmail, Google Drive and Notion, with your own credentials.
 
 ## Privacy and control
 

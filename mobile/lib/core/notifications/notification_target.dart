@@ -9,6 +9,7 @@ enum TargetKind {
   note,
   debt,
   subscription,
+  event,
   reminder,
   habit,
   workout,
@@ -50,12 +51,22 @@ class NotificationTarget {
     }
     final reminder = ReminderPayload.parse(payload);
     // Every other kind of notification starts with its name and a colon.
-    return reminder == null ||
-            reminder.reminderId.isEmpty ||
-            reminder.reminderId.contains(':')
-        ? null
-        : reminder.target ??
-              NotificationTarget(TargetKind.reminder, reminder.reminderId);
+    if (reminder == null ||
+        reminder.reminderId.isEmpty ||
+        reminder.reminderId.contains(':')) {
+      return null;
+    }
+    final target = reminder.target;
+    if (target != null && target.kind == TargetKind.event && time != null) {
+      // An activity can repeat, and this tells which time was meant.
+      return NotificationTarget(
+        target.kind,
+        target.id,
+        rangAt: lastAlarmTime(time, repeat, now),
+      );
+    }
+    return target ??
+        NotificationTarget(TargetKind.reminder, reminder.reminderId);
   }
 
   /// Reads what [encode] wrote.

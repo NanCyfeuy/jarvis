@@ -385,6 +385,38 @@ void main() {
       expect(find.text('2 of 3 done'), findsOneWidget);
     });
 
+    testWidgets('steps stand in their order, then by their deadline', (
+      tester,
+    ) async {
+      server
+        ..addTask('s-3', {
+          'title': 'Later',
+          'parent_task_id': 't-1',
+          'due_at': at(9),
+        })
+        ..addTask('s-4', {
+          'title': 'Soon',
+          'parent_task_id': 't-1',
+          'due_at': at(3),
+        })
+        ..addTask('s-5', {
+          'title': 'First',
+          'parent_task_id': 't-1',
+          'step_order': 0,
+        });
+      await open(tester);
+      await tapKey(tester, 'task_t-1');
+      double top(String title) => tester.getTopLeft(find.text(title)).dy;
+      final tops = [
+        for (final title in ['First', 'Soon', 'Later', 'Collect data', 'Write'])
+          top(title),
+      ];
+      expect(tops, [...tops]..sort());
+      await tapKey(tester, 'step_s-4');
+      expect(find.byKey(const Key('task_due')), findsOneWidget);
+      expect(find.byKey(const Key('task_course')), findsNothing);
+    });
+
     testWidgets('a failed step keeps its text', (tester) async {
       await open(tester);
       await tapKey(tester, 'task_t-1');
@@ -471,10 +503,34 @@ void main() {
       await tapKey(tester, 'confirm_delete_cancel');
       expect(server.writes, isEmpty);
       await tapKey(tester, 'task_delete');
-      await tapKey(tester, 'confirm_delete_button');
+      expect(find.textContaining('has 2 steps'), findsOneWidget);
+      await tapKey(tester, 'confirm_delete_with_steps');
       expect(server.writes.single.$1, 'DELETE');
       expect(find.byKey(const Key('tasks_add')), findsOneWidget);
+      for (final title in ['Lab report', 'Write']) {
+        expect(find.text(title), findsNothing);
+      }
+    });
+
+    testWidgets('the steps of a deleted task can stay', (tester) async {
+      await open(tester);
+      await tapKey(tester, 'task_t-1');
+      await tapKey(tester, 'task_edit');
+      await tapKey(tester, 'task_delete');
+      await tapKey(tester, 'confirm_delete_keep_steps');
+      expect(server.writes.single.$1, 'DELETE');
       expect(find.text('Lab report'), findsNothing);
+      expect(find.text('Write'), findsOneWidget);
+    });
+
+    testWidgets('a step is deleted after a plain question', (tester) async {
+      await open(tester);
+      await tapKey(tester, 'task_t-1');
+      await tapKey(tester, 'step_s-2');
+      await tapKey(tester, 'task_delete');
+      await tapKey(tester, 'confirm_delete_button');
+      expect(server.writes.single.$1, 'DELETE');
+      expect(find.text('Write'), findsNothing);
     });
 
     testWidgets('a step can be renamed', (tester) async {

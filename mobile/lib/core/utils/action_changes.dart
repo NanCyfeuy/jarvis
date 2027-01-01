@@ -4,6 +4,7 @@ import '../../features/subscriptions/subscription_labels.dart';
 import '../../features/tasks/tasks_format.dart';
 import '../../features/workouts/workout_labels.dart';
 import '../l10n.dart';
+import '../models/event_item.dart';
 import '../models/finance_models.dart';
 import '../models/workout_models.dart';
 import 'currency_formatter.dart';
@@ -55,6 +56,10 @@ String _fieldName(String field) => switch (field) {
   'remind_time' || 'remind_minutes' => tr('Reminder', 'Pengingat'),
   'start_time' => tr('Start', 'Mulai'),
   'end_time' => tr('End', 'Selesai'),
+  'day' => tr('Date', 'Tanggal'),
+  'end_day' => tr('Last day', 'Hari terakhir'),
+  'repeat' => tr('Repetition', 'Pengulangan'),
+  'repeat_until' => tr('Repeats until', 'Berulang sampai'),
   'place' => tr('Place', 'Tempat'),
   'note' || 'notes' => tr('Note', 'Catatan'),
   'semester' => 'Semester',
@@ -90,6 +95,9 @@ String _shownValue(String field, Object? value, String currency) {
   if (field == 'remind_days') {
     return remindLabel((value as num?)?.toInt());
   }
+  if (text.isEmpty && (field == 'start_time' || field == 'end_time')) {
+    return tr('all day', 'seharian');
+  }
   if (text.isEmpty) {
     return tr('none', 'tidak ada');
   }
@@ -105,6 +113,9 @@ String _shownValue(String field, Object? value, String currency) {
     'recurrence_rule' => formatRepeat(text),
     'frequency' => everyPeriod(text, 1),
     'average' => text.replaceFirst('.', tr('.', ',')),
+    'day' ||
+    'end_day' ||
+    'repeat_until' ||
     'occurred_on' ||
     'promised_on' ||
     'next_due_on' => switch (DateTime.tryParse(text)) {
@@ -120,7 +131,14 @@ String _shownValue(String field, Object? value, String currency) {
 }
 
 /// Fields that the user knows by another one next to them.
-const _hidden = {'wallet_id', 'semester_id', 'follows_semester', 'status'};
+const _hidden = {
+  'wallet_id',
+  'semester_id',
+  'follows_semester',
+  'status',
+  'repeat',
+  'repeat_every',
+};
 
 /// What an action changes, one line for each field: `Amount: Rp20.000 →
 /// Rp25.000`.
@@ -130,7 +148,19 @@ List<String> changedFields(Map<String, dynamic> payload) {
     return const [];
   }
   final currency = _text(payload['currency']);
+  // Both make up one line.
+  final repeats =
+      before.containsKey('repeat') || before.containsKey('repeat_every');
+  String repeat(Map<dynamic, dynamic> values) => eventRepeatLabel(
+    (values.containsKey('repeat') ? values['repeat'] : payload['event_repeat'])
+        ?.toString(),
+    ((values['repeat_every'] ?? payload['event_repeat_every']) as num?)
+            ?.toInt() ??
+        1,
+  );
   return [
+    if (repeats)
+      '${_fieldName('repeat')}: ${repeat(before)} → ${repeat(payload)}',
     for (final MapEntry(:key, :value) in before.entries)
       if (!_hidden.contains(key))
         '${_fieldName('$key')}: '

@@ -83,6 +83,38 @@ Map<String, dynamic> classJson(
   'follows_semester': follows,
 };
 
+Map<String, dynamic> eventJson(
+  String id,
+  String title,
+  DateTime day, {
+  DateTime? endDay,
+  String? start,
+  String? end,
+  String? place,
+  String? note,
+  int? remind,
+  String? repeat,
+  int every = 1,
+  DateTime? until,
+  String sync = 'local',
+  String? syncError,
+}) => {
+  'id': id,
+  'title': title,
+  'day': isoDay(day),
+  'end_day': isoDay(endDay ?? day),
+  'start_time': start,
+  'end_time': end,
+  'place': place,
+  'note': note,
+  'remind_minutes': remind,
+  'repeat': repeat,
+  'repeat_every': every,
+  'repeat_until': until == null ? null : isoDay(until),
+  'sync': sync,
+  'sync_error': syncError,
+};
+
 Map<String, dynamic> semesterJson(
   String id,
   String name,

@@ -1,5 +1,7 @@
 import '../l10n.dart';
+import '../utils/action_labels.dart';
 import '../utils/action_titles.dart';
+import 'event_item.dart';
 
 DateTime _parseDateTime(dynamic value) {
   if (value is DateTime) {
@@ -9,8 +11,7 @@ DateTime _parseDateTime(dynamic value) {
   return parsed ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 }
 
-DateTime _dayOf(DateTime value) =>
-    DateTime(value.year, value.month, value.day);
+DateTime _dayOf(DateTime value) => DateTime(value.year, value.month, value.day);
 
 /// The calendar date at the start of an ISO 8601 text, whatever its offset.
 DateTime? _parseWrittenDate(dynamic value) {
@@ -86,6 +87,7 @@ class TaskItem {
     this.kind = 'task',
     this.givenOn,
     this.completedAt,
+    this.stepOrder,
   });
 
   factory TaskItem.fromJson(Map<String, dynamic> json) {
@@ -103,6 +105,7 @@ class TaskItem {
       kind: (json['kind'] ?? 'task').toString(),
       givenOn: DateTime.tryParse('${json['given_on']}'),
       completedAt: _parseNullableDateTime(json['completed_at']),
+      stepOrder: int.tryParse('${json['step_order']}'),
     );
   }
 
@@ -125,10 +128,28 @@ class TaskItem {
   final DateTime? givenOn;
   final DateTime? completedAt;
 
+  /// The place among the steps of the main task, when it was given one.
+  final int? stepOrder;
+
+  /// Steps with a place come first, then those with the nearest deadline.
+  static int compareSteps(TaskItem a, TaskItem b) {
+    int order(Comparable<Object>? first, Comparable<Object>? second) =>
+        first == null || second == null
+        ? (first == null ? 1 : 0) - (second == null ? 1 : 0)
+        : first.compareTo(second);
+    return [
+      order(a.stepOrder, b.stepOrder),
+      order(a.dueAt, b.dueAt),
+      a.createdAt.compareTo(b.createdAt),
+    ].firstWhere((result) => result != 0, orElse: () => 0);
+  }
+
   bool get isDone => status == 'done';
 
   bool get isOverdue =>
-      !isDone && dueAt != null && dueAt!.toUtc().isBefore(DateTime.now().toUtc());
+      !isDone &&
+      dueAt != null &&
+      dueAt!.toUtc().isBefore(DateTime.now().toUtc());
 
   TaskItem copyWith({
     String? id,
@@ -158,6 +179,7 @@ class TaskItem {
       kind: kind ?? this.kind,
       givenOn: givenOn,
       completedAt: completedAt ?? this.completedAt,
+      stepOrder: stepOrder,
     );
   }
 }
@@ -169,6 +191,7 @@ class ReminderItem {
     this.noteId,
     this.debtId,
     this.recurringId,
+    this.eventId,
     required this.title,
     required this.remindAt,
     required this.status,
@@ -186,6 +209,7 @@ class ReminderItem {
       noteId: json['note_id']?.toString(),
       debtId: json['debt_id']?.toString(),
       recurringId: json['recurring_id']?.toString(),
+      eventId: json['event_id']?.toString(),
       title: (json['title'] ?? '').toString(),
       remindAt: _parseDateTime(json['remind_at']),
       status: (json['status'] ?? 'scheduled').toString(),
@@ -205,6 +229,9 @@ class ReminderItem {
 
   /// The subscription whose next date it tells.
   final String? recurringId;
+
+  /// The activity that it tells.
+  final String? eventId;
   final String title;
   final DateTime remindAt;
   final String status;
@@ -325,6 +352,103 @@ class CreatedItem {
   String? get displayTitle => title.isEmpty ? null : addedTitle(kind, title);
 }
 
+/// What an action does to what, as the title of its card.
+String actionTitle(String actionType, Map<String, dynamic> payload) {
+  final own = featureActionTitle(actionType, payload);
+  if (own != null) {
+    return own;
+  }
+  final note = payload['note_title']?.toString().trim() ?? '';
+  if (note.isNotEmpty) {
+    return actionType == 'delete_note'
+        ? tr('Delete note "$note"', 'Hapus catatan "$note"')
+        : tr('Change note "$note"', 'Ubah catatan "$note"');
+  }
+
+  final deck = payload['deck']?.toString().trim() ?? '';
+  final cards = payload['cards'];
+  if (actionType == 'add_cards' && deck.isNotEmpty) {
+    final count = cards is List ? cards.length : 0;
+    return tr(
+      count == 1 ? '1 card for “$deck”' : '$count cards for “$deck”',
+      '$count kartu untuk “$deck”',
+    );
+  }
+  final course = payload['course']?.toString().trim() ?? '';
+  if (actionType == 'set_grade' && course.isNotEmpty) {
+    final letter = payload['letter'];
+    return tr('Grade $letter for $course', 'Nilai $letter untuk $course');
+  }
+  if (actionType == 'start_focus' && course.isNotEmpty) {
+    return tr('Focus on $course', 'Fokus $course');
+  }
+  final projectTitle = payload['project_title']?.toString().trim();
+  if (projectTitle != null && projectTitle.isNotEmpty) {
+    return projectTitle;
+  }
+
+  final title = payload['title']?.toString().trim();
+  if (title != null && title.isNotEmpty) {
+    if (actionType == 'delete_task') {
+      return tr('Delete task "$title"', 'Hapus tugas "$title"');
+    }
+    if (actionType == 'delete_reminder') {
+      return tr('Delete reminder "$title"', 'Hapus pengingat "$title"');
+    }
+    if (actionType == 'create_reminder') {
+      return CreatedItem.addedTitle(CreatedKind.reminder, title);
+    }
+    if (actionType == 'create_task') {
+      return CreatedItem.addedTitle(CreatedKind.task, title);
+    }
+    return title;
+  }
+
+  final summary = payload['summary']?.toString().trim();
+  if (summary != null && summary.isNotEmpty) {
+    if (actionType == 'create_calendar_event') {
+      return tr('Schedule "$summary"', 'Jadwalkan "$summary"');
+    }
+    if (actionType == 'update_calendar_event') {
+      return tr('Update event "$summary"', 'Ubah acara "$summary"');
+    }
+    if (actionType == 'delete_calendar_event') {
+      return tr('Delete event "$summary"', 'Hapus acara "$summary"');
+    }
+    return summary;
+  }
+
+  final content = payload['content']?.toString().trim();
+  if (content != null && content.isNotEmpty) {
+    return content;
+  }
+
+  final description = payload['description']?.toString().trim();
+  if (description != null && description.isNotEmpty) {
+    if (actionType == 'record_transaction') {
+      return description;
+    }
+    return description;
+  }
+
+  final name = payload['name']?.toString().trim();
+  if (name != null && name.isNotEmpty) {
+    if (actionType == 'update_savings_goal') {
+      return tr('Update goal "$name"', 'Ubah target "$name"');
+    }
+    return name;
+  }
+
+  final category = payload['category']?.toString().trim();
+  if (category != null && category.isNotEmpty && actionType == 'set_budget') {
+    final wallet = payload['wallet_name'];
+    final name = wallet == null ? category : '$category · $wallet';
+    return tr('Set budget "$name"', 'Atur anggaran "$name"');
+  }
+
+  return actionName(actionType);
+}
+
 class ActionProposalItem {
   const ActionProposalItem({
     required this.id,
@@ -370,101 +494,7 @@ class ActionProposalItem {
 
   CreatedItem? get createdItem => CreatedItem.fromResult(actionType, result);
 
-  String get displayTitle {
-    final own = featureActionTitle(actionType, payload);
-    if (own != null) {
-      return own;
-    }
-    final note = payload['note_title']?.toString().trim() ?? '';
-    if (note.isNotEmpty) {
-      return actionType == 'delete_note'
-          ? tr('Delete note "$note"', 'Hapus catatan "$note"')
-          : tr('Change note "$note"', 'Ubah catatan "$note"');
-    }
-
-    final deck = payload['deck']?.toString().trim() ?? '';
-    final cards = payload['cards'];
-    if (actionType == 'add_cards' && deck.isNotEmpty) {
-      final count = cards is List ? cards.length : 0;
-      return tr(
-        count == 1 ? '1 card for “$deck”' : '$count cards for “$deck”',
-        '$count kartu untuk “$deck”',
-      );
-    }
-    final course = payload['course']?.toString().trim() ?? '';
-    if (actionType == 'set_grade' && course.isNotEmpty) {
-      final letter = payload['letter'];
-      return tr('Grade $letter for $course', 'Nilai $letter untuk $course');
-    }
-    if (actionType == 'start_focus' && course.isNotEmpty) {
-      return tr('Focus on $course', 'Fokus $course');
-    }
-    final projectTitle = payload['project_title']?.toString().trim();
-    if (projectTitle != null && projectTitle.isNotEmpty) {
-      return projectTitle;
-    }
-
-    final title = payload['title']?.toString().trim();
-    if (title != null && title.isNotEmpty) {
-      if (actionType == 'delete_task') {
-        return tr('Delete task "$title"', 'Hapus tugas "$title"');
-      }
-      if (actionType == 'delete_reminder') {
-        return tr('Delete reminder "$title"', 'Hapus pengingat "$title"');
-      }
-      if (actionType == 'create_reminder') {
-        return CreatedItem.addedTitle(CreatedKind.reminder, title);
-      }
-      if (actionType == 'create_task') {
-        return CreatedItem.addedTitle(CreatedKind.task, title);
-      }
-      return title;
-    }
-
-    final summary = payload['summary']?.toString().trim();
-    if (summary != null && summary.isNotEmpty) {
-      if (actionType == 'create_calendar_event') {
-        return tr('Schedule "$summary"', 'Jadwalkan "$summary"');
-      }
-      if (actionType == 'update_calendar_event') {
-        return tr('Update event "$summary"', 'Ubah acara "$summary"');
-      }
-      if (actionType == 'delete_calendar_event') {
-        return tr('Delete event "$summary"', 'Hapus acara "$summary"');
-      }
-      return summary;
-    }
-
-    final content = payload['content']?.toString().trim();
-    if (content != null && content.isNotEmpty) {
-      return content;
-    }
-
-    final description = payload['description']?.toString().trim();
-    if (description != null && description.isNotEmpty) {
-      if (actionType == 'record_transaction') {
-        return description;
-      }
-      return description;
-    }
-
-    final name = payload['name']?.toString().trim();
-    if (name != null && name.isNotEmpty) {
-      if (actionType == 'update_savings_goal') {
-        return tr('Update goal "$name"', 'Ubah target "$name"');
-      }
-      return name;
-    }
-
-    final category = payload['category']?.toString().trim();
-    if (category != null && category.isNotEmpty && actionType == 'set_budget') {
-      final wallet = payload['wallet_name'];
-      final name = wallet == null ? category : '$category · $wallet';
-      return tr('Set budget "$name"', 'Atur anggaran "$name"');
-    }
-
-    return actionType.replaceAll('_', ' ');
-  }
+  String get displayTitle => actionTitle(actionType, payload);
 
   String? get displayReason {
     final reason = payload['reason']?.toString().trim();
@@ -541,11 +571,7 @@ class ToolStatusBadge {
   final String state;
   final String summary;
 
-  ToolStatusBadge copyWith({
-    String? tool,
-    String? state,
-    String? summary,
-  }) {
+  ToolStatusBadge copyWith({String? tool, String? state, String? summary}) {
     return ToolStatusBadge(
       tool: tool ?? this.tool,
       state: state ?? this.state,
@@ -570,8 +596,7 @@ class InlineActionItem {
   /// An action as the server lists it. One that has run shows as a result, with
   /// Undo, and any other as an approval card.
   factory InlineActionItem.fromProposal(ActionProposalItem proposal) {
-    final hasRun =
-        proposal.status == 'executed' || proposal.status == 'undone';
+    final hasRun = proposal.status == 'executed' || proposal.status == 'undone';
     return InlineActionItem(
       proposalId: proposal.id,
       actionType: proposal.actionType,
@@ -664,6 +689,18 @@ class ChatMessageItem {
   final bool isStreaming;
   final List<ToolStatusBadge> toolStatuses;
   final List<InlineActionItem> inlineActions;
+
+  bool get hasPhoto => metadata?['photo'] == true;
+
+  /// The photos that the server has of this message.
+  List<String> get imageIds => switch (metadata?['images']) {
+    final List ids => [for (final id in ids) '$id'],
+    _ => const [],
+  };
+
+  /// What was written with the photo, or the whole message without one.
+  String get words =>
+      hasPhoto ? content.replaceFirst(RegExp(r'^\[Foto\]\s*'), '') : content;
 
   ChatMessageItem copyWith({
     String? id,
@@ -1206,6 +1243,7 @@ class CalendarEventItem {
     required this.source,
     this.startDate,
     this.endDate,
+    this.own,
   });
 
   factory CalendarEventItem.fromJson(Map<String, dynamic> json) {
@@ -1222,6 +1260,9 @@ class CalendarEventItem {
       source: (json['source'] ?? 'google_calendar').toString(),
       startDate: allDay ? _parseWrittenDate(json['start']) : null,
       endDate: allDay ? _parseWrittenDate(json['end']) : null,
+      own: json['event'] is Map
+          ? EventItem.fromJson(_asStringMap(json['event']))
+          : null,
     );
   }
 
@@ -1239,6 +1280,10 @@ class CalendarEventItem {
   /// as midnight in its own zone, so they are not converted to the device zone.
   final DateTime? startDate;
   final DateTime? endDate;
+
+  /// What JARVIS keeps of it. Null for one that is only in the connected
+  /// calendar.
+  final EventItem? own;
 
   /// The first local day of the event.
   DateTime get firstDay =>
@@ -1304,6 +1349,7 @@ class CalendarEventsSnapshot {
     required this.items,
     required this.total,
     required this.warning,
+    this.warningCode,
   });
 
   factory CalendarEventsSnapshot.fromJson(Map<String, dynamic> json) {
@@ -1320,6 +1366,7 @@ class CalendarEventsSnapshot {
       items: items,
       total: _asInt(json['total']),
       warning: json['warning']?.toString(),
+      warningCode: json['warning_code']?.toString(),
     );
   }
 
@@ -1328,6 +1375,32 @@ class CalendarEventsSnapshot {
   final List<CalendarEventItem> items;
   final int total;
   final String? warning;
+  final String? warningCode;
+
+  /// Why events of the connected calendar are missing, or null.
+  String? get warningText => warningCode == 'CALENDAR_UPSTREAM_UNAVAILABLE'
+      ? tr(
+          'The connected calendar cannot be reached now, so its events may be '
+              'missing.',
+          'Kalender yang terhubung belum bisa dijangkau, jadi acaranya '
+              'mungkin belum lengkap.',
+        )
+      : (warning?.trim().isEmpty ?? true)
+      ? null
+      : warning!.trim();
+
+  /// This answer with [own] in place of the activities of JARVIS.
+  CalendarEventsSnapshot withOwn(List<CalendarEventItem> own) {
+    final all = [...items.where((item) => item.own == null), ...own];
+    return CalendarEventsSnapshot(
+      connected: connected,
+      authType: authType,
+      items: all,
+      total: all.length,
+      warning: warning,
+      warningCode: warningCode,
+    );
+  }
 
   bool get isReadOnly => authType == 'ics_url';
 }
@@ -1365,8 +1438,9 @@ class FinanceTransactionItem {
       createdAt: _parseDateTime(json['created_at']),
       updatedAt: _parseDateTime(json['updated_at']),
       walletId: json['wallet_id']?.toString(),
-      recurringId:
-          rawRecurring == null || rawRecurring.isEmpty ? null : rawRecurring,
+      recurringId: rawRecurring == null || rawRecurring.isEmpty
+          ? null
+          : rawRecurring,
       isLoan: json['is_loan'] == true,
     );
   }
@@ -1617,10 +1691,7 @@ class VisionAnalyzeResult {
 }
 
 class RoutineStepItem {
-  const RoutineStepItem({
-    required this.stepType,
-    required this.config,
-  });
+  const RoutineStepItem({required this.stepType, required this.config});
 
   factory RoutineStepItem.fromJson(Map<String, dynamic> json) {
     return RoutineStepItem(
@@ -1657,9 +1728,7 @@ class RoutineItem {
 
   factory RoutineItem.fromJson(Map<String, dynamic> json) {
     final rawDays = json['schedule_days'];
-    final scheduleDays = rawDays is List
-        ? rawDays.map(_asInt).toList()
-        : null;
+    final scheduleDays = rawDays is List ? rawDays.map(_asInt).toList() : null;
     final rawSteps = json['steps'];
     final steps = rawSteps is List
         ? rawSteps
@@ -1676,9 +1745,7 @@ class RoutineItem {
       scheduleTime: json['schedule_time']?.toString(),
       scheduleDays: scheduleDays,
       steps: steps,
-      isEnabled: json['is_enabled'] is bool
-          ? json['is_enabled'] as bool
-          : true,
+      isEnabled: json['is_enabled'] is bool ? json['is_enabled'] as bool : true,
       isPreset: json['is_preset'] == true,
       lastRunAt: _parseNullableDateTime(json['last_run_at']),
       createdAt: _parseDateTime(json['created_at']),
@@ -1746,9 +1813,7 @@ class RoutinePresetItem {
 
   factory RoutinePresetItem.fromJson(Map<String, dynamic> json) {
     final rawDays = json['schedule_days'];
-    final scheduleDays = rawDays is List
-        ? rawDays.map(_asInt).toList()
-        : null;
+    final scheduleDays = rawDays is List ? rawDays.map(_asInt).toList() : null;
     final rawSteps = json['steps'];
     final steps = rawSteps is List
         ? rawSteps

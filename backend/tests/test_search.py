@@ -9,6 +9,7 @@ from tests.test_core_crud import _make_client, _register_user, _setup_owner
 
 BASE = "/api/v1/search"
 KINDS = ["tasks", "notes", "classes", "grades", "transactions", "habits"]
+OTHERS = {"events", "debts", "subscriptions", "journal", "health", "decks", "cards"}
 
 
 async def _post(client: AsyncClient, headers: dict[str, str], path: str, **body: Any) -> Any:
@@ -25,7 +26,7 @@ async def _search(client: AsyncClient, headers: dict[str, str], q: str, **more: 
 
 async def _totals(client: AsyncClient, headers: dict[str, str], q: str) -> list[int]:
     found = await _search(client, headers, q)
-    assert set(found) == {*KINDS, "debts", "subscriptions", "journal", "health", "decks", "cards"}
+    assert set(found) == OTHERS.union(KINDS)
     return [found[kind]["total"] for kind in KINDS]
 
 
