@@ -93,6 +93,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
   ]..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
 
   Future<void> _refresh() => Future.wait<void>([
+    ?widget.phoneSync?.run(),
     _controller.load(),
     ?widget.tasksController?.load(),
     ?widget.classesController?.load(),
@@ -111,11 +112,14 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
       span: widget.span,
       day: widget.day,
     )..load();
-    // Moves the line of the present time.
-    _minutes = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => setState(() {}),
-    );
+    // Moves the line of the present time, and asks for what changed elsewhere.
+    _minutes = Timer.periodic(const Duration(minutes: 1), (_) {
+      setState(() {});
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) {
+        widget.phoneSync?.run().ignore();
+      }
+    });
   }
 
   void _reload() => _controller.load();

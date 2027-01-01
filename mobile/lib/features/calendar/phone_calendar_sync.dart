@@ -16,7 +16,7 @@ const _ahead = Duration(days: 31);
 const _secondLook = Duration(minutes: 2);
 
 /// How often Android is asked for what changed online, while the app is used.
-const _pull = Duration(minutes: 1);
+const _pull = Duration(seconds: 50);
 
 /// One time of an event that is only in the calendar of the phone.
 class PhoneEventItem extends CalendarEventItem {
