@@ -183,6 +183,7 @@ class PhoneEventsController extends EventsController implements PhoneTarget {
     try {
       await _checkUnchanged();
       await work();
+      await phone.syncNow(row.calendarId);
     } on _Problem {
       rethrow;
     } catch (_) {

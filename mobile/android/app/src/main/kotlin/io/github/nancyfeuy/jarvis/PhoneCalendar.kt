@@ -1,6 +1,8 @@
 package io.github.nancyfeuy.jarvis
 
 import android.Manifest
+import android.accounts.Account
+import android.accounts.AccountManager
 import android.app.Activity
 import android.content.ContentResolver
 import android.content.ContentUris
@@ -11,6 +13,7 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
@@ -34,9 +37,13 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
     private val channel = MethodChannel(messenger, "jarvis/phone_calendar")
     private val resolver get() = activity.contentResolver
     private val main = Handler(Looper.getMainLooper())
+    private val store by lazy {
+        activity.getSharedPreferences("phone_calendar", Context.MODE_PRIVATE)
+    }
     private val worker = Executors.newSingleThreadExecutor()
     private var pendingPermission: MethodChannel.Result? = null
     private var observer: ContentObserver? = null
+    private var pendingAccount: MethodChannel.Result? = null
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -45,6 +52,9 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
                 "askPermission" -> askPermission(result)
                 "openSettings" -> result.success(openSettings())
                 "syncsAccounts" -> result.success(ContentResolver.getMasterSyncAutomatically())
+                "syncNow" -> answer(result) { syncNow(call.argument<String>("calendar_id")!!) }
+                "canSync" -> answer(result) { account()?.let(::isVisible) ?: true }
+                "askAccount" -> askAccount(result)
                 "openSyncSettings" -> result.success(openSyncSettings())
                 "installationId" -> result.success(installationId())
                 "watch" -> {
@@ -106,6 +116,86 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
         }
     }
 
+    /** The account of the connected calendar, or null for a calendar that is only on the phone. */
+    private fun account(): Account? {
+        val calendarId = store.getString("calendar_id", null) ?: return null
+        val (name, type) = query(
+            Calendars.CONTENT_URI,
+            arrayOf(Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE),
+            "${Calendars._ID} = ${calendarId.toLong()}",
+        ) { it.text(Calendars.ACCOUNT_NAME) to it.text(Calendars.ACCOUNT_TYPE) }
+            .firstOrNull() ?: return null
+        if (name.isNullOrEmpty() || type.isNullOrEmpty() ||
+            type == CalendarContract.ACCOUNT_TYPE_LOCAL
+        ) {
+            return null
+        }
+        return Account(name, type)
+    }
+
+    private fun isVisible(account: Account) =
+        AccountManager.get(activity).getAccountsByType(account.type).any { it == account }
+
+    /**
+     * Asks Android to sync this calendar with its account, and nothing else of the account.
+     * Android ignores this without a word for an account that the user did not allow.
+     */
+    private fun syncNow(calendarId: String): Boolean {
+        store.edit().putString("calendar_id", calendarId).apply()
+        val account = account() ?: return true
+        if (!isVisible(account)) {
+            return false
+        }
+        ContentResolver.requestSync(
+            account,
+            CalendarContract.AUTHORITY,
+            Bundle().apply {
+                putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+                putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+            },
+        )
+        return true
+    }
+
+    /** Shows the question of Android for the account. Choosing it lets the app ask for a sync. */
+    private fun askAccount(result: MethodChannel.Result) {
+        if (pendingAccount != null) {
+            result.error("BUSY", null, null)
+            return
+        }
+        pendingAccount = result
+        worker.execute {
+            val account = runCatching { account() }.getOrNull()
+            main.post {
+                val isShown = account != null && runCatching {
+                    activity.startActivityForResult(
+                        AccountManager.newChooseAccountIntent(
+                            account, listOf(account), arrayOf(account.type), null, null, null, null,
+                        ),
+                        ACCOUNT_REQUEST,
+                    )
+                }.isSuccess
+                if (!isShown) {
+                    answerAccount(false)
+                }
+            }
+        }
+    }
+
+    /** True when the result belongs to this class. */
+    fun onActivityResult(requestCode: Int, resultCode: Int): Boolean {
+        if (requestCode != ACCOUNT_REQUEST) {
+            return false
+        }
+        answerAccount(resultCode == Activity.RESULT_OK)
+        return true
+    }
+
+    private fun answerAccount(isAllowed: Boolean) {
+        pendingAccount?.success(isAllowed)
+        pendingAccount = null
+    }
+
     /** Android has no page for one account that every phone opens. */
     private fun openSyncSettings(): Boolean = runCatching {
         activity.startActivity(Intent(Settings.ACTION_SYNC_SETTINGS))
@@ -120,7 +210,6 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
 
     /** A random name of this installation, which a new installation does not have. */
     private fun installationId(): String {
-        val store = activity.getSharedPreferences("phone_calendar", Context.MODE_PRIVATE)
         return store.getString("installation_id", null)
             ?: UUID.randomUUID().toString().also {
                 store.edit().putString("installation_id", it).apply()
@@ -433,6 +522,7 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
 
     private companion object {
         const val PERMISSION_REQUEST = 7303
+        const val ACCOUNT_REQUEST = 7304
         const val CHUNK = 500
         const val LINK = "jarvis://event/"
         val PLAIN_ID = Regex("([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})")

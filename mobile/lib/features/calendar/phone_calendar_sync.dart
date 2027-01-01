@@ -15,6 +15,9 @@ const _ahead = Duration(days: 31);
 /// as Android may be filling the calendar at the moment.
 const _secondLook = Duration(minutes: 2);
 
+/// How often Android is asked for what changed online, while the app is used.
+const _pull = Duration(minutes: 1);
+
 /// One time of an event that is only in the calendar of the phone.
 class PhoneEventItem extends CalendarEventItem {
   PhoneEventItem(this.instance)
@@ -68,6 +71,7 @@ class PhoneCalendarSync extends ChangeNotifier {
   bool _isWantedAgain = false;
   Timer? _timer;
   DateTime? _lastRun;
+  DateTime? _lastPull;
   bool _isWatching = false;
   bool _isDisposed = false;
   bool _isActive = false;
@@ -178,6 +182,14 @@ class PhoneCalendarSync extends ChangeNotifier {
       await _delete(calendarId, deleted, gone);
       await _write(calendarId, events, written);
       await _check(calendarId, account, copies, states);
+      final last = _lastPull;
+      if (gone.isNotEmpty ||
+          written.any((item) => item['error'] == null) ||
+          last == null ||
+          _now().difference(last) >= _pull) {
+        _lastPull = _now();
+        await phone.syncNow(calendarId);
+      }
     }
 
     List<Map<String, dynamic>>? instances;

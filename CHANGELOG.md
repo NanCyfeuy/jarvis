@@ -6,7 +6,7 @@ All notable changes to JARVIS are documented in this file.
 
 ### Added
 - **Your own goals:** *Achievements* takes goals such as 25 workouts or a habit on 30 days, counted from a date or from the beginning, with an optional deadline. They give no points. The assistant adds, changes and deletes them. **API:** `/api/v1/achievements/goals` (migration 0027).
-- **Calendar of this phone** (Android): *Connected apps → Google Calendar* connects a calendar of the phone without a Google sign-in. Activities are written to it and changes made there come back. Android syncs it with Google, and the page says so when the phone does not sync its accounts. The calendar page shows its other events and can change or delete them. **API:** `/api/v1/calendar/device` (migration 0026).
+- **Calendar of this phone** (Android): *Connected apps → Google Calendar* connects a calendar of the phone without a Google sign-in. Activities are written to it and changes made there come back. Android syncs it with Google, JARVIS asks for it while it is used once you allow the account, and the page says so when something keeps changes from arriving. The calendar page shows its other events and can change or delete them. **API:** `/api/v1/calendar/device` (migration 0026).
 
 ### Fixed
 - **Focus by the assistant** takes the length you say, and its card says how long and for what.

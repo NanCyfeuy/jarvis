@@ -47,6 +47,8 @@ class _Phone extends PhoneCalendar {
   var hasCalendar = true;
   var isBroken = false;
   var isSyncing = true;
+  var canAsk = true;
+  var syncs = 0;
   int? total;
 
   void _answer() {
@@ -126,6 +128,18 @@ class _Phone extends PhoneCalendar {
   @override
   Future<void> deleteOne(int row, int beginMs) async =>
       writes.add('deleteOne $row');
+
+  @override
+  Future<bool> syncNow(String calendarId) async {
+    syncs++;
+    return canAsk;
+  }
+
+  @override
+  Future<bool> canSync() async => canAsk;
+
+  @override
+  Future<bool> askAccount() async => canAsk = true;
 
   @override
   Future<bool> syncsAccounts() async => isSyncing;
@@ -290,6 +304,33 @@ void main() {
     expect((await sync(copies: copies))['copies'], [
       {'id': _id, 'gone': true},
     ]);
+  });
+
+  test('Android is asked to sync after a change, and now and then', () async {
+    phone.rows[5] = _row(5, copyOf: _id);
+    final copies = [
+      {'id': _id, 'copy': _known(5)},
+    ];
+    await sync(copies: copies, again: const Duration(seconds: 20));
+    expect(phone.syncs, 1);
+    await sync(copies: copies, again: const Duration(minutes: 2));
+    expect(phone.syncs, 3);
+    await sync(events: [waiting(_known(5))], again: const Duration(seconds: 5));
+    expect(phone.syncs, 5);
+  });
+
+  testWidgets('the account is allowed from the notice', (tester) async {
+    phone.canAsk = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.light(),
+        home: Scaffold(body: PhoneSyncNotice(phone: phone)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('phone_sync_account')));
+    await tester.pumpAndSettle();
+    expect(find.byType(Text), findsNothing);
   });
 
   testWidgets('a phone that does not sync is pointed out', (tester) async {

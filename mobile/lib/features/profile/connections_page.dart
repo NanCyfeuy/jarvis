@@ -121,7 +121,13 @@ class _ConnectionsPageState extends State<ConnectionsPage>
       _tell(
         _controller.errorMessage ?? tr('Could not connect.', 'Belum bisa terhubung.'),
       );
-    } else if (before != null &&
+      return;
+    }
+    if (!await phone.syncNow(account.id)) {
+      await phone.askAccount();
+      await phone.syncNow(account.id);
+    }
+    if (before != null &&
         (before.authType == 'oauth2' || before.authType == 'device')) {
       _tell(
         tr(
@@ -533,8 +539,8 @@ class _DirectSheetState extends State<_DirectSheet> {
   );
 }
 
-/// Says so when the phone does not sync its accounts, as nothing would reach
-/// Google and nothing would come from there.
+/// Says so when changes reach Google and come from there late or never, and
+/// leads to what helps.
 class PhoneSyncNotice extends StatefulWidget {
   const PhoneSyncNotice({super.key, required this.phone});
 
@@ -547,6 +553,7 @@ class PhoneSyncNotice extends StatefulWidget {
 class _PhoneSyncNoticeState extends State<PhoneSyncNotice>
     with WidgetsBindingObserver {
   bool _isSyncing = true;
+  bool _canSync = true;
 
   @override
   void initState() {
@@ -570,13 +577,22 @@ class _PhoneSyncNoticeState extends State<PhoneSyncNotice>
 
   Future<void> _look() async {
     final isSyncing = await widget.phone.syncsAccounts();
-    if (mounted && isSyncing != _isSyncing) {
-      setState(() => _isSyncing = isSyncing);
+    final canSync = await widget.phone.canSync();
+    if (mounted && (isSyncing != _isSyncing || canSync != _canSync)) {
+      setState(() {
+        _isSyncing = isSyncing;
+        _canSync = canSync;
+      });
     }
   }
 
+  Future<void> _allow() async {
+    await widget.phone.askAccount();
+    await _look();
+  }
+
   @override
-  Widget build(BuildContext context) => _isSyncing
+  Widget build(BuildContext context) => _isSyncing && _canSync
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -584,7 +600,16 @@ class _PhoneSyncNoticeState extends State<PhoneSyncNotice>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr(
+                !_canSync
+                    ? tr(
+                        'Changes made in Google can arrive here late. Allow '
+                            'your account, so that $assistantName can ask the '
+                            'phone to sync this calendar.',
+                        'Perubahan dari Google bisa terlambat masuk. Izinkan '
+                            'akun Anda, supaya $assistantName bisa meminta '
+                            'ponsel menyinkronkan kalender ini.',
+                      )
+                    : tr(
                   'This phone does not sync its accounts on its own, so '
                       'activities do not reach Google and new events do not '
                       'come from there. Turn on automatic sync in the settings '
@@ -598,6 +623,13 @@ class _PhoneSyncNoticeState extends State<PhoneSyncNotice>
                   color: context.jarvis.semanticDanger,
                 ),
               ),
+              if (!_canSync)
+                TextButton(
+                  key: const Key('phone_sync_account'),
+                  onPressed: _allow,
+                  child: Text(tr('Allow the account', 'Izinkan akun')),
+                )
+              else
               TextButton(
                 key: const Key('phone_sync_settings'),
                 onPressed: () => widget.phone.openSyncSettings().ignore(),

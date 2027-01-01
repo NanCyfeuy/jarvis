@@ -134,7 +134,8 @@ class AppActivity : FlutterFragmentActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (backupFolder?.onActivityResult(requestCode, resultCode, data) == true ||
-            notificationSounds?.onActivityResult(requestCode, resultCode, data) == true
+            notificationSounds?.onActivityResult(requestCode, resultCode, data) == true ||
+            phoneCalendar?.onActivityResult(requestCode, resultCode) == true
         ) {
             return
         }

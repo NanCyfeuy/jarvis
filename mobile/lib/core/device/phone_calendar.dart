@@ -148,13 +148,30 @@ class PhoneCalendar {
 
   /// Whether the phone syncs its accounts on its own. Without that the
   /// calendar of a Google account stands still. True when it is not known.
-  Future<bool> syncsAccounts() async {
+  Future<bool> syncsAccounts() => _bool('syncsAccounts');
+
+  /// Asks Android to sync this calendar with its account. False when the user
+  /// has to allow the account first, see [askAccount].
+  Future<bool> syncNow(String calendarId) =>
+      _bool('syncNow', {'calendar_id': calendarId});
+
+  /// Whether [syncNow] works for the calendar it was last asked for.
+  Future<bool> canSync() => _bool('canSync');
+
+  /// Lets the user allow the account of that calendar.
+  Future<bool> askAccount() => _bool('askAccount', null, false);
+
+  Future<bool> _bool(
+    String method, [
+    Map<String, Object>? arguments,
+    bool otherwise = true,
+  ]) async {
     try {
-      return await _channel.invokeMethod<bool>('syncsAccounts') ?? true;
+      return await _channel.invokeMethod<bool>(method, arguments) ?? otherwise;
     } on PlatformException {
-      return true;
+      return otherwise;
     } on MissingPluginException {
-      return true;
+      return otherwise;
     }
   }
 
