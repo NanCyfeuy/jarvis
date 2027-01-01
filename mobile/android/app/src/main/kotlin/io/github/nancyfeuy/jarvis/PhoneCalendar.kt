@@ -2,6 +2,7 @@ package io.github.nancyfeuy.jarvis
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -43,6 +44,8 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
                 "permission" -> result.success(isAllowed())
                 "askPermission" -> askPermission(result)
                 "openSettings" -> result.success(openSettings())
+                "syncsAccounts" -> result.success(ContentResolver.getMasterSyncAutomatically())
+                "openSyncSettings" -> result.success(openSyncSettings())
                 "installationId" -> result.success(installationId())
                 "watch" -> {
                     watch()
@@ -102,6 +105,11 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
             }
         }
     }
+
+    /** Android has no page for one account that every phone opens. */
+    private fun openSyncSettings(): Boolean = runCatching {
+        activity.startActivity(Intent(Settings.ACTION_SYNC_SETTINGS))
+    }.isSuccess
 
     private fun openSettings(): Boolean = runCatching {
         activity.startActivity(

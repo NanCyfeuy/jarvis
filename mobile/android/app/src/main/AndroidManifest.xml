@@ -13,6 +13,8 @@
     <!-- For the calendar of this phone, asked for when the user chooses it. -->
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
+    <!-- Tells whether the phone syncs its accounts. -->
+    <uses-permission android:name="android.permission.READ_SYNC_SETTINGS"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="JARVIS"

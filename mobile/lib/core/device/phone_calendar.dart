@@ -146,6 +146,22 @@ class PhoneCalendar {
     {'row': row, 'begin_ms': beginMs},
   );
 
+  /// Whether the phone syncs its accounts on its own. Without that the
+  /// calendar of a Google account stands still. True when it is not known.
+  Future<bool> syncsAccounts() async {
+    try {
+      return await _channel.invokeMethod<bool>('syncsAccounts') ?? true;
+    } on PlatformException {
+      return true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
+  /// The settings of the phone where that is turned on.
+  Future<void> openSyncSettings() =>
+      _channel.invokeMethod<void>('openSyncSettings');
+
   /// Shows an event in the calendar app. False without one.
   Future<bool> open(int row, int beginMs, int endMs) async =>
       await _channel.invokeMethod<bool>('open', {

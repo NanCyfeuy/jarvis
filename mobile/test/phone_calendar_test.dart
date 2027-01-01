@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,8 +8,10 @@ import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/device/phone_calendar.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
+import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/features/calendar/phone_calendar_sync.dart';
 import 'package:jarvis_mobile/features/calendar/phone_event.dart';
+import 'package:jarvis_mobile/features/profile/connections_page.dart';
 
 const _id = '11111111-2222-3333-4444-555555555555';
 final _start = DateTime(2027, 1, 8, 14).millisecondsSinceEpoch;
@@ -43,6 +46,7 @@ class _Phone extends PhoneCalendar {
   final writes = <String>[];
   var hasCalendar = true;
   var isBroken = false;
+  var isSyncing = true;
   int? total;
 
   void _answer() {
@@ -122,6 +126,9 @@ class _Phone extends PhoneCalendar {
   @override
   Future<void> deleteOne(int row, int beginMs) async =>
       writes.add('deleteOne $row');
+
+  @override
+  Future<bool> syncsAccounts() async => isSyncing;
 
   @override
   Future<void> watch(void Function()? onChanged) async {}
@@ -283,6 +290,24 @@ void main() {
     expect((await sync(copies: copies))['copies'], [
       {'id': _id, 'gone': true},
     ]);
+  });
+
+  testWidgets('a phone that does not sync is pointed out', (tester) async {
+    phone.isSyncing = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.light(),
+        home: Scaffold(body: PhoneSyncNotice(phone: phone)),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('phone_sync_settings')), findsOneWidget);
+    // Turned on in the settings, and back again.
+    phone.isSyncing = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('phone_sync_settings')), findsNothing);
   });
 
   group('editing an event of the phone', () {

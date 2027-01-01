@@ -351,6 +351,8 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                   ? HueTag(tr('Sign in again', 'Masuk lagi'), JarvisHue.orange)
                   : null,
             ),
+            if (isConnected && connection?.authType == 'device')
+              if (_controller.phone case final phone?) PhoneSyncNotice(phone: phone),
             if (buttons.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
@@ -529,4 +531,79 @@ class _DirectSheetState extends State<_DirectSheet> {
     saving: _isSaving,
     onSave: _save,
   );
+}
+
+/// Says so when the phone does not sync its accounts, as nothing would reach
+/// Google and nothing would come from there.
+class PhoneSyncNotice extends StatefulWidget {
+  const PhoneSyncNotice({super.key, required this.phone});
+
+  final PhoneCalendar phone;
+
+  @override
+  State<PhoneSyncNotice> createState() => _PhoneSyncNoticeState();
+}
+
+class _PhoneSyncNoticeState extends State<PhoneSyncNotice>
+    with WidgetsBindingObserver {
+  bool _isSyncing = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _look();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _look();
+    }
+  }
+
+  Future<void> _look() async {
+    final isSyncing = await widget.phone.syncsAccounts();
+    if (mounted && isSyncing != _isSyncing) {
+      setState(() => _isSyncing = isSyncing);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _isSyncing
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(
+                  'This phone does not sync its accounts on its own, so '
+                      'activities do not reach Google and new events do not '
+                      'come from there. Turn on automatic sync in the settings '
+                      'of the phone, under Accounts.',
+                  'Ponsel ini tidak menyinkronkan akunnya sendiri, jadi '
+                      'kegiatan belum sampai ke Google dan acara baru tidak '
+                      'masuk. Nyalakan sinkronisasi otomatis di pengaturan '
+                      'ponsel, bagian Akun.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.jarvis.semanticDanger,
+                ),
+              ),
+              TextButton(
+                key: const Key('phone_sync_settings'),
+                onPressed: () => widget.phone.openSyncSettings().ignore(),
+                child: Text(tr('Open settings', 'Buka pengaturan')),
+              ),
+            ],
+          ),
+        );
 }
