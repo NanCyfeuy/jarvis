@@ -294,6 +294,7 @@ class _VoicePanelAppState extends State<VoicePanelApp>
         chat.errorMessage == null &&
         chat.busyProposalIds.isEmpty &&
         chat.speakingMessageId == null &&
+        !chat.isAwaitingAnswer &&
         // A question of the assistant wants an answer.
         !reply.content.trimRight().endsWith('?') &&
         !reply.inlineActions.any(

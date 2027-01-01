@@ -4,7 +4,8 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
 from app.schemas.calendar import CalendarConflictsResponse, CalendarEventListResponse
-from app.services.calendar import detect_calendar_conflicts, list_calendar_events
+from app.services.calendar import detect_calendar_conflicts
+from app.services.schedule import list_schedule
 
 router = APIRouter(prefix="/calendar", tags=["calendar"])
 
@@ -17,14 +18,17 @@ async def get_calendar_events(
     time_min: datetime | None = None,
     time_max: datetime | None = None,
     max_results: int = Query(default=50, ge=1, le=250),
+    # Only the events of JARVIS, which need no network.
+    only_own: bool = False,
 ) -> CalendarEventListResponse:
-    return await list_calendar_events(
+    return await list_schedule(
         db,
         current_user.id,
-        settings,
+        None if only_own else settings,
         time_min=time_min,
         time_max=time_max,
         max_results=max_results,
+        sync=True,
     )
 
 
@@ -57,7 +61,7 @@ async def get_calendar_conflicts(
             },
         )
 
-    events_res = await list_calendar_events(
+    events_res = await list_schedule(
         db,
         current_user.id,
         settings,
@@ -65,21 +69,13 @@ async def get_calendar_conflicts(
         time_max=time_max,
         max_results=250,
     )
-    if not events_res.connected:
-        return CalendarConflictsResponse(
-            connected=False,
-            has_conflicts=False,
-            conflicts=[],
-            total=0,
-        )
-
     conflicts = detect_calendar_conflicts(
         events_res.items,
         proposed_start=proposed_start,
         proposed_end=proposed_end,
     )
     return CalendarConflictsResponse(
-        connected=True,
+        connected=events_res.connected,
         has_conflicts=bool(conflicts),
         conflicts=conflicts,
         total=len(conflicts),

@@ -414,8 +414,11 @@ class JarvisApiClient {
 
   Stream<SseEvent> streamChatMessage(
     String conversationId,
-    String content,
-  ) async* {
+    String content, {
+    String? messageId,
+    List<Map<String, String>> images = const [],
+    String? replaces,
+  }) async* {
     final baseUrl = await _requireStoredServerUrl();
     final uri = _buildUri(
       baseUrl,
@@ -429,7 +432,12 @@ class JarvisApiClient {
         ..headers.addAll(_appKeyHeader)
         ..headers['Accept'] = 'text/event-stream'
         ..headers['Content-Type'] = 'application/json'
-        ..body = jsonEncode(<String, dynamic>{'content': content});
+        ..body = jsonEncode(<String, dynamic>{
+          'content': content,
+          'message_id': ?messageId,
+          if (images.isNotEmpty) 'images': images,
+          'replaces': ?replaces,
+        });
       if (token?.isNotEmpty ?? false) {
         request.headers['Authorization'] = 'Bearer $token';
       }

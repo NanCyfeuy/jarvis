@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
+import '../../core/models/event_item.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/action_cards.dart';
@@ -42,6 +43,7 @@ class TodayScreen extends StatefulWidget {
     required this.onOpenSettings,
     required this.onOpenAiSettings,
     required this.onOpenCalendar,
+    required this.onOpenEvent,
     required this.onOpenTask,
     required this.onOpenTodos,
     required this.onOpenHabits,
@@ -63,6 +65,7 @@ class TodayScreen extends StatefulWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenAiSettings;
   final VoidCallback onOpenCalendar;
+  final ValueChanged<EventItem> onOpenEvent;
   final ValueChanged<TaskItem> onOpenTask;
   final VoidCallback onOpenTodos;
   final VoidCallback onOpenHabits;
@@ -273,7 +276,8 @@ class _TodayScreenState extends State<TodayScreen> {
         tasksError ??
         habitsController.errorMessage ??
         classesController.errorMessage;
-    final isConnected = calendar?.connected ?? false;
+    final isConnected =
+        (calendar?.connected ?? false) || controller.todayEvents.isNotEmpty;
     final hasClasses = classesController.current.isNotEmpty;
     final workouts = workoutsController.openToday;
     final isEmpty =
@@ -505,11 +509,7 @@ class _TodayScreenState extends State<TodayScreen> {
             onTap: () => openClasses(context, classesController),
           )
         else if (schedule.isEmpty)
-          EmptyText(
-            controller.calendarEvents?.connected ?? false
-                ? tr('No events today', 'Tidak ada acara hari ini')
-                : tr('No classes today', 'Tidak ada kuliah hari ini'),
-          ),
+          EmptyText(tr('Nothing planned today', 'Tidak ada jadwal hari ini')),
         for (final (:event, :lesson) in schedule)
           if (lesson != null)
             ClassRow(
@@ -534,7 +534,13 @@ class _TodayScreenState extends State<TodayScreen> {
                     ? tr('All day', 'Seharian')
                     : formatTime(event.start),
               ),
+              onTap: switch (event.own) {
+                null => null,
+                final own => () => widget.onOpenEvent(own),
+              },
             ),
+        if (controller.calendarEvents?.warningText case final warning?)
+          EmptyText(warning),
       ],
     );
   }
@@ -705,7 +711,10 @@ class _AskBoxState extends State<_AskBox> {
                 onSubmitted: (_) => _send(),
                 style: Theme.of(context).textTheme.bodyLarge,
                 decoration: InputDecoration(
-                  hintText: tr('Ask or tell $assistantName', 'Tanya atau suruh $assistantName'),
+                  hintText: tr(
+                    'Ask or tell $assistantName',
+                    'Tanya atau suruh $assistantName',
+                  ),
                   filled: false,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,

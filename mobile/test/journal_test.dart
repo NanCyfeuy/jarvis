@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/core/utils/action_titles.dart';
+import 'package:jarvis_mobile/core/utils/moods.dart';
 import 'package:jarvis_mobile/features/journal/journal_controller.dart';
 import 'package:jarvis_mobile/features/journal/journal_labels.dart';
 import 'package:jarvis_mobile/features/journal/journal_screen.dart';
@@ -88,6 +89,27 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('every mood has its own face, also in the month', (tester) async {
+    expect({for (final mood in moods) moodEmoji(mood)}, hasLength(moods.length));
+    await pump(tester);
+    for (final mood in moods) {
+      expect(
+        find.descendant(
+          of: find.byKey(Key('mood_$mood')),
+          matching: find.text(moodEmoji(mood)),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('journal_2028-02-28')),
+        matching: find.text(moodEmoji(5)),
+      ),
+      findsOneWidget,
+    );
+  });
 
   test('says what was done', () {
     expect(describeDone(0, 0), isNull);

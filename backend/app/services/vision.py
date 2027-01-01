@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 from typing import Any
@@ -8,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.models.conversation import Conversation
+from app.models.conversation import Conversation, Message
 from app.schemas.autonomy import ActionProposalOut
 from app.schemas.finance import TransactionCreate
 from app.schemas.memory import MemoryCreate
@@ -26,8 +27,10 @@ from app.services.finance import infer_finance_category
 from app.services.image import validate_and_decode_image
 from app.services.llm_adapter import LLMError, call_llm
 from app.services.llm_config import resolve_llm_slot
+from app.services.message_turn import content_of, drop_turn, is_stopped, start_turn
 from app.services.persona import introduce, style_sentence
 from app.services.preference import get_user_preferences
+from app.services.tool_targets import tool_error
 
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```\s*$", re.DOTALL | re.IGNORECASE)
 _MAX_EXTRACTED_ITEMS = 5
@@ -198,6 +201,7 @@ async def analyze_visual_input(
 ) -> VisionAnalyzeResponse:
     canonical_b64 = validate_and_decode_image(req.image_base64, req.mime_type)
 
+    conv: Conversation | None = None
     if req.conversation_id is not None:
         conv = (
             await db.execute(
@@ -237,9 +241,21 @@ async def analyze_visual_input(
         preferences=pref,
     )
 
+    turn: tuple[Message, Message] | None = None
+    if conv is not None:
+        content = content_of(req.prompt or "", has_photo=True)
+        turn = await start_turn(
+            db,
+            conv,
+            content,
+            message_id=req.message_id,
+            photos=[(req.mime_type, base64.b64decode(canonical_b64))],
+        )
     try:
         llm_resp = await call_llm(llm_cfg, messages, allow_tool_calls=False)
     except LLMError as exc:
+        if turn is not None and not await is_stopped(db, turn[1].id):
+            await drop_turn(db, *turn)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail={
@@ -252,6 +268,12 @@ async def analyze_visual_input(
     detected_kind, summary, extracted_text, extracted_items = _parse_llm_vision_output(
         llm_resp.content
     )
+
+    if turn is not None:
+        if await is_stopped(db, turn[1].id):
+            raise tool_error("REPLY_STOPPED", "The user stopped this", status.HTTP_409_CONFLICT)
+        turn[1].content = summary
+        await db.commit()
 
     proposals: list[ActionProposalOut] = []
     if req.create_proposals:
@@ -279,6 +301,8 @@ async def analyze_visual_input(
         extracted_text=extracted_text,
         extracted_items=extracted_items,
         proposals=proposals,
+        user_message_id=turn[0].id if turn else None,
+        assistant_message_id=turn[1].id if turn else None,
         provider=llm_cfg.provider,
         model_name=llm_cfg.model_name,
     )

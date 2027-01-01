@@ -195,15 +195,21 @@ class _CourseDot extends StatelessWidget {
   );
 }
 
-/// Tells an event of the calendar from a class.
+/// Tells an event from a class, and an activity of JARVIS from an event that
+/// is only in the connected calendar.
 class EventMark extends StatelessWidget {
-  const EventMark({super.key});
+  const EventMark({super.key, this.isOwn = false, this.isOver = false});
+
+  final bool isOwn;
+  final bool isOver;
 
   @override
   Widget build(BuildContext context) => Icon(
     LucideIcons.calendarDays,
     size: _markSize,
-    color: context.jarvis.textSecondary,
+    color: isOwn && !isOver
+        ? context.jarvis.brandAccent
+        : context.jarvis.textSecondary,
   );
 }
 

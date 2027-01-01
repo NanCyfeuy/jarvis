@@ -51,6 +51,7 @@ from app.services.calendar import (
     execute_update_calendar_event,
 )
 from app.services.card import add_cards, remove_cards
+from app.services.change_tools import NAMED_DELETIONS, name_deletion
 from app.services.common import ensure_utc, resolve_timezone
 from app.services.debt_tools import (
     DEBT_UNDO_ACTIONS,
@@ -59,6 +60,7 @@ from app.services.debt_tools import (
     run_debt_action,
     undo_debt_action,
 )
+from app.services.event_tools import refuse_own
 from app.services.feature_tools import (
     FEATURE_ACTIONS,
     FEATURE_UNDO_ACTIONS,
@@ -110,6 +112,7 @@ from app.services.subscription_tools import (
     undo_subscription_action,
 )
 from app.services.task import create_task, delete_task, update_task
+from app.services.task_tools import TASK_ACTIONS, describe_task, run_breakdown
 
 ACTION_RISK_LEVEL: dict[str, str] = {
     "create_task": "low",
@@ -157,6 +160,9 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "create_habit": "low",
     "update_habit": "low",
     "delete_habit": "high",
+    "add_events": "low",
+    "update_event": "low",
+    "delete_event": "high",
     "add_classes": "medium",
     "update_class": "low",
     "delete_class": "high",
@@ -256,6 +262,8 @@ def _normalize_action_payload_times(
             else:
                 new_tasks.append(item)
         normalized["tasks"] = new_tasks
+        if "due_at" in normalized:
+            normalized["due_at"] = _localize_naive_timestamp(normalized["due_at"], user_tz)
     return normalized
 
 
@@ -417,6 +425,8 @@ async def _execute_action_inner(
             )
         prev_snapshot = TaskOut.model_validate(existing).model_dump(mode="json")
         fields = {k: v for k, v in payload.items() if k != "task_id"}
+        if fields.get("parent_task_id") == "":
+            fields["parent_task_id"] = None
         req = TaskUpdate.model_validate(fields)
         out = await update_task(db, user_id, task_id, req, record_audit=False, commit=False)
         result = {"task_id": out.id, "task": out.model_dump(mode="json")}
@@ -438,15 +448,29 @@ async def _execute_action_inner(
                 detail={"code": "TASK_NOT_FOUND", "message": "Task not found", "details": {}},
             )
         snapshot = TaskOut.model_validate(existing).model_dump(mode="json")
-        subtask_ids = list(
-            (
-                await db.execute(
-                    select(Task.id).where(Task.parent_task_id == task_id, Task.user_id == user_id)
-                )
+        steps = list(
+            await db.scalars(
+                select(Task).where(Task.parent_task_id == task_id, Task.user_id == user_id)
             )
-            .scalars()
-            .all()
         )
+        with_steps = payload.get("with_steps") is True
+        # What becomes of the steps is undone too.
+        deleted_steps = []
+        for step in steps if with_steps else []:
+            linked = await db.scalars(
+                select(Reminder.id).where(Reminder.task_id == step.id, Reminder.user_id == user_id)
+            )
+            below = await db.scalars(
+                select(Task.id).where(Task.parent_task_id == step.id, Task.user_id == user_id)
+            )
+            deleted_steps.append(
+                {
+                    "task": TaskOut.model_validate(step).model_dump(mode="json"),
+                    "subtask_ids": list(below),
+                    "reminder_ids": list(linked),
+                }
+            )
+        subtask_ids = [] if with_steps else [step.id for step in steps]
         reminder_ids = list(
             (
                 await db.execute(
@@ -458,46 +482,21 @@ async def _execute_action_inner(
             .scalars()
             .all()
         )
-        await delete_task(db, user_id, task_id, record_audit=False, commit=False)
-        result = {"deleted_task_id": task_id}
+        await delete_task(
+            db, user_id, task_id, with_steps=with_steps, record_audit=False, commit=False
+        )
+        result = {"deleted_task_id": task_id, "deleted_steps": len(deleted_steps)}
         undo = {
             "undo_action": "recreate_task",
             "task": snapshot,
             "subtask_ids": subtask_ids,
             "reminder_ids": reminder_ids,
+            "steps": deleted_steps,
         }
         return result, undo, "task", task_id
 
     if action_type == "propose_task_breakdown":
-        tasks_data = payload.get("tasks")
-        if not tasks_data or not isinstance(tasks_data, list):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={
-                    "code": "INVALID_PAYLOAD",
-                    "message": "tasks list is required",
-                    "details": {},
-                },
-            )
-        created_ids: list[str] = []
-        for item in tasks_data:
-            if not isinstance(item, dict):
-                continue
-            item_clean = _sanitize_payload(item)
-            if "project_tag" not in item_clean or not item_clean["project_tag"]:
-                if payload.get("project_tag"):
-                    item_clean["project_tag"] = payload["project_tag"]
-                elif payload.get("project_title"):
-                    item_clean["project_tag"] = payload["project_title"]
-            if "parent_task_id" not in item_clean or not item_clean["parent_task_id"]:
-                if payload.get("parent_task_id"):
-                    item_clean["parent_task_id"] = payload["parent_task_id"]
-            req = TaskCreate.model_validate(item_clean)
-            out = await create_task(db, user_id, req, record_audit=False, commit=False)
-            created_ids.append(out.id)
-        result = {"created_task_ids": created_ids}
-        undo = {"undo_action": "delete_tasks", "task_ids": created_ids}
-        return result, undo, "task", None
+        return await run_breakdown(db, user_id, payload)
 
     if action_type == "mark_habit":
         mark = MarkHabitPayload.model_validate(payload)
@@ -899,6 +898,81 @@ async def _recreate_reminder(db: AsyncSession, user_id: str, snap: dict[str, Any
     )
 
 
+async def _restore_task(
+    db: AsyncSession, user_id: str, task_id: str, prev: dict[str, Any]
+) -> None:
+    res = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+    existing = res.scalar_one_or_none()
+    if existing is None:
+        return
+    fields = ("title", "description", "status", "priority", "project_tag", "kind", "step_order")
+    for field in fields:
+        if field in prev:
+            setattr(existing, field, prev[field])
+    if "due_at" in prev:
+        due_val = prev["due_at"]
+        existing.due_at = ensure_utc(datetime.fromisoformat(due_val)) if due_val else None
+    if "parent_task_id" in prev:
+        parent = prev["parent_task_id"]
+        # The main task may be gone by now.
+        is_there = parent is not None and await db.get(Task, parent) is not None
+        existing.parent_task_id = parent if is_there else None
+    if "given_on" in prev:
+        existing.given_on = _parse_day(prev["given_on"])
+    if prev.get("completed_at"):
+        existing.completed_at = datetime.fromisoformat(prev["completed_at"])
+
+
+async def _recreate_task(db: AsyncSession, user_id: str, kept: dict[str, Any]) -> None:
+    """Makes a deleted task again, with what was linked to it."""
+    snap = kept.get("task", {})
+    t_id = snap.get("id")
+    res = await db.execute(select(Task).where(Task.id == t_id, Task.user_id == user_id))
+    if res.scalar_one_or_none() is None:
+        due_val = snap.get("due_at")
+        due_dt = ensure_utc(datetime.fromisoformat(due_val)) if due_val else None
+        new_task = Task(
+            id=t_id,
+            user_id=user_id,
+            title=snap.get("title", "Untitled"),
+            description=snap.get("description"),
+            status=snap.get("status", "todo"),
+            priority=snap.get("priority", "medium"),
+            due_at=due_dt,
+            project_tag=snap.get("project_tag"),
+            parent_task_id=snap.get("parent_task_id"),
+            kind=snap.get("kind", "task"),
+            given_on=_parse_day(snap.get("given_on")),
+            step_order=snap.get("step_order"),
+        )
+        if snap.get("completed_at"):
+            new_task.completed_at = datetime.fromisoformat(snap["completed_at"])
+        db.add(new_task)
+        await db.flush()
+    subtask_ids = kept.get("subtask_ids") or []
+    if subtask_ids and t_id:
+        await db.execute(
+            update(Task)
+            .where(
+                Task.id.in_(subtask_ids),
+                Task.user_id == user_id,
+                Task.parent_task_id.is_(None),
+            )
+            .values(parent_task_id=t_id)
+        )
+    reminder_ids = kept.get("reminder_ids") or []
+    if reminder_ids and t_id:
+        await db.execute(
+            update(Reminder)
+            .where(
+                Reminder.id.in_(reminder_ids),
+                Reminder.user_id == user_id,
+                Reminder.task_id.is_(None),
+            )
+            .values(task_id=t_id)
+        )
+
+
 async def _perform_undo(
     db: AsyncSession,
     user_id: str,
@@ -927,82 +1001,23 @@ async def _perform_undo(
 
     if undo_action == "restore_task":
         task_id = undo_payload.get("task_id")
-        prev = undo_payload.get("previous", {})
         if task_id:
-            res = await db.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
-            existing = res.scalar_one_or_none()
-            if existing is not None:
-                if "title" in prev:
-                    existing.title = prev["title"]
-                if "description" in prev:
-                    existing.description = prev["description"]
-                if "status" in prev:
-                    existing.status = prev["status"]
-                if "priority" in prev:
-                    existing.priority = prev["priority"]
-                if "due_at" in prev:
-                    due_val = prev["due_at"]
-                    existing.due_at = (
-                        ensure_utc(datetime.fromisoformat(due_val)) if due_val else None
-                    )
-                if "project_tag" in prev:
-                    existing.project_tag = prev["project_tag"]
-                if "parent_task_id" in prev:
-                    existing.parent_task_id = prev["parent_task_id"]
-                if "kind" in prev:
-                    existing.kind = prev["kind"]
-                if "given_on" in prev:
-                    existing.given_on = _parse_day(prev["given_on"])
-                if prev.get("completed_at"):
-                    existing.completed_at = datetime.fromisoformat(prev["completed_at"])
+            await _restore_task(db, user_id, task_id, undo_payload.get("previous", {}))
         return "task", task_id
 
+    if undo_action == "undo_breakdown":
+        for previous in undo_payload["before"]:
+            await _restore_task(db, user_id, previous["id"], previous)
+        for task_id in undo_payload["task_ids"]:
+            if await db.get(Task, task_id) is not None:
+                await delete_task(db, user_id, task_id, record_audit=False, commit=False)
+        return "task", None
+
     if undo_action == "recreate_task":
-        snap = undo_payload.get("task", {})
-        t_id = snap.get("id")
-        res = await db.execute(select(Task).where(Task.id == t_id, Task.user_id == user_id))
-        if res.scalar_one_or_none() is None:
-            due_val = snap.get("due_at")
-            due_dt = ensure_utc(datetime.fromisoformat(due_val)) if due_val else None
-            new_task = Task(
-                id=t_id,
-                user_id=user_id,
-                title=snap.get("title", "Untitled"),
-                description=snap.get("description"),
-                status=snap.get("status", "todo"),
-                priority=snap.get("priority", "medium"),
-                due_at=due_dt,
-                project_tag=snap.get("project_tag"),
-                parent_task_id=snap.get("parent_task_id"),
-                kind=snap.get("kind", "task"),
-                given_on=_parse_day(snap.get("given_on")),
-            )
-            if snap.get("completed_at"):
-                new_task.completed_at = datetime.fromisoformat(snap["completed_at"])
-            db.add(new_task)
-            await db.flush()
-        subtask_ids = undo_payload.get("subtask_ids") or []
-        if subtask_ids and t_id:
-            await db.execute(
-                update(Task)
-                .where(
-                    Task.id.in_(subtask_ids),
-                    Task.user_id == user_id,
-                    Task.parent_task_id.is_(None),
-                )
-                .values(parent_task_id=t_id)
-            )
-        reminder_ids = undo_payload.get("reminder_ids") or []
-        if reminder_ids and t_id:
-            await db.execute(
-                update(Reminder)
-                .where(
-                    Reminder.id.in_(reminder_ids),
-                    Reminder.user_id == user_id,
-                    Reminder.task_id.is_(None),
-                )
-                .values(task_id=t_id)
-            )
+        await _recreate_task(db, user_id, undo_payload)
+        for step in undo_payload.get("steps") or []:
+            await _recreate_task(db, user_id, step)
+        t_id = undo_payload.get("task", {}).get("id")
         return "task", t_id
 
     if undo_action == "restore_habit_day":
@@ -1351,6 +1366,12 @@ async def propose_or_execute_action(
         clean_payload["note_title"] = note.name
         if action_type == "delete_note" and note.photo_ids:
             clean_payload["photo_count"] = len(note.photo_ids)
+    if action_type in TASK_ACTIONS:
+        clean_payload = await describe_task(db, user_id, action_type, clean_payload)
+    if action_type in NAMED_DELETIONS:
+        clean_payload = await name_deletion(db, user_id, action_type, clean_payload)
+    if action_type in ("update_calendar_event", "delete_calendar_event"):
+        await refuse_own(db, user_id, clean_payload.get("event_id"))
     if action_type in FEATURE_ACTIONS:
         feature = FEATURE_ACTIONS[action_type]
         clean_payload = await feature.describe(db, user_id, action_type, clean_payload)

@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:jarvis_mobile/core/network/jarvis_api_client.dart';
 import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
+import 'package:jarvis_mobile/core/voice/speech_settings.dart';
 import 'package:jarvis_mobile/core/voice/voice_service.dart';
 import 'package:jarvis_mobile/features/chat/chat_controller.dart';
 import 'package:jarvis_mobile/features/chat/chat_screen.dart';
@@ -442,10 +443,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(controller.autoReadReplies, isFalse);
-      await tester.tap(find.byKey(const Key('chat_auto_read_button')));
-      await tester.pumpAndSettle();
-      expect(controller.autoReadReplies, isTrue);
+      await useSpeechSettings(
+        controller.storage,
+        const SpeechSettings(replies: SpokenReplies.always),
+      );
 
       await tester.enterText(
         find.byKey(const Key('chat_input_field')),
@@ -460,10 +461,11 @@ void main() {
       expect(voice.spokenTexts.single, isNot(contains('**')));
       expect(controller.speakingMessageId, 'a-msg-1');
 
-      await tester.tap(find.byKey(const Key('chat_auto_read_button')));
+      await useSpeechSettings(
+        controller.storage,
+        const SpeechSettings(replies: SpokenReplies.never),
+      );
       await tester.pumpAndSettle();
-
-      expect(controller.autoReadReplies, isFalse);
       expect(voice.stopSpeakingCalls, greaterThanOrEqualTo(1));
       expect(controller.speakingMessageId, isNull);
     },

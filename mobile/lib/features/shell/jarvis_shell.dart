@@ -43,6 +43,8 @@ import '../finance/finance_controller.dart';
 import '../finance/finance_shell.dart';
 import '../finance/finance_ui.dart';
 import '../habits/habit_detail_screen.dart';
+import '../events/event_form_screen.dart';
+import '../events/events_controller.dart';
 import '../focus/focus_controller.dart';
 import '../focus/focus_screen.dart';
 import '../grades/grade_form_screen.dart';
@@ -66,6 +68,7 @@ import '../profile/profile_controller.dart';
 import '../profile/settings_screen.dart';
 import '../quick_voice/quick_voice_controller.dart';
 import '../search/search_screen.dart';
+import '../quick_voice/speech_page.dart';
 import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_detail_screen.dart';
 import '../tasks/task_form_screen.dart';
@@ -123,6 +126,7 @@ class _JarvisShellState extends State<JarvisShell> {
   late NotesController _notes;
   late DebtsController _debts;
   late SubscriptionsController _subscriptions;
+  late EventsController _events;
   late JournalController _journal;
   late HealthController _health;
   late ProfileController _profile;
@@ -291,6 +295,17 @@ class _JarvisShellState extends State<JarvisShell> {
         open = subscription != null
             ? () => _openSubscription(subscription.id)
             : () => _reopen(_PageKind.subscriptions, _openSubscriptions);
+      case TargetKind.event:
+        final event = await fetch(_events.fetch);
+        // The day of the time that it told, as an activity can repeat.
+        final day = event == null || (event.repeat == null)
+            ? event?.day
+            : dayOf(
+                (target.rangAt ?? DateTime.now()).toLocal().add(
+                  Duration(minutes: event.remindMinutes ?? 0),
+                ),
+              );
+        open = () => _reopen(_PageKind.calendar, () => _openCalendar(day: day));
       case TargetKind.habit:
         await find(
           _habits.habitById,
@@ -331,8 +346,7 @@ class _JarvisShellState extends State<JarvisShell> {
           rang.month,
           rang.day + (weekday - rang.weekday) % DateTime.daysPerWeek,
         );
-        open = () =>
-            _reopen(_PageKind.calendar, () => _openCalendar(day: day));
+        open = () => _reopen(_PageKind.calendar, () => _openCalendar(day: day));
     }
     if (!mounted || turn != _targetTurn || _shownPage == target.encode()) {
       return;
@@ -517,6 +531,14 @@ class _JarvisShellState extends State<JarvisShell> {
     _notes = notes;
     _debts = debts;
     _subscriptions = subscriptions;
+    _events = EventsController(
+      apiClient: auth.apiClient,
+      onChanged: () {
+        home.load();
+        // Its reminder may ring at another time.
+        tasks.load();
+      },
+    );
     _journal = JournalController(apiClient: auth.apiClient);
     _health = HealthController(apiClient: auth.apiClient);
     _profile = profile;
@@ -634,6 +656,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _notes,
       _debts,
       _subscriptions,
+      _events,
       _journal,
       _health,
       _profile,
@@ -705,7 +728,7 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _scanReceipt(VisionImageSource source) {
     _openChat();
-    _chat.analyzePickedImage(source: source, mode: 'receipt');
+    _chat.scanReceipt(source);
   }
 
   /// Reloads what the start page shows, which also updates the alarms.
@@ -772,7 +795,9 @@ class _JarvisShellState extends State<JarvisShell> {
         note: note,
         course: course,
       ),
-      target: note == null ? null : NotificationTarget(TargetKind.note, note.id),
+      target: note == null
+          ? null
+          : NotificationTarget(TargetKind.note, note.id),
     );
   }
 
@@ -808,16 +833,11 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 
   /// The debts can also move money in the wallets and set a reminder.
-  DebtTools get _debtTools => (
-    debts: _debts,
-    finance: _finance ??= _createFinance(),
-    tasks: _tasks,
-  );
+  DebtTools get _debtTools =>
+      (debts: _debts, finance: _finance ??= _createFinance(), tasks: _tasks);
 
-  void _openDebts() => _openPage(
-    _PageKind.debts,
-    (_) => DebtsScreen(tools: _debtTools),
-  );
+  void _openDebts() =>
+      _openPage(_PageKind.debts, (_) => DebtsScreen(tools: _debtTools));
 
   Future<void> _openDebt(String id) async {
     _dropFocus();
@@ -834,10 +854,8 @@ class _JarvisShellState extends State<JarvisShell> {
   }
 
   /// A subscription is paid from a wallet.
-  SubscriptionTools get _subscriptionTools => (
-    subscriptions: _subscriptions,
-    finance: _finance ??= _createFinance(),
-  );
+  SubscriptionTools get _subscriptionTools =>
+      (subscriptions: _subscriptions, finance: _finance ??= _createFinance());
 
   void _openAppLock() => _openPage(
     _PageKind.appLock,
@@ -851,11 +869,8 @@ class _JarvisShellState extends State<JarvisShell> {
   void _openJournal() =>
       _openPage(_PageKind.journal, (_) => _buildJournal(null));
 
-  Widget _buildJournal(DateTime? day) => JournalScreen(
-    controller: _journal,
-    day: day,
-    onSearch: _openSearch,
-  );
+  Widget _buildJournal(DateTime? day) =>
+      JournalScreen(controller: _journal, day: day, onSearch: _openSearch);
 
   void _openSubscriptions() => _openPage(
     _PageKind.subscriptions,
@@ -880,6 +895,26 @@ class _JarvisShellState extends State<JarvisShell> {
     }
   }
 
+  Future<void> _openEvent(String id) async {
+    final events = _events;
+    try {
+      final item = await events.fetch(id);
+      if (mounted && identical(events, _events)) {
+        await openEventForm(context, events, item: item);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is ApiException ? error.message : error.toString(),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   void _openSearch() => _openPage(_PageKind.search, (_) => _buildSearch(null));
 
   Widget _buildSearch(SearchKind? kind) => SearchScreen(
@@ -892,6 +927,7 @@ class _JarvisShellState extends State<JarvisShell> {
     ),
     onOpenCard: (card, deckId) =>
         _push(CardFormScreen(controller: _cards, deckId: deckId, card: card)),
+    onOpenEvent: (item) => openEventForm(context, _events, item: item),
     onOpenClass: (item) => openClassForm(context, _classes, item: item),
     onOpenGrade: _openGrade,
     onOpenTransaction: _openTransaction,
@@ -1042,6 +1078,7 @@ class _JarvisShellState extends State<JarvisShell> {
     (_) => CalendarWeekScreen(
       apiClient: widget.authController.apiClient,
       classesController: _classes,
+      eventsController: _events,
       tasksController: _tasks,
       onOpenTask: _openTask,
       day: day,
@@ -1273,6 +1310,7 @@ class _JarvisShellState extends State<JarvisShell> {
           onOpenCards: _openCards,
           onOpenDebt: _openDebt,
           onOpenSubscription: _openSubscription,
+          onOpenEvent: _openEvent,
         ),
         onRefresh: () async {
           await _refreshAlarms();
@@ -1364,7 +1402,7 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _leaveChat() {
     if (_tab == _Tab.chat) {
-      _chat.stopVoiceInteraction();
+      _chat.endSpokenTurn();
     }
   }
 
@@ -1414,6 +1452,8 @@ class _JarvisShellState extends State<JarvisShell> {
                     onOpenSettings: _openSettings,
                     onOpenAiSettings: _openAiSettings,
                     onOpenCalendar: _openCalendar,
+                    onOpenEvent: (item) =>
+                        openEventForm(context, _events, item: item),
                     onOpenTask: _openTask,
                     onOpenTodos: () {
                       _tasks.setTab(TasksTab.todos);
@@ -1430,6 +1470,8 @@ class _JarvisShellState extends State<JarvisShell> {
                     controller: _chat,
                     onOpenAiSettings: _openAiSettings,
                     onEditCreated: _editCreated,
+                    onOpenSpeech: () =>
+                        _push(SpeechPage(storage: _chat.storage)),
                   ),
                   HabitsScreen(
                     controller: _habits,

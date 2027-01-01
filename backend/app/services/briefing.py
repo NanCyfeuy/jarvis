@@ -22,7 +22,7 @@ from app.schemas.calendar import CalendarConflictItem, CalendarEventOut
 from app.schemas.class_schedule import ClassOut
 from app.schemas.finance import BudgetStatusOut
 from app.schemas.preference import ProactivityLevel, UserPreferenceOut
-from app.services.calendar import detect_calendar_conflicts, list_calendar_events
+from app.services.calendar import detect_calendar_conflicts
 from app.services.class_schedule import list_classes
 from app.services.common import resolve_timezone
 from app.services.finance import get_finance_summary
@@ -31,6 +31,7 @@ from app.services.llm_config import resolve_llm_slot
 from app.services.persona import introduce_with_style
 from app.services.preference import get_or_create_preference, get_user_preferences
 from app.services.reminder import find_upcoming_reminders
+from app.services.schedule import list_schedule
 
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -198,7 +199,7 @@ async def _collect_briefing_context(
     calendar_conflicts: list[CalendarConflictItem] = []
     if settings is not None:
         try:
-            cal_res = await list_calendar_events(
+            cal_res = await list_schedule(
                 db,
                 user_id,
                 settings,
@@ -206,7 +207,7 @@ async def _collect_briefing_context(
                 time_max=end_of_today_utc,
                 max_results=20,
             )
-            if cal_res.connected and cal_res.items:
+            if cal_res.items:
                 calendar_events = cal_res.items
                 calendar_conflicts = detect_calendar_conflicts(calendar_events)
         except Exception:

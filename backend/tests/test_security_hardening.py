@@ -237,8 +237,8 @@ async def test_ics_connect_and_fetch_ssrf_and_redirect_guard(
                     "time_max": "2026-12-24T00:00:00Z",
                 },
             )
-            assert ev_resp.status_code == 400, ev_resp.text
-            assert ev_resp.json()["error"]["code"] == "INVALID_ICS_URL"
+            assert ev_resp.status_code == 200, ev_resp.text
+            assert ev_resp.json()["warning_code"] == "INVALID_ICS_URL"
             assert requested_urls == ["https://calendar.example.com/feed.ics"]
 
             # 4) Safe public redirect succeeds and returns parsed events.
@@ -264,7 +264,7 @@ async def test_ics_connect_and_fetch_ssrf_and_redirect_guard(
             assert ok_ev.status_code == 200, ok_ev.text
             assert ok_ev.json()["total"] == 2
 
-            # 4b) Redirect chain exceeding max 3 hops fails with 503.
+            # 4b) Redirect chain exceeding max 3 hops fails. The events of JARVIS are still told.
             def _redirect_loop(request: httpx.Request) -> httpx.Response:
                 return httpx.Response(
                     302,
@@ -280,8 +280,9 @@ async def test_ics_connect_and_fetch_ssrf_and_redirect_guard(
                     "time_max": "2026-12-24T00:00:00Z",
                 },
             )
-            assert loop_ev.status_code == 503, loop_ev.text
-            assert loop_ev.json()["error"]["code"] == "CALENDAR_UPSTREAM_UNAVAILABLE"
+            assert loop_ev.status_code == 200, loop_ev.text
+            assert loop_ev.json()["warning_code"] == "CALENDAR_UPSTREAM_UNAVAILABLE"
+            assert loop_ev.json()["items"] == []
     finally:
         await app.state.db_engine.dispose()
 

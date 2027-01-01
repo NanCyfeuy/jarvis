@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/speech_stopper.dart';
 import '../chat/chat_screen.dart';
 import 'quick_voice_controller.dart';
 
@@ -52,130 +53,155 @@ class QuickVoiceSheet extends StatelessWidget {
       final reply = controller.reply;
       final status = switch (phase) {
         QuickVoicePhase.listening => tr('Listening…', 'Mendengarkan…'),
-        QuickVoicePhase.waiting => tr('Starting $assistantName…', 'Menyiapkan $assistantName…'),
-        QuickVoicePhase.sending => tr('Asking $assistantName…', 'Bertanya ke $assistantName…'),
+        QuickVoicePhase.waiting => tr(
+          'Starting $assistantName…',
+          'Menyiapkan $assistantName…',
+        ),
+        QuickVoicePhase.sending => tr(
+          'Asking $assistantName…',
+          'Bertanya ke $assistantName…',
+        ),
+        QuickVoicePhase.answered when chat?.isAwaitingAnswer ?? false => tr(
+          'Approve or reject?',
+          'Setuju atau tolak?',
+        ),
         QuickVoicePhase.answered => assistantName,
-        QuickVoicePhase.savedAsTask => tr('Saved as a task', 'Disimpan sebagai tugas'),
+        QuickVoicePhase.savedAsTask => tr(
+          'Saved as a task',
+          'Disimpan sebagai tugas',
+        ),
         QuickVoicePhase.failed => tr('Not done', 'Belum berhasil'),
       };
       final isBusy =
           phase == QuickVoicePhase.waiting || phase == QuickVoicePhase.sending;
 
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                if (isBusy)
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: tokens.brandAccent,
+      return SpeechStopper(
+        onTap: () => chat?.interruptSpeech(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (isBusy)
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: tokens.brandAccent,
+                      ),
+                    )
+                  else
+                    Icon(
+                      switch (phase) {
+                        QuickVoicePhase.failed => LucideIcons.circleAlert,
+                        QuickVoicePhase.listening => LucideIcons.mic,
+                        _ when chat?.isAwaitingAnswer ?? false =>
+                          LucideIcons.mic,
+                        _ => LucideIcons.circleCheck,
+                      },
+                      size: 22,
+                      color: phase == QuickVoicePhase.failed
+                          ? tokens.semanticDanger
+                          : tokens.brandAccent,
                     ),
-                  )
-                else
-                  Icon(
-                    switch (phase) {
-                      QuickVoicePhase.failed => LucideIcons.circleAlert,
-                      QuickVoicePhase.listening => LucideIcons.mic,
-                      _ => LucideIcons.circleCheck,
-                    },
-                    size: 22,
-                    color: phase == QuickVoicePhase.failed
-                        ? tokens.semanticDanger
-                        : tokens.brandAccent,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        status,
+                        key: const Key('quick_voice_status'),
+                        style: textTheme.titleMedium,
+                      ),
+                    ),
                   ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      status,
-                      key: const Key('quick_voice_status'),
-                      style: textTheme.titleMedium,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      transcript.isEmpty
-                          ? tr('Say what $assistantName should do.', 'Ucapkan apa yang harus dikerjakan $assistantName.')
-                          : '“$transcript”',
-                      key: const Key('quick_voice_transcript'),
-                      style: textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w400,
-                        color: transcript.isEmpty
-                            ? tokens.textSecondary
-                            : tokens.textPrimary,
-                      ),
-                    ),
-                    if (isPanel &&
-                        phase == QuickVoicePhase.listening &&
-                        chat == null) ...[
-                      const SizedBox(height: 8),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       Text(
-                        tr(
-                          '$assistantName is still starting. You can speak already.',
-                          '$assistantName masih disiapkan. Anda sudah bisa bicara.',
-                        ),
-                        key: const Key('quick_voice_starting'),
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                    if (chat != null && reply != null) ...[
-                      const SizedBox(height: 14),
-                      AssistantMessageBlock(
-                        message: reply,
-                        busyProposalIds: chat.busyProposalIds,
-                        isSpeaking: chat.speakingMessageId == reply.id,
-                        onToggleSpeak: () => chat.speakMessage(reply),
-                        onApprove: chat.approveInlineAction,
-                        onEditApprove: (id, payload) => chat
-                            .approveInlineAction(id, payloadOverride: payload),
-                        onReject: chat.rejectInlineAction,
-                        onUndo: chat.undoInlineAction,
-                        onEditCreated: null,
-                      ),
-                    ],
-                    // After a reply this is about one of its buttons.
-                    if (controller.error ??
-                            (phase == QuickVoicePhase.answered
-                                ? chat?.errorMessage
-                                : null)
-                        case final error?) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        isPanel && controller.problem == QuickVoiceProblem.model
+                        transcript.isEmpty
                             ? tr(
-                                'No AI model is set up yet. Open $assistantName, then Settings and AI model.',
-                                'Model AI belum diatur. Buka $assistantName, lalu Pengaturan dan Model AI.',
+                                'Say what $assistantName should do.',
+                                'Ucapkan apa yang harus dikerjakan $assistantName.',
                               )
-                            : error,
-                        key: const Key('quick_voice_error'),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: tokens.semanticDanger,
+                            : '“$transcript”',
+                        key: const Key('quick_voice_transcript'),
+                        style: textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w400,
+                          color: transcript.isEmpty
+                              ? tokens.textSecondary
+                              : tokens.textPrimary,
                         ),
                       ),
+                      if (isPanel &&
+                          phase == QuickVoicePhase.listening &&
+                          chat == null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          tr(
+                            '$assistantName is still starting. You can speak already.',
+                            '$assistantName masih disiapkan. Anda sudah bisa bicara.',
+                          ),
+                          key: const Key('quick_voice_starting'),
+                          style: textTheme.bodySmall,
+                        ),
+                      ],
+                      if (chat != null && reply != null) ...[
+                        const SizedBox(height: 14),
+                        AssistantMessageBlock(
+                          message: reply,
+                          busyProposalIds: chat.busyProposalIds,
+                          isSpeaking: chat.speakingMessageId == reply.id,
+                          onToggleSpeak: () => chat.speakMessage(reply),
+                          onApprove: chat.approveInlineAction,
+                          onEditApprove: (id, payload) =>
+                              chat.approveInlineAction(
+                                id,
+                                payloadOverride: payload,
+                              ),
+                          onReject: chat.rejectInlineAction,
+                          onUndo: chat.undoInlineAction,
+                          onEditCreated: null,
+                        ),
+                      ],
+                      // After a reply this is about one of its buttons.
+                      if (controller.error ??
+                              (phase == QuickVoicePhase.answered
+                                  ? chat?.errorMessage
+                                  : null)
+                          case final error?) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          isPanel &&
+                                  controller.problem == QuickVoiceProblem.model
+                              ? tr(
+                                  'No AI model is set up yet. Open $assistantName, then Settings and AI model.',
+                                  'Model AI belum diatur. Buka $assistantName, lalu Pengaturan dan Model AI.',
+                                )
+                              : error,
+                          key: const Key('quick_voice_error'),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: tokens.semanticDanger,
+                          ),
+                        ),
+                      ],
+                      if (isTight) ...[const SizedBox(height: 16), ...buttons],
                     ],
-                    if (isTight) ...[const SizedBox(height: 16), ...buttons],
-                  ],
+                  ),
                 ),
               ),
-            ),
-            if (!isTight) ...[const SizedBox(height: 16), ...buttons],
-          ],
+              if (!isTight) ...[const SizedBox(height: 16), ...buttons],
+            ],
+          ),
         ),
       );
     },
@@ -212,12 +238,22 @@ class QuickVoiceSheet extends StatelessWidget {
           );
     final again = outlined(
       'quick_voice_again_button',
-      phase == QuickVoicePhase.failed ? tr('Try Again', 'Coba lagi') : tr('Ask Again', 'Tanya lagi'),
+      phase == QuickVoicePhase.failed
+          ? tr('Try Again', 'Coba lagi')
+          : tr('Ask Again', 'Tanya lagi'),
       onAgain ?? controller.listen,
     );
-    final done = filled('quick_voice_done_button', tr('Done', 'Selesai'), onDone);
+    final done = filled(
+      'quick_voice_done_button',
+      tr('Done', 'Selesai'),
+      onDone,
+    );
     final problem = controller.problem;
-    final close = outlined('quick_voice_close_button', tr('Close', 'Tutup'), onDone);
+    final close = outlined(
+      'quick_voice_close_button',
+      tr('Close', 'Tutup'),
+      onDone,
+    );
     final openApp = tr('Open in $assistantName', 'Buka di $assistantName');
     final openChat = TextButton(
       key: const Key('quick_voice_open_chat_button'),
@@ -229,15 +265,16 @@ class QuickVoiceSheet extends StatelessWidget {
       QuickVoicePhase.listening => [
         row(
           outlined('quick_voice_cancel_button', tr('Cancel', 'Batal'), onDone),
-          filled('quick_voice_send_button', tr('Send', 'Kirim'), controller.finishListening),
+          filled(
+            'quick_voice_send_button',
+            tr('Send', 'Kirim'),
+            controller.finishListening,
+          ),
         ),
       ],
       QuickVoicePhase.waiting || QuickVoicePhase.sending => const [],
       QuickVoicePhase.savedAsTask => [row(again, done)],
-      QuickVoicePhase.answered => [
-        row(again, done),
-        openChat,
-      ],
+      QuickVoicePhase.answered => [row(again, done), openChat],
       QuickVoicePhase.failed when problem == QuickVoiceProblem.signedOut => [
         filled(
           'quick_voice_open_app_button',

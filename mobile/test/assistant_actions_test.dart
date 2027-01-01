@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_mobile/core/l10n.dart';
+import 'package:jarvis_mobile/core/models/domain_models.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/core/utils/action_labels.dart';
 import 'package:jarvis_mobile/core/utils/action_titles.dart';
@@ -8,6 +9,26 @@ import 'package:jarvis_mobile/shared/widgets/action_cards.dart';
 
 /// What the cards say about the actions of the assistant.
 const _said = <(String, Map<String, dynamic>, String, String?)>[
+  (
+    'update_task',
+    {
+      'task_id': 't1',
+      'task_title': 'Baca',
+      'parent_task_id': 'm1',
+      'parent_title': 'Projek',
+      'title': 'Baca bab I',
+      'status': 'in_progress',
+      'due_at': null,
+    },
+    'Ubah tugas “Baca”',
+    'Langkah dari “Projek”\nJudul: Baca bab I\nTanpa tenggat\nDikerjakan',
+  ),
+  (
+    'update_task',
+    {'task_id': 't1', 'task_title': 'Baca', 'parent_task_id': ''},
+    'Ubah tugas “Baca”',
+    'Bukan langkah lagi',
+  ),
   (
     'record_workout',
     {
@@ -197,6 +218,75 @@ const _said = <(String, Map<String, dynamic>, String, String?)>[
     'Teks: Kos → Bayar kos\nPengulangan: Setiap hari → tidak ada',
   ),
   (
+    'add_events',
+    {
+      'events': [
+        {
+          'title': 'Rapat',
+          'day': '2020-05-04',
+          'end_day': '2020-05-04',
+          'start_time': '14:00',
+          'end_time': '15:00',
+          'place': 'Aula',
+          'remind_minutes': 1440,
+          'repeat': 'weekly',
+          'repeat_every': 2,
+          'repeat_until': '2020-07-04',
+        },
+      ],
+    },
+    'Kegiatan “Rapat”',
+    '4 Mei 2020, 14.00–15.00, tiap 2 minggu, sampai 4 Jul 2020, Aula, '
+        'pengingat: Sehari sebelumnya',
+  ),
+  (
+    'add_events',
+    {
+      'events': [
+        {'title': 'Kemah', 'day': '2020-05-04', 'end_day': '2020-05-06'},
+        {'title': 'Futsal', 'day': '2020-05-07'},
+      ],
+    },
+    'Tambah 2 kegiatan',
+    'Kemah: 4 Mei 2020–6 Mei 2020, seharian\n'
+        'Futsal: 7 Mei 2020, seharian',
+  ),
+  (
+    'update_event',
+    {
+      'event_title': 'Rapat',
+      'event_repeat': 'weekly',
+      'event_repeat_every': 1,
+      'day': '2020-05-05',
+      'start_time': '16:00',
+      'repeat_every': 2,
+      'before': {
+        'day': '2020-05-04',
+        'start_time': null,
+        'repeat_every': 1,
+      },
+    },
+    'Ubah kegiatan “Rapat”',
+    'Pengulangan: tiap minggu → tiap 2 minggu\n'
+        'Tanggal: 4 Mei 2020 → 5 Mei 2020\n'
+        'Mulai: seharian → 16.00',
+  ),
+  (
+    'delete_event',
+    {
+      'event_title': 'Rapat',
+      'event_day': '2020-05-04',
+      'event_start': '14:00',
+      'event_end': '15:00',
+      'event_repeat': 'monthly',
+      'event_repeat_every': 12,
+    },
+    'Hapus kegiatan “Rapat”',
+    '4 Mei 2020, 14.00–15.00, tiap tahun\n'
+        'Semua pengulangannya ikut hilang.\n'
+        'Pengingatnya ikut hilang.',
+  ),
+  (
     'update_debt',
     {
       'debt_person': 'Dina',
@@ -333,6 +423,64 @@ void main() {
       home: Scaffold(body: SingleChildScrollView(child: child)),
     ),
   );
+
+  test('a card says what becomes of the steps of a task', () {
+    String? said(Map<String, dynamic> more) => featureActionDetail(
+      'delete_task',
+      {'task_title': 'Skripsi', 'step_count': 5, ...more},
+    );
+    expect(said({'with_steps': true}), 'Beserta 5 langkahnya');
+    expect(
+      said({'with_steps': false, 'reason': 'Selesai'}),
+      '5 langkahnya tetap ada sebagai tugas\nAlasan: Selesai',
+    );
+    expect(
+      featureActionDetail('delete_task', const {'task_title': 'Baca'}),
+      isNull,
+    );
+  });
+
+  test('a card names what goes', () {
+    for (final (action, payload, title) in const [
+      ('delete_task', {'task_title': 'Baca'}, 'Hapus tugas “Baca”'),
+      ('delete_reminder', {'reminder_title': 'Rapat'}, 'Hapus pengingat “Rapat”'),
+      ('delete_memory', {'memory_text': 'Suka kopi'}, 'Lupakan “Suka kopi”'),
+      (
+        'delete_transaction',
+        {'transaction_name': 'Makan'},
+        'Hapus transaksi “Makan”',
+      ),
+      // As stored by an older version.
+      ('delete_task', {'task_id': 't1'}, 'Menghapus tugas'),
+    ]) {
+      expect(actionTitle(action, payload), title, reason: action);
+    }
+  });
+
+  testWidgets('a breakdown says which steps exist already', (tester) async {
+    await show(
+      tester,
+      ApprovalActionCard(
+        proposalId: 'p',
+        actionType: 'propose_task_breakdown',
+        title: 'Projek',
+        payload: const {
+          'project_title': 'Projek',
+          'tasks': [
+            {'title': 'Baca', 'task_id': 't1'},
+            {'title': 'Tulis'},
+          ],
+        },
+        status: 'pending',
+        onApprove: () async {},
+        onEditApprove: (_) async {},
+        onReject: () async {},
+      ),
+    );
+    expect(find.text('2 langkah'), findsOneWidget);
+    expect(find.text('1. Baca (sudah ada)'), findsOneWidget);
+    expect(find.text('2. Tulis'), findsOneWidget);
+  });
 
   testWidgets('a card shows every line of a timetable', (tester) async {
     final payload = {

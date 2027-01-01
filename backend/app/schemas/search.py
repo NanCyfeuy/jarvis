@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from app.schemas.card import CardOut, DeckOut
 from app.schemas.class_schedule import ClassOut
 from app.schemas.debt import DebtOut
+from app.schemas.event import EventOut
 from app.schemas.finance import TransactionOut
 from app.schemas.grade import Letter
 from app.schemas.health import HealthHit
@@ -47,6 +48,7 @@ class CardHit(CardOut):
 class SearchResponse(BaseModel):
     tasks: SearchGroup[TaskOut]
     notes: SearchGroup[NoteSummary]
+    events: SearchGroup[EventOut]
     classes: SearchGroup[ClassOut]
     grades: SearchGroup[GradeHit]
     transactions: SearchGroup[TransactionHit]

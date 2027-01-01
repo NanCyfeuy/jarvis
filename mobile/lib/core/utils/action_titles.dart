@@ -1,6 +1,8 @@
 import '../l10n.dart';
+import '../models/event_item.dart';
 import '../../features/classes/class_labels.dart';
 import '../../features/habits/habit_labels.dart';
+import '../../features/tasks/task_labels.dart';
 import '../../features/tasks/tasks_format.dart';
 import '../../features/workouts/workout_labels.dart';
 import 'action_changes.dart';
@@ -23,6 +25,23 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
   final isBorrowed =
       (payload['debt_direction'] ?? payload['direction']) == 'borrowed';
   switch (actionType) {
+    // Actions of older versions do not name what they are about.
+    case 'update_task' when _text(payload['task_title']).isNotEmpty:
+      final title = _text(payload['task_title']);
+      return tr('Change task “$title”', 'Ubah tugas “$title”');
+    case 'delete_task' when _text(payload['task_title']).isNotEmpty:
+      final title = _text(payload['task_title']);
+      return tr('Delete task “$title”', 'Hapus tugas “$title”');
+    case 'delete_reminder' when _text(payload['reminder_title']).isNotEmpty:
+      final title = _text(payload['reminder_title']);
+      return tr('Delete reminder “$title”', 'Hapus pengingat “$title”');
+    case 'delete_memory' when _text(payload['memory_text']).isNotEmpty:
+      final text = _text(payload['memory_text']);
+      return tr('Forget “$text”', 'Lupakan “$text”');
+    case 'delete_transaction'
+        when _text(payload['transaction_name']).isNotEmpty:
+      final name = _text(payload['transaction_name']);
+      return tr('Delete transaction “$name”', 'Hapus transaksi “$name”');
     case 'save_memory':
       return tr('Keep in Memory', 'Simpan ke Ingatan');
     case 'create_debt':
@@ -115,6 +134,23 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
     case 'delete_habit':
       final name = _text(payload['habit_name']);
       return tr('Delete habit “$name”', 'Hapus kebiasaan “$name”');
+    case 'add_events':
+      final events = _maps(payload['events']);
+      return events.length == 1
+          ? tr(
+              'Activity “${_text(events.first['title'])}”',
+              'Kegiatan “${_text(events.first['title'])}”',
+            )
+          : tr(
+              'Add ${events.length} activities',
+              'Tambah ${events.length} kegiatan',
+            );
+    case 'update_event':
+      final name = _text(payload['event_title']);
+      return tr('Change activity “$name”', 'Ubah kegiatan “$name”');
+    case 'delete_event':
+      final name = _text(payload['event_title']);
+      return tr('Delete activity “$name”', 'Hapus kegiatan “$name”');
     case 'add_classes':
       final classes = payload['classes'];
       final count = classes is List ? classes.length : 0;
@@ -196,6 +232,53 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
 Iterable<Map<dynamic, dynamic>> _maps(Object? value) =>
     value is List ? value.whereType<Map<dynamic, dynamic>>() : const [];
 
+/// When an activity is, such as `5 Jan, 14:00–15:00, every week`.
+String _eventTime(
+  Object? day,
+  Object? start,
+  Object? end, {
+  Object? endDay,
+  Object? repeat,
+  Object? every,
+}) {
+  final last = _text(endDay);
+  return [
+    // One that ends past midnight still counts for its first day.
+    last.isEmpty || last == _text(day) || _text(start).isNotEmpty
+        ? _day(day)
+        : '${_day(day)}–${_day(last)}',
+    _text(start).isEmpty
+        ? tr('all day', 'seharian')
+        : '${formatRemindTime(_text(start))}–${formatRemindTime(_text(end))}',
+    if (repeat != null)
+      eventRepeatLabel(_text(repeat), (every as num?)?.toInt() ?? 1),
+  ].join(', ');
+}
+
+String _eventLine(Map<dynamic, dynamic> item, {required bool isOnly}) {
+  final minutes = (item['remind_minutes'] as num?)?.toInt();
+  final time = _eventTime(
+    item['day'],
+    item['start_time'],
+    item['end_time'],
+    endDay: item['end_day'],
+    repeat: item['repeat'],
+    every: item['repeat_every'],
+  );
+  return [
+    isOnly ? time : '${_text(item['title'])}: $time',
+    if (_day(item['repeat_until']) case final until when until.isNotEmpty)
+      tr('until $until', 'sampai $until'),
+    if (_text(item['place']) case final place when place.isNotEmpty) place,
+    if (_text(item['note']) case final note when note.isNotEmpty) note,
+    if (minutes != null)
+      tr(
+        'reminder: ${formatClassReminder(minutes)}',
+        'pengingat: ${formatClassReminder(minutes)}',
+      ),
+  ].join(', ');
+}
+
 String _classLine(Map<dynamic, dynamic> item) {
   final minutes = (item['remind_minutes'] as num?)?.toInt();
   final place = _text(item['place']);
@@ -214,6 +297,36 @@ String _classLine(Map<dynamic, dynamic> item) {
   ].join(', ');
 }
 
+List<String> _taskLines(String actionType, Map<String, dynamic> payload) {
+  final parent = _text(payload['parent_title']);
+  final due = DateTime.tryParse(_text(payload['due_at']));
+  final isChange = actionType == 'update_task';
+  final title = _text(payload['title']);
+  return [
+    if (parent.isNotEmpty) tr('Step of “$parent”', 'Langkah dari “$parent”'),
+    if (isChange && parent.isEmpty && payload['parent_task_id'] == '')
+      tr('No longer a step', 'Bukan langkah lagi'),
+    if (isChange && title.isNotEmpty) tr('Title: $title', 'Judul: $title'),
+    if (due != null)
+      tr(
+        'Due ${formatRelativeDateTime(due)}',
+        'Tenggat ${formatRelativeDateTime(due)}',
+      )
+    else if (isChange &&
+        payload.containsKey('due_at') &&
+        _text(payload['due_at']).isEmpty)
+      tr('Without a due date', 'Tanpa tenggat'),
+    if (isChange && _text(payload['status']).isNotEmpty)
+      taskStatusLabel(_text(payload['status'])),
+    if (isChange && _text(payload['priority']).isNotEmpty)
+      tr(
+        'Priority: ${taskPriorityLabel(_text(payload['priority']))}',
+        'Prioritas: ${taskPriorityLabel(_text(payload['priority']))}',
+      ),
+    if (isChange) _text(payload['description']),
+  ];
+}
+
 /// What such an action holds, a line for each thing. Null for others.
 List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
   String remind() {
@@ -227,6 +340,20 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
   }
 
   switch (actionType) {
+    case 'create_task' || 'update_task':
+      return _taskLines(actionType, payload);
+    case 'delete_task' when payload['step_count'] is int:
+      final count = payload['step_count'];
+      return [
+        payload['with_steps'] == true
+            ? tr('With its $count steps', 'Beserta $count langkahnya')
+            : tr(
+                'Its $count steps stay as tasks',
+                '$count langkahnya tetap ada sebagai tugas',
+              ),
+        if (_text(payload['reason']) case final reason when reason.isNotEmpty)
+          tr('Reason: $reason', 'Alasan: $reason'),
+      ];
     case 'record_workout':
       return [
         _day(payload['day']),
@@ -287,6 +414,26 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
                 'Its history of $days ${days == 1 ? 'day' : 'days'} goes too.',
                 'Riwayat $days harinya ikut hilang.',
               ),
+      ];
+    case 'add_events':
+      final events = _maps(payload['events']);
+      return [
+        for (final item in events) _eventLine(item, isOnly: events.length == 1),
+      ];
+    case 'update_event':
+      return changedFields(payload);
+    case 'delete_event':
+      return [
+        _eventTime(
+          payload['event_day'],
+          payload['event_start'],
+          payload['event_end'],
+          repeat: payload['event_repeat'],
+          every: payload['event_repeat_every'],
+        ),
+        if (payload['event_repeat'] != null)
+          tr('All of its times go.', 'Semua pengulangannya ikut hilang.'),
+        tr('Its reminder goes too.', 'Pengingatnya ikut hilang.'),
       ];
     case 'add_classes':
       return [
@@ -424,7 +571,8 @@ String? featureActionDetail(String actionType, Map<String, dynamic> payload) {
     ],
     'log_sleep' || 'log_weight' => [_day(payload['day'])],
     'write_journal' => [
-      if (payload['mood'] case final int mood) moodLabel(mood),
+      if (payload['mood'] case final int mood)
+        '${moodEmoji(mood)} ${moodLabel(mood)}',
       _text(payload['text']),
     ],
     'create_subscription' => [

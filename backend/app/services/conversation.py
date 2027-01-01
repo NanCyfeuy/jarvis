@@ -4,7 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.conversation import Conversation, Message
+from app.models.conversation import Conversation, Message, MessageImage
 from app.schemas.conversation import (
     ConversationCreate,
     ConversationDetailOut,
@@ -21,15 +21,24 @@ async def list_conversations(
     *,
     limit: int = 50,
     offset: int = 0,
+    search: str | None = None,
 ) -> ConversationListResponse:
-    count_query = (
-        select(func.count()).select_from(Conversation).where(Conversation.user_id == user_id)
-    )
+    wanted = [Conversation.user_id == user_id]
+    if words := (search or "").strip():
+        said = select(Message.conversation_id).where(
+            Message.user_id == user_id, Message.content.icontains(words, autoescape=True)
+        )
+        wanted.append(
+            or_(
+                Conversation.title.icontains(words, autoescape=True), Conversation.id.in_(said)
+            )
+        )
+    count_query = select(func.count()).select_from(Conversation).where(*wanted)
     total = (await db.execute(count_query)).scalar_one()
 
     query = (
         select(Conversation)
-        .where(Conversation.user_id == user_id)
+        .where(*wanted)
         .order_by(
             func.coalesce(Conversation.last_message_at, Conversation.created_at).desc(),
             Conversation.created_at.desc(),
@@ -57,6 +66,32 @@ async def create_conversation(
     await db.commit()
     await db.refresh(conv)
     return ConversationOut.model_validate(conv)
+
+
+async def rename_conversation(
+    db: AsyncSession, user_id: str, conversation_id: str, title: str
+) -> ConversationOut | None:
+    conv = await get_conversation(db, user_id, conversation_id)
+    if conv is None:
+        return None
+    conv.title = title
+    await db.commit()
+    await db.refresh(conv)
+    return ConversationOut.model_validate(conv)
+
+
+async def get_message_image(
+    db: AsyncSession, user_id: str, conversation_id: str, image_id: str
+) -> MessageImage | None:
+    return await db.scalar(
+        select(MessageImage)
+        .join(Message, Message.id == MessageImage.message_id)
+        .where(
+            MessageImage.id == image_id,
+            MessageImage.user_id == user_id,
+            Message.conversation_id == conversation_id,
+        )
+    )
 
 
 async def get_conversation(

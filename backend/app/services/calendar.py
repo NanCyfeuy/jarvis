@@ -390,7 +390,7 @@ def detect_calendar_conflicts(
     return conflicts
 
 
-async def _require_oauth_calendar_token(
+async def require_oauth_calendar_token(
     db: AsyncSession,
     user_id: str,
     settings: Settings,
@@ -456,7 +456,7 @@ async def execute_create_calendar_event(
     http_client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any]:
     req = CalendarEventCreatePayload.model_validate(payload)
-    access_token = await _require_oauth_calendar_token(
+    access_token = await require_oauth_calendar_token(
         db, user_id, settings, http_client=http_client
     )
 
@@ -537,7 +537,7 @@ async def execute_update_calendar_event(
     http_client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any]:
     req = CalendarEventUpdatePayload.model_validate(payload)
-    access_token = await _require_oauth_calendar_token(
+    access_token = await require_oauth_calendar_token(
         db, user_id, settings, http_client=http_client
     )
 
@@ -621,7 +621,7 @@ async def execute_delete_calendar_event(
     http_client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any]:
     req = CalendarEventDeletePayload.model_validate(payload)
-    access_token = await _require_oauth_calendar_token(
+    access_token = await require_oauth_calendar_token(
         db, user_id, settings, http_client=http_client
     )
 

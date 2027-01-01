@@ -643,7 +643,7 @@ void main() {
   );
 }
 
-class _TestReceiptPicker implements VisionImagePicker {
+class _TestReceiptPicker extends VisionImagePicker {
   _TestReceiptPicker(this._image);
 
   final PickedVisionImage _image;

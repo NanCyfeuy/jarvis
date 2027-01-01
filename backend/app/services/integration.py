@@ -31,6 +31,7 @@ from app.schemas.integration import (
 )
 from app.services.audit import record_audit_log
 from app.services.common import ensure_utc
+from app.services.events import forget_copies
 
 OAUTH_STATE_TTL_SECONDS = 600
 TOKEN_REFRESH_BUFFER_SECONDS = 60
@@ -809,6 +810,8 @@ async def disconnect_integration(
     conn_id = conn.id
     auth_type = conn.auth_type
     await db.delete(conn)
+    if spec.provider == "google_calendar":
+        await forget_copies(db, user_id)
     await record_audit_log(
         db,
         user_id,

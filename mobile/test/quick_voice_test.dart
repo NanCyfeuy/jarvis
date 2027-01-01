@@ -122,7 +122,7 @@ void main() {
     voice.say('remind me to pay rent', true);
     await tester.pumpAndSettle();
     expect(server.asked, ['remind me to pay rent']);
-    expect(status(tester), 'JARVIS');
+    expect(status(tester), 'Approve or reject?');
     final sheet = find.byType(BottomSheet);
     expect(
       find.descendant(of: sheet, matching: find.text('Approve')),
@@ -153,6 +153,8 @@ void main() {
     voice.say('buy milk', true);
     await tester.pumpAndSettle();
     expect(server.asked, ['buy milk']);
+    await press(tester, 'quick_voice_done_button');
+    expect(voice.isListening, isFalse);
   });
 
   testWidgets('an earlier reply is not shown as the answer', (tester) async {
@@ -170,7 +172,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(server.asked, ['remind me to pay rent']);
-    expect(status(tester), 'JARVIS');
+    expect(status(tester), 'Approve or reject?');
     expect(inSheet('An earlier reply.'), findsNothing);
     expect(inSheet('I will remind you.'), findsOneWidget);
     expect(inSheet('Approve'), findsWidgets);

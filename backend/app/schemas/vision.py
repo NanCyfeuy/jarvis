@@ -1,4 +1,5 @@
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -35,6 +36,8 @@ class VisionAnalyzeRequest(ImageUpload):
     mode: VisionMode = "auto"
     prompt: str | None = Field(default=None, max_length=1000)
     conversation_id: str | None = Field(default=None, max_length=64)
+    # Chosen by the app, so that it can stop the reply at any time.
+    message_id: UUID | None = None
     create_proposals: bool = True
 
 
@@ -50,5 +53,8 @@ class VisionAnalyzeResponse(BaseModel):
     extracted_text: str = ""
     extracted_items: list[VisionExtractedItem] = Field(default_factory=list)
     proposals: list[ActionProposalOut] = Field(default_factory=list)
+    # The photo and its answer in the conversation. The photo itself is not stored.
+    user_message_id: str | None = None
+    assistant_message_id: str | None = None
     provider: str = ""
     model_name: str = ""

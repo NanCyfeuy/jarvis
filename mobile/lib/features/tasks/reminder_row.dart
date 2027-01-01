@@ -63,19 +63,19 @@ class ReminderRow extends StatelessWidget {
     final due = task?.dueAt;
     final rule = reminder.recurrenceRule;
     return [
-      if (task != null)
-        task.kind == 'task' ? tr('Task', 'Tugas') : 'To-do',
+      if (task != null) task.kind == 'task' ? tr('Task', 'Tugas') : 'To-do',
       if (reminder.noteId != null) tr('Note', 'Catatan'),
       if (reminder.debtId != null) tr('Debt', 'Utang'),
       if (reminder.recurringId != null) tr('Subscription', 'Langganan'),
-      if (due != null)
-        '${tr('due', 'tenggat')} ${formatDay(due.toLocal())}',
+      if (reminder.eventId != null) tr('Activity', 'Kegiatan'),
+      if (due != null) '${tr('due', 'tenggat')} ${formatDay(due.toLocal())}',
       if (rule != null && reminder.isRepeating)
         formatRepeat(rule)
       else if (task == null &&
           reminder.noteId == null &&
           reminder.debtId == null &&
-          reminder.recurringId == null)
+          reminder.recurringId == null &&
+          reminder.eventId == null)
         tr('Once', 'Sekali'),
       if (reminder.isMissed)
         '${tr('due since', 'berbunyi')} '
@@ -88,8 +88,13 @@ class ReminderRow extends StatelessWidget {
     final isNote = reminder.noteId != null;
     final isDebt = reminder.debtId != null;
     final isSubscription = reminder.recurringId != null;
+    final isEvent = reminder.eventId != null;
     final isLinked =
-        isNote || isDebt || isSubscription || reminder.taskId != null;
+        isNote ||
+        isDebt ||
+        isSubscription ||
+        isEvent ||
+        reminder.taskId != null;
     final next = reminder.nextTime;
     final isToday = daysBetween(DateTime.now(), next.toLocal()) == 0;
     final hasRung =
@@ -108,6 +113,8 @@ class ReminderRow extends StatelessWidget {
             ? LucideIcons.handCoins
             : isSubscription
             ? LucideIcons.calendarSync
+            : isEvent
+            ? LucideIcons.calendarDays
             : isLinked
             ? LucideIcons.listChecks
             : LucideIcons.bell,

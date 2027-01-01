@@ -62,9 +62,14 @@ String? inferVisionMimeType(Uint8List bytes) {
 
 abstract class VisionImagePicker {
   Future<PickedVisionImage?> pickImage(VisionImageSource source);
+
+  /// Up to [limit] pictures of the gallery.
+  Future<List<PickedVisionImage>> pickImages({required int limit}) async => [
+    ?await pickImage(VisionImageSource.gallery),
+  ];
 }
 
-class DeviceVisionImagePicker implements VisionImagePicker {
+class DeviceVisionImagePicker extends VisionImagePicker {
   DeviceVisionImagePicker({
     ImagePicker? picker,
     this.maxSide = 1600,
@@ -78,31 +83,47 @@ class DeviceVisionImagePicker implements VisionImagePicker {
   final int quality;
 
   @override
-  Future<PickedVisionImage?> pickImage(VisionImageSource source) async {
-    final imageSource = source == VisionImageSource.camera
-        ? ImageSource.camera
-        : ImageSource.gallery;
-    try {
-      final xFile = await _picker.pickImage(
-        source: imageSource,
-        maxWidth: maxSide,
-        maxHeight: maxSide,
-        imageQuality: quality,
-      );
-      if (xFile == null) {
-        return null;
-      }
-      final bytes = await xFile.readAsBytes();
-      final mime =
+  Future<PickedVisionImage?> pickImage(VisionImageSource source) =>
+      _guard(() async {
+        final file = await _picker.pickImage(
+          source: source == VisionImageSource.camera
+              ? ImageSource.camera
+              : ImageSource.gallery,
+          maxWidth: maxSide,
+          maxHeight: maxSide,
+          imageQuality: quality,
+        );
+        return file == null ? null : _read(file);
+      });
+
+  @override
+  Future<List<PickedVisionImage>> pickImages({required int limit}) =>
+      _guard(() async {
+        final files = await _picker.pickMultiImage(
+          maxWidth: maxSide,
+          maxHeight: maxSide,
+          imageQuality: quality,
+          limit: limit,
+        );
+        // Older phones do not keep to the limit.
+        return [for (final file in files.take(limit)) await _read(file)];
+      });
+
+  Future<PickedVisionImage> _read(XFile file) async {
+    final bytes = await file.readAsBytes();
+    return PickedVisionImage(
+      bytes: bytes,
+      mimeType:
           inferVisionMimeType(bytes) ??
-          xFile.mimeType ??
-          'application/octet-stream';
-      final fileName = xFile.name.isNotEmpty ? xFile.name : 'photo.jpg';
-      return PickedVisionImage(
-        bytes: bytes,
-        mimeType: mime,
-        fileName: fileName,
-      );
+          file.mimeType ??
+          'application/octet-stream',
+      fileName: file.name.isNotEmpty ? file.name : 'photo.jpg',
+    );
+  }
+
+  Future<T> _guard<T>(Future<T> Function() pick) async {
+    try {
+      return await pick();
     } on MissingPluginException {
       throw VisionPickerException(
         tr('Camera and photo gallery are unavailable on this device.', 'Kamera dan galeri tidak tersedia di perangkat ini.'),

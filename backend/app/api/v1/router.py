@@ -14,6 +14,7 @@ from app.api.v1.conversations import router as conversations_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.debts import router as debts_router
 from app.api.v1.drive import router as drive_router
+from app.api.v1.events import router as events_router
 from app.api.v1.finance import router as finance_router
 from app.api.v1.focus import router as focus_router
 from app.api.v1.gmail import router as gmail_router
@@ -57,6 +58,7 @@ api_v1_router.include_router(tasks_router)
 api_v1_router.include_router(reminders_router)
 api_v1_router.include_router(habits_router)
 api_v1_router.include_router(classes_router)
+api_v1_router.include_router(events_router)
 api_v1_router.include_router(semesters_router)
 api_v1_router.include_router(notes_router)
 api_v1_router.include_router(debts_router)

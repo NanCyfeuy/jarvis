@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, ForeignKey, String, Text
+from sqlalchemy import Date, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.core.database import Base
@@ -33,6 +33,8 @@ class Task(Base, TimestampMixin):
         String(16), nullable=False, default="task", server_default="task"
     )
     given_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The place among the steps of the main task. Steps without one follow, by their due date.
+    step_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
 
     @validates("status")
@@ -82,6 +84,15 @@ class Reminder(Base, TimestampMixin):
         nullable=True,
         index=True,
     )
+    # The event that it tells. It rings lead_minutes before each start up to repeat_until.
+    event_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("events.id", ondelete="CASCADE", name="fk_reminders_event_id"),
+        nullable=True,
+        index=True,
+    )
+    lead_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    repeat_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     remind_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="scheduled")

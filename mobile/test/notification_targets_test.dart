@@ -46,6 +46,7 @@ Map<String, dynamic> _reminderJson(
   String? note,
   String? debt,
   String? subscription,
+  String? event,
 }) => {
   'id': id,
   'title': 'Pay\nrent',
@@ -53,6 +54,7 @@ Map<String, dynamic> _reminderJson(
   'note_id': note,
   'debt_id': debt,
   'recurring_id': subscription,
+  'event_id': event,
   'remind_at': '2099-12-06T10:00:00Z',
   'status': 'scheduled',
   'recurrence_rule': null,
@@ -364,7 +366,9 @@ void main() {
       if (path == '/auth/login') {
         return json({'access_token': 'a', 'refresh_token': 'r', 'user': user});
       }
-      final isOne = RegExp(r'^/(tasks|notes|reminders)/[^/]+$').hasMatch(path);
+      final isOne = RegExp(
+        r'^/(tasks|notes|reminders|events)/[^/]+$',
+      ).hasMatch(path);
       if (isDown || (isOne && !server.bodies.containsKey(path))) {
         return json({
           'error': {'code': 'X', 'message': 'No answer', 'details': {}},
@@ -539,6 +543,29 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('opens the calendar at the day of an activity', (tester) async {
+      server.bodies['/events/e'] = eventJson('e', 'Trip', DateTime(2026, 8, 3));
+      server.bodies['/events/w'] = eventJson(
+        'w',
+        'Futsal',
+        DateTime(2026, 1, 5),
+        start: '08:00',
+        end: '09:00',
+        remind: 1440,
+        repeat: 'weekly',
+      );
+      DateTime? day() => tester
+          .widget<CalendarWeekScreen>(find.byType(CalendarWeekScreen))
+          .day;
+      await start(tester);
+      await touch(tester, _payload('r', target: about(TargetKind.event, 'e')));
+      expect(day(), DateTime(2026, 8, 3));
+      // One that repeats is shown where it was told, here a day before.
+      await touch(tester, _payload('r', target: about(TargetKind.event, 'w')));
+      expect(day(), DateTime(2026, 12, 30));
+      await close(tester);
+    });
+
     final lists = <TargetKind, Finder>{
       TargetKind.task: find.byKey(const Key('tasks_tab_reminders')),
       TargetKind.note: find.byType(NotesScreen),
@@ -547,6 +574,7 @@ void main() {
       TargetKind.habit: find.text('Read'),
       TargetKind.workout: find.text('Push day'),
       TargetKind.lesson: find.byType(CalendarWeekScreen),
+      TargetKind.event: find.byType(CalendarWeekScreen),
     };
     for (final MapEntry(key: kind, value: list) in lists.entries) {
       for (final language in AppLanguage.values) {

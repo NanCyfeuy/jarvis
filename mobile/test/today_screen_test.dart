@@ -285,7 +285,7 @@ void main() {
     };
     server.bodies['/llm-configs'] = {'items': <Object>[]};
     final opened = await open(tester);
-    expect(find.text('No events today'), findsOneWidget);
+    expect(find.text('Nothing planned today'), findsOneWidget);
     for (final key in [
       'home_open_settings',
       'home_setup_ai',

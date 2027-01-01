@@ -121,15 +121,33 @@ def next_occurrences(
     *,
     after: datetime,
     count: int,
+    lead: timedelta = timedelta(0),
+    until: date | None = None,
 ) -> list[datetime]:
     """Up to ``count`` UTC times later than ``after``, starting at ``remind_at``.
 
     Repeats keep the local clock time of ``remind_at`` in ``tz``. The list ends
     early when a date would fall outside the supported range.
+
+    With ``lead`` the rule and ``until``, the last local date, are those of an event
+    that starts so much later than the reminder.
     """
     first = ensure_utc(remind_at)
     lower = ensure_utc(after)
     assert first is not None and lower is not None
+    if lead or until is not None:
+        starts = _times_after(first + lead, rule, tz, lower=lower + lead, count=count)
+        return [
+            start - lead
+            for start in starts
+            if until is None or start.astimezone(tz).date() <= until
+        ]
+    return _times_after(first, rule, tz, lower=lower, count=count)
+
+
+def _times_after(
+    first: datetime, rule: str | None, tz: tzinfo, *, lower: datetime, count: int
+) -> list[datetime]:
 
     results = [first] if first > lower and count > 0 else []
     parsed = parse_stored_rule(rule)
@@ -151,3 +169,15 @@ def next_occurrences(
         # Converting a time at the edge of the calendar can leave the supported range.
         logger.info("Repeat times stop at the end of the supported date range")
     return results
+
+
+def repeat_days(start: date, rule: RecurrenceRule | None, first: date, last: date) -> list[date]:
+    """The days from ``first`` to ``last`` on which something that began on ``start`` is."""
+    days = [start] if first <= start <= last else []
+    if rule is not None:
+        for day in _occurrence_dates(start, rule, first):
+            if day > last:
+                break
+            if day >= first:
+                days.append(day)
+    return days

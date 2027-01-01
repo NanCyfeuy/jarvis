@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../core/utils/action_labels.dart';
 import '../../core/utils/action_titles.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../features/tasks/tasks_format.dart' show formatRepeat;
@@ -27,7 +28,10 @@ import 'app_ui.dart';
       icon: LucideIcons.bell,
       hue: JarvisHue.blue,
     ),
-    'create_calendar_event' || 'update_calendar_event' => (
+    'add_events' ||
+    'update_event' ||
+    'create_calendar_event' ||
+    'update_calendar_event' => (
       icon: LucideIcons.calendarDays,
       hue: JarvisHue.blue,
     ),
@@ -273,7 +277,11 @@ class ApprovalActionCard extends StatelessWidget {
       if (entry is Map) {
         final itemTitle = entry['title']?.toString().trim();
         if (itemTitle != null && itemTitle.isNotEmpty) {
-          titles.add(itemTitle);
+          titles.add(
+            entry['task_id'] == null
+                ? itemTitle
+                : tr('$itemTitle (exists already)', '$itemTitle (sudah ada)'),
+          );
         }
       } else {
         final text = entry?.toString().trim();
@@ -378,7 +386,7 @@ class ApprovalActionCard extends StatelessWidget {
     final note = _isFinal
         ? tr('This cannot be taken back', 'Tidak bisa dikembalikan')
         : count > 0
-        ? tr('$count ${count == 1 ? 'task' : 'tasks'}', '$count tugas')
+        ? tr('$count ${count == 1 ? 'step' : 'steps'}', '$count langkah')
         : timestampLabel;
 
     return Container(
@@ -895,6 +903,9 @@ class ExecutedActionStrip extends StatelessWidget {
       'create_habit' => tr('Habit Added', 'Kebiasaan ditambah'),
       'update_habit' => tr('Habit Changed', 'Kebiasaan diubah'),
       'delete_habit' => tr('Habit Deleted', 'Kebiasaan dihapus'),
+      'add_events' => tr('Activity Added', 'Kegiatan ditambah'),
+      'update_event' => tr('Activity Changed', 'Kegiatan diubah'),
+      'delete_event' => tr('Activity Deleted', 'Kegiatan dihapus'),
       'add_classes' => tr('Classes Added', 'Kuliah ditambah'),
       'update_class' => tr('Class Changed', 'Kuliah diubah'),
       'delete_class' => tr('Class Deleted', 'Kuliah dihapus'),
@@ -931,7 +942,7 @@ class ExecutedActionStrip extends StatelessWidget {
       'set_budget' => tr('Budget Updated', 'Anggaran diubah'),
       'update_savings_goal' => tr('Savings Goal Updated', 'Target tabungan diubah'),
       'delete_transaction' => tr('Transaction Deleted', 'Transaksi dihapus'),
-      _ => actionType,
+      _ => actionName(actionType),
     };
   }
 

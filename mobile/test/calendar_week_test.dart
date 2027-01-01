@@ -86,8 +86,11 @@ class _Server {
   final Map<String, Completer<void>> gates = {};
   final List<Uri> requests = [];
 
-  List<Uri> to(String path) =>
-      requests.where((uri) => uri.path == '/api/v1$path').toList();
+  List<Uri> to(String path) => requests
+      .where((uri) => uri.path == '/api/v1$path')
+      // What JARVIS keeps is asked for on its own too, for a quick start.
+      .where((uri) => !uri.queryParameters.containsKey('only_own'))
+      .toList();
 
   Future<http.Response> handle(http.Request request) async {
     requests.add(request.url);
@@ -192,8 +195,8 @@ void main() {
     expect(inDay('2026-12-25', 'Today · Fri 25 Dec'), findsOneWidget);
     expect(inDay('2026-12-26', 'Tomorrow · Sat 26 Dec'), findsOneWidget);
     expect(inDay('2026-12-27', 'Sun 27 Dec'), findsOneWidget);
-    expect(inDay('2026-12-25', 'No events'), findsOneWidget);
-    expect(inDay('2026-12-26', 'No events'), findsNothing);
+    expect(inDay('2026-12-25', 'Nothing planned'), findsOneWidget);
+    expect(inDay('2026-12-26', 'Nothing planned'), findsNothing);
     expect(inDay('2026-12-26', 'Product sync'), findsOneWidget);
     // The end stands below the start.
     expect(inDay('2026-12-26', '09:00'), findsOneWidget);
@@ -360,12 +363,12 @@ void main() {
       find.textContaining('The calendar link did not return a calendar'),
       findsOneWidget,
     );
-    expect(find.text('No events'), findsNothing);
+    expect(find.text('Nothing planned'), findsNothing);
 
     server.failures.clear();
     await tapKey(tester, 'calendar_events_retry');
     expect(find.textContaining('did not return a calendar'), findsNothing);
-    expect(find.text('No events'), findsNWidgets(7));
+    expect(find.text('Nothing planned'), findsNWidgets(7));
   });
 
   testWidgets('weeks move by seven days and Today returns', (tester) async {
@@ -434,7 +437,7 @@ void main() {
     await openWeek(tester);
     expect(find.text('No calendar connected'), findsOneWidget);
     expect(find.textContaining('Profile'), findsOneWidget);
-    expect(find.text('No events'), findsNothing);
+    expect(find.text('Nothing planned'), findsNWidgets(7));
   });
 
   testWidgets('a tap shows the notes of the event', (tester) async {

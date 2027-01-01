@@ -119,7 +119,7 @@ async def test_undo_delete_task_restores_subtasks_and_reminders(
                         LLMToolCall(
                             id="c1",
                             name="delete_task",
-                            arguments={"task_id": parent["id"]},
+                            arguments={"task_id": parent["id"], "with_steps": False},
                         )
                     ],
                     usage=LLMUsage(model="stub-smart"),
@@ -194,7 +194,7 @@ async def test_undo_delete_task_does_not_steal_reassigned_subtask_or_reminder(
                         LLMToolCall(
                             id="c1",
                             name="delete_task",
-                            arguments={"task_id": parent["id"]},
+                            arguments={"task_id": parent["id"], "with_steps": False},
                         )
                     ],
                     usage=LLMUsage(model="stub-smart"),

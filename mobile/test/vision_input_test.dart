@@ -11,6 +11,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/core/vision/vision_image_picker.dart';
 import 'package:jarvis_mobile/features/chat/chat_controller.dart';
+import 'package:jarvis_mobile/features/chat/chat_photos.dart';
 import 'package:jarvis_mobile/features/chat/chat_screen.dart';
 
 final Uint8List _sampleJpegBytes = Uint8List.fromList(<int>[
@@ -60,7 +61,7 @@ final Uint8List _sampleWebpBytes = Uint8List.fromList(<int>[
   0x50,
 ]);
 
-class _FakeVisionImagePicker implements VisionImagePicker {
+class _FakeVisionImagePicker extends VisionImagePicker {
   _FakeVisionImagePicker({this.nextImage});
 
   PickedVisionImage? nextImage;
@@ -227,25 +228,15 @@ void main() {
       await tester.pumpWidget(_wrapChat(ChatScreen(controller: controller)));
       await tester.pumpAndSettle();
 
-      // Open visual capture bottom sheet, choose Receipt mode, enter hint, tap Take Photo.
-      await tester.tap(find.byKey(const Key('chat_camera_button')));
+      // A receipt of the finance page is read at once.
+      unawaited(controller.scanReceipt(VisionImageSource.camera));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('vision_capture_sheet')), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('vision_mode_receipt')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('vision_prompt_field')),
-        'Catat kopi pagi',
-      );
-      await tester.tap(find.byKey(const Key('vision_take_photo_btn')));
-      await tester.pumpAndSettle();
+      expect(find.byType(MessagePhotos), findsOneWidget);
 
       expect(picker.calls, <VisionImageSource>[VisionImageSource.camera]);
       expect(capturedRequests, hasLength(1));
       expect(capturedRequests.first['mode'], 'receipt');
       expect(capturedRequests.first['mime_type'], 'image/jpeg');
-      expect(capturedRequests.first['prompt'], 'Catat kopi pagi');
       expect(capturedRequests.first['conversation_id'], 'conv-vis-1');
       expect(capturedRequests.first['create_proposals'], true);
       expect(
@@ -332,9 +323,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      final badFormatOk = await controller.analyzePickedImage(
-        source: VisionImageSource.gallery,
-      );
+      final badFormatOk = await controller.attachPhotos(VisionImageSource.gallery);
       expect(badFormatOk, isFalse);
       expect(controller.errorCode, 'UNSUPPORTED_IMAGE_FORMAT');
       expect(visionCalled, isFalse);
@@ -349,9 +338,7 @@ void main() {
         mimeType: 'image/jpeg',
         fileName: 'huge.jpg',
       );
-      final oversizedOk = await controller.analyzePickedImage(
-        source: VisionImageSource.camera,
-      );
+      final oversizedOk = await controller.attachPhotos(VisionImageSource.camera);
       expect(oversizedOk, isFalse);
       expect(controller.errorCode, 'IMAGE_TOO_LARGE');
       expect(visionCalled, isFalse);
@@ -391,7 +378,7 @@ void main() {
             200,
           );
         }
-        if (request.method == 'POST' && request.url.path == '/api/v1/vision/analyze') {
+        if (request.method == 'POST' && request.url.path.endsWith('/messages')) {
           return http.Response(
             jsonEncode(<String, dynamic>{
               'error': <String, dynamic>{
@@ -433,7 +420,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('vision_gallery_btn')));
       await tester.pumpAndSettle();
+      // A photo needs no words.
+      await tester.tap(find.byKey(const Key('chat_send_button')));
+      await tester.pumpAndSettle();
 
+      expect(controller.attachedPhotos, isNotEmpty, reason: 'it can be sent again');
       expect(controller.errorCode, 'LLM_NOT_CONFIGURED');
       expect(controller.isAnalyzingImage, isFalse);
       expect(controller.messages, isEmpty);
@@ -510,9 +501,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      final errOk = await controller.analyzePickedImage(
-        source: VisionImageSource.camera,
-      );
+      final errOk = await controller.attachPhotos(VisionImageSource.camera);
       expect(errOk, isFalse);
       expect(controller.errorCode, 'IMAGE_PICK_ERROR');
       expect(controller.errorMessage, 'Camera permission denied.');
@@ -524,9 +513,7 @@ void main() {
         mimeType: 'image/jpeg',
         fileName: 'empty.jpg',
       );
-      final emptyOk = await controller.analyzePickedImage(
-        source: VisionImageSource.gallery,
-      );
+      final emptyOk = await controller.attachPhotos(VisionImageSource.gallery);
       expect(emptyOk, isFalse);
       expect(controller.errorCode, 'EMPTY_IMAGE');
       expect(visionCalled, isFalse);
@@ -584,10 +571,7 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      final ok = await controller.analyzePickedImage(
-        source: VisionImageSource.gallery,
-        mode: 'note',
-      );
+      final ok = await controller.scanReceipt(VisionImageSource.gallery);
       expect(ok, isTrue);
       expect(createdConv, isTrue);
       expect(sentVisionBody?['conversation_id'], 'conv-auto-1');
@@ -597,7 +581,7 @@ void main() {
   );
 
   test(
-    'Hold-out: ignores duplicate analyzePickedImage call while picker is still open',
+    'Hold-out: ignores a second photo while picker is still open',
     () async {
       final storage = await _seededStorage();
       final completer = Completer<PickedVisionImage?>();
@@ -617,12 +601,8 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      final first = controller.analyzePickedImage(
-        source: VisionImageSource.camera,
-      );
-      final second = await controller.analyzePickedImage(
-        source: VisionImageSource.gallery,
-      );
+      final first = controller.attachPhotos(VisionImageSource.camera);
+      final second = await controller.attachPhotos(VisionImageSource.gallery);
       expect(second, isFalse);
       expect(pickCount, 1);
 
@@ -632,7 +612,7 @@ void main() {
   );
 }
 
-class _DelayedVisionImagePicker implements VisionImagePicker {
+class _DelayedVisionImagePicker extends VisionImagePicker {
   _DelayedVisionImagePicker(this._handler);
 
   final Future<PickedVisionImage?> Function() _handler;

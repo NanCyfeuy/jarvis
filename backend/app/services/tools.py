@@ -1,25 +1,29 @@
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import HTTPException
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.models.productivity import Reminder
 from app.schemas.autonomy import ActionProposalOut
 from app.schemas.calendar import CalendarConflictsResponse
 from app.schemas.card import MAX_CARDS_AT_ONCE
 from app.schemas.focus import FocusPeriod
+from app.schemas.reminder import ReminderCreate
 from app.schemas.statistics import StatisticsPeriod
 from app.services.achievement import get_achievements_for_ai
 from app.services.autonomy import propose_or_execute_action, runs_without_approval
-from app.services.calendar import detect_calendar_conflicts, list_calendar_events
+from app.services.calendar import detect_calendar_conflicts
 from app.services.card import get_deck_cards, get_overview
 from app.services.change_tools import IN_MINUTES, with_reminder_time
 from app.services.class_schedule import list_classes
 from app.services.debt_tools import DEBT_TOOLS, DEBT_WRITE_TOOLS, read_debts
 from app.services.drive import read_drive_file_text, search_drive_files
+from app.services.event_tools import list_for_assistant
 from app.services.feature_tools import FEATURE_TOOLS, FEATURE_WRITE_TOOLS, action_of
 from app.services.finance import get_finance_summary, list_transactions
 from app.services.finance_categories import resolve_category_key
@@ -44,12 +48,13 @@ from app.services.journal_tools import (
 from app.services.memory import list_memories, search_memories
 from app.services.note import get_note, list_notes
 from app.services.notion import read_notion_page, search_notion_pages
-from app.services.reminder import list_reminders
+from app.services.reminder import get_user_zone, list_reminders
 from app.services.routine import (
     execute_routine,
     list_routines,
     resolve_routine_by_identifier,
 )
+from app.services.schedule import list_schedule
 from app.services.statistics import get_statistics_for_ai
 from app.services.subscription_tools import (
     SUBSCRIPTION_TOOLS,
@@ -57,6 +62,7 @@ from app.services.subscription_tools import (
     read_subscriptions,
 )
 from app.services.task import list_tasks
+from app.services.tool_targets import same_name, tool_error
 from app.services.workout_tools import read_workouts
 
 _DATETIME_ADAPTER = TypeAdapter(datetime)
@@ -135,6 +141,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Date (YYYY-MM-DD) on which the task was given, if not today",
                 },
+                "parent_task_id": {
+                    "type": "string",
+                    "description": "ID or title of the main task, if this is a step of it",
+                },
             },
             "required": ["title"],
         },
@@ -145,7 +155,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
         "parameters": {
             "type": "object",
             "properties": {
-                "task_id": {"type": "string", "description": "ID of the task to update"},
+                "task_id": {"type": "string", "description": "ID or title of the task to update"},
                 "title": {"type": "string", "description": "New title"},
                 "description": {"type": "string", "description": "New description"},
                 "status": {
@@ -180,35 +190,77 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Date (YYYY-MM-DD) on which the task was given, if not today",
                 },
+                "parent_task_id": {
+                    "type": "string",
+                    "description": (
+                        "ID or title of the main task, to make this a step of it; "
+                        "empty to take it out of its main task"
+                    ),
+                },
             },
             "required": ["task_id"],
         },
     },
     {
         "name": "delete_task",
-        "description": "Delete or archive a task.",
+        "description": (
+            "Delete a task or a step of one. To remove several, such as steps that stand there "
+            "twice, call it once for each."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "task_id": {"type": "string", "description": "ID of the task to delete"},
+                "task_id": {"type": "string", "description": "ID or title of the task to delete"},
                 "reason": {"type": "string", "description": "Reason for deletion"},
+                "with_steps": {
+                    "type": "boolean",
+                    "description": (
+                        "Only for a task with steps, as the user answered: true deletes the steps "
+                        "too, false keeps them as tasks of their own"
+                    ),
+                },
             },
             "required": ["task_id"],
         },
     },
     {
         "name": "propose_task_breakdown",
-        "description": "Propose multiple subtasks for a project or objective.",
+        "description": (
+            "Arrange one main task with steps below it, on one card. Makes the main task unless "
+            "an open one has this title, so do not call create_task for it. Tasks that exist "
+            "become steps by their task_id: use this, and not delete_task, to turn separate "
+            "tasks into steps, and also to put the steps of a task in another order: give all "
+            "of them by task_id in the new order. It never deletes: steps that are left out stay, "
+            "so call delete_task for each step to remove."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "project_title": {"type": "string", "description": "Title of the project"},
+                "project_title": {"type": "string", "description": "Title of the main task"},
+                "parent_task_id": {
+                    "type": "string",
+                    "description": "ID of the main task, if it exists under another title",
+                },
+                "description": {"type": "string", "description": "Of a new main task"},
+                "priority": {"type": "string", "enum": ["low", "medium", "high", "urgent"]},
+                "due_at": {
+                    "type": "string",
+                    "description": "Due date of a new main task, as for create_task",
+                },
+                "project_tag": {"type": "string", "description": "Course or project name"},
                 "tasks": {
                     "type": "array",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "title": {"type": "string"},
+                            "task_id": {
+                                "type": "string",
+                                "description": (
+                                    "ID or title of an existing task that becomes a step. Other "
+                                    "fields are then only for what changes"
+                                ),
+                            },
+                            "title": {"type": "string", "description": "Needed for a new step"},
                             "description": {"type": "string"},
                             "priority": {"type": "string"},
                             "due_at": {
@@ -219,9 +271,8 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                                 ),
                             },
                         },
-                        "required": ["title"],
                     },
-                    "description": "List of subtasks to create",
+                    "description": "The steps, in order",
                 },
             },
             "required": ["project_title", "tasks"],
@@ -627,7 +678,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_calendar_events",
-        "description": "List events from the user's connected Google Calendar.",
+        "description": (
+            "List the events of the user: those of JARVIS, which have an event_id, and those that "
+            "are only in the connected Google Calendar, which have an id."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
@@ -675,30 +729,8 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "create_calendar_event",
-        "description": "Propose creating a new event on the user's Google Calendar.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "summary": {"type": "string", "description": "Event title"},
-                "start": {
-                    "type": "string",
-                    "description": "Event start in ISO 8601 format with UTC offset",
-                },
-                "end": {
-                    "type": "string",
-                    "description": "Event end in ISO 8601 format with UTC offset",
-                },
-                "description": {"type": "string", "description": "Optional event description"},
-                "location": {"type": "string", "description": "Optional event location"},
-                "all_day": {"type": "boolean", "description": "Whether this is an all-day event"},
-            },
-            "required": ["summary", "start", "end"],
-        },
-    },
-    {
         "name": "update_calendar_event",
-        "description": "Propose updating an existing event on the user's Google Calendar.",
+        "description": "Propose updating an event that is only in Google Calendar.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -715,7 +747,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "delete_calendar_event",
-        "description": "Propose deleting an event from the user's Google Calendar.",
+        "description": "Propose deleting an event that is only in Google Calendar.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -1308,6 +1340,34 @@ def _parse_optional_datetime(raw: Any) -> datetime | None:
     return _DATETIME_ADAPTER.validate_python(raw)
 
 
+_SAME_REMINDER = timedelta(minutes=5)
+
+
+async def _refuse_same_reminder(db: AsyncSession, user_id: str, args: dict[str, Any]) -> None:
+    """Asked again for what it has just made, the model would make it twice."""
+    try:
+        wanted = ReminderCreate.model_validate(args)
+    except ValidationError:
+        # The usual checks tell what is wrong.
+        return
+    at = wanted.remind_at
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=(await get_user_zone(db, user_id)))
+    rows = await db.scalars(
+        select(Reminder).where(
+            Reminder.user_id == user_id,
+            Reminder.status == "scheduled",
+            Reminder.remind_at.between(at - _SAME_REMINDER, at + _SAME_REMINDER),
+        )
+    )
+    for row in rows:
+        if same_name(row.title, wanted.title):
+            raise tool_error(
+                "REMINDER_EXISTS",
+                f"This reminder exists already (ID {row.id}). Nothing was added; do not try again",
+            )
+
+
 async def dispatch_tool_call(
     db: AsyncSession,
     user_id: str,
@@ -1333,6 +1393,8 @@ async def dispatch_tool_call(
     try:
         if tool_name in ("create_reminder", "update_reminder"):
             clean_args = with_reminder_time(clean_args)
+        if tool_name == "create_reminder":
+            await _refuse_same_reminder(db, user_id, clean_args)
 
         if tool_name == "list_tasks":
             res = await list_tasks(
@@ -1603,7 +1665,7 @@ async def dispatch_tool_call(
 
         elif tool_name == "list_calendar_events":
             cfg = settings or get_settings()
-            cal_res = await list_calendar_events(
+            cal_res = await list_schedule(
                 db,
                 user_id,
                 cfg,
@@ -1615,7 +1677,7 @@ async def dispatch_tool_call(
                 tool_name=tool_name,
                 state="completed",
                 summary=f"Found {cal_res.total} calendar event(s)",
-                output=cal_res.model_dump(mode="json"),
+                output=list_for_assistant(cal_res),
                 proposal=None,
             )
 
@@ -1623,7 +1685,7 @@ async def dispatch_tool_call(
             cfg = settings or get_settings()
             p_start = _parse_optional_datetime(clean_args.get("proposed_start"))
             p_end = _parse_optional_datetime(clean_args.get("proposed_end"))
-            ev_res = await list_calendar_events(
+            ev_res = await list_schedule(
                 db,
                 user_id,
                 cfg,
@@ -1631,25 +1693,17 @@ async def dispatch_tool_call(
                 time_max=_parse_optional_datetime(clean_args.get("time_max")),
                 max_results=250,
             )
-            if not ev_res.connected:
-                out = CalendarConflictsResponse(
-                    connected=False,
-                    has_conflicts=False,
-                    conflicts=[],
-                    total=0,
-                )
-            else:
-                conflicts = detect_calendar_conflicts(
-                    ev_res.items,
-                    proposed_start=p_start,
-                    proposed_end=p_end,
-                )
-                out = CalendarConflictsResponse(
-                    connected=True,
-                    has_conflicts=bool(conflicts),
-                    conflicts=conflicts,
-                    total=len(conflicts),
-                )
+            conflicts = detect_calendar_conflicts(
+                ev_res.items,
+                proposed_start=p_start,
+                proposed_end=p_end,
+            )
+            out = CalendarConflictsResponse(
+                connected=ev_res.connected,
+                has_conflicts=bool(conflicts),
+                conflicts=conflicts,
+                total=len(conflicts),
+            )
             return ToolExecutionResult(
                 tool_name=tool_name,
                 state="completed",

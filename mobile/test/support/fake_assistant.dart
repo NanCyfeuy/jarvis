@@ -30,7 +30,12 @@ class FakeVoice implements VoiceInteractionService {
   }) async {
     isListening = true;
     locales.add(localeId);
-    say = onResult;
+    say = (words, isFinal) {
+      if (isFinal) {
+        isListening = false;
+      }
+      onResult(words, isFinal);
+    };
     fail = onError!;
   }
 
@@ -68,6 +73,7 @@ class AssistantServer {
   /// What the assistant says, and whether it wants to do something.
   String reply = 'I will remind you.';
   bool hasProposal = true;
+  String proposalType = 'create_reminder';
 
   /// Whether it did something without asking.
   bool executes = false;
@@ -129,7 +135,7 @@ class AssistantServer {
       return answer(
         'event: token\ndata: ${jsonEncode({'delta': reply})}\n\n'
         '${hasProposal ? 'event: action_proposal\ndata: {"proposal_id":"p1",'
-                  '"action_type":"create_reminder","risk_level":"3",'
+                  '"action_type":"$proposalType","risk_level":"3",'
                   '"summary":"Pay rent","payload":{"title":"Pay rent"}}\n\n' : ''}'
         '${executes ? 'event: action_executed\ndata: {"proposal_id":"p1",'
                   '"action_type":"create_task","risk_level":"2","can_undo":true,'

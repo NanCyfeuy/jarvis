@@ -67,6 +67,7 @@ class TaskOut(BaseModel):
     parent_task_id: str | None
     kind: TaskKind
     given_on: date | None
+    step_order: int | None = None
     completed_at: datetime | None
     created_at: datetime
     updated_at: datetime

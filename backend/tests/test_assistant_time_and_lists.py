@@ -330,7 +330,8 @@ async def test_time_window_keeps_chronological_order(tmp_path: Path) -> None:
 def test_tools_for_studying_are_offered_and_ask_as_they_should() -> None:
     names = [tool["name"] for tool in ASSISTANT_TOOLS]
     assert len(names) == len(set(names))
-    assert set(names) >= WRITE_TOOLS
+    # New events are those of JARVIS, which go to Google Calendar by themselves.
+    assert WRITE_TOOLS - set(names) == {"create_calendar_event"}
     readers = {"get_study_time", "list_grades", "list_notes", "read_note"}
     readers |= {"list_card_decks", "read_card_deck", "get_achievements", "get_statistics"}
     assert readers <= set(names) - WRITE_TOOLS

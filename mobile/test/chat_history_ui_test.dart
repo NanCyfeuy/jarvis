@@ -343,14 +343,18 @@ void main() {
         await tester.pumpAndSettle();
         // One touch is not enough to lose a conversation.
         final before = controller.conversations.length;
-        await tester.tap(find.byTooltip('Delete').first);
+        await tester.tap(find.byTooltip('Options').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('confirm_delete_cancel')));
         await tester.pumpAndSettle();
         expect(controller.conversations, hasLength(before));
 
         // A deleted conversation must not make the next page skip one.
-        await tester.tap(find.byTooltip('Delete').first);
+        await tester.tap(find.byTooltip('Options').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('confirm_delete_button')));
         await tester.pumpAndSettle();

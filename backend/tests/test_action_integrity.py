@@ -94,7 +94,7 @@ async def test_failed_breakdown_leaves_nothing_and_can_be_fixed(tmp_path: Path) 
             url, headers=headers, json={"payload_override": {"tasks": tasks}}
         )
         assert fixed.status_code == 200, fixed.text
-        assert await _titles(client, headers) == ["A", "B", "C"]
+        assert await _titles(client, headers) == ["A", "B", "C", "P"]
 
 
 @pytest.mark.anyio

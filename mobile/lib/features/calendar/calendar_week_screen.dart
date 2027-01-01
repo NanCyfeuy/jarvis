@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/class_item.dart';
 import '../../core/models/domain_models.dart';
+import '../../core/models/event_item.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
@@ -17,6 +19,8 @@ import '../classes/class_labels.dart';
 import '../classes/classes_controller.dart';
 import '../classes/classes_screen.dart';
 import '../classes/timetable.dart';
+import '../events/event_form_screen.dart';
+import '../events/events_controller.dart';
 import '../tasks/task_labels.dart';
 import '../tasks/tasks_controller.dart';
 import 'calendar_event_sheet.dart';
@@ -30,6 +34,7 @@ class CalendarWeekScreen extends StatefulWidget {
     super.key,
     required this.apiClient,
     this.classesController,
+    this.eventsController,
     this.tasksController,
     this.onOpenTask,
     this.span = CalendarSpan.month,
@@ -42,6 +47,9 @@ class CalendarWeekScreen extends StatefulWidget {
 
   /// Without it, only the events are shown.
   final ClassesController? classesController;
+
+  /// Without it, nothing can be added.
+  final EventsController? eventsController;
 
   /// Without it, no deadlines are shown.
   final TasksController? tasksController;
@@ -106,83 +114,131 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     super.dispose();
   }
 
+  Future<void> _openEvent(EventsController events, {EventItem? item}) async {
+    final day = _isMonth ? _controller.selectedDay : _controller.today;
+    if (await openEventForm(context, events, item: item, day: day) && mounted) {
+      await _controller.load();
+    }
+  }
+
+  Future<void> _add(EventsController events) async {
+    final classes = widget.classesController;
+    final kind = classes == null
+        ? _NewEntry.event
+        : await showModalBottomSheet<_NewEntry>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (context) => const _NewEntrySheet(),
+          );
+    if (!mounted || kind == null) {
+      return;
+    }
+    if (kind == _NewEntry.event) {
+      await _openEvent(events);
+    } else {
+      await openClassForm(
+        context,
+        classes!,
+        semesterId: classes.presentSemester?.id,
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: SubPageBar(
-      title: tr('Calendar', 'Kalender'),
-      actions: [
-        ListenableBuilder(
-          listenable: _controller,
-          builder: (context, _) => _controller.isCurrentWeek
-              ? const SizedBox.shrink()
-              : TextButton(
-                  key: const Key('calendar_week_today'),
-                  onPressed: _controller.currentWeek,
-                  child: Text(tr('Today', 'Hari ini')),
-                ),
-        ),
-        const SizedBox(width: 4),
-      ],
-    ),
-    body: SafeArea(
-      top: false,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([
-          _controller,
-          widget.classesController,
-          widget.tasksController,
-        ]),
-        builder: (context, _) => RefreshIndicator(
-          color: context.jarvis.brandAccent,
-          onRefresh: _refresh,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(top: 4, bottom: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: SegmentBar(
-                    segments: [
-                      (
-                        key: const Key('calendar_span_month'),
-                        label: tr('Month', 'Bulan'),
-                      ),
-                      (
-                        key: const Key('calendar_span_week'),
-                        label: tr('7 days', '7 hari'),
-                      ),
-                    ],
-                    selected: _controller.span.index,
-                    onSelect: (index) =>
-                        _controller.show(CalendarSpan.values[index]),
-                  ),
-                ),
-                _header(),
-                if (_isMonth) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                    child: MonthGrid(
-                      month: _controller.weekStart,
-                      cellOf: _cell,
+  Widget build(BuildContext context) =>
+      AddButtonScope(page: _controller, builder: _buildPage);
+
+  Widget _buildPage(BuildContext context, ValueListenable<bool> isShown) =>
+      Scaffold(
+        floatingActionButton: switch (widget.eventsController) {
+          null => null,
+          final events => AddButton(
+            key: const Key('calendar_add'),
+            isShown: isShown,
+            tooltip: tr('Add', 'Tambah'),
+            onPressed: () => _add(events),
+          ),
+        },
+        appBar: SubPageBar(
+          title: tr('Calendar', 'Kalender'),
+          actions: [
+            ListenableBuilder(
+              listenable: _controller,
+              builder: (context, _) => _controller.isCurrentWeek
+                  ? const SizedBox.shrink()
+                  : TextButton(
+                      key: const Key('calendar_week_today'),
+                      onPressed: _controller.currentWeek,
+                      child: Text(tr('Today', 'Hari ini')),
                     ),
-                  ),
-                  ..._content(context),
-                ],
-                if (widget.classesController case final classes?)
-                  _classesRow(context, classes),
-                if (!_isMonth) ...[
-                  const SizedBox(height: 12),
-                  ..._content(context),
-                ],
-              ],
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              _controller,
+              widget.classesController,
+              widget.tasksController,
+            ]),
+            builder: (context, _) => RefreshIndicator(
+              color: context.jarvis.brandAccent,
+              onRefresh: _refresh,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.only(
+                  top: 4,
+                  bottom: widget.eventsController == null ? 20 : 96,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: SegmentBar(
+                        segments: [
+                          (
+                            key: const Key('calendar_span_month'),
+                            label: tr('Month', 'Bulan'),
+                          ),
+                          (
+                            key: const Key('calendar_span_week'),
+                            label: tr('7 days', '7 hari'),
+                          ),
+                        ],
+                        selected: _controller.span.index,
+                        onSelect: (index) =>
+                            _controller.show(CalendarSpan.values[index]),
+                      ),
+                    ),
+                    _header(),
+                    if (_isMonth) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                        child: MonthGrid(
+                          month: _controller.weekStart,
+                          cellOf: _cell,
+                        ),
+                      ),
+                      ..._content(context),
+                    ],
+                    if (widget.classesController case final classes?)
+                      _classesRow(context, classes),
+                    if (!_isMonth) ...[
+                      const SizedBox(height: 12),
+                      ..._content(context),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 
   bool get _isMonth => _controller.span == CalendarSpan.month;
 
@@ -258,7 +314,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     final connected = events?.connected ?? true;
     final hasDays =
         _isMonth ||
-        (events?.connected ?? false) ||
+        events != null ||
         _classes.any((item) => !item.isEnded(_controller.weekStart));
 
     Widget note(String text) => PageItem(
@@ -300,8 +356,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
           ),
         ),
       if (hasDays) ...[
-        if (events?.warning?.trim() case final warning? when warning.isNotEmpty)
-          note(warning),
+        if (events?.warningText case final warning?) note(warning),
         if ((events?.items.length ?? 0) >= calendarEventLimit)
           note(
             tr(
@@ -330,14 +385,17 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
           child: AppCard(
             title: tr(
               'No calendar connected',
-              'Belum ada kalender yang terhubung',
+              'Google Calendar belum terhubung',
             ),
             children: [
               EmptyText(
                 tr(
-                  'Add your calendar under Connected Accounts in Profile.',
-                  'Hubungkan kalender Anda di Pengaturan, bagian Aplikasi '
-                      'terhubung.',
+                  'Your activities are kept in the app. Connect Google '
+                      'Calendar under Connected Accounts in Profile to have '
+                      'them there too.',
+                  'Kegiatan Anda tersimpan di aplikasi. Hubungkan Google '
+                      'Calendar di Pengaturan, bagian Aplikasi terhubung, '
+                      'supaya masuk ke sana juga.',
                 ),
               ),
             ],
@@ -395,11 +453,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
         title: dayHeading(day, _controller.today),
         trailing: schedule.isNotEmpty || due.isNotEmpty
             ? null
-            : MutedText(
-                events?.connected ?? false
-                    ? tr('No events', 'Tidak ada acara')
-                    : tr('No classes', 'Tidak ada kuliah'),
-              ),
+            : MutedText(tr('Nothing planned', 'Tidak ada jadwal')),
         children: [
           for (final (index, row) in rows.indexed) ...[
             if (index == next) NowLine(now),
@@ -470,16 +524,28 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
   }) {
     final location = event.location?.trim() ?? '';
     final overlaps = _overlapLines(day, event);
+    final own = event.own;
+    final events = widget.eventsController;
     return TimetableRow(
       time: dayTimeLabel(event, day),
-      mark: const EventMark(),
+      mark: EventMark(isOwn: own != null, isOver: isOver),
       title: event.summary,
       titleLines: 3,
       isOver: isOver,
-      onTap: () =>
-          showCalendarEventSheet(context, event, openUrl: widget.openUrl),
+      onTap: () => own != null && events != null
+          ? _openEvent(events, item: own)
+          : showCalendarEventSheet(context, event, openUrl: widget.openUrl),
       details: [
         if (location.isNotEmpty) TimetableDetail(location),
+        if (own?.sync == EventSync.waiting)
+          TimetableDetail(
+            tr('Not in Google Calendar yet', 'Belum masuk ke Google Calendar'),
+          )
+        else if (own?.sync == EventSync.refused)
+          TimetableDetail(
+            tr('Refused by Google Calendar', 'Ditolak Google Calendar'),
+            color: context.jarvis.semanticWarning,
+          ),
         for (final line in [
           ...overlaps.take(_overlapLineLimit),
           if (overlaps.length > _overlapLineLimit)
@@ -492,6 +558,49 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
       ],
     );
   }
+}
+
+enum _NewEntry { event, lesson }
+
+/// Asks what is to be added.
+class _NewEntrySheet extends StatelessWidget {
+  const _NewEntrySheet();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (entry, icon, title, subtitle) in [
+            (
+              _NewEntry.event,
+              LucideIcons.calendarDays,
+              tr('Activity', 'Kegiatan'),
+              tr(
+                'A meeting, an appointment, a training',
+                'Rapat, janji temu, latihan',
+              ),
+            ),
+            (
+              _NewEntry.lesson,
+              LucideIcons.graduationCap,
+              tr('Class', 'Kuliah'),
+              tr('Every week in a semester', 'Tiap minggu selama semester'),
+            ),
+          ])
+            AppRow(
+              key: Key('calendar_add_${entry.name}'),
+              leading: IconBubble(icon, JarvisHue.blue, size: 36),
+              title: title,
+              subtitle: subtitle,
+              onTap: () => Navigator.of(context).pop(entry),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// A day of the month, with a dot for each thing that takes place.

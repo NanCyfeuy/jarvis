@@ -75,6 +75,7 @@ class AlarmSources {
     required this.onOpenCards,
     required this.onOpenDebt,
     required this.onOpenSubscription,
+    required this.onOpenEvent,
   });
 
   final TasksController tasks;
@@ -95,6 +96,7 @@ class AlarmSources {
   final VoidCallback onOpenCards;
   final void Function(String id) onOpenDebt;
   final void Function(String id) onOpenSubscription;
+  final void Function(String id) onOpenEvent;
 
   Listenable get changes => Listenable.merge([
     tasks,
@@ -347,6 +349,7 @@ class AlarmSources {
     if (subscriptionId != null && !isSnoozed) {
       return _subscription(subscriptionId);
     }
+    final eventId = reminder?.eventId;
     return AlarmOwner(
       icon: taskId != null
           ? LucideIcons.listChecks
@@ -356,6 +359,8 @@ class AlarmSources {
           ? LucideIcons.handCoins
           : subscriptionId != null
           ? LucideIcons.calendarSync
+          : eventId != null
+          ? LucideIcons.calendarDays
           : LucideIcons.bell,
       hue: taskId != null || debtId != null
           ? JarvisHue.orange
@@ -373,6 +378,8 @@ class AlarmSources {
           tr('Debt', 'Utang')
         else if (subscriptionId != null)
           tr('Subscription', 'Langganan')
+        else if (eventId != null)
+          tr('Activity', 'Kegiatan')
         else
           tr('Reminder', 'Pengingat'),
         if (course.isNotEmpty) course,
@@ -387,12 +394,15 @@ class AlarmSources {
           ? null
           : debtId != null && !isSnoozed
           ? () => onOpenDebt(debtId)
+          : eventId != null && !isSnoozed
+          ? () => onOpenEvent(eventId)
           : () => showTasksSheet(
               context,
               ReminderFormSheet(controller: tasks, reminder: reminder),
             ),
       // A snoozed one is finished in its form, which also ends the snooze.
-      setOn: reminder == null || isSnoozed
+      // That of an activity is set on its page.
+      setOn: reminder == null || isSnoozed || eventId != null
           ? null
           : (isOn) async =>
                 await tasks.updateReminder(reminder.id, {
