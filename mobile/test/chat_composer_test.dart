@@ -466,4 +466,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chat_to_newest')), findsNothing);
   });
+
+  testWidgets('the keyboard makes a line and the button sends', (tester) async {
+    await open(tester);
+    final input = tester.widget<TextField>(
+      find.byKey(const Key('chat_input_field')),
+    );
+    expect(input.textInputAction, TextInputAction.newline);
+    expect(input.keyboardType, TextInputType.multiline);
+    await type(tester, 'one');
+    await tester.testTextInput.receiveAction(TextInputAction.newline);
+    await tester.pump();
+    expect(server.asked, isEmpty);
+    await type(tester, 'one\ntwo');
+    await press(tester, 'chat_send_button');
+    await tester.pumpAndSettle();
+    expect(server.asked, ['one\ntwo']);
+  });
+
+  testWidgets('Enter of a physical keyboard sends, not with Shift', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.showKeyboard(find.byKey(const Key('chat_input_field')));
+    await type(tester, 'hello');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(server.asked, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(server.asked, ['hello']);
+  });
+
+  testWidgets('listens for the language that was chosen to speak', (
+    tester,
+  ) async {
+    await open(tester);
+    await press(tester, 'chat_mic_button');
+    // The app is in English and nothing else was chosen.
+    expect(voice.locales, ['en_US']);
+    voice.say('by', false);
+    await tester.pump();
+    await press(tester, 'chat_speech_language');
+    await tester.pumpAndSettle();
+    expect(voice.locales, ['en_US', 'id_ID']);
+    expect(field(tester), isEmpty);
+    expect(speechSettings.value.language, SpeechLanguage.id);
+    voice.say('beli susu', true);
+    await tester.pumpAndSettle();
+    expect(server.asked, ['beli susu']);
+  });
 }

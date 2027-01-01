@@ -231,7 +231,7 @@ void main() {
       await tapKey(tester, 'tasks_filter_status');
       await tapKey(tester, 'filter_sort_course');
       await tapKey(tester, 'filter_apply');
-      expectOrder(tester, ['Quiz', 'Slides', 'No course', 'Lab report']);
+      expectOrder(tester, ['Quiz', 'Slides', 'No category', 'Lab report']);
     });
 
     testWidgets('an empty result can be reset', (tester) async {
@@ -446,7 +446,7 @@ void main() {
       await open(tester);
       await tapKey(tester, 'task_t-1');
       await tapKey(tester, 'task_edit');
-      await tester.tap(find.byTooltip('Clear Course'));
+      await tester.tap(find.byTooltip('Clear Category'));
       await tester.tap(find.byTooltip('Clear Deadline'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('task_note')));

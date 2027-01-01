@@ -193,12 +193,12 @@ class _SemesterFormScreenState extends State<SemesterFormScreen> {
         : start == null || end == null
         ? tr(
             'Choose the first and the last day.',
-            'Pilih tanggal mulai dan kuliah terakhir.',
+            'Pilih tanggal mulai dan kelas terakhir.',
           )
         : !end.isAfter(start)
         ? tr(
             'The last day must come after the first.',
-            'Kuliah terakhir harus setelah tanggal mulai.',
+            'Kelas terakhir harus setelah tanggal mulai.',
           )
         : null;
     setState(() => _problem = problem);
@@ -310,14 +310,14 @@ class _SemesterFormScreenState extends State<SemesterFormScreen> {
             ValueRow(
               key: const Key('semester_start'),
               icon: LucideIcons.calendarDays,
-              label: tr('First day', 'Mulai kuliah'),
+              label: tr('First day', 'Mulai kelas'),
               value: day(_start),
               onTap: _pickStart,
             ),
             ValueRow(
               key: const Key('semester_end'),
               icon: LucideIcons.flag,
-              label: tr('Last day', 'Kuliah terakhir'),
+              label: tr('Last day', 'Kelas terakhir'),
               value: day(_end),
               onTap: _pickEnd,
             ),
@@ -336,7 +336,7 @@ class _SemesterFormScreenState extends State<SemesterFormScreen> {
             tr(
               'Every class of the semester follows these. A class can have '
                   'its own reminder.',
-              'Semua kuliah di semester ini mengikutinya. Tiap kuliah boleh '
+              'Semua kelas di semester ini mengikutinya. Tiap kelas boleh '
                   'punya pengingat sendiri.',
             ),
             style: Theme.of(context).textTheme.bodySmall,

@@ -452,7 +452,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           ValueRow(
             key: const Key('task_course'),
             icon: LucideIcons.graduationCap,
-            label: tr('Course', 'Mata kuliah'),
+            label: tr('Category', 'Kategori'),
             value: none,
             valueWidget: course.isEmpty
                 ? null

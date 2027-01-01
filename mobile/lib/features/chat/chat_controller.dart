@@ -4,27 +4,36 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../finance/finance_controller.dart';
+import '../../core/utils/action_titles.dart';
+import '../../core/utils/action_labels.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/server_messages.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/storage/token_storage.dart';
-import '../../core/utils/action_titles.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/speech_settings.dart';
 import '../../core/voice/spoken_decision.dart';
 import '../../core/voice/voice_service.dart';
 import 'spoken_reply.dart';
 
-/// The [summary] of the server is only for actions that came without a payload.
+/// The [summary] of the server is only for actions that came without a payload,
+/// and never one that only holds the raw name of the action.
 String _titleOf(
   String actionType,
   Map<String, dynamic> payload,
   String summary,
-) => payload.isEmpty
-    ? featureActionTitle(actionType, payload) ?? summary
-    : actionTitle(actionType, payload);
+) {
+  if (payload.isNotEmpty) {
+    return actionTitle(actionType, payload);
+  }
+  final isRaw =
+      summary == 'Executed $actionType' || summary == 'Proposed $actionType';
+  return featureActionTitle(actionType, payload) ??
+      (isRaw || summary.isEmpty ? actionName(actionType) : summary);
+}
 
 /// An ID for a message, made here so that its reply can be stopped before the
 /// server has answered.
@@ -222,6 +231,32 @@ class ChatController extends ChangeNotifier {
     _safeNotify();
   }
 
+  void Function(String transcript)? _onTranscript;
+  VoidCallback? _onSpoken;
+
+  String? get _appCode => _preferredLanguageGetter?.call();
+
+  /// `ID` or `EN`.
+  String get listeningCode =>
+      listeningLocale(_appCode).substring(0, 2).toUpperCase();
+
+  /// Listens anew in the other language.
+  Future<void> switchListeningLanguage() async {
+    if (!_isListening || _isAwaitingAnswer) {
+      return;
+    }
+    final onTranscript = _onTranscript;
+    final onSpoken = _onSpoken;
+    await useSpeechSettings(
+      _apiClient.storage,
+      otherSpeechLanguage(_appCode),
+    );
+    await cancelListening();
+    // What was heard in the wrong language goes.
+    onTranscript?.call('');
+    await toggleListening(onTranscript: onTranscript, onSpoken: onSpoken);
+  }
+
   Future<void> toggleListening({
     void Function(String transcript)? onTranscript,
     VoidCallback? onSpoken,
@@ -230,6 +265,8 @@ class ChatController extends ChangeNotifier {
       await stopListening();
       return;
     }
+    _onTranscript = onTranscript;
+    _onSpoken = onSpoken;
 
     if (_speakingMessageId != null) {
       await stopSpeaking();
@@ -253,11 +290,8 @@ class ChatController extends ChangeNotifier {
     _isListening = true;
     _safeNotify();
 
-    final lang = _preferredLanguageGetter?.call() ?? 'id';
-    final localeId = lang.toLowerCase().startsWith('en') ? 'en_US' : 'id_ID';
-
     await _voiceService.startListening(
-      localeId: localeId,
+      localeId: listeningLocale(_appCode),
       onResult: (recognizedWords, finalResult) {
         if (_disposed || listenGen != _listenGeneration) {
           return;
@@ -404,9 +438,8 @@ class ChatController extends ChangeNotifier {
         unawaited(cancelListening());
       }
     });
-    final language = _preferredLanguageGetter?.call() ?? 'id';
     await _voiceService.startListening(
-      localeId: language.toLowerCase().startsWith('en') ? 'en_US' : 'id_ID',
+      localeId: listeningLocale(_appCode),
       onResult: (words, isFinal) {
         if (isOver()) {
           return;
@@ -1325,7 +1358,7 @@ class ChatController extends ChangeNotifier {
           case 'action_executed':
             final proposalId = (event.data['proposal_id'] ?? '').toString();
             final actionType = (event.data['action_type'] ?? '').toString();
-            final summary = (event.data['summary'] ?? actionType).toString();
+            final summary = (event.data['summary'] ?? '').toString();
             final rawPayload = event.data['payload'];
             final payload = rawPayload is Map
                 ? rawPayload.map((k, v) => MapEntry(k.toString(), v))
@@ -1353,7 +1386,7 @@ class ChatController extends ChangeNotifier {
             final proposalId = (event.data['proposal_id'] ?? '').toString();
             final actionType = (event.data['action_type'] ?? '').toString();
             final riskLevel = (event.data['risk_level'] ?? '3').toString();
-            final summary = (event.data['summary'] ?? actionType).toString();
+            final summary = (event.data['summary'] ?? '').toString();
             final rawPayload = event.data['payload'];
             final payload = rawPayload is Map
                 ? rawPayload.map((k, v) => MapEntry(k.toString(), v))
@@ -1772,6 +1805,10 @@ class ChatController extends ChangeNotifier {
     }).toList();
   }
 
+  /// For what an approval card offers to choose from.
+  FinanceController newFinanceController() =>
+      FinanceController(apiClient: _apiClient);
+
   Future<void> approveInlineAction(
     String proposalId, {
     Map<String, dynamic>? payloadOverride,
@@ -1805,6 +1842,9 @@ class ChatController extends ChangeNotifier {
         proposalId,
         (item) => item.copyWith(
           status: nextStatus,
+          payload: decoded is Map<String, dynamic> && decoded['payload'] is Map
+              ? Map<String, dynamic>.from(decoded['payload'] as Map)
+              : null,
           canUndo: canUndo,
           result: result,
         ),

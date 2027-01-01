@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../finance/finance_controller.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/finance_models.dart';
@@ -477,6 +478,10 @@ class HomeController extends ChangeNotifier {
       _safeNotify();
     }
   }
+
+  /// For what an approval card offers to choose from.
+  FinanceController newFinanceController() =>
+      FinanceController(apiClient: _apiClient);
 
   Future<void> approveProposal(
     String id, {

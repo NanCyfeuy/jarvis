@@ -86,11 +86,11 @@ class _ClassesScreenState extends State<ClassesScreen> {
     return AddButtonScope(
       page: _semester?.id ?? kNoSemester,
       builder: (context, isShown) => Scaffold(
-        appBar: SubPageBar(title: tr('Class schedule', 'Jadwal kuliah')),
+        appBar: SubPageBar(title: tr('Class schedule', 'Jadwal kelas')),
         floatingActionButton: AddButton(
           key: const Key('classes_add'),
           isShown: isShown,
-          tooltip: tr('New class', 'Kuliah baru'),
+          tooltip: tr('New class', 'Kelas baru'),
           onPressed: () =>
               openClassForm(context, controller, semesterId: _semester?.id),
         ),
@@ -160,13 +160,13 @@ class _ClassesScreenState extends State<ClassesScreen> {
         )
       else if (current.isEmpty && error == null)
         AppCard(
-          title: tr('No classes yet', 'Belum ada jadwal kuliah'),
+          title: tr('No classes yet', 'Belum ada jadwal kelas'),
           children: [
             EmptyText(
               tr(
                 'Enter the classes of your week once. They then show up by '
                     'themselves on Today, with a reminder if you like.',
-                'Isi kuliah mingguan Anda sekali saja. Setelah itu muncul '
+                'Isi kelas mingguan Anda sekali saja. Setelah itu muncul '
                     'sendiri di Hari ini, dengan pengingat bila Anda mau.',
               ),
             ),
@@ -236,13 +236,13 @@ class _ClassesScreenState extends State<ClassesScreen> {
         : semester.isEnded(today)
         ? tr(
             'Over. Its classes no longer show on Today.',
-            'Sudah selesai. Kuliahnya tidak lagi muncul di Hari ini.',
+            'Sudah selesai. Kelasnya tidak lagi muncul di Hari ini.',
           )
         : semester.isComing(today)
         ? tr(
             'Starts on ${day(semester.start)}. Until then its classes do not '
                 'show on Today.',
-            'Mulai ${day(semester.start)}. Sebelum itu, kuliahnya belum '
+            'Mulai ${day(semester.start)}. Sebelum itu, kelasnya belum '
                 'muncul di Hari ini.',
           )
         : tr('Until ${day(semester.end)}.', 'Sampai ${day(semester.end)}.');

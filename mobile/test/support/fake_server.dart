@@ -202,9 +202,11 @@ Map<String, dynamic> subscriptionJson(
   String created = '2026-10-20',
   bool needsLook = false,
   String category = 'bills',
+  int payments = 0,
 }) => {
   'id': id,
   'name': name,
+  'payment_count': payments,
   'amount': amount,
   'currency': 'IDR',
   'wallet_id': 'w1',
@@ -348,12 +350,16 @@ class FakeServer {
   /// Paths, with or without a method, that answer with 503 and this message.
   final Map<String, String> failures = {};
   final List<({String call, Object? body})> changes = [];
+
+  /// Their addresses, with the query.
+  final List<Uri> writes = [];
   final List<Uri> reads = [];
 
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path.replaceFirst('/api/v1', '');
     final call = '${request.method} $path';
     if (request.method != 'GET') {
+      writes.add(request.url);
       changes.add((
         call: call,
         body: request.body.isEmpty ? null : jsonDecode(request.body),

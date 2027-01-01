@@ -25,7 +25,8 @@ class SubscriptionItem {
       lastUsedOn = _day(json['last_used_on']),
       createdOn = _day(json['created_on']) ?? DateTime(2000),
       needsLook = json['needs_look'] == true,
-      perMonth = _amount(json['per_month']);
+      perMonth = _amount(json['per_month']),
+      paymentCount = (json['payment_count'] as num?)?.toInt() ?? 0;
 
   final String id;
   final String name;
@@ -54,6 +55,9 @@ class SubscriptionItem {
 
   /// Its cost, spread evenly over the months of a year.
   final double perMonth;
+
+  /// Transactions in the wallets that paid for it.
+  final int paymentCount;
 }
 
 /// A recurring expense that can become a subscription.

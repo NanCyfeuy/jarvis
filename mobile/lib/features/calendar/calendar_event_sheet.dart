@@ -18,18 +18,27 @@ Future<void> showCalendarEventSheet(
   BuildContext context,
   CalendarEventItem event, {
   required OpenExternalUrl openUrl,
+  Future<bool> Function()? onOpen,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => _EventSheet(event: event, openUrl: openUrl),
+    builder: (_) =>
+        _EventSheet(event: event, openUrl: openUrl, onOpen: onOpen),
   );
 }
 
 class _EventSheet extends StatefulWidget {
-  const _EventSheet({required this.event, required this.openUrl});
+  const _EventSheet({
+    required this.event,
+    required this.openUrl,
+    this.onOpen,
+  });
+
+  /// For an event that has no link of its own.
+  final Future<bool> Function()? onOpen;
 
   final CalendarEventItem event;
   final OpenExternalUrl openUrl;
@@ -49,11 +58,13 @@ class _EventSheetState extends State<_EventSheet> {
         : null;
   }
 
-  Future<void> _open(Uri uri) async {
+  Future<void> _open(Uri? uri) async {
     setState(() => _openFailed = false);
     var opened = false;
     try {
-      opened = await widget.openUrl(uri);
+      opened = uri == null
+          ? await widget.onOpen!()
+          : await widget.openUrl(uri);
     } catch (e) {
       debugPrint(
         tr(
@@ -106,7 +117,7 @@ class _EventSheetState extends State<_EventSheet> {
                 ],
               ),
             ),
-            if (link != null) ...[
+            if (link != null || widget.onOpen != null) ...[
               const SizedBox(height: 24),
               MainButton(
                 key: const Key('calendar_event_open'),

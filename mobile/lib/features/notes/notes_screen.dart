@@ -176,10 +176,10 @@ class _NotesScreenState extends State<NotesScreen> {
             child: Text(
               tr(
                 'Nothing written yet. A note keeps text, lines to tick and '
-                    'photos, for a course or for yourself. Add one with the '
+                    'photos, in a category or for yourself. Add one with the '
                     'button below.',
                 'Belum ada catatan. Catatan menyimpan teks, baris centang, '
-                    'dan foto, untuk satu mata kuliah atau untuk Anda sendiri. '
+                    'dan foto, untuk satu kategori atau untuk Anda sendiri. '
                     'Tambahkan dengan tombol di bawah.',
               ),
               style: Theme.of(context).textTheme.bodySmall,

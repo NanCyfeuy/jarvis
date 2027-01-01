@@ -295,6 +295,7 @@ async def send_message_endpoint(
                     exclude_message_ids={user_msg.id, assistant_msg.id, *replaced},
                     images=as_model_images(photos),
                     settings=settings,
+                    llm=smart_config,
                 )
 
                 is_journal_open = speaks_of_journal(
@@ -387,7 +388,8 @@ async def send_message_endpoint(
                                 "tool_status",
                                 {
                                     "tool": tc.name,
-                                    "state": res.state,
+                                    # Apps that do not know "asking" show it as done.
+                                    "state": "asking" if res.asks_user else res.state,
                                     "summary": res.summary,
                                 },
                             )

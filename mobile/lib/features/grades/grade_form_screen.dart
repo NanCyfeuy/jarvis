@@ -82,7 +82,7 @@ class _GradeFormScreenState extends State<GradeFormScreen> {
     final course = _course;
     setState(
       () => _problem = course == null
-          ? tr('Choose the course.', 'Pilih mata kuliahnya.')
+          ? tr('Choose the course.', 'Pilih mata pelajarannya.')
           : null,
     );
     if (course == null) {
@@ -128,7 +128,7 @@ class _GradeFormScreenState extends State<GradeFormScreen> {
         .firstOrNull;
     return SubPage(
       title: grade == null
-          ? tr('Add a course', 'Tambah mata kuliah')
+          ? tr('Add a course', 'Tambah mata pelajaran')
           : tr('Change the grade', 'Ubah nilai'),
       actions: [
         if (grade != null)
@@ -163,7 +163,7 @@ class _GradeFormScreenState extends State<GradeFormScreen> {
             ValueRow(
               key: const Key('grade_course'),
               icon: LucideIcons.graduationCap,
-              label: tr('Course', 'Mata kuliah'),
+              label: tr('Course', 'Mata pelajaran'),
               value: _course ?? tr('Choose', 'Pilih'),
               onTap: _pickCourse,
             ),

@@ -109,18 +109,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           const SizedBox(width: 4),
         ],
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              task.title,
-              textScaler: MediaQuery.textScalerOf(
-                context,
-              ).clamp(maxScaleFactor: 1.4),
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontSize: 24,
-              ),
-            ),
-          ),
+          _buildTitle(context, task),
           SegmentBar(
             segments: [
               for (final status in taskStatuses)
@@ -160,6 +149,47 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     },
   );
 
+  /// A task with steps has its circle beside the title.
+  Widget _buildTitle(BuildContext context, TaskItem task) {
+    final title = Semantics(
+      header: true,
+      child: Text(
+        task.title,
+        textScaler: MediaQuery.textScalerOf(
+          context,
+        ).clamp(maxScaleFactor: 1.4),
+        style: Theme.of(
+          context,
+        ).textTheme.headlineSmall?.copyWith(fontSize: 24),
+      ),
+    );
+    final steps = _controller.stepsOf(task.id);
+    if (steps.total == 0) {
+      return title;
+    }
+    return Row(
+      children: [
+        CircleButton(
+          key: const Key('task_detail_status'),
+          fill: taskStatusFill(task.status),
+          label: '${task.title}, ${taskStatusLabel(task.status)}',
+          steps: steps,
+          size: 28,
+          onPressed: _controller.busyTaskIds.contains(task.id)
+              ? null
+              : () => changeTaskStatus(
+                  context,
+                  _controller,
+                  task,
+                  nextTaskStatus(task.status),
+                ),
+        ),
+        const SizedBox(width: 4),
+        Expanded(child: title),
+      ],
+    );
+  }
+
   Widget _buildFacts(BuildContext context, TaskItem task) {
     final course = task.projectTag?.trim() ?? '';
     final given = task.givenOn;
@@ -169,7 +199,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       children: [
         ValueRow(
           icon: LucideIcons.graduationCap,
-          label: tr('Course', 'Mata kuliah'),
+          label: tr('Category', 'Kategori'),
           value: '–',
           valueWidget: course.isEmpty
               ? null
@@ -233,12 +263,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               final due? => formatDay(due.toLocal()),
               null => null,
             },
-            titleStyle: step.isDone
-                ? TextStyle(
-                    color: context.jarvis.textSecondary,
-                    decoration: TextDecoration.lineThrough,
-                  )
-                : null,
+            isFinished: step.isDone,
             onTap: () => _openForm(step),
           ),
         AddField(

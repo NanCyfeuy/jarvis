@@ -107,6 +107,15 @@ class _SpeechPageState extends State<SpeechPage> {
         : name;
   }
 
+  Future<void> _chooseLanguage(SpeechSettings settings) async {
+    final picked = await pickOption(context, {
+      for (final item in SpeechLanguage.values) item: item.label,
+    }, settings.language);
+    if (picked != null) {
+      await _use(settings.copyWith(language: picked), plays: false);
+    }
+  }
+
   Future<void> _chooseReplies(SpeechSettings settings) async {
     final picked = await pickOption(context, {
       for (final item in SpokenReplies.values) item: item.label,
@@ -145,6 +154,13 @@ class _SpeechPageState extends State<SpeechPage> {
       children: [
         AppCard(
           children: [
+            ValueRow(
+              key: const Key('speech_language'),
+              icon: LucideIcons.languages,
+              label: tr('Language you speak', 'Bahasa bicara'),
+              value: settings.language.label,
+              onTap: () => _chooseLanguage(settings),
+            ),
             ValueRow(
               key: const Key('speech_replies'),
               icon: LucideIcons.volume2,

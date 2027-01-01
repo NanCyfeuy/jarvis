@@ -4,7 +4,19 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
 from app.schemas.calendar import CalendarConflictsResponse, CalendarEventListResponse
+from app.schemas.device_calendar import (
+    DeviceCalendarConnect,
+    DeviceChanges,
+    DeviceReport,
+    DeviceReportResult,
+)
+from app.schemas.integration import IntegrationConnectionOut
 from app.services.calendar import detect_calendar_conflicts
+from app.services.device_calendar import (
+    connect_device_calendar,
+    list_device_changes,
+    take_device_report,
+)
 from app.services.schedule import list_schedule
 
 router = APIRouter(prefix="/calendar", tags=["calendar"])
@@ -30,6 +42,36 @@ async def get_calendar_events(
         max_results=max_results,
         sync=True,
     )
+
+
+@router.put("/device", response_model=IntegrationConnectionOut)
+async def put_device_calendar(
+    req: DeviceCalendarConnect,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    settings: SettingsDep,
+) -> IntegrationConnectionOut:
+    return await connect_device_calendar(db, current_user.id, req, settings)
+
+
+@router.get("/device/changes", response_model=DeviceChanges)
+async def get_device_changes(
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    settings: SettingsDep,
+    installation_id: str = Query(min_length=8, max_length=64),
+) -> DeviceChanges:
+    return await list_device_changes(db, current_user.id, settings, installation_id)
+
+
+@router.post("/device/report", response_model=DeviceReportResult)
+async def post_device_report(
+    req: DeviceReport,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    settings: SettingsDep,
+) -> DeviceReportResult:
+    return await take_device_report(db, current_user.id, settings, req)
 
 
 @router.get("/conflicts", response_model=CalendarConflictsResponse)

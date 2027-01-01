@@ -59,7 +59,7 @@ void main() {
         tester,
         Column(
           children: [
-            _card('delete_calendar_event', const {
+            _card('create_calendar_event', const {
               'summary': 'Meeting',
               'start': '2026-12-26T09:00:00Z',
               'end': '2026-12-26T10:00:00Z',

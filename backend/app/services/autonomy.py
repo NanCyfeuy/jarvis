@@ -79,6 +79,7 @@ from app.services.finance import (
     update_savings_goal,
     upsert_budget,
 )
+from app.services.finance_categories import resolve_category_key
 from app.services.finance_recurring import (
     create_recurring_transaction,
     delete_recurring_transaction,
@@ -86,9 +87,10 @@ from app.services.finance_recurring import (
 from app.services.finance_wallets import (
     create_transfer,
     delete_transfer,
+    get_owned_wallet,
     resolve_wallet_for_transaction,
 )
-from app.services.focus import remove_session, start_focus
+from app.services.focus import describe_focus_start, remove_session, start_focus
 from app.services.gmail import execute_create_email_draft, execute_send_email
 from app.services.grade import check_letter, restore_grade, set_grade
 from app.services.habit import find_habit, set_habit_day, today_for
@@ -181,6 +183,9 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "delete_journal": "high",
     "delete_sleep": "high",
     "delete_weight": "high",
+    "create_own_goal": "low",
+    "update_own_goal": "low",
+    "delete_own_goal": "high",
 }
 
 
@@ -215,6 +220,48 @@ def _sanitize_payload(payload: dict[str, Any]) -> dict[str, Any]:
     clean = dict(payload)
     clean.pop("user_id", None)
     return clean
+
+
+# Actions whose `category` is a finance category.
+_CATEGORY_ACTIONS = frozenset(
+    {
+        "record_transaction",
+        "update_transaction",
+        "create_recurring_transaction",
+        "set_budget",
+        "create_subscription",
+        "update_subscription",
+    }
+)
+
+
+async def _follow_edits(
+    db: AsyncSession,
+    user_id: str,
+    action_type: str,
+    stored: dict[str, Any],
+    override: dict[str, Any],
+    payload: dict[str, Any],
+) -> None:
+    """Brings along in `payload` what hangs on the values that the user changed on the card."""
+    for prefix in ("", "from_", "to_"):
+        key = f"{prefix}wallet_id"
+        if key not in override or override[key] == stored.get(key):
+            continue
+        if override[key] is None:
+            payload.pop(f"{prefix}wallet_name", None)
+            continue
+        wallet = await get_owned_wallet(db, user_id, str(override[key]))
+        payload[f"{prefix}wallet_name"] = wallet.name
+        if not prefix and "currency" in payload:
+            if override.get("currency") in (None, stored.get("currency")):
+                payload["currency"] = wallet.currency
+    category = override.get("category")
+    if action_type in _CATEGORY_ACTIONS and category and category != stored.get("category"):
+        payload["category"] = await resolve_category_key(db, user_id, str(category))
+    if action_type == "propose_task_breakdown" and "project_title" in override:
+        if override["project_title"] != stored.get("project_title"):
+            payload["rename_main"] = True
 
 
 def _localize_naive_timestamp(value: Any, user_tz: tzinfo) -> Any:
@@ -1385,6 +1432,9 @@ async def propose_or_execute_action(
         if wanted.note_id:
             await get_note(db, user_id, wanted.note_id)
         clean_payload = wanted.model_dump(exclude_none=True)
+    if action_type == "start_focus":
+        # The card says how long and for what.
+        clean_payload = await describe_focus_start(db, user_id, clean_payload)
     if action_type == "set_grade":
         await check_letter(db, user_id, SetGradePayload.model_validate(clean_payload).letter)
 
@@ -1615,7 +1665,11 @@ async def approve_action_proposal(
         )
         if payload_override:
             clean_override = _sanitize_payload(payload_override)
+            stored = dict(current_payload)
             current_payload.update(clean_override)
+            await _follow_edits(
+                db, user_id, proposal.action_type, stored, clean_override, current_payload
+            )
 
         current_payload = _normalize_action_payload_times(
             proposal.action_type, current_payload, user_tz

@@ -7,6 +7,7 @@ import '../../core/models/subscription_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/ask_to_delete.dart';
 import '../../shared/widgets/button_pair.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/failure_card.dart';
@@ -544,23 +545,39 @@ class SubscriptionScreen extends StatelessWidget {
   final String id;
 
   Future<void> _delete(BuildContext context, SubscriptionItem item) async {
-    final isSure = await askFirst(
+    final title = tr('Delete ${item.name}?', 'Hapus ${item.name}?');
+    final text = tr(
+      '$assistantName does not cancel it with the company.',
+      '$assistantName tidak menghentikan langganannya di penyedianya.',
+    );
+    bool? withTransactions;
+    if (item.paymentCount > 0) {
+      withTransactions = await askToDelete(
+        context,
+        title: title,
+        message: text,
+        transactions: item.paymentCount,
+      );
+      if (withTransactions == null) {
+        return;
+      }
+    } else if (!await askFirst(
       context,
-      title: tr('Delete ${item.name}?', 'Hapus ${item.name}?'),
-      text: tr(
-        'What was paid stays in your wallets. $assistantName does not cancel it with '
-            'the company.',
-        'Yang sudah dibayar tetap ada di dompet. $assistantName tidak menghentikan '
-            'langganannya di penyedianya.',
-      ),
+      title: title,
+      text: text,
       action: tr('Delete', 'Hapus'),
       isLoss: true,
-    );
-    if (!isSure || !context.mounted) {
+    )) {
+      return;
+    }
+    if (!context.mounted) {
       return;
     }
     final navigator = Navigator.of(context);
-    if (await tools.subscriptions.remove(item.id)) {
+    if (await tools.subscriptions.remove(
+      item.id,
+      withTransactions: withTransactions,
+    )) {
       navigator.pop();
     } else if (context.mounted) {
       _say(context, tools.subscriptions.errorMessage);

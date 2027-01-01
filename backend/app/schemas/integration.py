@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 IntegrationProvider = Literal["google_calendar", "gmail", "google_drive", "notion"]
-IntegrationAuthType = Literal["oauth2", "ics_url", "api_token"]
+IntegrationAuthType = Literal["oauth2", "ics_url", "api_token", "device"]
 IntegrationStatus = Literal["connected", "needs_reauth", "disconnected"]
 
 

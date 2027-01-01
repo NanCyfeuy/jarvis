@@ -1,5 +1,5 @@
 from app.core.database import Base
-from app.models.achievement import EarnedBadge
+from app.models.achievement import EarnedBadge, OwnGoal
 from app.models.autonomy import ActionProposal, AuditLog
 from app.models.base import TimestampMixin, generate_uuid, utcnow
 from app.models.briefing import DailyBriefing
@@ -78,6 +78,7 @@ __all__ = [
     "MessageImage",
     "Note",
     "NotePhoto",
+    "OwnGoal",
     "RefreshToken",
     "Reminder",
     "Routine",

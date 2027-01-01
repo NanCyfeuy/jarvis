@@ -214,7 +214,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                 'Set a reminder in a task, a note, a habit, a class, a '
                     'workout, a debt or a subscription, or ask $assistantName.',
                 'Pasang pengingat di tugas, catatan, kebiasaan, jadwal '
-                    'kuliah, olahraga, utang, atau langganan, atau minta ke $assistantName.',
+                    'kelas, olahraga, utang, atau langganan, atau minta ke $assistantName.',
               ),
             ),
           ],

@@ -303,7 +303,7 @@ void main() {
       expect(find.text('Report'), findsOneWidget);
       await tester.tap(find.byTooltip('Clear Task'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Clear Course'));
+      await tester.tap(find.byTooltip('Clear Category'));
       await tester.pumpAndSettle();
       await tap(tester, 'focus_start');
       expect(server.changes.single.body, {
@@ -401,7 +401,7 @@ void main() {
       for (final text in [
         'This week',
         'Statistics',
-        'Without a course',
+        'Without a category',
         'Report',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);

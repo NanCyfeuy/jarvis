@@ -36,6 +36,19 @@ enum SpeechPace {
   };
 }
 
+/// The language that the microphone listens for.
+enum SpeechLanguage {
+  app,
+  id,
+  en;
+
+  String get label => switch (this) {
+    app => tr('Same as the app', 'Sama dengan aplikasi'),
+    id => 'Indonesia',
+    en => 'English',
+  };
+}
+
 /// A voice of the phone.
 @immutable
 class SpeechVoice {
@@ -69,6 +82,7 @@ class SpeechSettings {
     this.replies = SpokenReplies.whenSpoken,
     this.pace = SpeechPace.normal,
     this.voice,
+    this.language = SpeechLanguage.app,
   });
 
   /// Reads what [encode] wrote. Older versions only knew `true` for reading
@@ -94,6 +108,9 @@ class SpeechSettings {
                   locale: '${voice['locale']}',
                 )
               : null,
+          language:
+              SpeechLanguage.values.asNameMap()['${json['language']}'] ??
+              SpeechLanguage.app,
         );
       }
     } on FormatException {
@@ -108,21 +125,26 @@ class SpeechSettings {
   /// Null for the one that the phone uses.
   final SpeechVoice? voice;
 
+  final SpeechLanguage language;
+
   String encode() => jsonEncode({
     'replies': replies.name,
     'pace': pace.name,
     if (voice case final voice?)
       'voice': {'name': voice.name, 'locale': voice.locale},
+    if (language != SpeechLanguage.app) 'language': language.name,
   });
 
   SpeechSettings copyWith({
     SpokenReplies? replies,
     SpeechPace? pace,
     SpeechVoice? Function()? voice,
+    SpeechLanguage? language,
   }) => SpeechSettings(
     replies: replies ?? this.replies,
     pace: pace ?? this.pace,
     voice: voice == null ? this.voice : voice(),
+    language: language ?? this.language,
   );
 }
 
@@ -151,3 +173,18 @@ Future<void> useSpeechSettings(
     // It holds until the app is closed.
   }
 }
+
+/// The locale to listen in, where [appCode] is the language of the app.
+String listeningLocale(String? appCode) {
+  final chosen = speechSettings.value.language;
+  final code = chosen == SpeechLanguage.app ? appCode ?? 'id' : chosen.name;
+  return code.toLowerCase().startsWith('en') ? 'en_US' : 'id_ID';
+}
+
+/// Chooses the other of the two languages to listen for.
+SpeechSettings otherSpeechLanguage(String? appCode) =>
+    speechSettings.value.copyWith(
+      language: listeningLocale(appCode) == 'en_US'
+          ? SpeechLanguage.id
+          : SpeechLanguage.en,
+    );

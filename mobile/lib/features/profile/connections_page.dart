@@ -4,10 +4,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/assistant_name.dart';
+import '../../core/device/phone_calendar.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/option_sheet.dart';
 import 'google_client_sheet.dart';
 import 'profile_controller.dart';
 import 'profile_sheet.dart';
@@ -54,6 +56,118 @@ class _ConnectionsPageState extends State<ConnectionsPage>
       _controller.refreshIntegrations(notifyWorkspaceOnChange: true);
     }
   }
+
+  void _tell(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  /// Asks for the permission and for the calendar, and connects it.
+  Future<void> _usePhone(IntegrationCatalogItem item) async {
+    final phone = _controller.phone!;
+    final List<PhoneAccount> accounts;
+    try {
+      if (!await phone.askPermission()) {
+        if (mounted) {
+          await _explainPermission(phone);
+        }
+        return;
+      }
+      accounts = await phone.calendars();
+    } catch (_) {
+      _tell(
+        tr(
+          'The calendars of this phone could not be read.',
+          'Kalender ponsel ini tidak bisa dibaca.',
+        ),
+      );
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (accounts.isEmpty) {
+      _tell(
+        tr(
+          'This phone has no calendar that can be written to. Add a Google '
+              'account to the phone and show its calendar.',
+          'Ponsel ini belum punya kalender yang bisa diisi. Tambahkan akun '
+              'Google ke ponsel dan tampilkan kalendernya.',
+        ),
+      );
+      return;
+    }
+    // The calendar that also reaches Google comes first.
+    int rank(PhoneAccount account) =>
+        (account.isGoogle ? 0 : 2) + (account.isPrimary ? 0 : 1);
+    accounts.sort((a, b) => rank(a).compareTo(rank(b)));
+    final account = accounts.length == 1
+        ? accounts.single
+        : await pickOption(context, {
+            for (final account in accounts)
+              account: account.name == account.accountName
+                  ? account.name
+                  : '${account.name} (${account.accountName})',
+          }, accounts.first);
+    if (account == null || !mounted) {
+      return;
+    }
+    final before = item.connection;
+    final isConnected = await _controller.connectPhoneCalendar(account);
+    if (!isConnected) {
+      _tell(
+        _controller.errorMessage ?? tr('Could not connect.', 'Belum bisa terhubung.'),
+      );
+      return;
+    }
+    if (!await phone.syncNow(account.id)) {
+      await phone.askAccount();
+      await phone.syncNow(account.id);
+    }
+    if (before != null &&
+        (before.authType == 'oauth2' || before.authType == 'device')) {
+      _tell(
+        tr(
+          'Connected. Copies in the former calendar stay there.',
+          'Terhubung. Salinan di kalender sebelumnya tetap ada di sana.',
+        ),
+      );
+    }
+  }
+
+  Future<void> _explainPermission(PhoneCalendar phone) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr('Calendar not allowed', 'Kalender belum diizinkan')),
+      content: Text(
+        tr(
+          '$assistantName needs the calendar permission to write activities to '
+              'the calendar of this phone and to show its events. Allow it in '
+              'the settings of the app, under Permissions.',
+          '$assistantName perlu izin kalender untuk menulis kegiatan ke '
+              'kalender ponsel ini dan menampilkan acaranya. Izinkan di '
+              'pengaturan aplikasi, bagian Izin.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(tr('Not now', 'Nanti')),
+        ),
+        TextButton(
+          key: const Key('phone_calendar_settings'),
+          onPressed: () {
+            Navigator.of(context).pop();
+            phone.openSettings().ignore();
+          },
+          child: Text(tr('Open settings', 'Buka pengaturan')),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _signIn(String provider) async {
     final info = await _controller.startOAuthAuthorize(provider);
@@ -154,6 +268,17 @@ class _ConnectionsPageState extends State<ConnectionsPage>
     VoidCallback? unlessBusy(VoidCallback action) => isBusy ? null : action;
 
     final buttons = <Widget>[
+      if (item.provider == 'google_calendar' &&
+          (_controller.phone?.isSupported ?? false))
+        FilledButton(
+          key: const Key('integration_phone_calendar_btn'),
+          onPressed: unlessBusy(() => _usePhone(item)),
+          child: Text(
+            connection?.authType == 'device'
+                ? tr('Change calendar', 'Ganti kalender')
+                : tr('Calendar of this phone', 'Kalender ponsel ini'),
+          ),
+        ),
       if (!isConnected && item.oauthConfigured)
         FilledButton(
           key: Key('integration_oauth_btn_${item.provider}'),
@@ -232,6 +357,8 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                   ? HueTag(tr('Sign in again', 'Masuk lagi'), JarvisHue.orange)
                   : null,
             ),
+            if (isConnected && connection?.authType == 'device')
+              if (_controller.phone case final phone?) PhoneSyncNotice(phone: phone),
             if (buttons.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
@@ -252,10 +379,17 @@ class _ConnectionsPageState extends State<ConnectionsPage>
   };
 
   static String _about(IntegrationCatalogItem item) => switch (item.provider) {
-    'google_calendar' =>
-      item.connection?.authType == 'ics_url'
-          ? tr('Events, read only', 'Acara, hanya dibaca')
-          : tr('Read and plan events', 'Melihat dan membuat acara'),
+    'google_calendar' => switch (item.connection?.authType) {
+      'ics_url' => tr(
+        'Read only. Activities of $assistantName do not go there',
+        'Hanya dibaca. Kegiatan $assistantName tidak masuk ke sana',
+      ),
+      'device' => tr(
+        'Calendar of a phone, synced by that phone',
+        'Kalender ponsel, disinkronkan oleh ponsel itu',
+      ),
+      _ => tr('Read and plan events', 'Melihat dan membuat acara'),
+    },
     'gmail' => tr(
       'Read mail, send after your approval',
       'Membaca email, mengirim setelah Anda izinkan',
@@ -403,4 +537,105 @@ class _DirectSheetState extends State<_DirectSheet> {
     saving: _isSaving,
     onSave: _save,
   );
+}
+
+/// Says so when changes reach Google and come from there late or never, and
+/// leads to what helps.
+class PhoneSyncNotice extends StatefulWidget {
+  const PhoneSyncNotice({super.key, required this.phone});
+
+  final PhoneCalendar phone;
+
+  @override
+  State<PhoneSyncNotice> createState() => _PhoneSyncNoticeState();
+}
+
+class _PhoneSyncNoticeState extends State<PhoneSyncNotice>
+    with WidgetsBindingObserver {
+  bool _isSyncing = true;
+  bool _canSync = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _look();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _look();
+    }
+  }
+
+  Future<void> _look() async {
+    final isSyncing = await widget.phone.syncsAccounts();
+    final canSync = await widget.phone.canSync();
+    if (mounted && (isSyncing != _isSyncing || canSync != _canSync)) {
+      setState(() {
+        _isSyncing = isSyncing;
+        _canSync = canSync;
+      });
+    }
+  }
+
+  Future<void> _allow() async {
+    await widget.phone.askAccount();
+    await _look();
+  }
+
+  @override
+  Widget build(BuildContext context) => _isSyncing && _canSync
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                !_canSync
+                    ? tr(
+                        'Changes made in Google can arrive here late. Allow '
+                            'your account, so that $assistantName can ask the '
+                            'phone to sync this calendar.',
+                        'Perubahan dari Google bisa terlambat masuk. Izinkan '
+                            'akun Anda, supaya $assistantName bisa meminta '
+                            'ponsel menyinkronkan kalender ini.',
+                      )
+                    : tr(
+                  'This phone does not sync its accounts on its own, so '
+                      'activities do not reach Google and new events do not '
+                      'come from there. Turn on automatic sync in the settings '
+                      'of the phone, under Accounts.',
+                  'Ponsel ini tidak menyinkronkan akunnya sendiri, jadi '
+                      'kegiatan belum sampai ke Google dan acara baru tidak '
+                      'masuk. Nyalakan sinkronisasi otomatis di pengaturan '
+                      'ponsel, bagian Akun.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.jarvis.semanticDanger,
+                ),
+              ),
+              if (!_canSync)
+                TextButton(
+                  key: const Key('phone_sync_account'),
+                  onPressed: _allow,
+                  child: Text(tr('Allow the account', 'Izinkan akun')),
+                )
+              else
+              TextButton(
+                key: const Key('phone_sync_settings'),
+                onPressed: () => widget.phone.openSyncSettings().ignore(),
+                child: Text(tr('Open settings', 'Buka pengaturan')),
+              ),
+            ],
+          ),
+        );
 }

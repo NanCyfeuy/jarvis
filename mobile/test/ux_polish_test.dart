@@ -23,7 +23,7 @@ void main() {
   }
 
   testWidgets(
-    'ApprovalActionCard Edit dialog supports structured fields and JSON mode toggle while preserving extra keys',
+    'ApprovalActionCard Edit dialog supports structured fields, without raw JSON, while preserving extra keys',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       Map<String, dynamic>? approvedOverride;
@@ -61,12 +61,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.byKey(const Key('action_edit_mode_fields_prop-edit-1')),
-        findsOneWidget,
+        find.byKey(const Key('action_edit_mode_json_prop-edit-1')),
+        findsNothing,
       );
       expect(
-        find.byKey(const Key('action_edit_mode_json_prop-edit-1')),
-        findsOneWidget,
+        find.byKey(const Key('action_edit_payload_field_prop-edit-1')),
+        findsNothing,
       );
       expect(
         find.byKey(const Key('action_edit_field_content_prop-edit-1')),
@@ -76,25 +76,6 @@ void main() {
       await tester.enterText(
         find.byKey(const Key('action_edit_field_content_prop-edit-1')),
         'User prefers concise bullet briefings',
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(const Key('action_edit_mode_json_prop-edit-1')),
-      );
-      await tester.pumpAndSettle();
-
-      final jsonField = tester.widget<TextField>(
-        find.byKey(const Key('action_edit_payload_field_prop-edit-1')),
-      );
-      expect(
-        jsonField.controller?.text,
-        contains('User prefers concise bullet briefings'),
-      );
-      expect(jsonField.controller?.text, contains('"briefing"'));
-
-      await tester.tap(
-        find.byKey(const Key('action_edit_mode_fields_prop-edit-1')),
       );
       await tester.pumpAndSettle();
 

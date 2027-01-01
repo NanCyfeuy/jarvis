@@ -229,7 +229,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('food'), findsWidgets);
+      expect(find.textContaining('Food'), findsWidgets);
       expect(find.textContaining('250'), findsWidgets);
 
       await tester.tap(find.byKey(const Key('action_edit_prop-fin-1')));

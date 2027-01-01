@@ -10,7 +10,7 @@ import 'tasks_format.dart';
 String taskSortLabel(TaskSort sort) => switch (sort) {
   TaskSort.due => tr('Nearest deadline', 'Tenggat terdekat'),
   TaskSort.given => tr('Newest given', 'Baru diberikan'),
-  TaskSort.course => tr('Course', 'Mata kuliah'),
+  TaskSort.course => tr('Category', 'Kategori'),
 };
 
 String givenRangeLabel(TaskFilters filters) {
@@ -120,7 +120,7 @@ class _TaskFilterSheetState extends State<TaskFilterSheet> {
             ),
         ]),
         if (courses.isNotEmpty) ...[
-          SheetSectionLabel(tr('Course', 'Mata kuliah')),
+          SheetSectionLabel(tr('Category', 'Kategori')),
           _buildPills([
             for (final course in courses)
               ChoicePill(

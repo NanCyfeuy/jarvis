@@ -196,7 +196,7 @@ List<TaskGroup> groupTasks(
       ]) {
         for (final task in byDue.where((task) => courseOf(task) == course)) {
           add(
-            course.isEmpty ? tr('No course', 'Tanpa mata kuliah') : course,
+            course.isEmpty ? tr('No category', 'Tanpa kategori') : course,
             task,
           );
         }

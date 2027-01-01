@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -291,6 +293,7 @@ class AppRow extends StatelessWidget {
     this.minHeight = 56,
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
     this.leadingGap = 14,
+    this.isFinished,
   });
 
   final Widget? leading;
@@ -310,6 +313,9 @@ class AppRow extends StatelessWidget {
   final double minHeight;
   final EdgeInsets padding;
   final double leadingGap;
+
+  /// For a row that can be ticked: its title fades to the finished look.
+  final bool? isFinished;
 
   @override
   Widget build(BuildContext context) {
@@ -333,12 +339,7 @@ class AppRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text.rich(
-                    markWords(title, marked),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyLarge?.merge(titleStyle),
-                  ),
+                  _buildTitle(context),
                   if (subtitle != null && subtitle.isNotEmpty)
                     Text.rich(
                       markWords(subtitle, marked),
@@ -369,6 +370,37 @@ class AppRow extends StatelessWidget {
       ),
     );
     return onTap == null ? row : InkWell(onTap: onTap, child: row);
+  }
+
+  Widget _buildTitle(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyLarge?.merge(titleStyle);
+    final isFinished = this.isFinished;
+    final text = Text.rich(
+      markWords(title, marked),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: isFinished == null ? style : null,
+    );
+    if (isFinished == null) {
+      return text;
+    }
+    return AnimatedDefaultTextStyle(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      style: DefaultTextStyle.of(context).style
+          .merge(style)
+          .merge(
+            isFinished
+                ? TextStyle(
+                    color: context.jarvis.textSecondary,
+                    decoration: TextDecoration.lineThrough,
+                  )
+                : null,
+          ),
+      child: text,
+    );
   }
 }
 
@@ -574,67 +606,200 @@ class HueTag extends StatelessWidget {
 
 enum CircleFill { empty, half, full }
 
-/// Round mark: open, half done, or done.
+/// Round mark: open, half done, or done. With [steps], the outline is a ring
+/// that fills by the part of them that is done.
 class CircleMark extends StatelessWidget {
-  const CircleMark(this.fill, {super.key, this.size = 22});
+  const CircleMark(this.fill, {super.key, this.size = 22, this.steps});
 
   final CircleFill fill;
   final double size;
+  final ({int done, int total})? steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = this.steps;
+    return _MovingMark(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      size: size,
+      done: fill == CircleFill.full ? 1 : 0,
+      half: fill == CircleFill.half ? 1 : 0,
+      share: steps == null || steps.total == 0
+          ? null
+          : steps.done / steps.total,
+    );
+  }
+}
+
+/// Moves a [CircleMark] from what it showed to what it shows now.
+class _MovingMark extends ImplicitlyAnimatedWidget {
+  const _MovingMark({
+    required super.duration,
+    required this.size,
+    required this.done,
+    required this.half,
+    required this.share,
+  }) : super(curve: Curves.easeOutCubic);
+
+  final double size;
+  final double done;
+  final double half;
+  final double? share;
+
+  @override
+  AnimatedWidgetBaseState<_MovingMark> createState() => _MovingMarkState();
+}
+
+class _MovingMarkState extends AnimatedWidgetBaseState<_MovingMark> {
+  Tween<double>? _done;
+  Tween<double>? _half;
+  Tween<double>? _share;
+  Tween<double>? _pulse;
+
+  @override
+  void forEachTween(TweenVisitor<dynamic> visitor) {
+    Tween<double>? move(Tween<double>? tween, double target) =>
+        visitor(
+              tween,
+              target,
+              (value) => Tween<double>(begin: value as double),
+            )
+            as Tween<double>?;
+    _done = move(_done, widget.done);
+    _half = move(_half, widget.half);
+    _share = move(_share, widget.share ?? 0);
+    _pulse = move(_pulse, widget.share == 1 ? 1 : 0);
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
-    final isFull = fill == CircleFill.full;
-    return AnimatedSwitcher(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
-      switchInCurve: Curves.easeOutBack,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (child, animation) =>
-          ScaleTransition(scale: animation, child: child),
-      child: Container(
-        key: ValueKey(fill),
-        width: size,
-        height: size,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: isFull ? tokens.brandAccent : null,
-          border: isFull
-              ? null
-              : Border.all(
-                  color: fill == CircleFill.half
-                      ? tokens.brandAccent
-                      : tokens.borderStrong,
-                  width: 1.75,
-                ),
-        ),
-        child: switch (fill) {
-          CircleFill.empty => null,
-          CircleFill.half => DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [
-                  tokens.brandAccent,
-                  tokens.brandAccent.withValues(alpha: 0),
-                ],
-                stops: const [0.5, 0.5],
-              ),
-            ),
-          ),
-          CircleFill.full => FittedBox(
-            child: Icon(
-              LucideIcons.check,
-              color: tokens.brandOnAccent,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        },
+    return CustomPaint(
+      size: Size.square(widget.size),
+      painter: CircleMarkPainter(
+        done: _done!.evaluate(animation),
+        half: _half!.evaluate(animation),
+        share: widget.share == null ? null : _share!.evaluate(animation),
+        // Swells and fades once, when the last step is ticked.
+        pulse: widget.share == 1
+            ? math.sin(math.pi * _pulse!.evaluate(animation))
+            : 0,
+        color: tokens.brandAccent,
+        onColor: tokens.brandOnAccent,
+        outline: tokens.borderStrong,
       ),
     );
   }
+}
+
+@visibleForTesting
+class CircleMarkPainter extends CustomPainter {
+  const CircleMarkPainter({
+    required this.done,
+    required this.half,
+    required this.share,
+    required this.pulse,
+    required this.color,
+    required this.onColor,
+    required this.outline,
+  });
+
+  /// From 0 to 1: how far the circle is filled and the tick drawn.
+  final double done;
+  final double half;
+
+  /// The part of the ring that is filled. Null without steps.
+  final double? share;
+  final double pulse;
+  final Color color;
+  final Color onColor;
+  final Color outline;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+    final share = this.share;
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75;
+    if (done < 1) {
+      if (share == null) {
+        canvas.drawCircle(
+          center,
+          radius - 0.875,
+          line..color = Color.lerp(outline, color, half)!,
+        );
+      } else {
+        // Thicker than the rest of the ring, to be seen without colour.
+        canvas.drawCircle(center, radius - 1.5, line..color = outline);
+        if (share > 0) {
+          canvas.drawArc(
+            Rect.fromCircle(center: center, radius: radius - 1.5),
+            -math.pi / 2,
+            2 * math.pi * share.clamp(0, 1),
+            false,
+            line
+              ..color = color
+              ..strokeWidth = 3,
+          );
+        }
+      }
+      if (half > 0) {
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: radius - 4.75),
+          math.pi / 2,
+          math.pi,
+          true,
+          Paint()..color = color.withValues(alpha: half.clamp(0, 1)),
+        );
+      }
+    }
+    if (pulse > 0.001 && done == 0) {
+      canvas.drawCircle(
+        center,
+        radius + 3 * pulse,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = color.withValues(alpha: 0.4 * pulse.clamp(0, 1)),
+      );
+    }
+    if (done > 0) {
+      canvas.drawCircle(center, radius * done, Paint()..color = color);
+      final drawn = ((done - 0.3) / 0.7).clamp(0.0, 1.0);
+      if (drawn > 0) {
+        final box = size.shortestSide - 6;
+        Offset at(double x, double y) =>
+            Offset(3 + box * x / 24, 3 + box * y / 24);
+        final tick = Path()
+          ..moveTo(at(4, 12).dx, at(4, 12).dy)
+          ..lineTo(at(9, 17).dx, at(9, 17).dy)
+          ..lineTo(at(20, 6).dx, at(20, 6).dy);
+        final path = tick.computeMetrics().first;
+        canvas.drawPath(
+          path.extractPath(0, path.length * drawn),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = box * 0.15
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round
+            ..color = onColor,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(CircleMarkPainter old) =>
+      old.done != done ||
+      old.half != half ||
+      old.share != share ||
+      old.pulse != pulse ||
+      old.color != color ||
+      old.onColor != onColor ||
+      old.outline != outline;
 }
 
 /// [CircleMark] with a comfortable area to touch.
@@ -645,6 +810,7 @@ class CircleButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.size = 22,
+    this.steps,
   });
 
   final CircleFill fill;
@@ -653,26 +819,32 @@ class CircleButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final double size;
+  final ({int done, int total})? steps;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: label,
-    button: true,
-    checked: fill == CircleFill.full,
-    child: InkResponse(
-      onTap: onPressed == null
-          ? null
-          : () {
-              HapticFeedback.lightImpact();
-              onPressed!();
-            },
-      radius: 24,
-      child: SizedBox.square(
-        dimension: JarvisSpacing.minTouchTarget,
-        child: Center(child: CircleMark(fill, size: size)),
+  Widget build(BuildContext context) {
+    final steps = this.steps;
+    return Semantics(
+      label: steps == null || steps.total == 0
+          ? label
+          : '$label, ${tr('${steps.done} of ${steps.total} steps done', '${steps.done} dari ${steps.total} langkah selesai')}',
+      button: true,
+      checked: fill == CircleFill.full,
+      child: InkResponse(
+        onTap: onPressed == null
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                onPressed!();
+              },
+        radius: 24,
+        child: SizedBox.square(
+          dimension: JarvisSpacing.minTouchTarget,
+          child: Center(child: CircleMark(fill, size: size, steps: steps)),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Choice in a group of choices.
@@ -1074,11 +1246,13 @@ class CardField extends StatelessWidget {
     this.focusNode,
     this.onChanged,
     this.onSubmitted,
+    this.keyboardType,
   });
 
   final TextEditingController controller;
   final String? hint;
   final int? maxLength;
+  final TextInputType? keyboardType;
 
   /// Null grows with the text.
   final int? maxLines;
@@ -1097,6 +1271,7 @@ class CardField extends StatelessWidget {
       autofocus: autofocus,
       maxLength: maxLength,
       maxLines: maxLines,
+      keyboardType: keyboardType,
       textCapitalization: TextCapitalization.sentences,
       style: Theme.of(
         context,

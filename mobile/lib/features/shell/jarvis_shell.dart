@@ -24,7 +24,9 @@ import '../backup/backup_card.dart';
 import '../app_lock/app_lock.dart';
 import '../app_lock/app_lock_page.dart';
 import '../app_lock/lock_gate.dart';
+import '../../core/device/phone_calendar.dart';
 import '../calendar/calendar_week_screen.dart';
+import '../calendar/phone_calendar_sync.dart';
 import '../cards/card_form_screen.dart';
 import '../cards/cards_controller.dart';
 import '../cards/deck_screen.dart';
@@ -65,6 +67,7 @@ import '../notes/notes_controller.dart';
 import '../notes/notes_screen.dart';
 import '../profile/ai_model_page.dart';
 import '../profile/profile_controller.dart';
+import '../profile/connections_page.dart';
 import '../profile/settings_screen.dart';
 import '../quick_voice/quick_voice_controller.dart';
 import '../search/search_screen.dart';
@@ -90,6 +93,7 @@ class JarvisShell extends StatefulWidget {
   const JarvisShell({
     super.key,
     required this.authController,
+    this.phoneCalendar = const PhoneCalendar(),
     this.notificationScheduler,
     this.voiceService,
     this.visionPicker,
@@ -98,6 +102,7 @@ class JarvisShell extends StatefulWidget {
   });
 
   final AuthController authController;
+  final PhoneCalendar phoneCalendar;
   final ReminderNotificationScheduler? notificationScheduler;
   final VoiceInteractionService? voiceService;
   final VisionImagePicker? visionPicker;
@@ -127,6 +132,8 @@ class _JarvisShellState extends State<JarvisShell> {
   late DebtsController _debts;
   late SubscriptionsController _subscriptions;
   late EventsController _events;
+  late PhoneCalendarSync _phoneSync;
+  late final AppLifecycleListener _phoneLifecycle;
   late JournalController _journal;
   late HealthController _health;
   late ProfileController _profile;
@@ -159,6 +166,9 @@ class _JarvisShellState extends State<JarvisShell> {
   void initState() {
     super.initState();
     _initTabControllers();
+    _phoneLifecycle = AppLifecycleListener(
+      onShow: () => _phoneSync.run().ignore(),
+    );
     wantedTarget.addListener(_openWantedTarget);
     amountsHidden.addListener(_showAmounts);
     hidesNotificationContents.addListener(_resetAlarms);
@@ -508,9 +518,21 @@ class _JarvisShellState extends State<JarvisShell> {
       onMoneyMoved: reloadMoney,
       onRemindersChanged: tasks.load,
     );
+    final phoneSync = PhoneCalendarSync(
+      apiClient: auth.apiClient,
+      phone: widget.phoneCalendar,
+    );
+    _phoneSync = phoneSync;
+    // What the calendar changed here moves reminders, too.
+    phoneSync.addListener(() {
+      home.load();
+      tasks.load();
+    });
     final profile = ProfileController(
       apiClient: auth.apiClient,
       onWorkspaceMutated: () => home.load(),
+      phone: widget.phoneCalendar,
+      onPhoneCalendarConnected: phoneSync.run,
     );
     final chat = ChatController(
       apiClient: auth.apiClient,
@@ -520,6 +542,7 @@ class _JarvisShellState extends State<JarvisShell> {
       onWorkspaceMutated: () {
         home.load();
         _reloadChanged();
+        phoneSync.run().ignore();
       },
     );
     _home = home;
@@ -537,8 +560,16 @@ class _JarvisShellState extends State<JarvisShell> {
         home.load();
         // Its reminder may ring at another time.
         tasks.load();
+        phoneSync.run().ignore();
       },
     );
+    _events.hasReadOnlyLink = () => profile.integrations.any(
+      (item) =>
+          item.provider == 'google_calendar' &&
+          item.connection?.authType == 'ics_url',
+    );
+    _events.onUsePhoneCalendar = () =>
+        _push(ConnectionsPage(controller: profile));
     _journal = JournalController(apiClient: auth.apiClient);
     _health = HealthController(apiClient: auth.apiClient);
     _profile = profile;
@@ -571,6 +602,7 @@ class _JarvisShellState extends State<JarvisShell> {
     // Plans the reminder of the next days.
     cards.load();
     profile.load();
+    phoneSync.run().ignore();
     widget.onQuickVoiceHost?.call(
       QuickVoiceHost(
         chat: chat,
@@ -657,6 +689,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _debts,
       _subscriptions,
       _events,
+      _phoneSync,
       _journal,
       _health,
       _profile,
@@ -717,6 +750,7 @@ class _JarvisShellState extends State<JarvisShell> {
     weeklySummaryIsWanted.removeListener(_openWantedWeek);
     focusIsWanted.removeListener(_openWantedFocus);
     cardsAreWanted.removeListener(_openWantedCards);
+    _phoneLifecycle.dispose();
     _disposeTabControllers();
     super.dispose();
   }
@@ -1077,8 +1111,12 @@ class _JarvisShellState extends State<JarvisShell> {
     _PageKind.calendar,
     (_) => CalendarWeekScreen(
       apiClient: widget.authController.apiClient,
-      classesController: _classes,
+      // Classes that exist are always shown.
+      classesController: _showsClassHint || _classes.classes.isNotEmpty
+          ? _classes
+          : null,
       eventsController: _events,
+      phoneSync: _phoneSync,
       tasksController: _tasks,
       onOpenTask: _openTask,
       day: day,
@@ -1112,52 +1150,60 @@ class _JarvisShellState extends State<JarvisShell> {
   /// What the page with all features lists. A feature takes one entry.
   List<AppFeature> get _features => [
     AppFeature(
-      id: 'focus',
-      group: FeatureGroup.study,
-      icon: LucideIcons.timer,
-      hue: JarvisHue.blue,
-      name: tr('Focus', 'Fokus'),
-      open: _openFocus,
-    ),
-    AppFeature(
-      id: 'grades',
-      group: FeatureGroup.study,
-      icon: LucideIcons.graduationCap,
+      id: 'tasks',
+      group: FeatureGroup.daily,
+      icon: LucideIcons.listChecks,
       hue: JarvisHue.orange,
-      name: tr('Grades', 'Nilai'),
-      open: _openGrades,
-    ),
-    AppFeature(
-      id: 'notes',
-      group: FeatureGroup.study,
-      icon: LucideIcons.notebookPen,
-      hue: JarvisHue.green,
-      name: tr('Notes', 'Catatan'),
-      open: _openNotes,
-    ),
-    AppFeature(
-      id: 'cards',
-      group: FeatureGroup.study,
-      icon: LucideIcons.layers,
-      hue: JarvisHue.violet,
-      name: tr('Flash cards', 'Kartu hafalan'),
-      open: _openCards,
+      name: tr('Tasks', 'Tugas'),
+      open: () => _showTab(_Tab.tasks),
     ),
     AppFeature(
       id: 'calendar',
-      group: FeatureGroup.study,
+      group: FeatureGroup.daily,
       icon: LucideIcons.calendarDays,
       hue: JarvisHue.cyan,
       name: tr('Schedule', 'Jadwal'),
       open: _openCalendar,
     ),
     AppFeature(
-      id: 'tasks',
-      group: FeatureGroup.study,
-      icon: LucideIcons.listChecks,
+      id: 'notes',
+      group: FeatureGroup.daily,
+      icon: LucideIcons.notebookPen,
+      hue: JarvisHue.green,
+      name: tr('Notes', 'Catatan'),
+      open: _openNotes,
+    ),
+    AppFeature(
+      id: 'focus',
+      group: FeatureGroup.daily,
+      icon: LucideIcons.timer,
+      hue: JarvisHue.blue,
+      name: tr('Focus', 'Fokus'),
+      open: _openFocus,
+    ),
+    AppFeature(
+      id: 'classes',
+      group: FeatureGroup.academic,
+      icon: LucideIcons.school,
+      hue: JarvisHue.blue,
+      name: tr('Classes', 'Kelas'),
+      open: () => openClasses(context, _classes),
+    ),
+    AppFeature(
+      id: 'grades',
+      group: FeatureGroup.academic,
+      icon: LucideIcons.graduationCap,
       hue: JarvisHue.orange,
-      name: tr('Tasks', 'Tugas'),
-      open: () => _showTab(_Tab.tasks),
+      name: tr('Grades', 'Nilai'),
+      open: _openGrades,
+    ),
+    AppFeature(
+      id: 'cards',
+      group: FeatureGroup.academic,
+      icon: LucideIcons.layers,
+      hue: JarvisHue.violet,
+      name: tr('Flash cards', 'Kartu hafalan'),
+      open: _openCards,
     ),
     AppFeature(
       id: 'finance',
@@ -1323,6 +1369,10 @@ class _JarvisShellState extends State<JarvisShell> {
     );
   }
 
+  /// The class schedule is part of the schedule.
+  bool get _showsClassHint =>
+      !widget.authController.hiddenFeatures.contains('classes');
+
   void _openFocus() => _openPage(
     _PageKind.focus,
     (_) => FocusScreen(
@@ -1332,6 +1382,7 @@ class _JarvisShellState extends State<JarvisShell> {
           if (task.parentTaskId == null && isOpen(task)) task,
       ],
       courses: () => _classes.courseChoices,
+      showsClassHint: _showsClassHint,
     ),
   );
 
@@ -1357,12 +1408,19 @@ class _JarvisShellState extends State<JarvisShell> {
 
   void _openAchievements() => _openPage(
     _PageKind.achievements,
-    (_) => AchievementsScreen(controller: _achievements),
+    (_) => AchievementsScreen(
+      controller: _achievements,
+      courses: () => _classes.courseChoices,
+    ),
   );
 
   void _openStatistics() => _openPage(
     _PageKind.statistics,
-    (_) => StatisticsOverviewScreen(controller: _statistics, onAsk: _ask),
+    (_) => StatisticsOverviewScreen(
+      controller: _statistics,
+      onAsk: _ask,
+      showsClassHint: _showsClassHint,
+    ),
   );
 
   void _openWeek() =>
@@ -1463,6 +1521,7 @@ class _JarvisShellState extends State<JarvisShell> {
                       _habits.setTab(HabitsTab.habits);
                       _select(_Tab.habits);
                     },
+                    showsClassHint: _showsClassHint,
                     onOpenWeek: _openLastWeek,
                   ),
                   TasksScreen(controller: _tasks, habitsController: _habits),

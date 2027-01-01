@@ -1,5 +1,7 @@
 import '../l10n.dart';
+import '../models/achievements.dart';
 import '../models/event_item.dart';
+import '../../features/achievements/achievement_labels.dart';
 import '../../features/classes/class_labels.dart';
 import '../../features/habits/habit_labels.dart';
 import '../../features/tasks/task_labels.dart';
@@ -161,10 +163,10 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
       ].join(', ');
     case 'update_class':
       final name = _text(payload['class_course']);
-      return tr('Change class “$name”', 'Ubah kuliah “$name”');
+      return tr('Change class “$name”', 'Ubah kelas “$name”');
     case 'delete_class':
       final name = _text(payload['class_course']);
-      return tr('Delete class “$name”', 'Hapus kuliah “$name”');
+      return tr('Delete class “$name”', 'Hapus kelas “$name”');
     case 'update_transaction':
       final name = _text(payload['transaction_name']);
       return name.isEmpty
@@ -209,6 +211,21 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
     case 'delete_weight':
       final day = _day(payload['day']);
       return tr('Delete the weight of $day', 'Hapus catatan berat $day');
+    case 'start_focus' when payload['minutes'] is num:
+      final minutes = (payload['minutes'] as num).toInt();
+      return tr(
+        'Focus for $minutes ${minutes == 1 ? 'minute' : 'minutes'}',
+        'Fokus $minutes menit',
+      );
+    case 'create_own_goal':
+      final name = _text(payload['name']);
+      return tr('New goal “$name”', 'Target baru “$name”');
+    case 'update_own_goal':
+      final name = _text(payload['goal_name']);
+      return tr('Change goal “$name”', 'Ubah target “$name”');
+    case 'delete_own_goal':
+      final name = _text(payload['goal_name']);
+      return tr('Delete goal “$name”', 'Hapus target “$name”');
     case 'control_focus':
       final isBreak = payload['kind'] == 'break';
       return switch (payload['action']) {
@@ -324,6 +341,52 @@ List<String> _taskLines(String actionType, Map<String, dynamic> payload) {
         'Prioritas: ${taskPriorityLabel(_text(payload['priority']))}',
       ),
     if (isChange) _text(payload['description']),
+  ];
+}
+
+/// What a goal of the user changes, one line for each field.
+List<String> _goalChanges(Map<String, dynamic> payload) {
+  final before = payload['before'];
+  if (before is! Map) {
+    return const [];
+  }
+  String shown(String field, Object? value) {
+    if (_text(value).isEmpty) {
+      return field == 'start_date'
+          ? tr('the beginning', 'awal')
+          : tr('none', 'tidak ada');
+    }
+    return switch (field) {
+      'kind' => switch (GoalKind.parse(value)) {
+        final kind? => goalKindName(kind),
+        null => _text(value),
+      },
+      'start_date' || 'deadline' => _day(value),
+      _ => _text(value),
+    };
+  }
+
+  return [
+    for (final MapEntry(:key, :value) in before.entries)
+      if (key == 'habit_id')
+        // The habit is shown by its name; that of before is not sent.
+        if (_text(payload['habit_name']).isNotEmpty)
+          tr(
+            'Habit: ${_text(payload['habit_name'])}',
+            'Kebiasaan: ${_text(payload['habit_name'])}',
+          )
+        else
+          ''
+      else
+        '${switch (key) {
+          'name' => tr('Name', 'Nama'),
+          'kind' => tr('Counts', 'Yang dihitung'),
+          'target' => tr('Number', 'Jumlah'),
+          'category' => tr('Category', 'Kategori'),
+          'start_date' => tr('Counted from', 'Dihitung sejak'),
+          'deadline' => tr('Deadline', 'Tenggat'),
+          _ => '$key',
+        }}: ${shown('$key', value)} → ${shown('$key', payload['$key'])}',
   ];
 }
 
@@ -452,6 +515,36 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
       ];
     case 'control_focus':
       return [_text(payload['focus_title'])];
+    case 'start_focus':
+      final title = _text(payload['title']);
+      return [
+        title.isEmpty ? _text(payload['task_title']) : title,
+        _text(payload['course']),
+      ];
+    case 'create_own_goal':
+      final kind = GoalKind.parse(payload['kind']);
+      final deadline = _day(payload['deadline']);
+      return [
+        if (kind != null)
+          '${goalSubject(kind, category: payload['category'] as String?, habit: payload['habit_name'] as String?)}'
+              ': ${_text(payload['target'])}',
+        payload['from_beginning'] == true
+            ? tr('Counted from the beginning', 'Dihitung sejak awal')
+            : tr(
+                'Counted from ${_day(payload['start_date'])}',
+                'Dihitung sejak ${_day(payload['start_date'])}',
+              ),
+        if (deadline.isNotEmpty)
+          tr('Deadline $deadline', 'Tenggat $deadline'),
+      ];
+    case 'update_own_goal':
+      return _goalChanges(payload);
+    case 'delete_own_goal':
+      final kind = GoalKind.parse(payload['goal_kind']);
+      return [
+        if (kind != null)
+          '${goalKindName(kind)}: ${_text(payload['goal_target'])}',
+      ];
     case 'delete_subscription':
       final payments = (payload['payment_count'] as num?)?.toInt() ?? 0;
       return [
@@ -460,10 +553,17 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
           'Jadwal dan pengingatnya ikut hilang.',
         ),
         if (payments > 0)
-          tr(
-            '$payments recorded payments stay in the wallets.',
-            '$payments pembayaran yang tercatat tetap ada di dompet.',
-          ),
+          payload['delete_transactions'] == true
+              ? tr(
+                  '$payments recorded payments are deleted too, so the wallet '
+                      'balance goes back.',
+                  '$payments pembayaran yang tercatat ikut dihapus, jadi saldo '
+                      'dompet kembali.',
+                )
+              : tr(
+                  '$payments recorded payments stay in the wallets.',
+                  '$payments pembayaran yang tercatat tetap ada di dompet.',
+                ),
       ];
     case 'update_card':
       return [_text(payload['card_question']), ...changedFields(payload)];

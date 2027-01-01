@@ -141,7 +141,7 @@ const _said = <(String, Map<String, dynamic>, String, String?)>[
         },
       ],
     },
-    'Tambah 2 kuliah, Ganjil',
+    'Tambah 2 kelas, Ganjil',
     'Basis Data: Sen, Rab 08.00–09.40, Lab 2\n'
         'Fisika: Selasa 10.00–11.00, pengingat: 30 menit sebelumnya',
   ),
@@ -154,7 +154,7 @@ const _said = <(String, Map<String, dynamic>, String, String?)>[
       'follows_semester': false,
       'before': {'weekday': 2, 'remind_minutes': 15, 'follows_semester': true},
     },
-    'Ubah kuliah “Fisika”',
+    'Ubah kelas “Fisika”',
     'Hari: Selasa → Jumat\nPengingat: 15 menit sebelumnya → Tidak ada',
   ),
   (
@@ -165,7 +165,7 @@ const _said = <(String, Map<String, dynamic>, String, String?)>[
       'class_start': '10:00',
       'class_end': '11:00',
     },
-    'Hapus kuliah “Fisika”',
+    'Hapus kelas “Fisika”',
     'Selasa 10.00–11.00\nPengingatnya ikut hilang.',
   ),
   (

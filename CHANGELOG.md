@@ -4,6 +4,27 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Your own goals:** *Achievements* takes goals such as 25 workouts or a habit on 30 days, counted from a date or from the beginning, with an optional deadline. They give no points. The assistant adds, changes and deletes them. **API:** `/api/v1/achievements/goals` (migration 0027).
+- **Calendar of this phone** (Android): *Connected apps → Google Calendar* connects a calendar of the phone without a Google sign-in. Activities are written to it and changes made there come back. Android syncs it with Google, JARVIS asks for it while it is used once you allow the account, and the page says so when something keeps changes from arriving. The calendar page shows its other events and can change or delete them. **API:** `/api/v1/calendar/device` (migration 0026).
+
+### Fixed
+- **Focus by the assistant** takes the length you say, and its card says how long and for what.
+- **A question in the chat** of the assistant no longer shows a red error mark.
+- **Deleting a subscription** that has recorded payments asks whether they stay or are deleted too, so that the balance goes back. The assistant asks the same, and its undo brings them back. Deleting a debt says more clearly what happens to the balance. **API:** `delete_transactions` on `DELETE /api/v1/subscriptions/{id}`, and `payment_count` on a subscription.
+- **New lines in the chat:** Enter of the keyboard makes a new line, and the round button sends. On a physical keyboard Enter sends and Shift+Enter makes a line.
+- **Language you speak:** *Settings → Spoken replies* chooses what the microphone listens for, apart from the language of the app. While it listens, *ID* or *EN* switches it with one touch.
+
+### Changed
+- **Words for everybody:** tasks, notes, focus and flash cards sort by *Category*, the Indonesian app calls the class schedule *Jadwal kelas* and its entries *Kelas*, grades name a *Mata pelajaran*, and no hint points at the class schedule while *Classes* is hidden.
+- **Approval cards:** *Edit* is a real form. Wallets and categories are chosen from your lists, dates and times with pickers, and the steps of a task breakdown can be renamed, added and removed. Raw JSON is gone, and *Edit* only shows where there is something to correct.
+- **The assistant asks first:** when you have several wallets and name none, or the category does not follow from your words, it asks in one question instead of guessing. It also knows which AI model answers.
+- **API:** `payload_override` of an approval refuses a wallet that is not yours, and updates the wallet names and currency that belong to a changed wallet.
+- **Small animations** show what an action did: a task with steps has a ring that fills by the steps that are done, a tick is drawn and the title fades, and the bars of budgets and savings goals move to their new value. They stay still when Android has animations turned off.
+- **Notifications** of one kind are stacked together. An older one of a repeating reminder, habit, workout, class or routine leaves when the next one comes or after a day, and each tells when it was due (Android).
+- **Focus sessions** and breaks show a silent notification with a countdown, also as a Live Update on Android 16 where the phone allows it.
+- **Academic features** (classes, grades, flash cards) have a group of their own in *All features*, and one switch there hides them all.
+
 ## [0.11.0] - 2027-01-01
 
 ### Upgrading from 0.10.1

@@ -20,6 +20,7 @@ class CalendarWeekController extends ChangeNotifier {
     DateTime Function()? now,
     CalendarSpan span = CalendarSpan.week,
     DateTime? day,
+    this.phoneEvents,
   }) : _span = span,
        _apiClient = apiClient,
        _now = now ?? DateTime.now {
@@ -36,6 +37,15 @@ class CalendarWeekController extends ChangeNotifier {
 
   final JarvisApiClient _apiClient;
   final DateTime Function() _now;
+
+  /// The other events of the calendar of this phone, when it is the connected
+  /// one. They replace what the server was told last.
+  final Future<List<CalendarEventItem>?> Function(
+    DateTime from,
+    DateTime to,
+    Set<String> own,
+  )?
+  phoneEvents;
 
   late DateTime _today;
   late DateTime _weekStart;
@@ -237,7 +247,32 @@ class CalendarWeekController extends ChangeNotifier {
           ),
         );
       }
-      _events = CalendarEventsSnapshot.fromJson(decoded);
+      var answer = CalendarEventsSnapshot.fromJson(decoded);
+      if (answer.authType == 'device' && phoneEvents != null) {
+        final own = [
+          for (final item in answer.items)
+            if (item.own != null) item,
+        ];
+        final others = await phoneEvents!(_weekStart, _end, {
+          for (final item in own) item.own!.id,
+        });
+        if (ticket != _eventsTicket) {
+          return;
+        }
+        if (others != null) {
+          final all = [...own, ...others]
+            ..sort((a, b) => a.start.compareTo(b.start));
+          answer = CalendarEventsSnapshot(
+            connected: answer.connected,
+            authType: answer.authType,
+            items: all,
+            total: all.length,
+            warning: answer.warning,
+            warningCode: answer.warningCode,
+          );
+        }
+      }
+      _events = answer;
       _eventsError = null;
     } catch (e) {
       debugPrint(

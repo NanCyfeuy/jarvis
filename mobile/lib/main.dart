@@ -201,6 +201,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     final quickVoice = QuickVoiceController(
       voice: _voice,
       readLanguage: _controller.apiClient.storage.readLanguage,
+      storage: _controller.apiClient.storage,
     )..setHost(_quickVoiceHost);
     _quickVoice = quickVoice;
     quickVoice.addListener(_checkQuickVoice);

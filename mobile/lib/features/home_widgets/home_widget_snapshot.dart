@@ -83,8 +83,8 @@ String homeWidgetSnapshot({
     ],
     'texts': {
       'nothing': tr('Nothing to do yet', 'Belum ada yang perlu dikerjakan'),
-      'next_class': tr('Next class', 'Kuliah berikutnya'),
-      'no_class': tr('No classes', 'Tidak ada kuliah'),
+      'next_class': tr('Next class', 'Kelas berikutnya'),
+      'no_class': tr('No classes', 'Tidak ada kelas'),
       'todos': tr('To-do', 'To-do'),
       'no_todos': tr('No to-dos', 'Tidak ada to-do'),
       'more': tr('more', 'lagi'),

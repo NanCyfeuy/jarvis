@@ -81,6 +81,8 @@ class SubscriptionOut(BaseModel):
     # Whether to ask if it is still needed.
     needs_look: bool
     per_month: float
+    # Transactions in the wallets that paid for it.
+    payment_count: int
 
 
 class SubscriptionCandidate(BaseModel):

@@ -13,6 +13,7 @@ from app.models.memory import Memory
 from app.models.productivity import Task
 from app.schemas.conversation import MAX_MESSAGE_IMAGES
 from app.services.class_schedule import list_classes
+from app.services.llm_config import ResolvedLLMConfig
 from app.services.memory_retrieval import rank_memories
 from app.services.message_turn import as_model_images, photos_of
 from app.services.persona import introduce_with_style
@@ -52,6 +53,7 @@ _NAME_FIELDS = (
     "subscription_name",
     "person",
     "workout_name",
+    "goal_name",
     "habit_name",
     "class_course",
     "transaction_name",
@@ -65,6 +67,17 @@ _NAME_FIELDS = (
     "memory_id",
     "event_id",
 )
+
+
+_PROVIDER_NAMES = {"openai": "OpenAI", "gemini": "Google", "anthropic": "Anthropic"}
+
+
+def _model_line(llm: ResolvedLLMConfig) -> str:
+    provider = _PROVIDER_NAMES.get(llm.provider, llm.provider)
+    return (
+        f"The AI model that writes this answer is '{llm.model_name}' from {provider}. "
+        "When asked which model you are, say exactly that.\n"
+    )
 
 
 _PHOTO_RULES = (
@@ -113,6 +126,7 @@ async def build_chat_messages(
     history_limit: int = 20,
     images: list[dict[str, str]] | None = None,
     settings: Settings | None = None,
+    llm: ResolvedLLMConfig | None = None,
 ) -> list[dict[str, Any]]:
     pref = await get_user_preferences(db, user_id)
     cleaned_tz = (pref.timezone or "").strip() if pref and pref.timezone else ""
@@ -146,8 +160,15 @@ async def build_chat_messages(
         "unless the user asks for it once more.\n"
         "Answer a question about what you did or showed in words, without calling a write "
         "tool again.\n"
-        "After a change, say in one short sentence what was done. When more than one thing fits "
-        "a request, ask which one is meant; never guess.\n"
+        "Before a change, if an important detail is missing or can mean more than one thing, "
+        "ask one short question with the possible answers instead of guessing; if all is "
+        "there, go ahead without asking. After a change, say in one short sentence what was "
+        "done.\n"
+        "In your answers, call the course or project_tag of a task, note, focus session or "
+        "deck its category (in Indonesian 'kategori'), an entry of the class schedule a class "
+        "('kelas') and the course of a grade a course ('mata pelajaran'). The user may "
+        "also say 'mata kuliah' or 'kuliah' for these.\n"
+        f"{_model_line(llm) if llm else ''}"
         f"Current UTC time: {now_utc.isoformat()}\n"
         f"User local time: {now_local.strftime('%A')}, {now_local.isoformat()} ({tz_label})"
     )

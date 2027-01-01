@@ -553,16 +553,32 @@ async def test_a_subscription_is_changed_and_deleted(tmp_path: Path) -> None:
 
         await ai.runs("mark_subscription", subscription_id=subscription_id, action="paid")
         paid = (await ai.get("/subscriptions"))["items"][0]
-        card = await ai.asks("delete_item", kind="subscription", item="Netflix")
-        assert card.payload["payment_count"] == 1
-        gone = await ai.approve(card)
-        assert (await ai.get("/subscriptions"))["items"] == []
-        assert (await ai.get("/finance/transactions"))["total"] == 1
-        await ai.undo(gone)
-        assert (await ai.get("/subscriptions"))["items"] == [paid]
-        payment = (await ai.get("/finance/transactions"))["items"][0]
-        assert payment["recurring_id"] == subscription_id
-        assert len((await ai.get("/reminders"))["items"]) == 1
+        assert "delete_transactions" in await ai.fails(
+            "delete_item", kind="subscription", item="Netflix"
+        )
+        async def money() -> list[dict[str, Any]]:
+            items = (await ai.get("/finance/transactions"))["items"]
+            # Putting a link back counts as a change of the row.
+            return [{**item, "updated_at": None} for item in items]
+
+        recorded = await money()
+        balance = (await ai.get("/finance/wallets"))["items"][0]["balance"]
+        for too in (False, True):
+            card = await ai.asks(
+                "delete_item", kind="subscription", item="Netflix", delete_transactions=too
+            )
+            assert (card.payload["payment_count"], card.payload["delete_transactions"]) == (1, too)
+            gone = await ai.approve(card)
+            assert (await ai.get("/subscriptions"))["items"] == []
+            assert (await ai.get("/finance/transactions"))["total"] == (0 if too else 1)
+            left = (await ai.get("/finance/wallets"))["items"][0]["balance"]
+            assert left == balance + (65_000 if too else 0)
+            await ai.undo(gone)
+            assert (await ai.get("/subscriptions"))["items"] == [paid]
+            assert await money() == recorded
+            assert recorded[0]["recurring_id"] == subscription_id
+            assert (await ai.get("/finance/wallets"))["items"][0]["balance"] == balance
+            assert len((await ai.get("/reminders"))["items"]) == 1
 
 
 # Flash cards
@@ -845,12 +861,17 @@ async def _example(ai: Assistant, tool: str) -> dict[str, Any]:
     if tool == "update_transaction":
         found = (await ai.call("list_transactions")).output["items"][0]
         return {"transaction_id": found["id"], "amount": 9}
+    if tool == "update_own_goal":
+        goal = {"name": "Buku", "kind": "journal_days", "target": 3}
+        await ai.send("POST", "/achievements/goals", goal)
+        return {"goal": "Buku", "target": 5}
     lesson = {"course": "Kimia", "weekdays": [1], "start_time": "08:00", "end_time": "09:00"}
     return {
         "record_workout": {"workout": "Kaki"},
         "create_workout": {"name": "Dada"},
         "update_workout": {"workout": "Kaki", "weekdays": [2]},
         "create_habit": {"name": "Tidur awal"},
+        "create_own_goal": {"name": "Gym", "kind": "workouts", "target": 25},
         "update_habit": {"habit": "Baca", "weekdays": [2]},
         "add_events": {"events": [{"title": "Rapat", "day": "2099-01-05"}]},
         "update_event": {"event": "Seminar", "place": "Aula"},

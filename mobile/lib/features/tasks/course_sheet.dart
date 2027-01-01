@@ -62,7 +62,7 @@ class _CourseSheetState extends State<_CourseSheet> {
   Widget build(BuildContext context) => TasksSheetBody(
     children: [
       Text(
-        tr('Course', 'Mata kuliah'),
+        tr('Category', 'Kategori'),
         style: Theme.of(context).textTheme.titleLarge,
       ),
       const SizedBox(height: 12),
@@ -96,7 +96,7 @@ class _CourseSheetState extends State<_CourseSheet> {
         textInputAction: TextInputAction.done,
         decoration: InputDecoration(
           counterText: '',
-          labelText: tr('Other course', 'Mata kuliah lain'),
+          labelText: tr('Other category', 'Kategori lain'),
           suffixIcon: IconButton(
             key: const Key('course_use'),
             tooltip: tr('Use', 'Pakai'),

@@ -214,6 +214,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('keeps which language is spoken', (tester) async {
+      final (storage, voice) = await open(tester, voices: const []);
+      expect(listeningLocale('en'), 'en_US');
+      await choose(tester, 'speech_language', 'Indonesia');
+      expect(listeningLocale('en'), 'id_ID');
+      expect(
+        SpeechSettings.parse(await storage.readSpeech()).language,
+        SpeechLanguage.id,
+      );
+      expect(voice.spoken, isEmpty);
+    });
+
     testWidgets('keeps what is chosen and lets it be heard', (tester) async {
       final (storage, voice) = await open(
         tester,

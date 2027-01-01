@@ -241,9 +241,9 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         (
           key: 'course',
           label: switch (courses.length) {
-            0 => tr('Course', 'Mata kuliah'),
+            0 => tr('Category', 'Kategori'),
             1 => courses.single,
-            final count => tr('$count courses', '$count mata kuliah'),
+            final count => tr('$count categories', '$count kategori'),
           },
           isActive: courses.isNotEmpty,
         ),
@@ -259,7 +259,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         label: switch (filters.sort) {
           TaskSort.due => tr('Sort: deadline', 'Urut: tenggat'),
           TaskSort.given => tr('Sort: date given', 'Urut: diberikan'),
-          TaskSort.course => tr('Sort: course', 'Urut: mata kuliah'),
+          TaskSort.course => tr('Sort: category', 'Urut: kategori'),
         },
         isActive: false,
       ),
@@ -326,8 +326,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       return [
         EmptyText(
           tr(
-            'Finds titles, notes and courses, also of finished tasks.',
-            'Mencari judul, catatan, dan mata kuliah, juga pada tugas yang '
+            'Finds titles, notes and categories, also of finished tasks.',
+            'Mencari judul, catatan, dan kategori, juga pada tugas yang '
                 'sudah selesai.',
           ),
         ),

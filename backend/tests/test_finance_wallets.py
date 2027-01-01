@@ -1202,6 +1202,7 @@ async def test_assistant_tools_wallets_transfers_and_undo(tmp_path: Path) -> Non
                     "amount": 50000,
                     "description": "Coffee",
                     "wallet": "bca",
+                    "category": "food",
                 },
                 settings=cfg,
             )

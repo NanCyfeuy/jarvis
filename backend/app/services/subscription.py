@@ -86,7 +86,19 @@ async def _today(db: AsyncSession, user_id: str) -> tuple[date, tzinfo]:
     return datetime.now(zone).date(), zone
 
 
-def _to_out(row: Row, today: date, zone: tzinfo) -> SubscriptionOut:
+async def _payment_counts(db: AsyncSession, user_id: str) -> dict[str, int]:
+    found = await db.execute(
+        select(FinanceTransaction.recurring_id, func.count())
+        .where(
+            FinanceTransaction.user_id == user_id,
+            FinanceTransaction.recurring_id.is_not(None),
+        )
+        .group_by(FinanceTransaction.recurring_id)
+    )
+    return {recurring_id: count for recurring_id, count in found}
+
+
+def _to_out(row: Row, today: date, zone: tzinfo, payment_count: int) -> SubscriptionOut:
     created_on = row.created_at.astimezone(zone).date()
     yearly = _per_year(_to_decimal(row.amount), row.frequency, row.interval)
     return SubscriptionOut(
@@ -106,6 +118,7 @@ def _to_out(row: Row, today: date, zone: tzinfo) -> SubscriptionOut:
         # The app knows of no use but the one that the user marks.
         needs_look=row.is_active and today - (row.last_used_on or created_on) >= LOOK_AFTER,
         per_month=_rounded(yearly / 12, row.currency),
+        payment_count=payment_count,
     )
 
 
@@ -143,9 +156,14 @@ async def list_subscriptions(db: AsyncSession, user_id: str) -> SubscriptionList
             total, count = sums.get(row.currency, (Decimal(0), 0))
             cost = _per_year(_to_decimal(row.amount), row.frequency, row.interval)
             sums[row.currency] = (total + cost, count + 1)
+    counts = await _payment_counts(db, user_id)
     return SubscriptionListResponse(
         today=today,
-        items=[_to_out(row, today, zone) for row in rows if row.is_subscription],
+        items=[
+            _to_out(row, today, zone, counts.get(row.id, 0))
+            for row in rows
+            if row.is_subscription
+        ],
         totals=[
             SubscriptionTotals(
                 currency=currency,
@@ -177,7 +195,8 @@ async def subscriptions_out(
     db: AsyncSession, user_id: str, rows: list[Row]
 ) -> list[SubscriptionOut]:
     today, zone = await _today(db, user_id)
-    return [_to_out(row, today, zone) for row in rows]
+    counts = await _payment_counts(db, user_id)
+    return [_to_out(row, today, zone, counts.get(row.id, 0)) for row in rows]
 
 
 async def _lock(db: AsyncSession, user_id: str, subscription_id: str) -> Row:
@@ -516,11 +535,18 @@ async def delete_subscription(
     user_id: str,
     subscription_id: str,
     *,
+    delete_transactions: bool | None = None,
     record_audit: bool = True,
     commit: bool = True,
 ) -> None:
-    """Its payments stay in the wallets."""
+    """Its payments stay in the wallets unless `delete_transactions` is true."""
     row = await _lock(db, user_id, subscription_id)
+    if delete_transactions:
+        await db.execute(
+            delete(FinanceTransaction).where(
+                FinanceTransaction.user_id == user_id, FinanceTransaction.recurring_id == row.id
+            )
+        )
     await delete_recurring_transaction(db, user_id, row.id, record_audit=False, commit=False)
     if record_audit:
         await _audit(db, user_id, "delete_subscription", subscription_id)

@@ -78,6 +78,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(390, 1800),
     double scale = 1,
+    bool showsClassHint = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -90,6 +91,7 @@ void main() {
         home: StatisticsOverviewScreen(
           controller: controller,
           onAsk: asked.add,
+          showsClassHint: showsClassHint,
         ),
       ),
     );
@@ -155,6 +157,13 @@ void main() {
     expect(key('statistics_wait_focus_sleep'), findsOneWidget);
     expect(find.byType(QuietBar), findsNothing);
     expect(key('statistics_ask'), findsNothing);
+  });
+
+  testWidgets('a hidden schedule is not pointed at', (tester) async {
+    server.bodies[_path] = _body(const [], start: null);
+    await show(tester, showsClassHint: false);
+    expect(find.text('No semester has started.'), findsOneWidget);
+    expect(find.textContaining('class schedule'), findsNothing);
   });
 
   testWidgets('no clear difference makes no claim', (tester) async {

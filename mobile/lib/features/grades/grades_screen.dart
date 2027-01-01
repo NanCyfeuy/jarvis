@@ -67,7 +67,7 @@ class _GradesScreenState extends State<GradesScreen> {
 
   Future<void> _add() async {
     final kind = await pickOption(context, {
-      'course': tr('A course', 'Mata kuliah'),
+      'course': tr('A course', 'Mata pelajaran'),
       'earlier': tr(
         'An earlier semester, only its average',
         'Semester lama, cukup IPS-nya',
@@ -89,7 +89,7 @@ class _GradesScreenState extends State<GradesScreen> {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              tr('Add a course first.', 'Tambahkan mata kuliah dulu.'),
+              tr('Add a course first.', 'Tambahkan mata pelajaran dulu.'),
             ),
           ),
         );
@@ -178,7 +178,7 @@ class _GradesScreenState extends State<GradesScreen> {
               tr(
                 'Add the courses of this semester. For earlier semesters the '
                     'average and the credits are enough.',
-                'Tambahkan mata kuliah semester ini. Untuk semester lama, cukup '
+                'Tambahkan mata pelajaran semester ini. Untuk semester lama, cukup '
                     'IPS dan jumlah SKS-nya.',
               ),
             ),
@@ -204,7 +204,7 @@ class _GradesScreenState extends State<GradesScreen> {
             Text(
               tr(
                 'A repeated course counts once, with its best grade.',
-                'Mata kuliah yang diulang dihitung sekali, dengan nilai '
+                'Mata pelajaran yang diulang dihitung sekali, dengan nilai '
                     'terbaiknya.',
               ),
               key: const Key('grades_repeated'),

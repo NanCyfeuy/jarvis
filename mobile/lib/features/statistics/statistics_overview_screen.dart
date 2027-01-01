@@ -22,12 +22,16 @@ class StatisticsOverviewScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onAsk,
+    this.showsClassHint = true,
   });
 
   final StatisticsOverviewController controller;
 
   /// Opens the chat and sends the text.
   final ValueChanged<String> onAsk;
+
+  /// Off when the schedule is hidden on the page with all features.
+  final bool showsClassHint;
 
   @override
   State<StatisticsOverviewScreen> createState() =>
@@ -166,10 +170,12 @@ class _StatisticsOverviewScreenState extends State<StatisticsOverviewScreen> {
       final semester = statistics.semester;
       return [
         Text(
-          semester == null
+          semester == null && !widget.showsClassHint
+              ? tr('No semester has started.', 'Belum ada semester yang mulai.')
+              : semester == null
               ? tr(
                   'No semester has started. Add one in the class schedule.',
-                  'Belum ada semester yang mulai. Tambahkan di jadwal kuliah.',
+                  'Belum ada semester yang mulai. Tambahkan di jadwal kelas.',
                 )
               : tr(
                   '$semester has only just started. Come back tomorrow.',

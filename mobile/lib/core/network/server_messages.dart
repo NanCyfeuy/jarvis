@@ -8,6 +8,8 @@ String serverMessage(String code, String message) =>
 const _indonesian = <String, String>{
   'ACTION_NOT_PERMITTED': 'Tindakan ini tidak diizinkan.',
   'DECK_HAS_GROWN': 'Isi dek ini bertambah. Minta dihapus sekali lagi.',
+  'SUBSCRIPTION_HAS_TRANSACTIONS':
+      'Pilih dulu apakah pembayarannya di dompet ikut dihapus.',
   'UNDO_NOT_POSSIBLE': 'Isinya sudah berubah, jadi ini tidak bisa dikembalikan.',
   'ACTION_NOT_UNDOABLE': 'Tindakan ini tidak bisa dibatalkan lagi.',
   'API_KEY_REQUIRED': 'Isi API key dari penyedia.',
@@ -31,7 +33,7 @@ const _indonesian = <String, String>{
   'CATEGORY_IN_USE': 'Kategori ini masih dipakai.',
   'CATEGORY_NOT_FOUND': 'Kategori ini sudah tidak ada.',
   'CLASS_END_BEFORE_START': 'Jam selesai harus setelah jam mulai.',
-  'CLASS_NOT_FOUND': 'Kuliah ini sudah tidak ada.',
+  'CLASS_NOT_FOUND': 'Kelas ini sudah tidak ada.',
   'CONVERSATION_NOT_FOUND': 'Percakapan ini sudah tidak ada.',
   'DATE_IN_FUTURE': 'Hari ini belum tiba.',
   'DATE_OUT_OF_RANGE': 'Tanggal ini terlalu jauh.',
@@ -58,11 +60,11 @@ const _indonesian = <String, String>{
   'GMAIL_UPSTREAM_UNAVAILABLE':
       'Gmail sedang tidak bisa dihubungi. Coba lagi nanti.',
   'GOAL_NOT_FOUND': 'Target tabungan ini sudah tidak ada.',
-  'GRADE_EXISTS': 'Mata kuliah ini sudah ada di semester ini.',
+  'GRADE_EXISTS': 'Mata pelajaran ini sudah ada di semester ini.',
   'GRADE_LETTER_IN_USE':
-      'Ada mata kuliah dengan huruf yang tidak ada di skala ini. Ubah dulu nilainya.',
+      'Ada mata pelajaran dengan huruf yang tidak ada di skala ini. Ubah dulu nilainya.',
   'GRADE_LETTER_UNKNOWN': 'Huruf ini tidak ada di skala nilai Anda.',
-  'GRADE_NEEDS_CREDITS': 'Isi SKS mata kuliah ini dulu.',
+  'GRADE_NEEDS_CREDITS': 'Isi SKS mata pelajaran ini dulu.',
   'GRADE_NOT_FOUND': 'Nilai ini sudah tidak ada.',
   'GRADE_SCALE_INVALID':
       'Skala ini belum benar. Mutu dan batas harus turun dari atas ke bawah, dan batas huruf terakhir 0.',
@@ -107,6 +109,10 @@ const _indonesian = <String, String>{
   'NO_CARDS_MADE': 'Model AI tidak membuat kartu. Coba lagi.',
   'OAUTH_NOT_CONFIGURED': 'Siapkan Google client dulu.',
   'OAUTH_TOKEN_EXCHANGE_FAILED': 'Google menolak sambungan ini. Coba lagi.',
+  'OWN_GOAL_DEADLINE_BEFORE_START': 'Tenggatnya sebelum tanggal mulai.',
+  'OWN_GOAL_HABIT_NEEDED': 'Pilih kebiasaan yang dihitung.',
+  'OWN_GOAL_LIMIT': 'Target Anda sudah 30.',
+  'OWN_GOAL_NOT_FOUND': 'Target ini sudah tidak ada.',
   'PART_OF_BILL': 'Ini bagian dari sebuah patungan. Ubah lewat patungannya.',
   'PASSWORD_UNCHANGED': 'Kata sandi baru sama dengan yang lama.',
   'PAYMENT_NOT_FOUND': 'Pembayaran ini sudah tidak ada.',

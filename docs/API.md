@@ -65,7 +65,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | Event Name | Payload Shape | UI Behavior |
 |---|---|---|
 | `message_start` | `{ "conversation_id", "user_message_id", "assistant_message_id", "title", "image_ids" }` | Creates assistant placeholder bubble; updates the conversation title and moves the conversation to the top of the list. |
-| `tool_status` | `{ "tool", "state": "running\|completed\|failed", "summary" }` | Shows non-blocking inline progress pill (e.g. `"Checking tasks..."`). |
+| `tool_status` | `{ "tool", "state": "running\|completed\|asking\|failed", "summary" }` | Shows non-blocking inline progress pill (e.g. `"Checking tasks..."`). `asking` means that nothing was done because the user is asked something. |
 | `token` | `{ "delta": "text chunk" }` | Appends streaming text to assistant bubble. |
 | `action_executed` | `{ "proposal_id", "action_type", "summary", "can_undo": true, "result" }` | Renders inline confirmation card with **Undo**, plus **Edit** for a created task or reminder. `result` is the stored action result (`{ "task_id", "task" }` for `create_task`, `{ "reminder_id", "reminder" }` for `create_reminder`). |
 | `action_proposal` | `{ "proposal_id", "action_type", "risk_level", "summary", "payload" }` | Renders inline **Approval Card** with **Approve**, **Edit**, and **Reject** buttons. |
@@ -111,6 +111,9 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `GET` | `/api/v1/calendar/conflicts` | Lists the entries of the same range that overlap. |
 | `GET` | `/api/v1/weekly-summary` | Looks back at the week, Monday to Sunday in the zone of the user, that holds `week` (`YYYY-MM-DD`, today by default): `tasks` (`done`, `due_next`), `workouts` (`done`, `planned`, `extra`, `missed` names), `habits` (`percent` of the days on which they were due, `best`), `expenses` in the currency of the default wallet (`total`, seven `days`, `top_category`) and `next_week` with the open tasks due in the week after. A part without data is `null`. A coming week or one before 2000 is refused with `400 WEEK_OUT_OF_RANGE`. |
 | `GET` | `/api/v1/achievements` | Computes the `points` and the `level` from the stored data: `points_by_kind` with what `each` is worth and how many there were this week, and all `badges` with `goal`, `progress` and `earned_on`. Badges that were reached since the last request are stored and stay. |
+| `POST` | `/api/v1/achievements/goals` | Adds a goal of the user's own: `name` (1 to 60), `kind` (`tasks`, `habit_days`, `habit_streak`, `workouts`, `focus_hours` or `journal_days`), `target` (1 to 9999), `category` (tasks and focus hours), `habit_id` (the habit kinds), `start_date` (today if left out) or `from_beginning`, and an optional `deadline`. At most 30 goals (`OWN_GOAL_LIMIT`). The goals are `goals` of `GET /api/v1/achievements`, with `progress`, `reached_on` and `habit_deleted`. A reached goal stays reached, and no goal gives points. |
+| `PATCH` | `/api/v1/achievements/goals/{goal_id}` | Changes the fields that are given. A change of anything but the name counts anew. |
+| `DELETE` | `/api/v1/achievements/goals/{goal_id}` | Deletes the goal (204). |
 | `GET` | `/api/v1/statistics?period=month\|semester\|year` | Compares two kinds of days: with at least seven hours of sleep and less, with and without a workout, weekends and other days. The period ends with the day before the present one. Each of the `comparisons` has a `measure`, a `split`, the number of `days` and the `value` of both sides, and `is_clear`, by the rank test of Mann and Whitney. `value` is an average, or for `spending` the median by the rule of the finance statistics; it is `null` while one side has fewer than `least_days`. Days without a record are left out. The `sleep` split by workouts is that of the night after the day. |
 | `POST` | `/api/v1/semesters` | Creates a semester: `name`, `start_day`, `end_day` (after the first day) and `remind_minutes`. `GET /api/v1/classes` lists them as `semesters`. |
 | `PUT` | `/api/v1/semesters/{id}` | Replaces the fields of a semester. |
@@ -130,7 +133,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `GET` / `DELETE` | `/api/v1/debts/bills/{id}` | Reads a bill with its `shares`, or deletes it with them; `delete_transactions` as above. |
 | `GET` | `/api/v1/subscriptions` | Lists the subscriptions, the next date first and paused ones last, per currency the `totals` (`per_month`, `per_year`), and the recurring expenses that can become one (`candidates`). `needs_look` is true 60 days after `last_used_on`, or after it was added. |
 | `POST` | `/api/v1/subscriptions` | Adds one: `name`, `amount`, `next_due_on`, optional `frequency`, `interval`, `wallet_id`, `category`, `remind_days` (0–30, rings at 9:00). The same optional `id` twice is one subscription. |
-| `GET` / `PATCH` / `DELETE` | `/api/v1/subscriptions/{id}` | Reads, changes or deletes one; `is_active` pauses it. Its payments stay in the wallets. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/subscriptions/{id}` | Reads, changes or deletes one; `is_active` pauses it. `payment_count` is the number of its payments in the wallets. Deleting keeps them unless `delete_transactions` is `true`. |
 | `POST` | `/api/v1/subscriptions/{id}/paid`, `/skipped` | Settles the date `due_on` and goes on to the next one. *paid* writes the transaction. The same date twice is settled once; another date answers `409 SUBSCRIPTION_CHANGED`. |
 | `DELETE` | `/api/v1/subscriptions/{id}/periods/{due_on}` | Takes back the last payment, with its transaction, or the last skip. |
 | `POST` | `/api/v1/subscriptions/{id}/used` | Notes that the user still uses it. |
@@ -240,7 +243,7 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `list_habits` | Level 0 | none | Returns the habits the user shares with the assistant. |
 | `mark_habit` | Level 4 (Undo) | `habit_id`, `day?`, `done?` | Marks a shared habit as done or not done. |
 | `get_study_time` | Level 0 | `period?` | Returns the study time of a period and the open session. |
-| `start_focus` | Level 4 (Undo) | `task_id?`, `course?` | Starts a focus session. |
+| `start_focus` | Level 4 (Undo) | `task_id?`, `course?`, `minutes?` (1 to 180), `title?` | Starts a focus session. |
 | `list_grades` | Level 0 | none | Returns the grades, the averages, the scale and the target. |
 | `set_grade` | Level 3 (Approve) | `course`, `letter`, `credits?`, `semester?` | Stores the letter of a course, which must be in the scale. |
 | `list_classes` | Level 0 | `day?` | Returns the weekly classes, or those that take place on a day. |
@@ -283,11 +286,12 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `update_subscription` | Level 3 (Approve) | `subscription`, partial fields | Changes a subscription and its reminder. |
 | `update_flash_cards` | Level 4 (Undo) | `card_id`, `question?`, `answer?`, or `deck`, `name?`, `course?` | Becomes the action `update_card` or `update_card_deck`. |
 | `set_grade_target` | Level 4 (Undo) | `average`, `credits?` | Sets the target of the average; 0 takes it away. |
-| `delete_item` | Always approve | `kind` (`habit`, `class`, `workout`, `subscription`, `flash_card`, `deck`, `grade`, `journal`, `sleep`, `weight`), `item` | Creates a `pending` proposal of the type `delete_<kind>`, which says what is lost. It can be undone, except for a journal entry and a deck of more than 500 cards. |
+| `delete_item` | Always approve | `kind` (`habit`, `class`, `workout`, `subscription`, `flash_card`, `deck`, `grade`, `journal`, `sleep`, `weight`), `item`, `delete_transactions?` (subscription) | Creates a `pending` proposal of the type `delete_<kind>`, which says what is lost. It can be undone, except for a journal entry and a deck of more than 500 cards. |
 | `list_card_decks` | Level 0 | none | Returns the decks of flash cards and how many cards are due. |
 | `read_card_deck` | Level 0 | `deck_id`, `limit?` | Returns the cards of a deck with their IDs, at most 200. |
 | `add_cards` | Level 3 (Approve) | `deck`, `cards`, `course?`, `note_id?` | Adds cards to the deck of this name, which is made if there is none. The proposal holds the cards. |
-| `get_achievements` | Level 0 | none | Returns the level, the points and the badges, without those of habits unless every habit is shared. |
+| `get_achievements` | Level 0 | none | Returns the level, the points, the badges and the own goals, without what is about habits that are not shared. |
+| `create_own_goal`, `update_own_goal` | Level 4 | `name`, `kind`, `target`, `category`, `habit`, `start_date`, `from_beginning`, `deadline`; `goal` to change one | Add or change a goal of Achievements; can be undone. `delete_item` with kind `goal` deletes one and always asks. |
 | `get_statistics` | Level 0 | `period?` | Returns the comparisons that have enough days. The mood is left out unless one of the last three messages of the user speaks about the journal or the mood, and habits unless every habit is shared. |
 | `search_memories` | Level 0 | `query`, `category?`, `limit?` | Keyword + recency search across active memories. |
 | `save_memory` | Level 4 if explicit; Level 3 if implicit | `category`, `content`, `tags?`, `explicit: bool` | Direct save + Undo when explicitly requested; Approval Card when inferred. |

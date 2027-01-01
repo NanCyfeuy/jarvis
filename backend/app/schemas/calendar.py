@@ -15,7 +15,7 @@ class CalendarEventOut(BaseModel):
     end: datetime
     all_day: bool = False
     html_link: str | None = None
-    source: Literal["google_calendar", "jarvis"] = "google_calendar"
+    source: Literal["google_calendar", "jarvis", "phone"] = "google_calendar"
     # The whole event, if it is one of JARVIS. The rest is this one of its times.
     event: EventOut | None = None
 

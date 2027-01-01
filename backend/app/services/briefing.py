@@ -414,7 +414,7 @@ def _build_highlights(ctx: _BriefingContext) -> list[str]:
     if ctx.classes:
         names = ", ".join(f"{item.start_time} {item.course}" for item in ctx.classes)
         if is_id:
-            highlights.append(f"Kuliah hari ini ({len(ctx.classes)}): {names}")
+            highlights.append(f"Kelas hari ini ({len(ctx.classes)}): {names}")
         else:
             highlights.append(f"Classes today ({len(ctx.classes)}): {names}")
 
@@ -463,7 +463,7 @@ def _build_deterministic_summary(ctx: _BriefingContext) -> str:
         if ctx.classes:
             first = ctx.classes[0]
             parts.append(
-                f"Ada {len(ctx.classes)} kuliah hari ini, dimulai pukul {first.start_time} "
+                f"Ada {len(ctx.classes)} kelas hari ini, dimulai pukul {first.start_time} "
                 f"dengan {first.course}."
             )
         if ctx.calendar_events:

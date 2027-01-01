@@ -214,6 +214,10 @@ List<RepeatingAlert> planHabitAlerts(
         start,
         payload: '$kHabitAlertPayloadPrefix${habit.id}',
         name: habit.name,
+        body: _atTime(
+          tr('Time for your habit', 'Waktunya kebiasaan Anda'),
+          minutes,
+        ),
         skipToday: doneToday,
       ),
     );
@@ -307,6 +311,7 @@ List<RepeatingAlert> planWorkoutAlerts(
           start,
           payload: '$kWorkoutAlertPayloadPrefix${workout.id}',
           name: workout.name,
+          body: _atTime(tr('Time for your workout', 'Waktunya olahraga'), minutes),
           skipToday: trainedToday,
         ),
   ];
@@ -329,6 +334,9 @@ tz.Location _zoneOf(String name) {
   }
 }
 
+String _atTime(String text, int minutes) =>
+    '$text · ${formatClock(minutes ~/ 60, minutes % 60)}';
+
 /// One alarm per weekday, each at its first time after [start].
 Iterable<RepeatingAlert> _alertsAt(
   List<int?> weekdays,
@@ -337,6 +345,7 @@ Iterable<RepeatingAlert> _alertsAt(
   required String payload,
   required String name,
   bool skipToday = false,
+  String? body,
 }) sync* {
   for (final weekday in weekdays) {
     for (var ahead = skipToday ? 1 : 0; ahead <= 7; ahead++) {
@@ -354,6 +363,7 @@ Iterable<RepeatingAlert> _alertsAt(
           name: name,
           weekday: weekday,
           firstTime: time,
+          body: body,
         );
         break;
       }

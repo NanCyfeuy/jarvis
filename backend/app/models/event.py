@@ -42,6 +42,8 @@ class Event(Base, TimestampMixin):
     google_updated: Mapped[str | None] = mapped_column(String(40), nullable=True)
     # Why Google refused it.
     sync_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Where its copy is in the calendar of a phone, as JSON.
+    device_copy: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class DeletedEvent(Base, TimestampMixin):
@@ -57,3 +59,4 @@ class DeletedEvent(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
+    device_copy: Mapped[str | None] = mapped_column(Text, nullable=True)

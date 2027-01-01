@@ -112,6 +112,36 @@ def _parse_google_event(
     )
 
 
+def _phone_events(
+    creds: dict[str, Any], start: datetime, end: datetime, zone: tzinfo
+) -> list[CalendarEventOut]:
+    """What the app read last from the calendar of the phone, between two moments."""
+    events: list[CalendarEventOut] = []
+    for item in creds.get("instances") or []:
+        first = datetime.fromtimestamp(item["begin_ms"] / 1000, UTC)
+        last = datetime.fromtimestamp(item["end_ms"] / 1000, UTC)
+        if item.get("all_day"):
+            # Written as midnight UTC, and meant as a day.
+            first = datetime.combine(first.date(), datetime.min.time(), zone)
+            last = datetime.combine(last.date(), datetime.min.time(), zone)
+        if first >= end or last <= start:
+            continue
+        events.append(
+            CalendarEventOut(
+                id=f"device:{item['row']}:{item['begin_ms']}",
+                summary=item.get("title") or "(No title)",
+                description=item.get("note") or None,
+                location=item.get("place") or None,
+                start=first.astimezone(zone),
+                end=last.astimezone(zone),
+                all_day=bool(item.get("all_day")),
+                source="phone",
+            )
+        )
+    events.sort(key=lambda event: (event.start.astimezone(UTC), event.summary))
+    return events
+
+
 async def list_calendar_events(
     db: AsyncSession,
     user_id: str,
@@ -152,6 +182,15 @@ async def list_calendar_events(
         settings,
         http_client=http_client,
     )
+
+    if conn.auth_type == "device":
+        events = _phone_events(creds, effective_min, effective_max, user_tz)[:max_results]
+        return CalendarEventListResponse(
+            connected=True,
+            auth_type="device",
+            items=events,
+            total=len(events),
+        )
 
     if conn.auth_type == "ics_url":
         ics_url = str(creds.get("ics_url") or "").strip()
@@ -420,7 +459,9 @@ async def require_oauth_calendar_token(
             detail={
                 "code": "CALENDAR_READ_ONLY",
                 "message": (
-                    "Google Calendar connection is read-only (ICS URL). "
+                    "The calendar of the phone is changed in the app, or by adding an activity."
+                    if conn.auth_type == "device"
+                    else "Google Calendar connection is read-only (ICS URL). "
                     "Connect via OAuth2 to modify calendar events."
                 ),
                 "details": {"provider": "google_calendar", "auth_type": conn.auth_type},

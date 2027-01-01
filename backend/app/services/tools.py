@@ -26,7 +26,11 @@ from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.event_tools import list_for_assistant
 from app.services.feature_tools import FEATURE_TOOLS, FEATURE_WRITE_TOOLS, action_of
 from app.services.finance import get_finance_summary, list_transactions
-from app.services.finance_categories import resolve_category_key
+from app.services.finance_categories import (
+    list_categories,
+    resolve_category_key,
+    shown_category_name,
+)
 from app.services.finance_recurring import list_recurring_transactions
 from app.services.finance_stats import get_finance_stats
 from app.services.finance_wallets import list_wallets, resolve_wallet_by_ref
@@ -48,6 +52,7 @@ from app.services.journal_tools import (
 from app.services.memory import list_memories, search_memories
 from app.services.note import get_note, list_notes
 from app.services.notion import read_notion_page, search_notion_pages
+from app.services.preference import get_user_preferences
 from app.services.reminder import get_user_zone, list_reminders
 from app.services.routine import (
     execute_routine,
@@ -127,7 +132,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                         "(e.g. 2026-12-18T09:00:00+07:00) for due date"
                     ),
                 },
-                "project_tag": {"type": "string", "description": "Course or project name"},
+                "project_tag": {"type": "string", "description": "Category or project"},
                 "kind": {
                     "type": "string",
                     "enum": ["task", "todo", "someday"],
@@ -175,7 +180,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                         "(e.g. 2026-12-18T09:00:00+07:00)"
                     ),
                 },
-                "project_tag": {"type": "string", "description": "New course or project name"},
+                "project_tag": {"type": "string", "description": "New category or project"},
                 "kind": {
                     "type": "string",
                     "enum": ["task", "todo", "someday"],
@@ -247,7 +252,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Due date of a new main task, as for create_task",
                 },
-                "project_tag": {"type": "string", "description": "Course or project name"},
+                "project_tag": {"type": "string", "description": "Category or project"},
                 "tasks": {
                     "type": "array",
                     "items": {
@@ -322,7 +327,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_study_time",
         "description": (
-            "Get the minutes the user focused on study in a period, by day and by course, and "
+            "Get the minutes the user focused on study in a period, by day and by category, and "
             "the focus session that is open now, if any."
         ),
         "parameters": {
@@ -339,14 +344,16 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "start_focus",
         "description": (
-            "Start a focus timer now, with the length set in the app. A task, a course, both or "
-            "neither can be given."
+            "Start a focus timer now. Without minutes it takes the length set in the app. A "
+            "task, a category, both or neither can be given."
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "task_id": {"type": "string", "description": "ID of a task from list_tasks"},
-                "course": {"type": "string", "description": "Course name"},
+                "course": {"type": "string", "description": "Category name"},
+                "minutes": {"type": "integer", "description": "1 to 180, if the user says it"},
+                "title": {"type": "string", "description": "What is worked on, without a task"},
             },
         },
     },
@@ -451,14 +458,14 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_notes",
         "description": (
-            "Find the user's notes. Returns the title, the course and a short part of each; "
+            "Find the user's notes. Returns the title, the category and a short part of each; "
             "use read_note for the whole text."
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Words that the note must hold"},
-                "course": {"type": "string", "description": "Only the notes of this course"},
+                "course": {"type": "string", "description": "Only the notes of this category"},
                 "limit": {"type": "integer", "description": "At most this many, 20 if left out"},
             },
         },
@@ -493,7 +500,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                         "'- [ ] ' can be ticked by the user, one with '# ' is a heading"
                     ),
                 },
-                "course": {"type": "string", "description": "Course the note belongs to"},
+                "course": {"type": "string", "description": "Category of the note, e.g. a course"},
                 "is_pinned": {"type": "boolean", "description": "Keep it at the top"},
             },
             "required": ["title"],
@@ -502,7 +509,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "update_note",
         "description": (
-            "Add text to the end of a note, or change its title, course or pin. "
+            "Append to a note, or change its title, category or pin. "
             "What the user wrote cannot be replaced."
         ),
         "parameters": {
@@ -593,7 +600,8 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_achievements",
         "description": (
-            "Read the user's level, points and badges, with what gave points this week and what "
+            "Read the user's level, points, badges and own goals, with what gave points this week "
+            "and what "
             "is missing for each badge. Points cannot be given or taken; they follow from what "
             "the user did."
         ),
@@ -1025,11 +1033,18 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
                 "wallet": {
                     "type": "string",
-                    "description": "Optional wallet name (case-insensitive) or wallet ID",
+                    "description": (
+                        "Wallet name (case-insensitive) or ID. Pass it when the user names a "
+                        "wallet (a word such as 'dompet' may be its name). Leave it out if not "
+                        "said: never pick one yourself"
+                    ),
                 },
                 "category": {
                     "type": "string",
-                    "description": "Optional category (auto-categorized if omitted)",
+                    "description": (
+                        "Category, only if said or clearly following from the user's words "
+                        "(food for lunch). Otherwise leave it out and ask"
+                    ),
                 },
                 "currency": {
                     "type": "string",
@@ -1199,11 +1214,18 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
                 "wallet": {
                     "type": "string",
-                    "description": "Optional wallet name (case-insensitive) or wallet ID",
+                    "description": (
+                        "Wallet name (case-insensitive) or ID. Pass it when the user names a "
+                        "wallet (a word such as 'dompet' may be its name). Leave it out if not "
+                        "said: never pick one yourself"
+                    ),
                 },
                 "category": {
                     "type": "string",
-                    "description": "Optional category (auto-categorized if omitted)",
+                    "description": (
+                        "Category, only if said or clearly following from the user's words "
+                        "(food for lunch). Otherwise leave it out and ask"
+                    ),
                 },
                 "notes": {
                     "type": "string",
@@ -1322,6 +1344,21 @@ class ToolExecutionResult:
     summary: str
     output: dict[str, Any]
     proposal: ActionProposalOut | None = None
+    # Nothing was done because the user has to say something first, which is no failure.
+    asks_user: bool = False
+
+
+# Codes of refusals that only ask the user something.
+_ASKING_CODES = frozenset(
+    {
+        "WALLET_UNDECIDED",
+        "CATEGORY_UNDECIDED",
+        "STEPS_UNDECIDED",
+        "STEPS_LEFT_OUT",
+        "SEVERAL_FIT",
+        "OWN_GOAL_HABIT_NEEDED",
+    }
+)
 
 
 # How much of a note the assistant reads at once.
@@ -1366,6 +1403,72 @@ async def _refuse_same_reminder(db: AsyncSession, user_id: str, args: dict[str, 
                 "REMINDER_EXISTS",
                 f"This reminder exists already (ID {row.id}). Nothing was added; do not try again",
             )
+
+
+# Words for a wallet in general, which may also be the name of one.
+_ANY_WALLET = frozenset({"wallet", "my wallet", "dompet", "dompet saya"})
+
+
+async def _settle_wallet_and_category(
+    db: AsyncSession, user_id: str, tool_name: str, args: dict[str, Any]
+) -> ToolExecutionResult | None:
+    """Puts the only wallet in `args`, or answers what the user has to be asked."""
+    ref = str(args.get("wallet") or "").strip()
+    unknown_wallet = False
+    if ref and (await resolve_wallet_by_ref(db, user_id, ref))[0] is None:
+        if ref.casefold() in _ANY_WALLET:
+            ref = ""
+            args.pop("wallet")
+        else:
+            unknown_wallet = True
+    wallets = (await list_wallets(db, user_id)).items
+    currency = str(args.get("currency") or "").strip().upper()
+    fitting = [w for w in wallets if not currency or w.currency == currency]
+    is_wallet_open = not ref and len(fitting) > 1
+    if not ref and len(fitting) == 1:
+        args["wallet"] = fitting[0].id
+
+    tx_type = args.get("tx_type")
+    kind = tx_type if tx_type in ("expense", "income") else None
+    categories = (await list_categories(db, user_id, kind=kind)).items
+    raw = str(args.get("category") or "").strip()
+    key = await resolve_category_key(db, user_id, raw) if raw else None
+    is_category_open = key not in {category.key for category in categories}
+    if not is_wallet_open and not is_category_open:
+        return None
+
+    output: dict[str, Any] = {}
+    parts = []
+    if is_wallet_open or unknown_wallet:
+        names = [w.name for w in (fitting if is_wallet_open else wallets)]
+        output["available_wallets"] = names
+        start = f"Wallet '{ref}' not found" if unknown_wallet else "Which wallet is not said"
+        parts.append(
+            f"{start}. Available wallets: {', '.join(names)}. If the user's words name one "
+            "of these, call again with it; otherwise ask."
+        )
+    if is_category_open:
+        language = (await get_user_preferences(db, user_id)).language
+        names = [shown_category_name(category, language) for category in categories]
+        output["available_categories"] = names
+        parts.append(
+            f"The category is missing or unknown. Categories: {', '.join(names)}. Pass one "
+            "yourself only if it clearly follows from what the user said (food for lunch, also in "
+            "another language); otherwise ask, and name the categories."
+        )
+    if unknown_wallet:
+        code = "WALLET_NOT_FOUND"
+    else:
+        code = "WALLET_UNDECIDED" if is_wallet_open else "CATEGORY_UNDECIDED"
+    message = " ".join(parts) + " Ask for everything that is missing in one short question."
+    return ToolExecutionResult(
+        tool_name=tool_name,
+        state="failed",
+        summary=message,
+        output={"error": code, "message": message, **output},
+        proposal=None,
+        asks_user=True,
+    )
 
 
 async def dispatch_tool_call(
@@ -2135,6 +2238,12 @@ async def dispatch_tool_call(
 
         elif tool_name in WRITE_TOOLS:
             action_payload = dict(clean_args)
+            if tool_name in ("record_transaction", "create_recurring_transaction"):
+                question = await _settle_wallet_and_category(
+                    db, user_id, tool_name, action_payload
+                )
+                if question is not None:
+                    return question
             if (
                 tool_name in ("record_transaction", "update_transaction", "update_subscription")
                 or tool_name in DEBT_WRITE_TOOLS
@@ -2330,6 +2439,9 @@ async def dispatch_tool_call(
             summary=f"Tool error: {msg}",
             output={"error": msg},
             proposal=None,
+            asks_user=(
+                isinstance(exc.detail, dict) and exc.detail.get("code") in _ASKING_CODES
+            ),
         )
     except Exception as exc:
         return ToolExecutionResult(

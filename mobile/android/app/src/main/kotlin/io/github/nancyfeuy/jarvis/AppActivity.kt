@@ -22,6 +22,7 @@ class AppActivity : FlutterFragmentActivity() {
     private var pendingSave: PendingSave? = null
     private var quickVoice: QuickVoice? = null
     private var backupFolder: BackupFolder? = null
+    private var phoneCalendar: PhoneCalendar? = null
     private var homeWidgets: HomeWidgetsChannel? = null
     private var notificationSounds: NotificationSounds? = null
 
@@ -47,6 +48,8 @@ class AppActivity : FlutterFragmentActivity() {
         HomeShortcut.listen(this, flutterEngine.dartExecutor.binaryMessenger)
         quickVoice = QuickVoice(this, flutterEngine.dartExecutor.binaryMessenger)
         backupFolder = BackupFolder(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Only here, so that the voice panel never writes the calendar.
+        phoneCalendar = PhoneCalendar(this, flutterEngine.dartExecutor.binaryMessenger)
         notificationSounds =
             NotificationSounds(this, flutterEngine.dartExecutor.binaryMessenger)
         homeWidgets =
@@ -96,7 +99,18 @@ class AppActivity : FlutterFragmentActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         homeWidgets?.close()
         quickVoice?.close()
+        phoneCalendar?.close()
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
+        if (phoneCalendar?.onRequestPermissionsResult(requestCode) != true) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
     }
 
     /** Lets the user choose where to save a file. Answers false when they cancel. */
@@ -120,7 +134,8 @@ class AppActivity : FlutterFragmentActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (backupFolder?.onActivityResult(requestCode, resultCode, data) == true ||
-            notificationSounds?.onActivityResult(requestCode, resultCode, data) == true
+            notificationSounds?.onActivityResult(requestCode, resultCode, data) == true ||
+            phoneCalendar?.onActivityResult(requestCode, resultCode) == true
         ) {
             return
         }
