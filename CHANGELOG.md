@@ -17,7 +17,7 @@ All notable changes to JARVIS are documented in this file.
 - **Another try:** the last reply can be made again, and a message can be edited and sent again after a long press. The old pair stays until the new reply is there. What was done or proposed is never replaced. **API:** `replaces` when a message is sent.
 - **Conversations:** they are grouped by age, found by title or content, and can be renamed. **API:** `q` on `GET /api/v1/conversations`, and `PATCH /api/v1/conversations/{id}`.
 - **Chat:** replies can be copied, a button leads back to the newest message, and an empty chat offers questions.
-- **Deleting a task with steps** asks whether the steps go too or stay as tasks of their own, in the app and when the assistant does it. Before, they always stayed. **API:** `with_steps` on `DELETE /api/v1/tasks/{id}`.
+- **Deleting a task with steps** asks whether the steps go too or stay as tasks of their own. The card of the assistant says which of the two it would do, and waits for approval. Before, the steps always stayed. **API:** `with_steps` on `DELETE /api/v1/tasks/{id}`.
 - **Steps by the assistant:** it can make one main task with steps, add a step to a task, turn separate tasks into steps of one, and take a step out again, and put steps in another order. Steps show their deadline, and without an order of their own the nearest comes first. One card shows it all, and one undo takes it all back.
 - **Faces for the moods** of the journal, on the question of the day, in the month, in the search and on the cards of the assistant.
 
