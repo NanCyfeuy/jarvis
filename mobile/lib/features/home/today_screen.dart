@@ -48,6 +48,7 @@ class TodayScreen extends StatefulWidget {
     required this.onOpenTodos,
     required this.onOpenHabits,
     required this.onOpenWeek,
+    this.showsClassHint = true,
   });
 
   static const _nearestTasks = 3;
@@ -70,6 +71,9 @@ class TodayScreen extends StatefulWidget {
   final VoidCallback onOpenTodos;
   final VoidCallback onOpenHabits;
   final VoidCallback onOpenWeek;
+
+  /// Off when the schedule is hidden on the page with all features.
+  final bool showsClassHint;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -342,7 +346,11 @@ class _TodayScreenState extends State<TodayScreen> {
           (classesController.isKnown &&
               calendar != null &&
               calendarFailure == null))
-        _buildSchedule(context, canAddClasses: !isConnected && !hasClasses),
+        _buildSchedule(
+          context,
+          canAddClasses:
+              widget.showsClassHint && !isConnected && !hasClasses,
+        ),
       if (!isConnected &&
           calendarFailure != null &&
           calendarFailure != controller.errorMessage)
@@ -501,10 +509,10 @@ class _TodayScreenState extends State<TodayScreen> {
               JarvisHue.blue,
               size: 36,
             ),
-            title: tr('Enter your classes', 'Isi jadwal kuliah'),
+            title: tr('Enter your classes', 'Isi jadwal kelas'),
             subtitle: tr(
               'They show up here every week',
-              'Kuliah Anda muncul di sini setiap minggu',
+              'Kelas Anda muncul di sini setiap minggu',
             ),
             onTap: () => openClasses(context, classesController),
           )

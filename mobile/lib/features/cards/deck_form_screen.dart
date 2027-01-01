@@ -45,7 +45,7 @@ class _DeckFormScreenState extends State<DeckFormScreen> {
       context,
       widget.courses(),
       _course,
-      none: tr('No course', 'Tanpa mata kuliah'),
+      none: tr('No category', 'Tanpa kategori'),
     );
     if (course != null && mounted) {
       setState(() => _course = course.isEmpty ? null : course);
@@ -114,7 +114,7 @@ class _DeckFormScreenState extends State<DeckFormScreen> {
           ValueRow(
             key: const Key('deck_course'),
             icon: LucideIcons.graduationCap,
-            label: tr('Course', 'Mata kuliah'),
+            label: tr('Category', 'Kategori'),
             value: _course ?? tr('None', 'Tidak ada'),
             onTap: _pickCourse,
           ),

@@ -122,7 +122,7 @@ void main() {
 
   testWidgets('everything can be hidden and shown again', (tester) async {
     const ids = [
-      'focus', 'grades', 'notes', 'cards', 'calendar', 'tasks', //
+      'focus', 'grades', 'notes', 'cards', 'calendar', 'tasks', 'classes', //
       'finance', 'debts', 'subscriptions', 'habits', 'workouts', 'journal',
       'health', 'lock', 'week', 'alarms', 'achievements', //
       'statistics',
@@ -231,4 +231,23 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('one switch hides all that is academic', (tester) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final (_, auth) = await pump(tester);
+    await tap(tester, 'home_open_features');
+    expect(find.text('Academic'), findsOneWidget);
+    await tap(tester, 'features_choose');
+    await tap(tester, 'features_academic');
+    expect(auth.hiddenFeatures, {'classes', 'grades', 'cards'});
+    await tap(tester, 'features_choose');
+    expect(find.text('Academic'), findsNothing);
+    expect(find.byKey(const Key('feature_notes')), findsOneWidget);
+    await tap(tester, 'features_choose');
+    await tap(tester, 'features_academic');
+    expect(auth.hiddenFeatures, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

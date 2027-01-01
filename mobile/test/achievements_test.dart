@@ -181,6 +181,68 @@ void main() {
     expect(find.textContaining('what you do in Bintang'), findsOneWidget);
   });
 
+  Map<String, dynamic> goal(
+    String id,
+    String name, {
+    String kind = 'workouts',
+    int progress = 5,
+    String? reached,
+    bool deleted = false,
+  }) => {
+    'id': id,
+    'name': name,
+    'kind': kind,
+    'target': 25,
+    'progress': progress,
+    'habit_id': deleted ? 'h1' : null,
+    'habit_name': deleted ? 'Read' : null,
+    'habit_deleted': deleted,
+    'reached_on': reached,
+  };
+
+  testWidgets('own goals stand above the badges, reached ones last', (
+    tester,
+  ) async {
+    server.bodies[_path] = {
+      ..._body(),
+      'goals': [
+        goal('a', 'Gym', reached: '2026-01-05', progress: 25),
+        goal('b', 'Books', kind: 'habit_days', deleted: true, progress: 0),
+      ],
+    };
+    await show(tester, size: const Size(390, 2000));
+    expect(find.text('Your goals'), findsOneWidget);
+    expect(find.textContaining('0 of 25'), findsOneWidget);
+    expect(find.textContaining('The habit was deleted'), findsOneWidget);
+    expect(find.textContaining('Reached: '), findsOneWidget);
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
+    expect(top(key('goal_b')), lessThan(top(key('goal_a'))));
+    expect(top(key('goal_add')), lessThan(top(find.text('Badges'))));
+  });
+
+  testWidgets('a goal is added with the form', (tester) async {
+    await show(tester);
+    await tester.tap(key('goal_add'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('goal_save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Give the goal a name.'), findsOneWidget);
+    await tester.enterText(key('goal_name'), '25 workouts');
+    await tester.enterText(key('goal_target'), '25');
+    await tester.tap(key('goal_kind'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('option_GoalKind.workouts'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('goal_save'));
+    await tester.pumpAndSettle();
+    final sent = server.changes.single;
+    expect(sent.call, 'POST /achievements/goals');
+    expect(sent.body, containsPair('kind', 'workouts'));
+    expect(sent.body, containsPair('target', 25));
+    expect(sent.body, containsPair('from_beginning', false));
+    expect(key('goal_save'), findsNothing);
+  });
+
   test('a badge or a kind that is not known yet does no harm', () {
     final read = Achievements.fromJson({
       ..._body(

@@ -24,7 +24,7 @@ from app.schemas.event import EventFields
 from app.services.audit import record_audit_log
 from app.services.calendar import GOOGLE_CALENDAR_EVENTS_URL, require_oauth_calendar_token
 from app.services.common import resolve_timezone
-from app.services.events import is_linked, remove_event, rule_of, set_reminder, values_of
+from app.services.events import linked_by, remove_event, rule_of, set_reminder, values_of
 from app.services.reminder_recurrence import repeat_days
 
 logger = logging.getLogger(__name__)
@@ -40,12 +40,16 @@ _locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 _pulled_at: dict[str, float] = {}
 
 
+def lock_of(user_id: str) -> asyncio.Lock:
+    return _locks[user_id]
+
+
 def google_id(event_id: str) -> str:
     """The ID of the copy. Google takes the letters a to v and digits."""
     return event_id.replace("-", "").lower()
 
 
-def _recurrence(event: Event, zone: tzinfo) -> list[str] | None:
+def recurrence_of(event: Event, zone: tzinfo) -> list[str] | None:
     rule = rule_of(event)
     if rule is None:
         return None
@@ -83,7 +87,7 @@ def google_body(event: Event, zone: tzinfo, zone_name: str) -> dict[str, Any]:
         "location": event.place,
         "start": _moment(event.day, event.start_time, zone_name),
         "end": _moment(end_day, event.end_time, zone_name),
-        "recurrence": _recurrence(event, zone),
+        "recurrence": recurrence_of(event, zone),
         # JARVIS rings itself.
         "reminders": {"useDefault": False, "overrides": []},
         "extendedProperties": {"private": {_MARK: "1"}},
@@ -254,9 +258,9 @@ def _reason(response: httpx.Response) -> str:
 
 async def sync_events(db: AsyncSession, user_id: str, settings: Settings) -> None:
     """Bring both sides in line. Raises an HTTPException if Google cannot be reached."""
-    if not await is_linked(db, user_id):
+    if await linked_by(db, user_id) != "oauth2":
         return
-    async with _locks[user_id]:
+    async with lock_of(user_id):
         waiting = await db.scalar(
             select(Event.id).where(Event.user_id == user_id, Event.needs_push).limit(1)
         ) or await db.scalar(
@@ -351,29 +355,42 @@ async def _pull(db: AsyncSession, user_id: str, google: _Google, zone: tzinfo) -
             continue
         if copy is None:
             if is_deleted:
-                await _log(db, event, "google_calendar.event_deleted")
+                await log_taken(db, event, "google_calendar.event_deleted")
                 await remove_event(db, event)
             else:
                 # Google lost it, or it is another account.
                 event.needs_push = True
                 event.google_updated = None
         elif copy.get("updated") != event.google_updated:
-            fields = read_google(copy, zone)
-            if fields is None:
-                # It repeats in a way that only Google can hold, so it lives there from now on.
-                await _log(db, event, "google_calendar.event_left")
-                await remove_event(db, event)
-            else:
-                event.google_updated = str(copy.get("updated") or "")
-                if any(values_of(event)[field] != value for field, value in fields.items()):
-                    for field, value in fields.items():
-                        setattr(event, field, value)
-                    await set_reminder(db, event)
-                    await _log(db, event, "google_calendar.event_changed")
+            mark = str(copy.get("updated") or "")
+            await take_over(db, event, read_google(copy, zone), mark, "google_calendar")
         await db.commit()
 
 
-async def _log(db: AsyncSession, event: Event, action_type: str) -> None:
+async def take_over(
+    db: AsyncSession,
+    event: Event,
+    fields: dict[str, Any] | None,
+    mark: str,
+    source: str,
+) -> str | None:
+    """Take what the calendar holds now. Returns "changed", "left" or None."""
+    if fields is None:
+        # It repeats in a way that only the calendar can hold, so it lives there from now on.
+        await log_taken(db, event, f"{source}.event_left")
+        await remove_event(db, event)
+        return "left"
+    event.google_updated = mark
+    if all(values_of(event)[field] == value for field, value in fields.items()):
+        return None
+    for field, value in fields.items():
+        setattr(event, field, value)
+    await set_reminder(db, event)
+    await log_taken(db, event, f"{source}.event_changed")
+    return "changed"
+
+
+async def log_taken(db: AsyncSession, event: Event, action_type: str) -> None:
     await record_audit_log(
         db,
         event.user_id,

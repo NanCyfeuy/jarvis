@@ -14,7 +14,7 @@ extension on SoundGroup {
   String get label => switch (this) {
     SoundGroup.tasks => tr('Tasks and reminders', 'Tugas dan pengingat'),
     SoundGroup.habits => tr('Habits and workouts', 'Kebiasaan dan olahraga'),
-    SoundGroup.classes => tr('Classes', 'Kuliah'),
+    SoundGroup.classes => tr('Classes', 'Kelas'),
     SoundGroup.focus => tr('Focus', 'Fokus'),
     SoundGroup.money => tr('Money', 'Uang'),
     SoundGroup.summary => tr('Summaries', 'Ringkasan'),

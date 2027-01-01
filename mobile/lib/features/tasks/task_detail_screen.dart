@@ -199,7 +199,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       children: [
         ValueRow(
           icon: LucideIcons.graduationCap,
-          label: tr('Course', 'Mata kuliah'),
+          label: tr('Category', 'Kategori'),
           value: '–',
           valueWidget: course.isEmpty
               ? null

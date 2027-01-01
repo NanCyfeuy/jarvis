@@ -4,6 +4,15 @@ import '../../core/models/event_item.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 
+/// An event of the calendar of the phone that the form changes.
+abstract interface class PhoneTarget {
+  /// Whether the user has to say if only one time or all of them are meant.
+  bool get isSeries;
+  bool get canRepeat;
+  bool get hasGuests;
+  set onlyThis(bool value);
+}
+
 /// Changes the activities. The calendar and the page of today list them.
 class EventsController extends ChangeNotifier {
   EventsController({required JarvisApiClient apiClient, this.onChanged})
@@ -15,6 +24,15 @@ class EventsController extends ChangeNotifier {
 
   /// After a change, which can also have moved a reminder.
   final VoidCallback? onChanged;
+
+  /// Set when the form changes an event of the phone, not an activity.
+  PhoneTarget? get phoneTarget => null;
+
+  /// Whether the connected calendar is a link, which activities do not go to.
+  bool Function()? hasReadOnlyLink;
+
+  /// Leads to where the calendar of the phone is chosen instead.
+  VoidCallback? onUsePhoneCalendar;
 
   bool _isSaving = false;
   String? _errorMessage;
@@ -43,16 +61,17 @@ class EventsController extends ChangeNotifier {
 
   /// Stores a new activity, or the changes of the one with [id]. False with
   /// [errorMessage] when that failed.
-  Future<bool> save(Map<String, dynamic> fields, {String? id}) => _write(
+  Future<bool> save(Map<String, dynamic> fields, {String? id}) => write(
     () => id == null
         ? _apiClient.postJson(_path, body: fields)
         : _apiClient.patchJson('$_path/$id', body: fields),
   );
 
   Future<bool> remove(String id) =>
-      _write(() => _apiClient.delete('$_path/$id'));
+      write(() => _apiClient.delete('$_path/$id'));
 
-  Future<bool> _write(Future<void> Function() request) async {
+  @protected
+  Future<bool> write(Future<void> Function() request) async {
     if (_isSaving) {
       return false;
     }

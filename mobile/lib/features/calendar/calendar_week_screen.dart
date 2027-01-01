@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/device/phone_calendar.dart';
 import '../../core/l10n.dart';
 import '../../core/models/class_item.dart';
 import '../../core/models/domain_models.dart';
@@ -26,6 +27,8 @@ import '../tasks/tasks_controller.dart';
 import 'calendar_event_sheet.dart';
 import 'calendar_labels.dart';
 import 'calendar_week_controller.dart';
+import 'phone_calendar_sync.dart';
+import 'phone_event.dart';
 
 const _overlapLineLimit = 3;
 
@@ -36,6 +39,7 @@ class CalendarWeekScreen extends StatefulWidget {
     this.classesController,
     this.eventsController,
     this.tasksController,
+    this.phoneSync,
     this.onOpenTask,
     this.span = CalendarSpan.month,
     this.day,
@@ -50,6 +54,9 @@ class CalendarWeekScreen extends StatefulWidget {
 
   /// Without it, nothing can be added.
   final EventsController? eventsController;
+
+  /// Without it, the events of the calendar of this phone are not shown.
+  final PhoneCalendarSync? phoneSync;
 
   /// Without it, no deadlines are shown.
   final TasksController? tasksController;
@@ -94,7 +101,11 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
   @override
   void initState() {
     super.initState();
+    // Before the first load, which waits for it.
+    widget.phoneSync?.run().ignore();
+    widget.phoneSync?.addListener(_reload);
     _controller = CalendarWeekController(
+      phoneEvents: widget.phoneSync?.itemsBetween,
       apiClient: widget.apiClient,
       now: widget.now,
       span: widget.span,
@@ -107,8 +118,52 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     );
   }
 
+  void _reload() => _controller.load();
+
+  Future<void> _openPhone(PhoneEventItem event) async {
+    final phone = widget.phoneSync!.phone;
+    PhoneRow? row;
+    try {
+      row = (await phone.events([event.instance.row])).firstOrNull;
+    } catch (_) {
+      // The sheet shows what is known of it.
+    }
+    if (!mounted) {
+      return;
+    }
+    final item = row == null ? null : phoneItem(row, event.instance);
+    if (item == null) {
+      await showCalendarEventSheet(
+        context,
+        event,
+        openUrl: widget.openUrl,
+        onOpen: () => phone.open(
+          event.instance.row,
+          event.instance.beginMs,
+          event.instance.finishMs,
+        ),
+      );
+      return;
+    }
+    final form = PhoneEventsController(
+      apiClient: widget.apiClient,
+      phone: phone,
+      row: row!,
+      instance: event.instance,
+      item: item,
+    );
+    final isChanged = await openEventForm(context, form, item: item);
+    // After the page is gone, which still listens while it slides out.
+    Future<void>.delayed(const Duration(seconds: 1), form.dispose).ignore();
+    if (isChanged && mounted) {
+      await widget.phoneSync!.run();
+      await _controller.load();
+    }
+  }
+
   @override
   void dispose() {
+    widget.phoneSync?.removeListener(_reload);
     _minutes.cancel();
     _controller.dispose();
     super.dispose();
@@ -297,7 +352,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
         ValueRow(
           key: const Key('calendar_classes'),
           icon: LucideIcons.graduationCap,
-          label: tr('Class schedule', 'Jadwal kuliah'),
+          label: tr('Class schedule', 'Jadwal kelas'),
           value: count == 0
               ? tr('Add', 'Isi')
               : tr('$count a week', '$count per minggu'),
@@ -532,7 +587,9 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
       title: event.summary,
       titleLines: 3,
       isOver: isOver,
-      onTap: () => own != null && events != null
+      onTap: () => event is PhoneEventItem
+          ? _openPhone(event)
+          : own != null && events != null
           ? _openEvent(events, item: own)
           : showCalendarEventSheet(context, event, openUrl: widget.openUrl),
       details: [
@@ -586,7 +643,7 @@ class _NewEntrySheet extends StatelessWidget {
             (
               _NewEntry.lesson,
               LucideIcons.graduationCap,
-              tr('Class', 'Kuliah'),
+              tr('Class', 'Kelas'),
               tr('Every week in a semester', 'Tiap minggu selama semester'),
             ),
           ])

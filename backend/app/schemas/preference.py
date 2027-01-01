@@ -89,6 +89,9 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "delete_journal": 3,
     "delete_sleep": 3,
     "delete_weight": 3,
+    "create_own_goal": 4,
+    "update_own_goal": 4,
+    "delete_own_goal": 3,
 }
 
 

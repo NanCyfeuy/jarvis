@@ -16,9 +16,16 @@ import 'focus_labels.dart';
 
 /// How long the user studied, and what for.
 class StudyTimeScreen extends StatefulWidget {
-  const StudyTimeScreen({super.key, required this.controller});
+  const StudyTimeScreen({
+    super.key,
+    required this.controller,
+    this.showsClassHint = true,
+  });
 
   final FocusController controller;
+
+  /// Off when the schedule is hidden on the page with all features.
+  final bool showsClassHint;
 
   @override
   State<StudyTimeScreen> createState() => _StudyTimeScreenState();
@@ -86,10 +93,12 @@ class _StudyTimeScreenState extends State<StudyTimeScreen> {
     if (!stats.hasStart) {
       return [
         Text(
-          tr(
-            'No semester has started. Add one in the class schedule.',
-            'Belum ada semester yang mulai. Tambahkan di jadwal kuliah.',
-          ),
+          widget.showsClassHint
+              ? tr(
+                  'No semester has started. Add one in the class schedule.',
+                  'Belum ada semester yang mulai. Tambahkan di jadwal kelas.',
+                )
+              : tr('No semester has started.', 'Belum ada semester yang mulai.'),
           style: Theme.of(context).textTheme.bodyMedium,
         ),
       ];
@@ -136,11 +145,11 @@ class _StudyTimeScreenState extends State<StudyTimeScreen> {
         ),
         AppCard(
           isPlain: true,
-          title: tr('By course', 'Per mata kuliah'),
+          title: tr('By category', 'Per kategori'),
           children: [
             for (final (:course, :minutes) in stats.courses)
               MeterRow(
-                title: course ?? tr('Without a course', 'Tanpa mata kuliah'),
+                title: course ?? tr('Without a category', 'Tanpa kategori'),
                 value: Text(
                   formatMinutes(minutes),
                   style: Theme.of(context).textTheme.bodyMedium,

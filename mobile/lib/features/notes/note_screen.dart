@@ -795,7 +795,7 @@ class _NoteScreenState extends State<NoteScreen> {
                 children: [
                   Semantics(
                     button: true,
-                    hint: tr('Change the course', 'Ganti mata kuliah'),
+                    hint: tr('Change the category', 'Ganti kategori'),
                     child: InkWell(
                       key: const Key('note_course'),
                       onTap: _pickCourse,

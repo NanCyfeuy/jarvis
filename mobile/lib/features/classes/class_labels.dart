@@ -31,7 +31,7 @@ String formatClassReminder(int? minutes) => switch (minutes) {
 };
 
 String classCount(int count) =>
-    tr('$count ${count == 1 ? 'class' : 'classes'}', '$count kuliah');
+    tr('$count ${count == 1 ? 'class' : 'classes'}', '$count kelas');
 
 String semesterState(Semester semester, DateTime today) =>
     semester.isEnded(today)

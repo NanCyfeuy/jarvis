@@ -197,7 +197,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
 
   Future<void> _save() async {
     final problem = _course.isEmpty
-        ? tr('Choose the course.', 'Pilih mata kuliahnya.')
+        ? tr('Choose the course.', 'Pilih mata pelajarannya.')
         : _weekdays.isEmpty
         ? tr('Choose at least one day.', 'Pilih minimal satu hari.')
         : _end <= _start
@@ -233,7 +233,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
   Future<void> _remove(ClassItem item) async {
     final isSure = await confirmDelete(
       context,
-      kind: tr('class', 'kuliah'),
+      kind: tr('class', 'kelas'),
       name:
           '${item.course}, ${weekdayName(item.weekday)} '
           '${formatClassTime(item)}',
@@ -266,8 +266,8 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
     );
     return SubPage(
       title: item == null
-          ? tr('New class', 'Kuliah baru')
-          : tr('Edit class', 'Ubah kuliah'),
+          ? tr('New class', 'Kelas baru')
+          : tr('Edit class', 'Ubah kelas'),
       actions: [
         if (item != null)
           IconButton(
@@ -308,7 +308,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> {
             ValueRow(
               key: const Key('class_course'),
               icon: LucideIcons.graduationCap,
-              label: tr('Course', 'Mata kuliah'),
+              label: tr('Course', 'Mata pelajaran'),
               value: tr('Choose', 'Pilih'),
               valueWidget: _course.isEmpty
                   ? null

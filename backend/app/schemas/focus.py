@@ -21,8 +21,12 @@ class FocusStart(BaseModel):
     task_id: str | None = Field(default=None, max_length=36)
     # The course of the task counts if this is left out.
     course: str | None = Field(default=None, max_length=100)
+    # The usual length counts if this is left out.
+    minutes: int | None = Field(default=None, ge=1, le=180)
+    # What is worked on; the title of a task goes before it.
+    title: str | None = Field(default=None, max_length=255)
 
-    @field_validator("course")
+    @field_validator("course", "title")
     @classmethod
     def clean_course(cls, value: str | None) -> str | None:
         return (value or "").strip() or None

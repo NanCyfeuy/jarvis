@@ -1359,6 +1359,8 @@ class _ToolStatusPill extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final hasRunning = badges.any((b) => b.state == 'running');
     final hasFailed = badges.any((b) => b.state == 'failed');
+    // The assistant asks the user something before it goes on.
+    final hasQuestion = badges.any((b) => b.state == 'asking');
     final toolsLabel = {for (final badge in badges) toolName(badge.tool)}.join(' · ');
 
     final icon = hasFailed
@@ -1371,6 +1373,12 @@ class _ToolStatusPill extends StatelessWidget {
               strokeWidth: 2,
               color: tokens.brandAccent,
             ),
+          )
+        : hasQuestion
+        ? Icon(
+            LucideIcons.circleQuestionMark,
+            size: 15,
+            color: tokens.textSecondary,
           )
         : Icon(LucideIcons.check, size: 15, color: tokens.semanticSuccess);
 

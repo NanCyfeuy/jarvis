@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/device/phone_calendar.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/api_models.dart';
@@ -9,11 +10,48 @@ class ProfileController extends ChangeNotifier {
   ProfileController({
     required JarvisApiClient apiClient,
     VoidCallback? onWorkspaceMutated,
+    this.phone,
+    this.onPhoneCalendarConnected,
   }) : _apiClient = apiClient,
        _onWorkspaceMutated = onWorkspaceMutated;
 
   final JarvisApiClient _apiClient;
   final VoidCallback? _onWorkspaceMutated;
+
+  /// The calendar store of this phone. Null where there is none.
+  final PhoneCalendar? phone;
+  final VoidCallback? onPhoneCalendarConnected;
+
+  /// Makes [account] the connected calendar of Google Calendar's place.
+  Future<bool> connectPhoneCalendar(PhoneAccount account) async {
+    const provider = 'google_calendar';
+    if (!_busyIntegrationProviders.add(provider)) {
+      return false;
+    }
+    _errorMessage = null;
+    _safeNotify();
+    try {
+      await _apiClient.putJson(
+        '/api/v1/calendar/device',
+        body: <String, dynamic>{
+          'installation_id': await phone!.installationId(),
+          'calendar_id': account.id,
+          'calendar_name': account.name,
+          'account_name': account.accountName,
+        },
+      );
+      _integrations = await _fetchIntegrationsBestEffort() ?? _integrations;
+      _onWorkspaceMutated?.call();
+      onPhoneCalendarConnected?.call();
+      return true;
+    } catch (error) {
+      _errorMessage = error is ApiException ? error.message : error.toString();
+      return false;
+    } finally {
+      _busyIntegrationProviders.remove(provider);
+      _safeNotify();
+    }
+  }
 
   List<MemoryItem> _memories = const <MemoryItem>[];
   String? _memoryCategoryFilter;

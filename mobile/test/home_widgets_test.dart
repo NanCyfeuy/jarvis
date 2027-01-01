@@ -321,7 +321,7 @@ void main() {
       appLanguage.value = AppLanguage.id;
       addTearDown(() => appLanguage.value = AppLanguage.en);
       await tester.pumpAndSettle();
-      expect(widgets.snapshot, contains('Kuliah berikutnya'));
+      expect(widgets.snapshot, contains('Kelas berikutnya'));
     });
 
     testWidgets('leaves nothing on the home screen after signing out', (

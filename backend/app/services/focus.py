@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -167,6 +168,20 @@ def _add(
     return session
 
 
+async def describe_focus_start(
+    db: AsyncSession, user_id: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """The payload of a start, with the length and the title that the session will have."""
+    req = FocusStart.model_validate(payload)
+    described = dict(payload)
+    if req.kind != "focus":
+        return described
+    described["minutes"] = req.minutes or (await _lengths(db, user_id)).focus_minutes
+    if req.task_id:
+        described["task_title"] = (await _find_task(db, user_id, req.task_id)).title
+    return described
+
+
 async def start_focus(
     db: AsyncSession,
     user_id: str,
@@ -194,13 +209,15 @@ async def start_focus(
         following = step.round % ROUNDS + 1
         step = FocusStep(kind="focus", round=following, minutes=lengths.focus_minutes)
     is_focus = req.kind == "focus"
+    if is_focus and req.minutes:
+        step.minutes = req.minutes
     session = _add(
         db,
         user_id,
         step,
         now,
         task_id=task.id if task and is_focus else None,
-        title=task.title if task and is_focus else None,
+        title=(task.title if task else req.title) if is_focus else None,
         course=(req.course or (task.project_tag if task else None)) if is_focus else None,
     )
     await db.flush()

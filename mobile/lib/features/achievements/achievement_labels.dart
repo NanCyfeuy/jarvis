@@ -197,3 +197,28 @@ String badgeProgress(AchievementBadge badge) {
     'Sejauh ini ${number(badge.progress)} dari ${number(badge.goal)}',
   );
 }
+
+({IconData icon, JarvisHue hue}) goalLook(GoalKind kind) => switch (kind) {
+  GoalKind.tasks => kindLook(AchievementKind.tasks),
+  GoalKind.habitDays => kindLook(AchievementKind.habitDays),
+  GoalKind.habitStreak => kindLook(AchievementKind.habitStreak),
+  GoalKind.workouts => kindLook(AchievementKind.workouts),
+  GoalKind.focusHours => kindLook(AchievementKind.focusHours),
+  GoalKind.journalDays => (icon: LucideIcons.bookHeart, hue: JarvisHue.orange),
+};
+
+String goalKindName(GoalKind kind) => switch (kind) {
+  GoalKind.tasks => tr('Finished tasks', 'Tugas selesai'),
+  GoalKind.habitDays => tr('Days of a habit', 'Hari sebuah kebiasaan'),
+  GoalKind.habitStreak => tr('Streak of a habit', 'Beruntun sebuah kebiasaan'),
+  GoalKind.workouts => tr('Workouts', 'Latihan'),
+  GoalKind.focusHours => tr('Focus hours', 'Jam fokus'),
+  GoalKind.journalDays => tr('Journal days', 'Hari berjurnal'),
+};
+
+/// What is counted and of what, such as `Days of a habit · Read`.
+String goalSubject(GoalKind kind, {String? category, String? habit}) => [
+  goalKindName(kind),
+  if (kind.ofHabit && habit != null) habit,
+  if (kind.hasCategory && category != null) category,
+].join(' · ');

@@ -10,6 +10,9 @@
          by default; USE_EXACT_ALARM, from Android 13, is granted at install. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <!-- For the calendar of this phone, asked for when the user chooses it. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="JARVIS"

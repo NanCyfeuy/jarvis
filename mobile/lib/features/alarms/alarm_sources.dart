@@ -210,7 +210,7 @@ class AlarmSources {
       icon: LucideIcons.graduationCap,
       hue: lesson == null ? JarvisHue.blue : courseHue(lesson.course),
       details: [
-        tr('Class', 'Kuliah'),
+        tr('Class', 'Kelas'),
         if (lesson != null)
           tr(
             'starts at ${formatClock(lesson.start ~/ 60, lesson.start % 60)}',

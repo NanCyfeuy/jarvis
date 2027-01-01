@@ -291,7 +291,7 @@ class _TargetSheetState extends State<TargetSheet> with _StoringSheet {
         Text(
           tr(
             'Left empty, the courses without a grade count.',
-            'Jika kosong, yang dihitung mata kuliah yang belum ada nilainya.',
+            'Jika kosong, yang dihitung mata pelajaran yang belum ada nilainya.',
           ),
           style: Theme.of(context).textTheme.bodySmall,
         ),

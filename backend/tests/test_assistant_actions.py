@@ -861,12 +861,17 @@ async def _example(ai: Assistant, tool: str) -> dict[str, Any]:
     if tool == "update_transaction":
         found = (await ai.call("list_transactions")).output["items"][0]
         return {"transaction_id": found["id"], "amount": 9}
+    if tool == "update_own_goal":
+        goal = {"name": "Buku", "kind": "journal_days", "target": 3}
+        await ai.send("POST", "/achievements/goals", goal)
+        return {"goal": "Buku", "target": 5}
     lesson = {"course": "Kimia", "weekdays": [1], "start_time": "08:00", "end_time": "09:00"}
     return {
         "record_workout": {"workout": "Kaki"},
         "create_workout": {"name": "Dada"},
         "update_workout": {"workout": "Kaki", "weekdays": [2]},
         "create_habit": {"name": "Tidur awal"},
+        "create_own_goal": {"name": "Gym", "kind": "workouts", "target": 25},
         "update_habit": {"habit": "Baca", "weekdays": [2]},
         "add_events": {"events": [{"title": "Rapat", "day": "2099-01-05"}]},
         "update_event": {"event": "Seminar", "place": "Aula"},

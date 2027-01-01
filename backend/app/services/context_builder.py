@@ -53,6 +53,7 @@ _NAME_FIELDS = (
     "subscription_name",
     "person",
     "workout_name",
+    "goal_name",
     "habit_name",
     "class_course",
     "transaction_name",
@@ -163,6 +164,10 @@ async def build_chat_messages(
         "ask one short question with the possible answers instead of guessing; if all is "
         "there, go ahead without asking. After a change, say in one short sentence what was "
         "done.\n"
+        "In your answers, call the course or project_tag of a task, note, focus session or "
+        "deck its category (in Indonesian 'kategori'), an entry of the class schedule a class "
+        "('kelas') and the course of a grade a course ('mata pelajaran'). The user may "
+        "also say 'mata kuliah' or 'kuliah' for these.\n"
         f"{_model_line(llm) if llm else ''}"
         f"Current UTC time: {now_utc.isoformat()}\n"
         f"User local time: {now_local.strftime('%A')}, {now_local.isoformat()} ({tz_label})"

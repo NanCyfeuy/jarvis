@@ -65,7 +65,7 @@ enum AlertChannel {
     cards => tr('Flash cards', 'Kartu hafalan'),
     habits => tr('Habits', 'Kebiasaan'),
     workouts => tr('Workouts', 'Olahraga'),
-    classes => tr('Classes', 'Kuliah'),
+    classes => tr('Classes', 'Kelas'),
     focus => tr('Focus', 'Fokus'),
     money => tr('Debts and subscriptions', 'Utang dan langganan'),
     briefings => tr('Daily summary', 'Ringkasan harian'),
@@ -89,7 +89,7 @@ enum AlertChannel {
     ),
     classes => tr(
       'Reminds you of your classes',
-      'Mengingatkan jadwal kuliah Anda',
+      'Mengingatkan jadwal kelas Anda',
     ),
     focus => tr(
       'Rings at the end of a focus session and of a break',

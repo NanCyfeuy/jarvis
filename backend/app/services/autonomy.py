@@ -90,7 +90,7 @@ from app.services.finance_wallets import (
     get_owned_wallet,
     resolve_wallet_for_transaction,
 )
-from app.services.focus import remove_session, start_focus
+from app.services.focus import describe_focus_start, remove_session, start_focus
 from app.services.gmail import execute_create_email_draft, execute_send_email
 from app.services.grade import check_letter, restore_grade, set_grade
 from app.services.habit import find_habit, set_habit_day, today_for
@@ -183,6 +183,9 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "delete_journal": "high",
     "delete_sleep": "high",
     "delete_weight": "high",
+    "create_own_goal": "low",
+    "update_own_goal": "low",
+    "delete_own_goal": "high",
 }
 
 
@@ -1429,6 +1432,9 @@ async def propose_or_execute_action(
         if wanted.note_id:
             await get_note(db, user_id, wanted.note_id)
         clean_payload = wanted.model_dump(exclude_none=True)
+    if action_type == "start_focus":
+        # The card says how long and for what.
+        clean_payload = await describe_focus_start(db, user_id, clean_payload)
     if action_type == "set_grade":
         await check_letter(db, user_id, SetGradePayload.model_validate(clean_payload).letter)
 

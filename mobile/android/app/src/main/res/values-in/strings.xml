@@ -3,9 +3,9 @@
     <string name="quick_voice">Suara cepat</string>
     <string name="quick_voice_long">Bicara dengan asisten</string>
     <string name="widget_today">Hari ini</string>
-    <string name="widget_today_about">Kuliah berikutnya, tugas terdekat, dan olahraga hari ini</string>
-    <string name="widget_next_class">Kuliah berikutnya</string>
-    <string name="widget_next_class_about">Mata kuliah, jam, dan ruang</string>
+    <string name="widget_today_about">Kelas berikutnya, tugas terdekat, dan olahraga hari ini</string>
+    <string name="widget_next_class">Kelas berikutnya</string>
+    <string name="widget_next_class_about">Kelas, jam, dan ruang</string>
     <string name="widget_todo">To-do</string>
     <string name="widget_todo_about">Selesaikan hal kecil tanpa membuka aplikasi</string>
     <string name="widget_empty">Buka JARVIS untuk mengisi widget ini</string>

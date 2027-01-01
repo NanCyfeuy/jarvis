@@ -459,6 +459,27 @@ async def delete_category(
         await db.commit()
 
 
+# What the app calls the built-in categories in Indonesian.
+_INDONESIAN_NAMES = {
+    "food": "Makan",
+    "transport": "Transportasi",
+    "bills": "Tagihan",
+    "shopping": "Belanja",
+    "health": "Kesehatan",
+    "entertainment": "Hiburan",
+    "salary": "Gaji",
+    "other": "Lainnya",
+}
+_KEY_OF_INDONESIAN = {name.casefold(): key for key, name in _INDONESIAN_NAMES.items()}
+
+
+def shown_category_name(category: CategoryOut, language: str) -> str:
+    """The name as the app shows it in this language."""
+    if category.is_builtin and language.lower().startswith("id"):
+        return _INDONESIAN_NAMES.get(category.key, category.name)
+    return category.name
+
+
 async def resolve_category_key(
     db: AsyncSession,
     user_id: str,
@@ -489,4 +510,4 @@ async def resolve_category_key(
     for row in custom_rows:
         if row.name.strip().casefold() == folded:
             return row.key
-    return lowered
+    return _KEY_OF_INDONESIAN.get(folded, lowered)

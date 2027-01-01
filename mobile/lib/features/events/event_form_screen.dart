@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/event_item.dart';
 import '../../core/theme.dart';
@@ -102,6 +103,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
       : (unit: _item.repeat, every: _item.repeatEvery);
   late DateTime? _until = _item?.repeatUntil;
   String? _problem;
+  bool _isOneTime = false;
 
   DateTime get _now => (widget.now ?? DateTime.now)().toLocal();
   DateTime get _today => DateUtils.dateOnly(_now);
@@ -277,6 +279,9 @@ class _EventFormScreenState extends State<EventFormScreen> {
     }
     final until = _until;
     final item = _item;
+    if (!await _askWhichTimes() || !mounted) {
+      return;
+    }
     _finish(
       await widget.controller.save({
         'title': title,
@@ -294,11 +299,32 @@ class _EventFormScreenState extends State<EventFormScreen> {
     );
   }
 
+  /// For a series of the calendar of the phone: this time, or all of them.
+  /// False when neither was chosen.
+  Future<bool> _askWhichTimes() async {
+    final target = widget.controller.phoneTarget;
+    if (target == null || !target.isSeries) {
+      return true;
+    }
+    final onlyThis = await pickOption(context, {
+      true: tr('Only this one', 'Hanya yang ini'),
+      false: tr('The whole series', 'Seluruh rangkaian'),
+    }, true);
+    if (onlyThis != null) {
+      target.onlyThis = onlyThis;
+    }
+    _isOneTime = onlyThis ?? false;
+    return onlyThis != null;
+  }
+
   Future<void> _remove(EventItem item) async {
+    if (!await _askWhichTimes() || !mounted) {
+      return;
+    }
     final isSure = await confirmDelete(
       context,
       kind: tr('activity', 'kegiatan'),
-      name: item.repeat == null
+      name: item.repeat == null || _isOneTime
           ? item.title
           : tr(
               '${item.title}, with all of its times',
@@ -324,9 +350,12 @@ class _EventFormScreenState extends State<EventFormScreen> {
   @override
   Widget build(BuildContext context) {
     final item = _item;
+    final target = widget.controller.phoneTarget;
     return SubPage(
       title: item == null
           ? tr('New activity', 'Kegiatan baru')
+          : target != null
+          ? tr('Edit event', 'Ubah acara')
           : tr('Edit activity', 'Ubah kegiatan'),
       actions: [
         if (item != null)
@@ -368,6 +397,17 @@ class _EventFormScreenState extends State<EventFormScreen> {
         ),
       ),
       children: [
+        if (target?.hasGuests ?? false)
+          Text(
+            tr(
+              'This event has guests. They may be told about a change.',
+              'Acara ini punya tamu. Mereka bisa diberi tahu soal perubahan.',
+            ),
+            key: const Key('event_guests'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: context.jarvis.semanticWarning,
+            ),
+          ),
         AppCard(
           title: tr('Name', 'Nama'),
           children: [
@@ -420,7 +460,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
             ),
           ],
         ),
-        if (item != null) _buildSync(context, item),
+        if (item != null && target == null) _buildSync(context, item),
       ],
     );
   }
@@ -465,16 +505,18 @@ class _EventFormScreenState extends State<EventFormScreen> {
 
   Widget _buildValues() {
     final until = _until;
+    final target = widget.controller.phoneTarget;
     return AppCard(
       children: [
-        ValueRow(
+        // The calendar app of the phone rings for its own events.
+        if (target == null) ValueRow(
           key: const Key('event_reminder'),
           icon: LucideIcons.bell,
           label: tr('Reminder', 'Pengingat'),
           value: _reminderLabel(_remindMinutes),
           onTap: _pickReminder,
         ),
-        ValueRow(
+        if (target?.canRepeat ?? true) ValueRow(
           key: const Key('event_repeat'),
           icon: LucideIcons.repeat,
           label: tr('Repeats', 'Berulang'),
@@ -497,6 +539,32 @@ class _EventFormScreenState extends State<EventFormScreen> {
   }
 
   Widget _buildSync(BuildContext context, EventItem item) {
+    if (item.sync == EventSync.local &&
+        (widget.controller.hasReadOnlyLink?.call() ?? false)) {
+      return Column(
+        key: const Key('event_read_only_link'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(
+              'The calendar link is read only. Activities of $assistantName '
+                  'do not go there.',
+              'Tautan kalender hanya bisa dibaca. Kegiatan $assistantName '
+                  'tidak masuk ke sana.',
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (widget.controller.onUsePhoneCalendar case final use?)
+            TextButton(
+              key: const Key('event_use_phone_calendar'),
+              onPressed: use,
+              child: Text(
+                tr('Calendar of this phone', 'Kalender ponsel ini'),
+              ),
+            ),
+        ],
+      );
+    }
     final (icon, text) = switch (item.sync) {
       EventSync.synced => (
         LucideIcons.cloudCheck,

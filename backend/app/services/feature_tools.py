@@ -35,6 +35,7 @@ from app.services.focus_tools import (
 )
 from app.services.habit_tools import HABIT_TOOLS, describe_habit, run_habit_action
 from app.services.kept_rows import RESTORE_ROWS, put_back
+from app.services.own_goal_tools import OWN_GOAL_TOOLS, describe_own_goal, run_own_goal_action
 from app.services.subscription import set_reminder
 from app.services.tool_targets import tool_error
 from app.services.transaction_tools import (
@@ -69,6 +70,7 @@ _SUBSCRIPTION = Feature("subscription", describe_subscription_change, run_subscr
 _CARD = Feature("card", describe_cards_change, run_cards_change)
 _DECK = Feature("card_deck", describe_cards_change, run_cards_change)
 _HEALTH = Feature("health", describe_day, run_day_action)
+_OWN_GOAL = Feature("own_goal", describe_own_goal, run_own_goal_action)
 
 FEATURE_ACTIONS: dict[str, Feature] = {
     "create_habit": _HABIT,
@@ -101,6 +103,9 @@ FEATURE_ACTIONS: dict[str, Feature] = {
     "delete_journal": Feature("journal", describe_day, run_day_action),
     "delete_sleep": _HEALTH,
     "delete_weight": _HEALTH,
+    "create_own_goal": _OWN_GOAL,
+    "update_own_goal": _OWN_GOAL,
+    "delete_own_goal": _OWN_GOAL,
 }
 
 DELETE_ITEM = "delete_item"
@@ -117,6 +122,7 @@ _KINDS = {
     "journal": "journal",
     "sleep": "sleep",
     "weight": "weight",
+    "goal": "own_goal",
 }
 UPDATE_FLASH_CARDS = "update_flash_cards"
 
@@ -128,6 +134,7 @@ FEATURE_TOOLS: list[dict[str, Any]] = [
     *TRANSACTION_TOOLS,
     *FOCUS_TOOLS,
     *CHANGE_TOOLS,
+    *OWN_GOAL_TOOLS,
     {
         "name": DELETE_ITEM,
         "description": (

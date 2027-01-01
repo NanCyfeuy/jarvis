@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
+import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/action_labels.dart';
 import '../../core/utils/action_titles.dart';
@@ -49,6 +50,10 @@ import 'proposal_edit_dialog.dart';
     ),
     'record_workout' || 'create_workout' || 'update_workout' => (
       icon: LucideIcons.dumbbell,
+      hue: JarvisHue.orange,
+    ),
+    'create_own_goal' || 'update_own_goal' => (
+      icon: LucideIcons.target,
       hue: JarvisHue.orange,
     ),
     'create_habit' || 'update_habit' => (
@@ -639,7 +644,14 @@ class ApprovalActionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (txType.isNotEmpty) buildRow(tr('Type', 'Jenis'), txType.toUpperCase()),
+          if (txType.isNotEmpty) buildRow(
+              tr('Type', 'Jenis'),
+              switch (txType) {
+                'income' => tr('Income', 'Pemasukan'),
+                'expense' => tr('Expense', 'Pengeluaran'),
+                _ => txType,
+              },
+            ),
           if (payload['amount'] != null)
             buildRow(
               tr('Amount', 'Jumlah'),
@@ -677,7 +689,7 @@ class ApprovalActionCard extends StatelessWidget {
               formatFinanceNumber(payload['add_amount'], currency),
               tabular: true,
             ),
-          if (category.isNotEmpty) buildRow(tr('Category', 'Kategori'), category),
+          if (category.isNotEmpty) buildRow(tr('Category', 'Kategori'), categoryKeyName(category)),
           if (description.isNotEmpty) buildRow(tr('Description', 'Keterangan'), description),
           if (DateTime.tryParse(payload['occurred_at']?.toString() ?? '')
               case final time?)
@@ -793,15 +805,18 @@ class ExecutedActionStrip extends StatelessWidget {
       'create_workout' => tr('Workout Added', 'Latihan ditambah'),
       'update_workout' => tr('Workout Changed', 'Latihan diubah'),
       'delete_workout' => tr('Workout Deleted', 'Latihan dihapus'),
+      'create_own_goal' => tr('Goal Added', 'Target ditambah'),
+      'update_own_goal' => tr('Goal Changed', 'Target diubah'),
+      'delete_own_goal' => tr('Goal Deleted', 'Target dihapus'),
       'create_habit' => tr('Habit Added', 'Kebiasaan ditambah'),
       'update_habit' => tr('Habit Changed', 'Kebiasaan diubah'),
       'delete_habit' => tr('Habit Deleted', 'Kebiasaan dihapus'),
       'add_events' => tr('Activity Added', 'Kegiatan ditambah'),
       'update_event' => tr('Activity Changed', 'Kegiatan diubah'),
       'delete_event' => tr('Activity Deleted', 'Kegiatan dihapus'),
-      'add_classes' => tr('Classes Added', 'Kuliah ditambah'),
-      'update_class' => tr('Class Changed', 'Kuliah diubah'),
-      'delete_class' => tr('Class Deleted', 'Kuliah dihapus'),
+      'add_classes' => tr('Classes Added', 'Kelas ditambah'),
+      'update_class' => tr('Class Changed', 'Kelas diubah'),
+      'delete_class' => tr('Class Deleted', 'Kelas dihapus'),
       'update_transaction' => tr('Transaction Changed', 'Transaksi diubah'),
       'control_focus' => tr('Done', 'Selesai'),
       'update_reminder' => tr('Reminder Changed', 'Pengingat diubah'),

@@ -26,6 +26,7 @@ class FocusScreen extends StatefulWidget {
     required this.controller,
     required this.tasks,
     required this.courses,
+    this.showsClassHint = true,
   });
 
   final FocusController controller;
@@ -35,6 +36,9 @@ class FocusScreen extends StatefulWidget {
 
   /// The courses to choose from.
   final List<String> Function() courses;
+
+  /// Off when the schedule is hidden on the page with all features.
+  final bool showsClassHint;
 
   @override
   State<FocusScreen> createState() => _FocusScreenState();
@@ -148,7 +152,10 @@ class _FocusScreenState extends State<FocusScreen> {
 
   void _openStudyTime() => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => StudyTimeScreen(controller: _controller),
+      builder: (_) => StudyTimeScreen(
+        controller: _controller,
+        showsClassHint: widget.showsClassHint,
+      ),
     ),
   );
 
@@ -402,7 +409,7 @@ class _FocusScreenState extends State<FocusScreen> {
               ValueRow(
                 key: const Key('focus_course'),
                 icon: LucideIcons.graduationCap,
-                label: tr('Course', 'Mata kuliah'),
+                label: tr('Category', 'Kategori'),
                 value: wish.course ?? tr('Choose', 'Pilih'),
                 onTap: _pickCourse,
                 onClear: wish.course == null

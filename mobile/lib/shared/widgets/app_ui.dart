@@ -1246,11 +1246,13 @@ class CardField extends StatelessWidget {
     this.focusNode,
     this.onChanged,
     this.onSubmitted,
+    this.keyboardType,
   });
 
   final TextEditingController controller;
   final String? hint;
   final int? maxLength;
+  final TextInputType? keyboardType;
 
   /// Null grows with the text.
   final int? maxLines;
@@ -1269,6 +1271,7 @@ class CardField extends StatelessWidget {
       autofocus: autofocus,
       maxLength: maxLength,
       maxLines: maxLines,
+      keyboardType: keyboardType,
       textCapitalization: TextCapitalization.sentences,
       style: Theme.of(
         context,

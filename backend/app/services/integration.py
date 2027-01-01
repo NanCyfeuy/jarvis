@@ -679,6 +679,8 @@ async def handle_oauth_callback(
         await db.flush()
     else:
         conn = existing
+        if conn.auth_type == "device":
+            await forget_copies(db, user_id)
         conn.auth_type = "oauth2"
         conn.status = "connected"
         conn.account_label = account_label or conn.account_label
@@ -711,7 +713,7 @@ async def connect_direct_integration(
     settings: Settings,
 ) -> IntegrationConnectionOut:
     spec = _get_provider_spec(provider)
-    if req.auth_type == "oauth2" or req.auth_type not in spec.supported_auth_types:
+    if req.auth_type in ("oauth2", "device") or req.auth_type not in spec.supported_auth_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
@@ -759,6 +761,8 @@ async def connect_direct_integration(
         await db.flush()
     else:
         conn = existing
+        if conn.auth_type == "device":
+            await forget_copies(db, user_id)
         conn.auth_type = req.auth_type
         conn.status = "connected"
         conn.account_label = req.account_label

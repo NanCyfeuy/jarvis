@@ -137,7 +137,7 @@ CHANGE_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "update_flash_cards",
-        "description": "Change one flash card, or the name or course of a deck.",
+        "description": "Change one flash card, or the name or category of a deck.",
         "parameters": {
             "type": "object",
             "properties": {

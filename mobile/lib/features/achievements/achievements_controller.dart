@@ -31,6 +31,59 @@ class AchievementsController extends ChangeNotifier {
     super.dispose();
   }
 
+  /// Why the last change of a goal failed.
+  String? get goalError => _goalError;
+  String? _goalError;
+  bool _isSaving = false;
+  bool get isSaving => _isSaving;
+
+  /// The habits that a goal can count, by their IDs.
+  Future<Map<String, String>> habitChoices() async {
+    try {
+      final decoded =
+          await _apiClient.getJson('/api/v1/habits') as Map<String, dynamic>;
+      return {
+        for (final item in (decoded['items'] as List? ?? const []))
+          '${(item as Map)['id']}': '${item['name']}',
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Adds a goal, or changes that of [id].
+  Future<bool> saveGoal(Map<String, dynamic> body, {String? id}) => _change(
+    () => id == null
+        ? _apiClient.postJson(_goalsPath, body: body)
+        : _apiClient.patchJson('$_goalsPath/$id', body: body),
+  );
+
+  Future<bool> removeGoal(String id) =>
+      _change(() => _apiClient.delete('$_goalsPath/$id'));
+
+  Future<bool> _change(Future<dynamic> Function() send) async {
+    if (_isSaving) {
+      return false;
+    }
+    _isSaving = true;
+    _goalError = null;
+    _notify();
+    try {
+      await send();
+    } catch (error) {
+      _goalError = error is ApiException ? error.message : error.toString();
+    }
+    final succeeded = _goalError == null;
+    if (succeeded) {
+      await load();
+    }
+    _isSaving = false;
+    _notify();
+    return succeeded;
+  }
+
+  static const _goalsPath = '/api/v1/achievements/goals';
+
   Future<void> load() async {
     final loadNumber = ++_latestLoad;
     Achievements? achievements;

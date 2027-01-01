@@ -92,7 +92,7 @@ class SimulationScreen extends StatelessWidget {
           title: tr('Simulation', 'Simulasi'),
           children: [
             Text(
-              tr('This course is gone.', 'Mata kuliah ini sudah tidak ada.'),
+              tr('This course is gone.', 'Mata pelajaran ini sudah tidak ada.'),
             ),
           ],
         );
@@ -206,7 +206,7 @@ class SimulationScreen extends StatelessWidget {
             'Enter the parts of this course and their weights, such as '
                 'assignments, midterm and final exam. $assistantName then tells what '
                 'you need for each letter.',
-            'Isi bagian nilai mata kuliah ini dan bobotnya, misalnya tugas, '
+            'Isi bagian nilai mata pelajaran ini dan bobotnya, misalnya tugas, '
                 'UTS, dan UAS. $assistantName lalu menghitung nilai yang Anda butuhkan '
                 'untuk tiap huruf.',
           ),

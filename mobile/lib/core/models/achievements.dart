@@ -16,6 +16,63 @@ enum AchievementKind {
       values.where((kind) => kind.code == code).firstOrNull;
 }
 
+/// What a goal of the user counts.
+enum GoalKind {
+  tasks('tasks'),
+  habitDays('habit_days'),
+  habitStreak('habit_streak'),
+  workouts('workouts'),
+  focusHours('focus_hours'),
+  journalDays('journal_days');
+
+  const GoalKind(this.code);
+
+  final String code;
+
+  bool get ofHabit => this == habitDays || this == habitStreak;
+  bool get hasCategory => this == tasks || this == focusHours;
+
+  static GoalKind? parse(dynamic code) =>
+      values.where((kind) => kind.code == code).firstOrNull;
+}
+
+/// A goal that the user made.
+class OwnGoal {
+  const OwnGoal({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.target,
+    this.progress = 0,
+    this.category,
+    this.habitId,
+    this.habitName,
+    this.isHabitDeleted = false,
+    this.startDate,
+    this.deadline,
+    this.reachedOn,
+  });
+
+  final String id;
+  final String name;
+  final GoalKind kind;
+  final int target;
+  final int progress;
+  final String? category;
+  final String? habitId;
+  final String? habitName;
+  final bool isHabitDeleted;
+
+  /// Null counts from the beginning.
+  final DateTime? startDate;
+  final DateTime? deadline;
+
+  /// Null until the goal is reached. It then stays.
+  final DateTime? reachedOn;
+
+  bool get isReached => reachedOn != null;
+}
+
 /// What each of a kind is worth, and how many there were this week.
 typedef KindPoints = ({
   AchievementKind kind,
@@ -54,6 +111,7 @@ class Achievements {
     required this.weekPoints,
     required this.byKind,
     required this.badges,
+    this.goals = const <OwnGoal>[],
   });
 
   factory Achievements.fromJson(Map<String, dynamic> json) {
@@ -88,6 +146,24 @@ class Achievements {
               earnedOn: DateTime.tryParse('${item['earned_on']}'),
             ),
       ],
+      goals: [
+        for (final item in items('goals'))
+          if (GoalKind.parse(item['kind']) case final kind?)
+            OwnGoal(
+              id: '${item['id']}',
+              name: '${item['name']}',
+              kind: kind,
+              target: count(item, 'target'),
+              progress: count(item, 'progress'),
+              category: item['category'] as String?,
+              habitId: item['habit_id'] as String?,
+              habitName: item['habit_name'] as String?,
+              isHabitDeleted: item['habit_deleted'] == true,
+              startDate: DateTime.tryParse('${item['start_date']}'),
+              deadline: DateTime.tryParse('${item['deadline']}'),
+              reachedOn: DateTime.tryParse('${item['reached_on']}'),
+            ),
+      ],
     );
   }
 
@@ -99,4 +175,5 @@ class Achievements {
   final int weekPoints;
   final List<KindPoints> byKind;
   final List<AchievementBadge> badges;
+  final List<OwnGoal> goals;
 }

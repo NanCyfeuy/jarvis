@@ -83,17 +83,21 @@ async def events_between(
     return list(rows)
 
 
-async def is_linked(db: AsyncSession, user_id: str) -> bool:
-    """Whether there is a Google Calendar that events can be written to."""
-    found = await db.scalar(
-        select(IntegrationConnection.id).where(
+async def linked_by(db: AsyncSession, user_id: str) -> str | None:
+    """How events get into a calendar: by Google, by the phone, or not at all."""
+    return await db.scalar(
+        select(IntegrationConnection.auth_type).where(
             IntegrationConnection.user_id == user_id,
             IntegrationConnection.provider == "google_calendar",
-            IntegrationConnection.auth_type == "oauth2",
+            IntegrationConnection.auth_type.in_(("oauth2", "device")),
             IntegrationConnection.status != "disconnected",
         )
     )
-    return found is not None
+
+
+async def is_linked(db: AsyncSession, user_id: str) -> bool:
+    """Whether there is a calendar that events can be written to."""
+    return await linked_by(db, user_id) is not None
 
 
 def event_out(event: Event, *, linked: bool) -> EventOut:
@@ -274,7 +278,7 @@ async def delete_event(
         await _audit(db, "delete_event", event)
     # A copy may be there although nothing confirmed it.
     if await is_linked(db, user_id):
-        db.add(DeletedEvent(id=event.id, user_id=user_id))
+        db.add(DeletedEvent(id=event.id, user_id=user_id, device_copy=event.device_copy))
     await remove_event(db, event)
     await store(db, is_tool=is_tool)
 

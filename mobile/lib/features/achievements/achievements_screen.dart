@@ -10,18 +10,29 @@ import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/list_page.dart';
+import '../finance/finance_ui.dart' show QuietBar;
 import '../habits/progress_ring.dart';
 import '../tasks/tasks_format.dart';
 import 'achievement_labels.dart';
 import 'achievements_controller.dart';
+import 'goal_form_screen.dart';
 
 String _digits(int number) => formatMoney(number.toDouble(), '');
 
 /// The level, the points of the week and the badges.
 class AchievementsScreen extends StatefulWidget {
-  const AchievementsScreen({super.key, required this.controller});
+  const AchievementsScreen({
+    super.key,
+    required this.controller,
+    this.courses,
+  });
 
   final AchievementsController controller;
+
+  /// The categories that a goal can count.
+  final List<String> Function()? courses;
+
+  static const maxGoals = 30;
 
   @override
   State<AchievementsScreen> createState() => _AchievementsScreenState();
@@ -106,6 +117,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             ),
         ],
       ),
+      _buildGoals(context, achievements.goals),
       AppCard(
         isPlain: true,
         title: tr('Badges', 'Lencana'),
@@ -143,6 +155,103 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         ],
       ),
     ];
+  }
+
+  void _openGoal([OwnGoal? goal]) => unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GoalFormScreen(
+          controller: _controller,
+          courses: widget.courses?.call() ?? const [],
+          goal: goal,
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildGoals(BuildContext context, List<OwnGoal> goals) {
+    final reached = goals.where((goal) => goal.isReached).toList()
+      ..sort((a, b) => b.reachedOn!.compareTo(a.reachedOn!));
+    return AppCard(
+      isPlain: true,
+      title: tr('Your goals', 'Target Anda'),
+      children: [
+        for (final goal in goals.where((goal) => !goal.isReached))
+          _buildGoal(context, goal),
+        for (final goal in reached) _buildGoal(context, goal),
+        if (goals.isEmpty)
+          EmptyText(
+            tr(
+              'Set your own, such as 25 workouts.',
+              'Buat sendiri, misalnya 25 latihan.',
+            ),
+          ),
+        if (goals.length < AchievementsScreen.maxGoals)
+          AppRow(
+            key: const Key('goal_add'),
+            minHeight: 48,
+            leading: Icon(
+              LucideIcons.plus,
+              size: 21,
+              color: context.jarvis.brandAccent,
+            ),
+            title: tr('Add a goal', 'Tambah target'),
+            onTap: _openGoal,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildGoal(BuildContext context, OwnGoal goal) {
+    final look = goalLook(goal.kind);
+    final deadline = goal.deadline;
+    final subject = goalSubject(
+      goal.kind,
+      category: goal.category,
+      habit: goal.habitName,
+    );
+    final state = switch (goal.reachedOn) {
+      final day? => tr(
+        'Reached: ${formatDay(day)}',
+        'Tercapai: ${formatDay(day)}',
+      ),
+      null => [
+        tr(
+          '${goal.progress} of ${goal.target}',
+          '${goal.progress} dari ${goal.target}',
+        ),
+        if (deadline != null)
+          tr('until ${formatDay(deadline)}', 'sampai ${formatDay(deadline)}'),
+      ].join(', '),
+    };
+    return AppRow(
+      key: Key('goal_${goal.id}'),
+      minHeight: 64,
+      leading: Icon(look.icon, size: 21, color: look.hue.foreground(context)),
+      title: goal.name,
+      subtitleWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            [
+              subject,
+              if (goal.isHabitDeleted)
+                tr('The habit was deleted', 'Kebiasaannya sudah dihapus'),
+              state,
+            ].join('\n'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (!goal.isReached) ...[
+            const SizedBox(height: 6),
+            QuietBar(
+              part: goal.target == 0 ? 0 : goal.progress / goal.target,
+              color: look.hue.foreground(context),
+            ),
+          ],
+        ],
+      ),
+      onTap: () => _openGoal(goal),
+    );
   }
 
   Widget _buildKind(

@@ -137,6 +137,10 @@ List<String> proposalEditKeys(
   if (actionType.startsWith('delete_')) {
     return const <String>[];
   }
+  // What a goal counts is chosen in its form; only its name is a plain text.
+  if (actionType.endsWith('_own_goal')) {
+    return [if (payload['name'] is String) 'name'];
+  }
   if (actionType == 'propose_task_breakdown') {
     final isNew = payload['parent_task_id'] == null;
     return [
@@ -174,7 +178,7 @@ List<String> proposalEditKeys(
   ];
 }
 
-String _label(String key) => switch (key) {
+String _label(String key, String actionType) => switch (key) {
   'to' => tr('To', 'Kepada'),
   'cc' => 'CC',
   'bcc' => 'BCC',
@@ -186,7 +190,10 @@ String _label(String key) => switch (key) {
   'content' => tr('Content', 'Isi'),
   'add_text' => tr('Text to add', 'Teks tambahan'),
   'deck' => tr('Deck', 'Dek'),
-  'course' => tr('Course', 'Mata kuliah'),
+  // A class or a grade names its course; elsewhere it only sorts things.
+  'course' when actionType == 'set_grade' || actionType.endsWith('_class') =>
+    tr('Course', 'Mata pelajaran'),
+  'course' => tr('Category', 'Kategori'),
   'start' => tr('Start', 'Mulai'),
   'end' => tr('End', 'Selesai'),
   'location' => tr('Location', 'Lokasi'),
@@ -512,8 +519,8 @@ class _EditProposalDialogState extends State<EditProposalDialog> {
 
   String? _check(String key) {
     final required = tr(
-      '${_label(key)} is required.',
-      '${_label(key)} wajib diisi.',
+      '${_label(key, widget.actionType)} is required.',
+      '${_label(key, widget.actionType)} wajib diisi.',
     );
     if (_isChosen(key)) {
       final value = _chosen[key];
@@ -662,7 +669,7 @@ class _EditProposalDialogState extends State<EditProposalDialog> {
             ? 4
             : 1,
         decoration: InputDecoration(
-          labelText: _label(key),
+          labelText: _label(key, widget.actionType),
           hintText: switch (key) {
             'to' || 'cc' || 'bcc' => 'name@example.com',
             'recurrence_rule' => 'FREQ=DAILY, FREQ=WEEKLY, FREQ=MONTHLY',
@@ -684,7 +691,7 @@ class _EditProposalDialogState extends State<EditProposalDialog> {
     key: Key('action_edit_field_${key}_$_id'),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      FieldLabel(_label(key)),
+      FieldLabel(_label(key, widget.actionType)),
       child,
       ErrorText(_errors[key], top: 4),
     ],
@@ -795,7 +802,7 @@ class _EditProposalDialogState extends State<EditProposalDialog> {
       return _WhenField(
         key: Key('action_edit_field_${key}_$_id'),
         name: '${key}_$_id',
-        label: _label(key),
+        label: _label(key, widget.actionType),
         shape: _shapeOf(key, widget.payload[key]),
         value: _chosen[key]?.toString(),
         canClear: _clearableTimeKeys.contains(key),
@@ -848,7 +855,7 @@ class _EditProposalDialogState extends State<EditProposalDialog> {
           ),
           _WhenField(
             name: 'step${index}_$_id',
-            label: _label('due_at'),
+            label: _label('due_at', widget.actionType),
             shape: _shapeOf('due_at', step.fields['due_at']),
             value: step.fields['due_at']?.toString(),
             canClear: true,

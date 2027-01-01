@@ -388,7 +388,8 @@ async def send_message_endpoint(
                                 "tool_status",
                                 {
                                     "tool": tc.name,
-                                    "state": res.state,
+                                    # Apps that do not know "asking" show it as done.
+                                    "state": "asking" if res.asks_user else res.state,
                                     "summary": res.summary,
                                 },
                             )

@@ -197,6 +197,7 @@ void main() {
   Future<void> openShell(
     WidgetTester tester, {
     ReminderNotificationScheduler? scheduler,
+    Set<String> hidden = const {},
   }) async {
     setView(tester, const Size(390, 844), 1);
     final tokens = storage();
@@ -204,11 +205,15 @@ void main() {
       storage: tokens,
       httpClient: MockClient(server.handle),
     );
+    final auth = AuthController(apiClient: api, storage: tokens);
+    for (final id in hidden) {
+      auth.setFeatureHidden(id, isHidden: true);
+    }
     await tester.pumpWidget(
       MaterialApp(
         theme: JarvisTheme.dark(),
         home: JarvisShell(
-          authController: AuthController(apiClient: api, storage: tokens),
+          authController: auth,
           notificationScheduler: scheduler ?? alarms,
         ),
       ),
@@ -280,6 +285,20 @@ void main() {
         expect(errorCard(section), findsNothing);
       }
     }
+  });
+
+  testWidgets('a hidden schedule does not ask for classes', (tester) async {
+    server.bodies['/calendar/events'] = {
+      'connected': false,
+      'items': <Object>[],
+      'total': 0,
+    };
+    await openShell(tester);
+    expect(find.byKey(const Key('home_add_classes')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await openShell(tester, hidden: {'classes'});
+    expect(find.byKey(const Key('home_add_classes')), findsNothing);
   });
 
   testWidgets('retry loads only the part that failed', (tester) async {

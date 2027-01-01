@@ -5,27 +5,35 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../finance/finance_controller.dart';
+import '../../core/utils/action_titles.dart';
+import '../../core/utils/action_labels.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/network/server_messages.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/storage/token_storage.dart';
-import '../../core/utils/action_titles.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../core/voice/speech_settings.dart';
 import '../../core/voice/spoken_decision.dart';
 import '../../core/voice/voice_service.dart';
 import 'spoken_reply.dart';
 
-/// The [summary] of the server is only for actions that came without a payload.
+/// The [summary] of the server is only for actions that came without a payload,
+/// and never one that only holds the raw name of the action.
 String _titleOf(
   String actionType,
   Map<String, dynamic> payload,
   String summary,
-) => payload.isEmpty
-    ? featureActionTitle(actionType, payload) ?? summary
-    : actionTitle(actionType, payload);
+) {
+  if (payload.isNotEmpty) {
+    return actionTitle(actionType, payload);
+  }
+  final isRaw =
+      summary == 'Executed $actionType' || summary == 'Proposed $actionType';
+  return featureActionTitle(actionType, payload) ??
+      (isRaw || summary.isEmpty ? actionName(actionType) : summary);
+}
 
 /// An ID for a message, made here so that its reply can be stopped before the
 /// server has answered.
@@ -1350,7 +1358,7 @@ class ChatController extends ChangeNotifier {
           case 'action_executed':
             final proposalId = (event.data['proposal_id'] ?? '').toString();
             final actionType = (event.data['action_type'] ?? '').toString();
-            final summary = (event.data['summary'] ?? actionType).toString();
+            final summary = (event.data['summary'] ?? '').toString();
             final rawPayload = event.data['payload'];
             final payload = rawPayload is Map
                 ? rawPayload.map((k, v) => MapEntry(k.toString(), v))
@@ -1378,7 +1386,7 @@ class ChatController extends ChangeNotifier {
             final proposalId = (event.data['proposal_id'] ?? '').toString();
             final actionType = (event.data['action_type'] ?? '').toString();
             final riskLevel = (event.data['risk_level'] ?? '3').toString();
-            final summary = (event.data['summary'] ?? actionType).toString();
+            final summary = (event.data['summary'] ?? '').toString();
             final rawPayload = event.data['payload'];
             final payload = rawPayload is Map
                 ? rawPayload.map((k, v) => MapEntry(k.toString(), v))

@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.achievement import EarnedBadge
+from app.models.achievement import EarnedBadge, OwnGoal
 from app.models.base import utcnow
 from app.models.finance import (
     FinanceGoal,
@@ -25,12 +25,14 @@ from app.models.finance import (
 )
 from app.models.focus import FocusSession
 from app.models.habit import Habit, HabitCheck
+from app.models.journal import JournalEntry
 from app.models.productivity import Task
 from app.models.workout import WorkoutSession
 from app.schemas.achievement import (
     AchievementsOut,
     BadgeKind,
     BadgeOut,
+    OwnGoalOut,
     PointKind,
     PointsOut,
 )
@@ -157,11 +159,12 @@ async def _workouts(db: AsyncSession, user_id: str) -> list[date]:
     return list((await db.execute(query)).scalars())
 
 
-async def _focus_hours(db: AsyncSession, user_id: str, zone: tzinfo, now: datetime) -> list[date]:
-    """The day on which each hour was full. As in the study time, a session counts once it is
-    over, for the day on which it started."""
+async def _focus_sessions(
+    db: AsyncSession, user_id: str, now: datetime
+) -> list[tuple[datetime, int, str | None]]:
+    """Start, minutes and category of each session to focus that is over."""
     rows = await db.execute(
-        select(FocusSession.started_at, FocusSession.minutes)
+        select(FocusSession.started_at, FocusSession.minutes, FocusSession.course)
         .where(
             FocusSession.user_id == user_id,
             FocusSession.kind == "focus",
@@ -170,12 +173,25 @@ async def _focus_hours(db: AsyncSession, user_id: str, zone: tzinfo, now: dateti
         )
         .order_by(FocusSession.started_at)
     )
+    return [(started_at, minutes, course) for started_at, minutes, course in rows]
+
+
+def _full_hours(sessions: Iterable[tuple[date, int]]) -> list[date]:
+    """The day on which each hour was full."""
     minutes = 0
     hours: list[date] = []
-    for started_at, more in rows:
+    for day, more in sessions:
         minutes += more
-        hours += [started_at.astimezone(zone).date()] * (minutes // 60 - len(hours))
+        hours += [day] * (minutes // 60 - len(hours))
     return hours
+
+
+async def _focus_hours(db: AsyncSession, user_id: str, zone: tzinfo, now: datetime) -> list[date]:
+    """As in the study time, a session counts once it is over, for the day on which it started."""
+    sessions = await _focus_sessions(db, user_id, now)
+    return _full_hours(
+        (started_at.astimezone(zone).date(), minutes) for started_at, minutes, _ in sessions
+    )
 
 
 async def _goals(db: AsyncSession, user_id: str, zone: tzinfo) -> list[date]:
@@ -241,6 +257,117 @@ async def _wallet_targets(
                 reached.append(day)
                 break
     return reached
+
+
+async def _done_tasks(
+    db: AsyncSession, user_id: str, zone: tzinfo
+) -> list[tuple[date, str | None]]:
+    """The day and the category of every finished task, by its deadline or not."""
+    rows = await db.execute(
+        select(Task.completed_at, Task.project_tag).where(
+            Task.user_id == user_id,
+            Task.kind == "task",
+            Task.parent_task_id.is_(None),
+            Task.status == "done",
+            Task.completed_at.is_not(None),
+        )
+    )
+    return [(done.astimezone(zone).date(), tag) for done, tag in rows if done]
+
+
+def _in_category(category: str | None, wanted: str | None) -> bool:
+    return wanted is None or (category or "").strip().casefold() == wanted.casefold()
+
+
+def is_habit_kind(kind: str) -> bool:
+    return kind.startswith("habit")
+
+
+async def read_goals(
+    db: AsyncSession, user_id: str, zone: tzinfo, now: datetime
+) -> list[OwnGoalOut]:
+    """The goals that the user made, oldest first. Stores the day on which one was reached.
+
+    One query for each kind of thing that any of them counts.
+    """
+    query = (
+        select(OwnGoal)
+        .where(OwnGoal.user_id == user_id)
+        .order_by(OwnGoal.created_at, OwnGoal.id)
+    )
+    goals = list((await db.execute(query)).scalars())
+    if not goals:
+        return []
+    today = now.astimezone(zone).date()
+    kinds = {goal.kind for goal in goals}
+    tasks = await _done_tasks(db, user_id, zone) if "tasks" in kinds else []
+    workouts = await _workouts(db, user_id) if "workouts" in kinds else []
+    sessions = await _focus_sessions(db, user_id, now) if "focus_hours" in kinds else []
+    journal: list[date] = []
+    if "journal_days" in kinds:
+        days = select(JournalEntry.day).where(JournalEntry.user_id == user_id)
+        journal = list((await db.execute(days)).scalars())
+    habits: dict[str, Habit] = {}
+    done: dict[str, set[date]] = defaultdict(set)
+    habit_ids = {goal.habit_id for goal in goals if goal.habit_id}
+    if habit_ids:
+        own = select(Habit).where(Habit.user_id == user_id, Habit.id.in_(habit_ids))
+        habits = {habit.id: habit for habit in (await db.execute(own)).scalars()}
+        checks = select(HabitCheck.habit_id, HabitCheck.day).where(
+            HabitCheck.habit_id.in_(habits)
+        )
+        for habit_id, day in await db.execute(checks):
+            done[habit_id].add(day)
+
+    out: list[OwnGoalOut] = []
+    is_newly_reached = False
+    for goal in goals:
+        first = goal.start_date or date.min
+        last = min(today, goal.deadline or today)
+        habit = habits.get(goal.habit_id or "")
+        counted: list[date] = []
+        if goal.kind == "tasks":
+            counted = [day for day, tag in tasks if _in_category(tag, goal.category)]
+        elif goal.kind == "workouts":
+            counted = workouts
+        elif goal.kind == "journal_days":
+            counted = journal
+        elif goal.kind == "focus_hours":
+            counted = _full_hours(
+                (day, minutes)
+                for started_at, minutes, course in sessions
+                if first <= (day := started_at.astimezone(zone).date()) <= last
+                and _in_category(course, goal.category)
+            )
+        elif habit is not None:
+            marked = {day for day in done[habit.id] if first <= day <= last}
+            if goal.kind == "habit_days":
+                counted = list(marked)
+            else:
+                counted = _habit_days([habit], {habit.id: marked}, last)[1]
+        counted = sorted(day for day in counted if first <= day <= last)
+        if goal.reached_on is None and len(counted) >= goal.target:
+            goal.reached_on = counted[goal.target - 1]
+            is_newly_reached = True
+        out.append(
+            OwnGoalOut(
+                id=goal.id,
+                name=goal.name,
+                kind=goal.kind,  # type: ignore[arg-type]
+                target=goal.target,
+                category=goal.category,
+                habit_id=goal.habit_id,
+                habit_name=habit.name if habit else goal.habit_name,
+                habit_deleted=is_habit_kind(goal.kind) and habit is None,
+                start_date=goal.start_date,
+                deadline=goal.deadline,
+                progress=len(counted),
+                reached_on=goal.reached_on,
+            )
+        )
+    if is_newly_reached:
+        await db.commit()
+    return out
 
 
 async def _store(db: AsyncSession, user_id: str, earned: Iterable[tuple[str, date]]) -> None:
@@ -327,6 +454,7 @@ async def get_achievements(
         week_points=sum(item.week_points for item in by_kind),
         points_by_kind=by_kind,
         badges=badges,
+        goals=await read_goals(db, user_id, zone, now),
     )
 
 
@@ -334,8 +462,18 @@ async def get_achievements_for_ai(db: AsyncSession, user_id: str) -> dict[str, A
     """Without anything about habits, unless the user shares all of them with the assistant."""
     out = await get_achievements(db, user_id)
     content = out.model_dump(mode="json", exclude={"level_points", "week_points"})
+    shared = set(
+        await db.scalars(
+            select(Habit.id).where(Habit.user_id == user_id, Habit.share_with_ai.is_(True))
+        )
+    )
+    content["goals"] = [
+        item
+        for item in content["goals"]
+        if not is_habit_kind(item["kind"]) or item["habit_id"] in shared
+    ]
     if not await shares_every_habit(db, user_id):
         for name in ("points_by_kind", "badges"):
             content[name] = [item for item in content[name] if not item["kind"].startswith("habit")]
-        content["note"] = "Habits are private and left out; the points include them."
+        content["note"] = "Private habits are left out; the points include them."
     return content

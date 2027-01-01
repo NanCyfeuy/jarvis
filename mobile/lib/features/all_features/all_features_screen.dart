@@ -5,7 +5,7 @@ import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 
-enum FeatureGroup { study, money, self, results }
+enum FeatureGroup { daily, academic, money, self, results }
 
 /// One line of the table of what the app can do.
 class AppFeature {
@@ -56,11 +56,52 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
   void _choose() => setState(() => _isChoosing = !_isChoosing);
 
   static String _groupName(FeatureGroup group) => switch (group) {
-    FeatureGroup.study => tr('Study', 'Belajar'),
+    FeatureGroup.daily => tr('Every day', 'Sehari-hari'),
+    FeatureGroup.academic => tr('Academic', 'Akademik'),
     FeatureGroup.money => tr('Money', 'Uang'),
     FeatureGroup.self => tr('Yourself', 'Diri'),
     FeatureGroup.results => tr('Results', 'Hasil'),
   };
+
+  /// Who does not study hides all of this with one touch.
+  Widget _buildAcademicSwitch(TextTheme textTheme) {
+    final ids = [
+      for (final feature in widget.features)
+        if (feature.group == FeatureGroup.academic) feature.id,
+    ];
+    return MergeSemantics(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _groupName(FeatureGroup.academic),
+                  style: textTheme.titleSmall,
+                ),
+                Text(
+                  tr('For school and university', 'Untuk sekolah dan kuliah'),
+                  style: textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            key: const Key('features_academic'),
+            value: !ids.every(widget.hidden.contains),
+            onChanged: (isShown) {
+              for (final id in ids) {
+                if (widget.hidden.contains(id) == isShown) {
+                  widget.onHide(id, isHidden: !isShown);
+                }
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,10 +145,13 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(_groupName(group), style: textTheme.titleSmall),
-                ),
+                if (_isChoosing && group == FeatureGroup.academic)
+                  _buildAcademicSwitch(textTheme)
+                else
+                  Semantics(
+                    header: true,
+                    child: Text(_groupName(group), style: textTheme.titleSmall),
+                  ),
                 _Tiles(
                   [
                     for (final feature in features)

@@ -6,7 +6,7 @@
     <string name="widget_today">Today</string>
     <string name="widget_today_about">Next class, nearest task and workout of the day</string>
     <string name="widget_next_class">Next class</string>
-    <string name="widget_next_class_about">Course, time and place</string>
+    <string name="widget_next_class_about">Class, time and place</string>
     <string name="widget_todo">To-do</string>
     <string name="widget_todo_about">Finish small things without opening the app</string>
     <string name="widget_empty">Open JARVIS to fill this widget</string>

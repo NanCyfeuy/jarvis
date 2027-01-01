@@ -843,7 +843,7 @@ class LocalReminderNotificationService
   Future<void> setClassAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
     alerts,
     prefix: kClassAlertPayloadPrefix,
-    body: tr('Your class starts soon', 'Kuliah Anda segera mulai'),
+    body: tr('Your class starts soon', 'Kelas Anda segera mulai'),
     channel: AlertChannel.classes,
     life: _dayLife,
     icon: 'ic_class',

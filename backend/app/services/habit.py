@@ -1,9 +1,10 @@
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.achievement import OwnGoal
 from app.models.habit import Habit, HabitCheck
 from app.schemas.habit import HabitCreate, HabitListResponse, HabitOut, HabitUpdate
 from app.services.audit import record_audit_log
@@ -151,6 +152,12 @@ async def delete_habit(
     if not is_tool:
         await _audit(db, user_id, "delete_habit", habit)
     await db.execute(delete(HabitCheck).where(HabitCheck.habit_id == habit_id))
+    # Goals of this habit keep the name that it had last.
+    await db.execute(
+        update(OwnGoal)
+        .where(OwnGoal.user_id == user_id, OwnGoal.habit_id == habit_id)
+        .values(habit_name=habit.name)
+    )
     await db.delete(habit)
     await store(db, is_tool=is_tool)
 
