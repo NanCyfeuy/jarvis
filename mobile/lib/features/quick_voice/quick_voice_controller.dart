@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
+import '../../core/storage/token_storage.dart';
+import '../../core/voice/speech_settings.dart';
 import '../../core/voice/voice_service.dart';
 import '../chat/chat_controller.dart';
 
@@ -51,8 +53,14 @@ class QuickVoiceController extends ChangeNotifier {
   QuickVoiceController({
     required VoiceInteractionService voice,
     required Future<String?> Function() readLanguage,
+    TokenStorage? storage,
   }) : _voice = voice,
-       _readLanguage = readLanguage;
+       _readLanguage = readLanguage,
+       _storage = storage;
+
+  final TokenStorage? _storage;
+  String? _appCode;
+  String? _listeningCode;
 
   final VoiceInteractionService _voice;
   final Future<String?> Function() _readLanguage;
@@ -99,6 +107,11 @@ class QuickVoiceController extends ChangeNotifier {
     await _host?.chat.stopVoiceInteraction();
     final available = await _voice.initializeSpeech();
     final language = available ? await _language() : '';
+    final storage = _storage;
+    if (available && storage != null) {
+      // The panel has settings of its own, and they may have changed since.
+      await loadSpeechSettings(storage);
+    }
     if (_disposed || turn != _turn) {
       return;
     }
@@ -109,8 +122,11 @@ class QuickVoiceController extends ChangeNotifier {
       );
       return;
     }
+    _appCode = language;
+    _listeningCode = listeningLocale(language).substring(0, 2).toUpperCase();
+    notifyListeners();
     await _voice.startListening(
-      localeId: language.toLowerCase().startsWith('en') ? 'en_US' : 'id_ID',
+      localeId: listeningLocale(language),
       onResult: (words, isFinal) {
         if (_disposed || turn != _turn || _phase != QuickVoicePhase.listening) {
           return;
@@ -135,6 +151,27 @@ class QuickVoiceController extends ChangeNotifier {
         }
       },
     );
+  }
+
+  /// `ID` or `EN`, once it is known what is listened for.
+  String? get listeningCode => _listeningCode;
+
+  /// Listens anew in the other language.
+  Future<void> switchLanguage() async {
+    if (_disposed || _phase != QuickVoicePhase.listening) {
+      return;
+    }
+    // What is still heard in the old language does not count.
+    _turn++;
+    final settings = otherSpeechLanguage(_appCode);
+    final storage = _storage;
+    if (storage == null) {
+      speechSettings.value = settings;
+    } else {
+      await useSpeechSettings(storage, settings);
+    }
+    await _voice.cancelListening();
+    await listen();
   }
 
   Future<String> _language() async {

@@ -285,6 +285,7 @@ async def test_finance_autonomy_record_transaction_auto_executes_and_undoes(
                     "tx_type": "expense",
                     "amount": 32000,
                     "description": "Beli kopi sore",
+                    "category": "food",
                 },
                 settings=cfg,
             )

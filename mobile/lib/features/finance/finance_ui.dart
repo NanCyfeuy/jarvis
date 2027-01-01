@@ -495,12 +495,20 @@ class QuietBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: LinearProgressIndicator(
-      value: part.clamp(0.0, 1.0),
-      minHeight: height,
-      borderRadius: BorderRadius.circular(JarvisRadii.pill),
-      backgroundColor: context.jarvis.bgSurfaceRaised,
-      color: color ?? context.jarvis.brandAccent,
+    // Moves from the old value to a new one, not when it first appears.
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(end: part.clamp(0.0, 1.0)),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) => LinearProgressIndicator(
+        value: value,
+        minHeight: height,
+        borderRadius: BorderRadius.circular(JarvisRadii.pill),
+        backgroundColor: context.jarvis.bgSurfaceRaised,
+        color: color ?? context.jarvis.brandAccent,
+      ),
     ),
   );
 }

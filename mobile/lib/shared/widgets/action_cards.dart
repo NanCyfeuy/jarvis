@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -8,8 +6,10 @@ import '../../core/theme.dart';
 import '../../core/utils/action_labels.dart';
 import '../../core/utils/action_titles.dart';
 import '../../core/utils/currency_formatter.dart';
-import '../../features/tasks/tasks_format.dart' show formatRepeat;
+import '../../features/finance/finance_controller.dart';
+import '../../features/tasks/tasks_format.dart' show formatRelativeDateTime, formatRepeat;
 import 'app_ui.dart';
+import 'proposal_edit_dialog.dart';
 
 /// Icon and colour of what an action works on.
 ({IconData icon, JarvisHue hue}) _actionLook(String actionType) {
@@ -96,6 +96,7 @@ class ApprovalActionCard extends StatelessWidget {
     required this.onEditApprove,
     required this.onReject,
     this.onEditResult,
+    this.newFinance,
   });
 
   final String proposalId;
@@ -113,57 +114,14 @@ class ApprovalActionCard extends StatelessWidget {
   /// Edits what the approved action created; offered only once executed.
   final Future<void> Function()? onEditResult;
 
-  static const List<String> _structuredEditKeys = <String>[
-    'to',
-    'cc',
-    'bcc',
-    'subject',
-    'body',
-    'title',
-    'summary',
-    'content',
-    'add_text',
-    'deck',
-    'course',
-    'start',
-    'end',
-    'location',
-    'description',
-    'event_id',
-    'due_at',
-    'remind_at',
-    'recurrence_rule',
-    'priority',
-    'category',
-    'tx_type',
-    'amount',
-    'monthly_limit',
-    'current_amount',
-    'add_amount',
-    'target_amount',
-    'currency',
-    'name',
-    'person',
-    'note',
-    'total',
-    'promised_on',
-    'next_due_on',
-    'text',
-    'question',
-    'answer',
-    'average',
-    'place',
-    'notes',
-    'start_time',
-    'end_time',
-    'remind_time',
-    'occurred_at',
-  ];
+  /// Reads the wallets and categories that can be chosen in the form.
+  final FinanceController Function()? newFinance;
 
-  /// One that deletes has nothing to correct, only things that it names.
-  bool get _canEdit =>
-      !actionType.startsWith('delete_') ||
-      _structuredEditKeys.any(payload.containsKey);
+  bool get _canEdit => proposalEditKeys(
+    actionType,
+    payload,
+    hasFinance: newFinance != null,
+  ).isNotEmpty;
 
   /// Whether the user has to see the whole text before it is stored.
   bool get _showsAll =>
@@ -189,83 +147,9 @@ class ApprovalActionCard extends StatelessWidget {
       actionType == 'record_transaction' ||
       actionType == 'set_budget' ||
       actionType == 'update_savings_goal' ||
+      actionType == 'transfer_between_wallets' ||
+      actionType == 'create_recurring_transaction' ||
       actionType == 'delete_transaction';
-
-  String _structuredFieldLabel(String key) {
-    return switch (key) {
-      'to' => tr('To', 'Kepada'),
-      'cc' => 'CC',
-      'bcc' => 'BCC',
-      'subject' => tr('Subject', 'Subjek'),
-      'body' => tr('Body', 'Isi'),
-      'title' => tr('Title', 'Judul'),
-      'summary' => tr('Summary', 'Ringkasan'),
-      'content' => tr('Content', 'Isi'),
-      'add_text' => tr('Text to add', 'Teks tambahan'),
-      'deck' => tr('Deck', 'Dek'),
-      'course' => tr('Course', 'Mata kuliah'),
-      'start' => tr('Start (ISO-8601)', 'Mulai (ISO-8601)'),
-      'end' => tr('End (ISO-8601)', 'Selesai (ISO-8601)'),
-      'location' => tr('Location', 'Lokasi'),
-      'description' => tr('Description', 'Keterangan'),
-      'event_id' => tr('Event ID', 'ID acara'),
-      'due_at' => tr('Due At (ISO-8601)', 'Tenggat (ISO-8601)'),
-      'remind_at' => tr('Remind At (ISO-8601)', 'Diingatkan (ISO-8601)'),
-      'recurrence_rule' => tr('Repeat Rule', 'Aturan ulang'),
-      'priority' => tr('Priority', 'Prioritas'),
-      'category' => tr('Category', 'Kategori'),
-      'tx_type' => tr('Type', 'Jenis'),
-      'amount' => tr('Amount', 'Jumlah'),
-      'monthly_limit' => tr('Monthly Limit', 'Batas per bulan'),
-      'current_amount' => tr('Current Amount', 'Jumlah sekarang'),
-      'add_amount' => tr('Add Amount', 'Tambahan'),
-      'target_amount' => tr('Target Amount', 'Target'),
-      'currency' => tr('Currency', 'Mata uang'),
-      'name' => tr('Name', 'Nama'),
-      'person' => tr('Who', 'Siapa'),
-      'note' => tr('Note', 'Catatan'),
-      'total' => tr('Whole bill', 'Seluruh tagihan'),
-      'promised_on' => tr('Promised for', 'Janji kembali'),
-      'next_due_on' => tr('Next date', 'Tanggal berikutnya'),
-      'text' => tr('Text', 'Isi'),
-      'question' => tr('Question', 'Pertanyaan'),
-      'answer' => tr('Answer', 'Jawaban'),
-      'average' => tr('Target average', 'Target IPK'),
-      'place' => tr('Place', 'Tempat'),
-      'notes' => tr('Note', 'Catatan'),
-      'start_time' => tr('Start', 'Mulai'),
-      'end_time' => tr('End', 'Selesai'),
-      'remind_time' => tr('Reminder', 'Pengingat'),
-      'occurred_at' => tr('Time (ISO-8601)', 'Waktu (ISO-8601)'),
-      _ => key,
-    };
-  }
-
-  String? _structuredFieldHint(String key) {
-    return switch (key) {
-      'to' || 'cc' || 'bcc' => 'name@example.com',
-      'subject' => tr('Email subject', 'Subjek email'),
-      'body' => tr('Email message body', 'Isi email'),
-      'due_at' ||
-      'remind_at' ||
-      'occurred_at' ||
-      'start' ||
-      'end' => 'YYYY-MM-DDTHH:MM:SSZ',
-      'priority' => tr('low, medium, high, urgent', 'low, medium, high, atau urgent'),
-      'recurrence_rule' => tr('FREQ=DAILY, FREQ=WEEKLY, or FREQ=MONTHLY', 'FREQ=DAILY, FREQ=WEEKLY, atau FREQ=MONTHLY'),
-      'tx_type' => tr('expense or income', 'expense atau income'),
-      'amount' ||
-      'monthly_limit' ||
-      'current_amount' ||
-      'add_amount' ||
-      'target_amount' => 'e.g. 250000',
-      'currency' => 'IDR, USD',
-      'start_time' || 'end_time' || 'remind_time' => 'HH:MM',
-      'name' when actionType == 'update_savings_goal' =>
-        tr('Goal name', 'Nama target'),
-      _ => null,
-    };
-  }
 
   List<String> _extractTaskTitles() {
     final rawTasks = payload['tasks'];
@@ -354,12 +238,11 @@ class ApprovalActionCard extends StatelessWidget {
   Future<void> _openEditDialog(BuildContext context) async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (_) => _EditProposalPayloadDialog(
+      builder: (_) => EditProposalDialog(
         proposalId: proposalId,
-        initialPayload: payload,
-        structuredEditKeys: _structuredEditKeys,
-        fieldLabel: _structuredFieldLabel,
-        fieldHint: _structuredFieldHint,
+        actionType: actionType,
+        payload: payload,
+        newFinance: newFinance,
       ),
     );
 
@@ -765,6 +648,10 @@ class ApprovalActionCard extends StatelessWidget {
             ),
           if (payload['wallet_name'] case final String wallet)
             buildRow(tr('Wallet', 'Dompet'), wallet),
+          if (payload['from_wallet_name'] case final String wallet)
+            buildRow(tr('From wallet', 'Dari dompet'), wallet),
+          if (payload['to_wallet_name'] case final String wallet)
+            buildRow(tr('To wallet', 'Ke dompet'), wallet),
           if (payload['monthly_limit'] != null)
             buildRow(
               tr('Monthly Limit', 'Batas per bulan'),
@@ -792,6 +679,12 @@ class ApprovalActionCard extends StatelessWidget {
             ),
           if (category.isNotEmpty) buildRow(tr('Category', 'Kategori'), category),
           if (description.isNotEmpty) buildRow(tr('Description', 'Keterangan'), description),
+          if (DateTime.tryParse(payload['occurred_at']?.toString() ?? '')
+              case final time?)
+            buildRow(tr('Time', 'Waktu'), formatRelativeDateTime(time)),
+          if (payload['notes']?.toString().trim() case final notes?
+              when notes.isNotEmpty)
+            buildRow(tr('Note', 'Catatan'), notes),
           if (isDelete && transactionId.isNotEmpty)
             buildRow(tr('Transaction ID', 'ID transaksi'), transactionId),
         ],
@@ -1064,381 +957,6 @@ class _EditResultButtonState extends State<_EditResultButton> {
       key: Key('action_edit_result_${widget.proposalId}'),
       onPressed: widget.isBusy || _running ? null : _press,
       child: Text(tr('Edit', 'Ubah')),
-    );
-  }
-}
-
-class _EditProposalPayloadDialog extends StatefulWidget {
-  const _EditProposalPayloadDialog({
-    required this.proposalId,
-    required this.initialPayload,
-    required this.structuredEditKeys,
-    required this.fieldLabel,
-    required this.fieldHint,
-  });
-
-  final String proposalId;
-  final Map<String, dynamic> initialPayload;
-  final List<String> structuredEditKeys;
-  final String Function(String key) fieldLabel;
-  final String? Function(String key) fieldHint;
-
-  @override
-  State<_EditProposalPayloadDialog> createState() =>
-      _EditProposalPayloadDialogState();
-}
-
-class _EditProposalPayloadDialogState
-    extends State<_EditProposalPayloadDialog> {
-  static const JsonEncoder _encoder = JsonEncoder.withIndent('  ');
-  static const Set<String> _positiveNumericKeys = <String>{
-    'amount',
-    'monthly_limit',
-    'target_amount',
-  };
-  static const Set<String> _nonNegativeNumericKeys = <String>{
-    'current_amount',
-  };
-  static const Set<String> _anyNumericKeys = <String>{
-    'add_amount',
-  };
-  static const Set<String> _allNumericKeys = <String>{
-    'amount',
-    'monthly_limit',
-    'target_amount',
-    'current_amount',
-    'add_amount',
-  };
-
-  late Map<String, dynamic> _workingPayload;
-  late List<String> _editableKeys;
-  late bool _hasStructuredFields;
-  late bool _isJsonMode;
-  late Map<String, TextEditingController> _fieldControllers;
-  late TextEditingController _jsonController;
-  String? _parseError;
-  final Map<String, String> _fieldErrors = <String, String>{};
-
-  @override
-  void initState() {
-    super.initState();
-    _workingPayload = Map<String, dynamic>.from(widget.initialPayload);
-    _editableKeys = widget.structuredEditKeys
-        .where(_workingPayload.containsKey)
-        .toList();
-    _hasStructuredFields = _editableKeys.isNotEmpty;
-    _isJsonMode = !_hasStructuredFields;
-    _fieldControllers = <String, TextEditingController>{
-      for (final key in _editableKeys)
-        key: TextEditingController(
-          text: _workingPayload[key]?.toString() ?? '',
-        ),
-    };
-    _jsonController = TextEditingController(
-      text: _encoder.convert(_workingPayload),
-    );
-  }
-
-  @override
-  void dispose() {
-    _jsonController.dispose();
-    for (final controller in _fieldControllers.values) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
-
-  Map<String, dynamic> _mergeFieldEdits(Map<String, dynamic> base) {
-    final merged = Map<String, dynamic>.from(base);
-    for (final key in _editableKeys) {
-      final trimmed = _fieldControllers[key]?.text.trim() ?? '';
-      if (_allNumericKeys.contains(key)) {
-        final parsed = double.tryParse(trimmed.replaceAll(',', ''));
-        merged[key] = parsed ?? trimmed;
-      } else if ((key == 'cc' ||
-              key == 'bcc' ||
-              key == 'due_at' ||
-              key == 'remind_at' ||
-              key == 'recurrence_rule' ||
-              key == 'start' ||
-              key == 'end' ||
-              key == 'location' ||
-              key == 'description') &&
-          trimmed.isEmpty) {
-        merged[key] = null;
-      } else {
-        merged[key] = trimmed;
-      }
-    }
-    return merged;
-  }
-
-  bool _validateStructuredFields() {
-    _fieldErrors.clear();
-    for (final key in _editableKeys) {
-      final raw = _fieldControllers[key]?.text ?? '';
-      final trimmed = raw.trim();
-      if ((key == 'to' || key == 'subject') && trimmed.isEmpty) {
-        _fieldErrors[key] = tr('${widget.fieldLabel(key)} is required.', '${widget.fieldLabel(key)} wajib diisi.');
-        continue;
-      }
-      if ((key == 'to' || key == 'cc' || key == 'bcc' || key == 'subject') &&
-          (raw.contains('\r') || raw.contains('\n'))) {
-        _fieldErrors[key] = tr('Must be a single line without line breaks.', 'Harus satu baris saja.');
-        continue;
-      }
-      if (_positiveNumericKeys.contains(key)) {
-        final parsed = double.tryParse(trimmed.replaceAll(',', ''));
-        if (parsed == null || !parsed.isFinite || parsed <= 0) {
-          _fieldErrors[key] = tr('Enter a number greater than 0.', 'Isi angka lebih dari 0.');
-        }
-        continue;
-      }
-      if (_nonNegativeNumericKeys.contains(key)) {
-        final parsed = double.tryParse(trimmed.replaceAll(',', ''));
-        if (parsed == null || !parsed.isFinite || parsed < 0) {
-          _fieldErrors[key] = tr('Enter a number 0 or greater.', 'Isi angka 0 atau lebih.');
-        }
-        continue;
-      }
-      if (_anyNumericKeys.contains(key)) {
-        final parsed = double.tryParse(trimmed.replaceAll(',', ''));
-        if (parsed == null || !parsed.isFinite) {
-          _fieldErrors[key] = tr('Enter a valid number.', 'Isi angka yang benar.');
-        }
-        continue;
-      }
-      if (key == 'due_at' ||
-          key == 'remind_at' ||
-          key == 'start' ||
-          key == 'end') {
-        if (trimmed.isNotEmpty && DateTime.tryParse(trimmed) == null) {
-          _fieldErrors[key] = tr('Enter a valid ISO-8601 date/time.', 'Isi tanggal/waktu ISO-8601 yang benar.');
-        }
-      }
-    }
-    return _fieldErrors.isEmpty;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    final textTheme = Theme.of(context).textTheme;
-    final extraKeys = _workingPayload.keys
-        .where((k) => !_editableKeys.contains(k))
-        .toList();
-
-    return AlertDialog(
-      backgroundColor: tokens.bgSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(JarvisRadii.card),
-        side: BorderSide(color: tokens.borderSubtle),
-      ),
-      title: Text(tr('Edit Proposal Payload', 'Ubah tindakan'), style: textTheme.titleMedium),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_hasStructuredFields) ...[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ChoicePill(
-                      key: Key('action_edit_mode_fields_${widget.proposalId}'),
-                      label: tr('Fields', 'Kolom'),
-                      isSelected: !_isJsonMode,
-                      onTap: () {
-                        if (!_isJsonMode) {
-                          return;
-                        }
-                        try {
-                          final decoded = jsonDecode(_jsonController.text);
-                          if (decoded is! Map) {
-                            setState(() {
-                              _parseError = tr('Payload must be a JSON object.', 'Isinya harus objek JSON.');
-                            });
-                            return;
-                          }
-                          final nextPayload = decoded.map(
-                            (k, v) => MapEntry(k.toString(), v),
-                          );
-                          final nextEditableKeys = widget.structuredEditKeys
-                              .where(nextPayload.containsKey)
-                              .toList();
-                          if (nextEditableKeys.isEmpty) {
-                            setState(() {
-                              _parseError =
-                                  tr('JSON payload has no structured fields.', 'JSON ini tidak punya kolom yang bisa diubah.');
-                            });
-                            return;
-                          }
-                          for (final key in nextEditableKeys) {
-                            final valueText =
-                                nextPayload[key]?.toString() ?? '';
-                            final existing = _fieldControllers[key];
-                            if (existing != null) {
-                              existing.text = valueText;
-                            } else {
-                              _fieldControllers[key] = TextEditingController(
-                                text: valueText,
-                              );
-                            }
-                          }
-                          setState(() {
-                            _workingPayload = nextPayload;
-                            _editableKeys = nextEditableKeys;
-                            _parseError = null;
-                            _fieldErrors.clear();
-                            _isJsonMode = false;
-                          });
-                        } on FormatException catch (e) {
-                          setState(() {
-                            _parseError = tr('Invalid JSON: ${e.message}', 'JSON salah: ${e.message}');
-                          });
-                        }
-                      },
-                    ),
-                    ChoicePill(
-                      key: Key('action_edit_mode_json_${widget.proposalId}'),
-                      label: 'JSON',
-                      isSelected: _isJsonMode,
-                      onTap: () {
-                        if (_isJsonMode) {
-                          return;
-                        }
-                        final merged = _mergeFieldEdits(_workingPayload);
-                        setState(() {
-                          _workingPayload = merged;
-                          _jsonController.text = _encoder.convert(merged);
-                          _parseError = null;
-                          _fieldErrors.clear();
-                          _isJsonMode = true;
-                        });
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-              ],
-              if (!_isJsonMode) ...[
-                Text(
-                  tr('Adjust the proposal fields before approving.', 'Sesuaikan isinya sebelum disetujui.'),
-                  style: textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-                for (var i = 0; i < _editableKeys.length; i++) ...[
-                  TextField(
-                    key: Key(
-                      'action_edit_field_${_editableKeys[i]}_${widget.proposalId}',
-                    ),
-                    controller: _fieldControllers[_editableKeys[i]],
-                    keyboardType: _allNumericKeys.contains(_editableKeys[i])
-                        ? const TextInputType.numberWithOptions(decimal: true)
-                        : null,
-                    minLines: _editableKeys[i] == 'body'
-                        ? 4
-                        : (_editableKeys[i] == 'content' ||
-                              _editableKeys[i] == 'description')
-                        ? 2
-                        : 1,
-                    maxLines: _editableKeys[i] == 'body'
-                        ? 8
-                        : (_editableKeys[i] == 'content' ||
-                              _editableKeys[i] == 'description')
-                        ? 4
-                        : 1,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: tokens.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: widget.fieldLabel(_editableKeys[i]),
-                      hintText: widget.fieldHint(_editableKeys[i]),
-                      errorText: _fieldErrors[_editableKeys[i]],
-                    ),
-                    onChanged: (_) {
-                      if (_fieldErrors.containsKey(_editableKeys[i])) {
-                        setState(() {
-                          _fieldErrors.remove(_editableKeys[i]);
-                        });
-                      }
-                    },
-                  ),
-                  if (i != _editableKeys.length - 1) const SizedBox(height: 16),
-                ],
-                if (extraKeys.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    tr('Preserved keys: ${extraKeys.join(', ')}', 'Tetap dipertahankan: ${extraKeys.join(', ')}'),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: tokens.textMuted,
-                    ),
-                  ),
-                ],
-              ] else ...[
-                Text(
-                  tr('Adjust the JSON fields before approving.', 'Sesuaikan JSON-nya sebelum disetujui.'),
-                  style: textTheme.bodySmall,
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  key: Key('action_edit_payload_field_${widget.proposalId}'),
-                  controller: _jsonController,
-                  minLines: 4,
-                  maxLines: 10,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: tokens.textPrimary,
-                    fontFamily: 'monospace',
-                  ),
-                  decoration: InputDecoration(
-                    errorText: _parseError,
-                    hintText: '{"title": "..."}',
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(tr('Cancel', 'Batal')),
-        ),
-        FilledButton(
-          key: Key('action_edit_confirm_${widget.proposalId}'),
-          onPressed: () {
-            if (!_isJsonMode) {
-              if (!_validateStructuredFields()) {
-                setState(() {});
-                return;
-              }
-              final merged = _mergeFieldEdits(_workingPayload);
-              Navigator.of(context).pop(merged);
-              return;
-            }
-            try {
-              final decoded = jsonDecode(_jsonController.text);
-              if (decoded is! Map) {
-                setState(() {
-                  _parseError = tr('Payload must be a JSON object.', 'Isinya harus objek JSON.');
-                });
-                return;
-              }
-              final map = decoded.map((k, v) => MapEntry(k.toString(), v));
-              Navigator.of(context).pop(map);
-            } on FormatException catch (e) {
-              setState(() {
-                _parseError = tr('Invalid JSON: ${e.message}', 'JSON salah: ${e.message}');
-              });
-            }
-          },
-          child: Text(tr('Approve Edited', 'Setujui perubahan')),
-        ),
-      ],
     );
   }
 }

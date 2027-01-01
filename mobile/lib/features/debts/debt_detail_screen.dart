@@ -6,6 +6,7 @@ import '../../core/models/debt_models.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/ask_to_delete.dart';
 import '../../shared/widgets/list_page.dart';
 import '../finance/finance_ui.dart';
 import 'debt_labels.dart';

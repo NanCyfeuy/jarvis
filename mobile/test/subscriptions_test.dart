@@ -270,4 +270,25 @@ void main() {
     await tap(tester, 'subscriptions_retry');
     expect(find.textContaining('No subscriptions yet'), findsOneWidget);
   });
+
+  testWidgets('deleting one with payments asks what becomes of them', (
+    tester,
+  ) async {
+    server.bodies['/subscriptions'] = list([
+      subscriptionJson('s1', 'Cloud', 120000, due: _day(30), payments: 2),
+    ]);
+    await pump(tester);
+    await tap(tester, 'subscription_s1');
+    await tap(tester, 'subscription_delete');
+    expect(find.textContaining('It has 2 transactions'), findsOneWidget);
+    expect(find.textContaining('the balance goes back'), findsWidgets);
+    final before = server.changes.length;
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(server.changes, hasLength(before));
+    await tap(tester, 'subscription_delete');
+    await tap(tester, 'delete_everything');
+    expect(server.writes.last.path, endsWith('/subscriptions/s1'));
+    expect(server.writes.last.query, 'delete_transactions=true');
+  });
 }

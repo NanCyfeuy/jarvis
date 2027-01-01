@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/models/focus_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/notifications/focus_status.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/notifications/routine_alerts.dart';
 
@@ -136,6 +137,7 @@ class FocusController extends ChangeNotifier {
     _notify();
     // The alarm of a session that ended by itself may be about to ring.
     if (session != null && !isOpen && !wasStopped) {
+      await _notificationScheduler.setFocusStatus(null);
       return;
     }
     final epoch = _notificationScheduler.lifecycleEpoch;
@@ -149,6 +151,17 @@ class FocusController extends ChangeNotifier {
       session == null
           ? const []
           : planFocusAlert(session, state.next, _endOf(session), _clock()),
+    );
+    // Signed out, or a newer answer, while the alarm was set.
+    if (_disposed ||
+        !identical(state, _state) ||
+        _notificationScheduler.lifecycleEpoch != epoch) {
+      return;
+    }
+    await _notificationScheduler.setFocusStatus(
+      session == null
+          ? null
+          : planFocusStatus(session, _endOf(session), left, _clock()),
     );
   }
 

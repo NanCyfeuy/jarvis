@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -343,6 +344,13 @@ async def _subscription(
     return pick(ref, rows.all(), "subscription", name_of=lambda row: row.description)
 
 
+def _delete_choice(payload: dict[str, Any]) -> bool | None:
+    try:
+        return TypeAdapter(bool | None).validate_python(payload.get("delete_transactions"))
+    except ValidationError as error:
+        raise tool_error("INVALID_PAYLOAD", "delete_transactions must be true or false") from error
+
+
 async def describe_subscription_change(
     db: AsyncSession, user_id: str, action_type: str, payload: dict[str, Any]
 ) -> dict[str, Any]:
@@ -354,8 +362,15 @@ async def describe_subscription_change(
         "currency": found.currency,
     }
     if action_type == "delete_subscription":
-        payments = select(func.count()).where(FinanceTransaction.recurring_id == found.id)
-        return {**shown, "amount": found.amount, "payment_count": await db.scalar(payments)}
+        choice = _delete_choice(payload)
+        if found.payment_count and choice is None:
+            raise tool_error(
+                "SUBSCRIPTION_HAS_TRANSACTIONS",
+                "Say whether the payments in the wallets are deleted as well (delete_transactions)",
+                409,
+            )
+        shown = {**shown, "amount": found.amount, "payment_count": found.payment_count}
+        return shown if choice is None else {**shown, "delete_transactions": choice}
     allowed = {key: value for key, value in payload.items() if key != "is_active"}
     given = given_fields(allowed, SubscriptionUpdate, can_be_emptied={"remind_days"})
     changes = only_changes(given, {field: getattr(found, field) for field in given})
@@ -381,9 +396,18 @@ async def run_subscription_change(
         payments = await db.scalars(
             select(FinanceTransaction).where(FinanceTransaction.recurring_id == row.id)
         )
-        rows = [deleted(row), *(changed(item, "recurring_id") for item in payments)]
+        with_payments = _delete_choice(payload) is True
+        kept = [
+            deleted(item) if with_payments else changed(item, "recurring_id") for item in payments
+        ]
+        rows = [deleted(row), *kept]
         await subscriptions.delete_subscription(
-            db, user_id, row.id, record_audit=False, commit=False
+            db,
+            user_id,
+            row.id,
+            delete_transactions=with_payments,
+            record_audit=False,
+            commit=False,
         )
     else:
         fields = [

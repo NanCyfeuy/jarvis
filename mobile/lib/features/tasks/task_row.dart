@@ -73,6 +73,8 @@ class TaskRow extends StatelessWidget {
           )
         : (task.description ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
     return AppRow(
+      // A row never moves from the look of another task to its own.
+      key: ValueKey(('task', task.id)),
       minHeight: 60,
       padding: const EdgeInsets.fromLTRB(3, 5, 16, 5),
       leadingGap: 1,
@@ -80,6 +82,7 @@ class TaskRow extends StatelessWidget {
         key: Key('task_status_${task.id}'),
         fill: taskStatusFill(task.status),
         label: '${task.title}, ${taskStatusLabel(task.status)}',
+        steps: steps,
         onPressed: controller.busyTaskIds.contains(task.id)
             ? null
             : () => changeTaskStatus(
@@ -90,12 +93,7 @@ class TaskRow extends StatelessWidget {
               ),
       ),
       title: task.title,
-      titleStyle: task.isDone
-          ? TextStyle(
-              color: tokens.textSecondary,
-              decoration: TextDecoration.lineThrough,
-            )
-          : null,
+      isFinished: task.isDone,
       subtitleWidget: course.isEmpty && note.isEmpty
           ? null
           : Padding(
@@ -150,6 +148,7 @@ class TodoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final reminder = controller.nextReminderOf(task.id);
     return AppRow(
+      key: ValueKey(('todo', task.id)),
       minHeight: 48,
       padding: const EdgeInsets.fromLTRB(3, 0, 16, 0),
       leadingGap: 1,
@@ -167,12 +166,7 @@ class TodoRow extends StatelessWidget {
               ),
       ),
       title: task.title,
-      titleStyle: task.isDone
-          ? TextStyle(
-              color: context.jarvis.textSecondary,
-              decoration: TextDecoration.lineThrough,
-            )
-          : null,
+      isFinished: task.isDone,
       trailing: reminder == null || task.isDone
           ? null
           : MutedText(

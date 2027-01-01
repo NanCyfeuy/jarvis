@@ -152,6 +152,7 @@ class _VoicePanelAppState extends State<VoicePanelApp>
     final request = QuickVoiceController(
       voice: _voice,
       readLanguage: _auth.apiClient.storage.readLanguage,
+      storage: _auth.apiClient.storage,
     );
     setState(() => _request = request);
     request

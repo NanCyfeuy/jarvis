@@ -68,5 +68,13 @@ class SubscriptionsController extends ServerPage<Subscriptions> {
   Future<bool> markUsed(String id) =>
       write(() => apiClient.postJson('$_path/$id/used'));
 
-  Future<bool> remove(String id) => write(() => apiClient.delete('$_path/$id'));
+  /// [withTransactions] says what happens to the payments in the wallets.
+  Future<bool> remove(String id, {bool? withTransactions}) => write(
+    () => apiClient.delete(
+      '$_path/$id',
+      queryParameters: withTransactions == null
+          ? null
+          : {'delete_transactions': '$withTransactions'},
+    ),
+  );
 }

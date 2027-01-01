@@ -15,7 +15,9 @@ import '../../core/voice/speech_settings.dart';
 import '../../shared/widgets/action_cards.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/markdown_message_text.dart';
+import '../../shared/widgets/speech_language_chip.dart';
 import '../../shared/widgets/speech_stopper.dart';
+import '../finance/finance_controller.dart';
 import 'chat_controller.dart';
 import 'chat_photos.dart';
 import 'conversation_sheet.dart';
@@ -57,7 +59,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// The message whose words stand in the field to be changed.
   ChatMessageItem? _edited;
-  final _inputFocus = FocusNode();
+  late final _inputFocus = FocusNode(onKeyEvent: _onInputKey);
 
   /// Whether the newest message is out of sight.
   final _isAway = ValueNotifier(false);
@@ -194,6 +196,27 @@ class _ChatScreenState extends State<ChatScreen> {
         _scrollToBottom(animate: false, settlePass: false);
       });
     }
+  }
+
+  /// Enter of a physical keyboard sends, and with Shift it makes a line. Keys
+  /// that a keyboard on the screen sends have no physical key of their own.
+  KeyEventResult _onInputKey(FocusNode node, KeyEvent event) {
+    final isEnter =
+        event.physicalKey == PhysicalKeyboardKey.enter ||
+        event.physicalKey == PhysicalKeyboardKey.numpadEnter;
+    final keys = HardwareKeyboard.instance;
+    if (!isEnter ||
+        keys.isShiftPressed ||
+        keys.isControlPressed ||
+        keys.isAltPressed ||
+        keys.isMetaPressed ||
+        _inputController.value.composing.isValid) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      unawaited(_sendMessage());
+    }
+    return KeyEventResult.handled;
   }
 
   Future<void> _sendMessage() async {
@@ -427,14 +450,15 @@ class _ChatScreenState extends State<ChatScreen> {
                       focusNode: _inputFocus,
                       minLines: 1,
                       maxLines: maxLines,
-                      textInputAction: TextInputAction.send,
+                      // Enter of the keyboard makes a line; the button sends.
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
                       textCapitalization: TextCapitalization.sentences,
                       onChanged: (text) {
                         if (text.trim().isEmpty) {
                           _isDictated = false;
                         }
                       },
-                      onSubmitted: (_) => _sendMessage(),
                       decoration: InputDecoration(
                         hintText: !hasPhoto
                             ? tr('Message $assistantName...', 'Tulis pesan')
@@ -695,6 +719,8 @@ class _ChatScreenState extends State<ChatScreen> {
                               onUndo: (id) =>
                                   widget.controller.undoInlineAction(id),
                               onEditCreated: widget.onEditCreated,
+                              newFinance:
+                                  widget.controller.newFinanceController,
                               onRetry: widget.controller.canRetry(message)
                                   ? widget.controller.retry
                                   : null,
@@ -817,7 +843,8 @@ class _ChatScreenState extends State<ChatScreen> {
                         horizontal: 12,
                         vertical: 8,
                       ),
-                      child: Row(
+                      child: LayoutBuilder(
+                      builder: (context, space) => Row(
                       children: [
                         Icon(
                           LucideIcons.mic,
@@ -839,6 +866,17 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        // Very large text leaves no room on a narrow screen.
+                        if (!widget.controller.isAwaitingAnswer &&
+                            space.maxWidth >=
+                                MediaQuery.textScalerOf(context).scale(200))
+                          SpeechLanguageChip(
+                            key: const Key('chat_speech_language'),
+                            code: widget.controller.listeningCode,
+                            color: tokens.brandOnAccentContainer,
+                            onPressed:
+                                widget.controller.switchListeningLanguage,
+                          ),
                         TextButton(
                           key: const Key('chat_voice_cancel_button'),
                           onPressed: _cancelVoiceInput,
@@ -853,6 +891,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: Text(tr('Cancel', 'Batal')),
                         ),
                       ],
+                    ),
                     ),
                     ),
                   ),
@@ -1124,9 +1163,13 @@ class AssistantMessageBlock extends StatelessWidget {
     required this.onUndo,
     required this.onEditCreated,
     this.onRetry,
+    this.newFinance,
   });
 
   final ChatMessageItem message;
+
+  /// For the form of an approval card.
+  final FinanceController Function()? newFinance;
 
   /// Makes another reply. Null when this one cannot be replaced.
   final VoidCallback? onRetry;
@@ -1221,6 +1264,7 @@ class AssistantMessageBlock extends StatelessWidget {
                   onEditApprove(action.proposalId, overridePayload),
               onReject: () => onReject(action.proposalId),
               onEditResult: _editCallback(action),
+              newFinance: newFinance,
             )
           else
             ExecutedActionStrip(

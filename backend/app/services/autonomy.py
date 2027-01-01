@@ -79,6 +79,7 @@ from app.services.finance import (
     update_savings_goal,
     upsert_budget,
 )
+from app.services.finance_categories import resolve_category_key
 from app.services.finance_recurring import (
     create_recurring_transaction,
     delete_recurring_transaction,
@@ -86,6 +87,7 @@ from app.services.finance_recurring import (
 from app.services.finance_wallets import (
     create_transfer,
     delete_transfer,
+    get_owned_wallet,
     resolve_wallet_for_transaction,
 )
 from app.services.focus import remove_session, start_focus
@@ -215,6 +217,48 @@ def _sanitize_payload(payload: dict[str, Any]) -> dict[str, Any]:
     clean = dict(payload)
     clean.pop("user_id", None)
     return clean
+
+
+# Actions whose `category` is a finance category.
+_CATEGORY_ACTIONS = frozenset(
+    {
+        "record_transaction",
+        "update_transaction",
+        "create_recurring_transaction",
+        "set_budget",
+        "create_subscription",
+        "update_subscription",
+    }
+)
+
+
+async def _follow_edits(
+    db: AsyncSession,
+    user_id: str,
+    action_type: str,
+    stored: dict[str, Any],
+    override: dict[str, Any],
+    payload: dict[str, Any],
+) -> None:
+    """Brings along in `payload` what hangs on the values that the user changed on the card."""
+    for prefix in ("", "from_", "to_"):
+        key = f"{prefix}wallet_id"
+        if key not in override or override[key] == stored.get(key):
+            continue
+        if override[key] is None:
+            payload.pop(f"{prefix}wallet_name", None)
+            continue
+        wallet = await get_owned_wallet(db, user_id, str(override[key]))
+        payload[f"{prefix}wallet_name"] = wallet.name
+        if not prefix and "currency" in payload:
+            if override.get("currency") in (None, stored.get("currency")):
+                payload["currency"] = wallet.currency
+    category = override.get("category")
+    if action_type in _CATEGORY_ACTIONS and category and category != stored.get("category"):
+        payload["category"] = await resolve_category_key(db, user_id, str(category))
+    if action_type == "propose_task_breakdown" and "project_title" in override:
+        if override["project_title"] != stored.get("project_title"):
+            payload["rename_main"] = True
 
 
 def _localize_naive_timestamp(value: Any, user_tz: tzinfo) -> Any:
@@ -1615,7 +1659,11 @@ async def approve_action_proposal(
         )
         if payload_override:
             clean_override = _sanitize_payload(payload_override)
+            stored = dict(current_payload)
             current_payload.update(clean_override)
+            await _follow_edits(
+                db, user_id, proposal.action_type, stored, clean_override, current_payload
+            )
 
         current_payload = _normalize_action_payload_times(
             proposal.action_type, current_payload, user_tz

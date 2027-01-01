@@ -115,6 +115,30 @@ async def test_a_date_is_paid_once_and_can_be_taken_back(tmp_path: Path) -> None
         assert len(await _transactions(client, headers)) == 1
 
 
+@pytest.mark.parametrize(("query", "left"), [("", 1), ("?delete_transactions=false", 1),
+                                             ("?delete_transactions=true", 0)])
+async def test_deleting_keeps_the_payments_unless_asked(
+    tmp_path: Path, query: str, left: int
+) -> None:
+    async with _client(tmp_path / "subs.db") as (client, _):
+        headers, _ = await _setup_owner(client)
+
+        async def balance() -> float:
+            wallets = await client.get(f"{FINANCE}/wallets", headers=headers)
+            return float(wallets.json()["items"][0]["balance"])
+
+        before = await balance()
+        item = await _add(client, headers)
+        assert item["payment_count"] == 0
+        paid = await _do(client, headers, item, "paid", item["next_due_on"])
+        assert paid.json()["payment_count"] == 1
+        assert (await _list(client, headers))["items"][0]["payment_count"] == 1
+        gone = await client.delete(f"{BASE}/{item['id']}{query}", headers=headers)
+        assert gone.status_code == 204, gone.text
+        assert len(await _transactions(client, headers)) == left
+        assert await balance() == before - 300_000 * left
+
+
 async def test_nothing_is_recorded_by_itself(tmp_path: Path) -> None:
     async with _client(tmp_path / "subs.db") as (client, _):
         headers, _ = await _setup_owner(client)

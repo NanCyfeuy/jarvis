@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
 import java.time.LocalDateTime
@@ -120,6 +122,19 @@ class JarvisApplication : Application(), SharedPreferences.OnSharedPreferenceCha
         AlarmGuard.start(this)
     }
 
-    override fun onSharedPreferenceChanged(preferences: SharedPreferences, key: String?) =
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val tidy = Runnable {
+        runCatching {
+            NotificationStacks.tidy(this)
+            FocusStatus.removeIfOver(this)
+        }.onFailure { Log.e("JarvisApplication", "Notifications could not be tidied", it) }
+    }
+
+    override fun onSharedPreferenceChanged(preferences: SharedPreferences, key: String?) {
         AlarmGuard.plan(this)
+        // The plugin changes its list when an alarm rang. Shortly after, Android lists it.
+        handler.removeCallbacks(tidy)
+        handler.postDelayed(tidy, 500)
+    }
 }

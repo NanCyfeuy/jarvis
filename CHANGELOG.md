@@ -4,6 +4,19 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Deleting a subscription** that has recorded payments asks whether they stay or are deleted too, so that the balance goes back. The assistant asks the same, and its undo brings them back. Deleting a debt says more clearly what happens to the balance. **API:** `delete_transactions` on `DELETE /api/v1/subscriptions/{id}`, and `payment_count` on a subscription.
+- **New lines in the chat:** Enter of the keyboard makes a new line, and the round button sends. On a physical keyboard Enter sends and Shift+Enter makes a line.
+- **Language you speak:** *Settings → Spoken replies* chooses what the microphone listens for, apart from the language of the app. While it listens, *ID* or *EN* switches it with one touch.
+
+### Changed
+- **Approval cards:** *Edit* is a real form. Wallets and categories are chosen from your lists, dates and times with pickers, and the steps of a task breakdown can be renamed, added and removed. Raw JSON is gone, and *Edit* only shows where there is something to correct.
+- **The assistant asks first:** when you have several wallets and name none, or the category does not follow from your words, it asks in one question instead of guessing. It also knows which AI model answers.
+- **API:** `payload_override` of an approval refuses a wallet that is not yours, and updates the wallet names and currency that belong to a changed wallet.
+- **Small animations** show what an action did: a task with steps has a ring that fills by the steps that are done, a tick is drawn and the title fades, and the bars of budgets and savings goals move to their new value. They stay still when Android has animations turned off.
+- **Notifications** of one kind are stacked together. An older one of a repeating reminder, habit, workout, class or routine leaves when the next one comes or after a day, and each tells when it was due (Android).
+- **Focus sessions** and breaks show a silent notification with a countdown, also as a Live Update on Android 16 where the phone allows it.
+
 ## [0.11.0] - 2027-01-01
 
 ### Upgrading from 0.10.1

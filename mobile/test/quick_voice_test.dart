@@ -11,6 +11,7 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/quick_voice/quick_voice_card.dart';
 import 'package:jarvis_mobile/main.dart';
+import 'package:jarvis_mobile/core/voice/speech_settings.dart';
 
 import 'support/fake_assistant.dart';
 
@@ -60,7 +61,11 @@ void main() {
         .setMockMethodCallHandler(_channel, null);
   });
 
-  Future<void> open(WidgetTester tester, {bool signedIn = true}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    bool signedIn = true,
+    String? speech,
+  }) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -70,6 +75,9 @@ void main() {
       initialAccessToken: signedIn ? 'a' : null,
       initialRefreshToken: signedIn ? 'r' : null,
     );
+    if (speech != null) {
+      await storage.writeSpeech(speech);
+    }
     final client = JarvisApiClient(
       storage: storage,
       httpClient: MockClient.streaming(server.handle),
@@ -132,6 +140,20 @@ void main() {
 
     await press(tester, 'quick_voice_done_button');
     expect(sheet, findsNothing);
+  });
+
+  testWidgets('listens for the chosen language and switches it', (
+    tester,
+  ) async {
+    addTearDown(() => speechSettings.value = const SpeechSettings());
+    await open(tester, speech: '{"language":"en"}');
+    expect(voice.locales, ['en_US']);
+    expect(find.text('EN'), findsOneWidget);
+    await press(tester, 'quick_voice_speech_language');
+    expect(voice.locales, ['en_US', 'id_ID']);
+    expect(find.text('ID'), findsOneWidget);
+    expect(SpeechSettings.parse(await storage.readSpeech()).language,
+        SpeechLanguage.id);
   });
 
   testWidgets('words spoken while the app starts are sent once it runs', (

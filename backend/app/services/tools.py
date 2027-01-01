@@ -26,7 +26,7 @@ from app.services.drive import read_drive_file_text, search_drive_files
 from app.services.event_tools import list_for_assistant
 from app.services.feature_tools import FEATURE_TOOLS, FEATURE_WRITE_TOOLS, action_of
 from app.services.finance import get_finance_summary, list_transactions
-from app.services.finance_categories import resolve_category_key
+from app.services.finance_categories import list_categories, resolve_category_key
 from app.services.finance_recurring import list_recurring_transactions
 from app.services.finance_stats import get_finance_stats
 from app.services.finance_wallets import list_wallets, resolve_wallet_by_ref
@@ -1025,11 +1025,18 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
                 "wallet": {
                     "type": "string",
-                    "description": "Optional wallet name (case-insensitive) or wallet ID",
+                    "description": (
+                        "Wallet name (case-insensitive) or ID. Pass it when the user names a "
+                        "wallet (a word such as 'dompet' may be its name). Leave it out if not "
+                        "said: never pick one yourself"
+                    ),
                 },
                 "category": {
                     "type": "string",
-                    "description": "Optional category (auto-categorized if omitted)",
+                    "description": (
+                        "Category, only if said or clearly following from the user's words "
+                        "(food for lunch). Otherwise leave it out and ask"
+                    ),
                 },
                 "currency": {
                     "type": "string",
@@ -1199,11 +1206,18 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 },
                 "wallet": {
                     "type": "string",
-                    "description": "Optional wallet name (case-insensitive) or wallet ID",
+                    "description": (
+                        "Wallet name (case-insensitive) or ID. Pass it when the user names a "
+                        "wallet (a word such as 'dompet' may be its name). Leave it out if not "
+                        "said: never pick one yourself"
+                    ),
                 },
                 "category": {
                     "type": "string",
-                    "description": "Optional category (auto-categorized if omitted)",
+                    "description": (
+                        "Category, only if said or clearly following from the user's words "
+                        "(food for lunch). Otherwise leave it out and ask"
+                    ),
                 },
                 "notes": {
                     "type": "string",
@@ -1366,6 +1380,70 @@ async def _refuse_same_reminder(db: AsyncSession, user_id: str, args: dict[str, 
                 "REMINDER_EXISTS",
                 f"This reminder exists already (ID {row.id}). Nothing was added; do not try again",
             )
+
+
+# Words for a wallet in general, which may also be the name of one.
+_ANY_WALLET = frozenset({"wallet", "my wallet", "dompet", "dompet saya"})
+
+
+async def _settle_wallet_and_category(
+    db: AsyncSession, user_id: str, tool_name: str, args: dict[str, Any]
+) -> ToolExecutionResult | None:
+    """Puts the only wallet in `args`, or answers what the user has to be asked."""
+    ref = str(args.get("wallet") or "").strip()
+    unknown_wallet = False
+    if ref and (await resolve_wallet_by_ref(db, user_id, ref))[0] is None:
+        if ref.casefold() in _ANY_WALLET:
+            ref = ""
+            args.pop("wallet")
+        else:
+            unknown_wallet = True
+    wallets = (await list_wallets(db, user_id)).items
+    currency = str(args.get("currency") or "").strip().upper()
+    fitting = [w for w in wallets if not currency or w.currency == currency]
+    is_wallet_open = not ref and len(fitting) > 1
+    if not ref and len(fitting) == 1:
+        args["wallet"] = fitting[0].id
+
+    tx_type = args.get("tx_type")
+    kind = tx_type if tx_type in ("expense", "income") else None
+    categories = (await list_categories(db, user_id, kind=kind)).items
+    raw = str(args.get("category") or "").strip()
+    key = await resolve_category_key(db, user_id, raw) if raw else None
+    is_category_open = key not in {category.key for category in categories}
+    if not is_wallet_open and not is_category_open:
+        return None
+
+    output: dict[str, Any] = {}
+    parts = []
+    if is_wallet_open or unknown_wallet:
+        names = [w.name for w in (fitting if is_wallet_open else wallets)]
+        output["available_wallets"] = names
+        start = f"Wallet '{ref}' not found" if unknown_wallet else "Which wallet is not said"
+        parts.append(
+            f"{start}. Available wallets: {', '.join(names)}. If the user's words name one "
+            "of these, call again with it; otherwise ask."
+        )
+    if is_category_open:
+        names = [category.name for category in categories]
+        output["available_categories"] = names
+        parts.append(
+            f"The category is missing or unknown. Categories: {', '.join(names)}. Pass one "
+            "yourself only if it clearly follows from what the user said (food for lunch); "
+            "otherwise ask."
+        )
+    if unknown_wallet:
+        code = "WALLET_NOT_FOUND"
+    else:
+        code = "WALLET_UNDECIDED" if is_wallet_open else "CATEGORY_UNDECIDED"
+    message = " ".join(parts) + " Ask for everything that is missing in one short question."
+    return ToolExecutionResult(
+        tool_name=tool_name,
+        state="failed",
+        summary=message,
+        output={"error": code, "message": message, **output},
+        proposal=None,
+    )
 
 
 async def dispatch_tool_call(
@@ -2135,6 +2213,12 @@ async def dispatch_tool_call(
 
         elif tool_name in WRITE_TOOLS:
             action_payload = dict(clean_args)
+            if tool_name in ("record_transaction", "create_recurring_transaction"):
+                question = await _settle_wallet_and_category(
+                    db, user_id, tool_name, action_payload
+                )
+                if question is not None:
+                    return question
             if (
                 tool_name in ("record_transaction", "update_transaction", "update_subscription")
                 or tool_name in DEBT_WRITE_TOOLS

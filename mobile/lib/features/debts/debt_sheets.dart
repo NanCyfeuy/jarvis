@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/debt_models.dart';
-import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/new_id.dart';
 import '../../shared/widgets/app_ui.dart';
@@ -519,50 +518,3 @@ class _PaymentSheetState extends State<PaymentSheet> {
     );
   }
 }
-
-/// Asks before something is deleted, and what happens with its [transactions].
-/// Null when it stays; otherwise whether the transactions go too.
-Future<bool?> askToDelete(
-  BuildContext context, {
-  required String title,
-  required String message,
-  required int transactions,
-}) => showDialog<bool>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: Text(title),
-    content: Text(
-      transactions == 0
-          ? message
-          : '$message ${tr('It has ${transactions == 1 ? 'a transaction' : '$transactions transactions'} '
-                'in your wallets. Deleting ${transactions == 1 ? 'it' : 'them'} too '
-                'changes the balance.', 'Ada $transactions transaksi di dompet untuk ini. Kalau ikut '
-                'dihapus, saldonya berubah.')}',
-    ),
-    actionsOverflowDirection: VerticalDirection.down,
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: Text(tr('Cancel', 'Batal')),
-      ),
-      if (transactions > 0)
-        TextButton(
-          key: const Key('delete_keep_transactions'),
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(tr('Keep the transactions', 'Biarkan transaksinya')),
-        ),
-      TextButton(
-        key: const Key('delete_everything'),
-        onPressed: () => Navigator.of(context).pop(transactions > 0),
-        style: TextButton.styleFrom(
-          foregroundColor: context.jarvis.semanticDanger,
-        ),
-        child: Text(
-          transactions > 0
-              ? tr('Delete all of it', 'Hapus semuanya')
-              : tr('Delete', 'Hapus'),
-        ),
-      ),
-    ],
-  ),
-);

@@ -526,7 +526,7 @@ void main() {
   );
 
   testWidgets(
-    'Hold-out: ApprovalActionCard rejects CRLF in Subject after JSON-to-Fields switch and clears empty BCC to null',
+    'Hold-out: ApprovalActionCard rejects CRLF in Subject and clears empty BCC to null',
     (WidgetTester tester) async {
       await setViewport(tester, const Size(390, 844));
       Map<String, dynamic>? editedPayload;
@@ -544,7 +544,7 @@ void main() {
                 payload: const {
                   'to': 'alice@example.com',
                   'bcc': 'audit@example.com',
-                  'subject': 'Normal Subject',
+                  'subject': 'Injected\r\nBcc: evil@example.com',
                   'body': 'Line 1\nLine 2',
                 },
                 status: 'pending',
@@ -563,25 +563,10 @@ void main() {
       await tester.tap(find.byKey(const Key('action_edit_prop-crlf-1')));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byKey(const Key('action_edit_mode_json_prop-crlf-1')),
-      );
-      await tester.pumpAndSettle();
-
       await tester.enterText(
-        find.byKey(const Key('action_edit_payload_field_prop-crlf-1')),
-        jsonEncode({
-          'to': 'alice@example.com',
-          'bcc': '',
-          'subject': 'Injected\r\nBcc: evil@example.com',
-          'body': 'Line 1\nLine 2',
-        }),
+        find.byKey(const Key('action_edit_field_bcc_prop-crlf-1')),
+        '',
       );
-      await tester.tap(
-        find.byKey(const Key('action_edit_mode_fields_prop-crlf-1')),
-      );
-      await tester.pumpAndSettle();
-
       await tester.tap(
         find.byKey(const Key('action_edit_confirm_prop-crlf-1')),
       );

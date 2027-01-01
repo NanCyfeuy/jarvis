@@ -460,10 +460,17 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
           'Jadwal dan pengingatnya ikut hilang.',
         ),
         if (payments > 0)
-          tr(
-            '$payments recorded payments stay in the wallets.',
-            '$payments pembayaran yang tercatat tetap ada di dompet.',
-          ),
+          payload['delete_transactions'] == true
+              ? tr(
+                  '$payments recorded payments are deleted too, so the wallet '
+                      'balance goes back.',
+                  '$payments pembayaran yang tercatat ikut dihapus, jadi saldo '
+                      'dompet kembali.',
+                )
+              : tr(
+                  '$payments recorded payments stay in the wallets.',
+                  '$payments pembayaran yang tercatat tetap ada di dompet.',
+                ),
       ];
     case 'update_card':
       return [_text(payload['card_question']), ...changedFields(payload)];

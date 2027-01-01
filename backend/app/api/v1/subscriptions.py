@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUserDep, DbSessionDep
 from app.schemas.subscription import (
@@ -56,9 +56,14 @@ async def patch_subscription(
 
 @router.delete("/{subscription_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_subscription(
-    subscription_id: str, current_user: CurrentUserDep, db: DbSessionDep
+    subscription_id: str,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
+    delete_transactions: bool | None = Query(default=None),
 ) -> None:
-    await subscriptions.delete_subscription(db, current_user.id, subscription_id)
+    await subscriptions.delete_subscription(
+        db, current_user.id, subscription_id, delete_transactions=delete_transactions
+    )
 
 
 @router.post("/{subscription_id}/paid", response_model=SubscriptionOut)

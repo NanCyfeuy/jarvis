@@ -142,6 +142,13 @@ FEATURE_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Name or ID; the day (YYYY-MM-DD) for journal, sleep, weight",
                 },
+                "delete_transactions": {
+                    "type": "boolean",
+                    "description": (
+                        "Only for a subscription: whether its payments in the wallets go too. "
+                        "Ask the user when there are any"
+                    ),
+                },
             },
             "required": ["kind", "item"],
         },
@@ -162,7 +169,10 @@ def action_of(tool_name: str, payload: dict[str, Any]) -> tuple[str, dict[str, A
     kind = payload.get("kind")
     if kind not in _KINDS:
         raise tool_error("INVALID_PAYLOAD", f"kind must be one of {', '.join(_KINDS)}")
-    return f"delete_{_KINDS[kind]}", {kind: payload.get("item")}
+    named = {kind: payload.get("item")}
+    if kind == "subscription" and payload.get("delete_transactions") is not None:
+        named["delete_transactions"] = payload["delete_transactions"]
+    return f"delete_{_KINDS[kind]}", named
 
 
 async def undo_feature_action(

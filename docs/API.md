@@ -130,7 +130,7 @@ Identifiers share one namespace because login accepts either: an email or userna
 | `GET` / `DELETE` | `/api/v1/debts/bills/{id}` | Reads a bill with its `shares`, or deletes it with them; `delete_transactions` as above. |
 | `GET` | `/api/v1/subscriptions` | Lists the subscriptions, the next date first and paused ones last, per currency the `totals` (`per_month`, `per_year`), and the recurring expenses that can become one (`candidates`). `needs_look` is true 60 days after `last_used_on`, or after it was added. |
 | `POST` | `/api/v1/subscriptions` | Adds one: `name`, `amount`, `next_due_on`, optional `frequency`, `interval`, `wallet_id`, `category`, `remind_days` (0–30, rings at 9:00). The same optional `id` twice is one subscription. |
-| `GET` / `PATCH` / `DELETE` | `/api/v1/subscriptions/{id}` | Reads, changes or deletes one; `is_active` pauses it. Its payments stay in the wallets. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/subscriptions/{id}` | Reads, changes or deletes one; `is_active` pauses it. `payment_count` is the number of its payments in the wallets. Deleting keeps them unless `delete_transactions` is `true`. |
 | `POST` | `/api/v1/subscriptions/{id}/paid`, `/skipped` | Settles the date `due_on` and goes on to the next one. *paid* writes the transaction. The same date twice is settled once; another date answers `409 SUBSCRIPTION_CHANGED`. |
 | `DELETE` | `/api/v1/subscriptions/{id}/periods/{due_on}` | Takes back the last payment, with its transaction, or the last skip. |
 | `POST` | `/api/v1/subscriptions/{id}/used` | Notes that the user still uses it. |
@@ -283,7 +283,7 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `update_subscription` | Level 3 (Approve) | `subscription`, partial fields | Changes a subscription and its reminder. |
 | `update_flash_cards` | Level 4 (Undo) | `card_id`, `question?`, `answer?`, or `deck`, `name?`, `course?` | Becomes the action `update_card` or `update_card_deck`. |
 | `set_grade_target` | Level 4 (Undo) | `average`, `credits?` | Sets the target of the average; 0 takes it away. |
-| `delete_item` | Always approve | `kind` (`habit`, `class`, `workout`, `subscription`, `flash_card`, `deck`, `grade`, `journal`, `sleep`, `weight`), `item` | Creates a `pending` proposal of the type `delete_<kind>`, which says what is lost. It can be undone, except for a journal entry and a deck of more than 500 cards. |
+| `delete_item` | Always approve | `kind` (`habit`, `class`, `workout`, `subscription`, `flash_card`, `deck`, `grade`, `journal`, `sleep`, `weight`), `item`, `delete_transactions?` (subscription) | Creates a `pending` proposal of the type `delete_<kind>`, which says what is lost. It can be undone, except for a journal entry and a deck of more than 500 cards. |
 | `list_card_decks` | Level 0 | none | Returns the decks of flash cards and how many cards are due. |
 | `read_card_deck` | Level 0 | `deck_id`, `limit?` | Returns the cards of a deck with their IDs, at most 200. |
 | `add_cards` | Level 3 (Approve) | `deck`, `cards`, `course?`, `note_id?` | Adds cards to the deck of this name, which is made if there is none. The proposal holds the cards. |

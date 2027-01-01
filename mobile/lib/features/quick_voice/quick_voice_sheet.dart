@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/speech_language_chip.dart';
 import '../../shared/widgets/speech_stopper.dart';
 import '../chat/chat_screen.dart';
 import 'quick_voice_controller.dart';
@@ -119,6 +120,14 @@ class QuickVoiceSheet extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (phase == QuickVoicePhase.listening)
+                    if (controller.listeningCode case final code?)
+                      SpeechLanguageChip(
+                        key: const Key('quick_voice_speech_language'),
+                        code: code,
+                        color: tokens.brandAccent,
+                        onPressed: controller.switchLanguage,
+                      ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -171,6 +180,7 @@ class QuickVoiceSheet extends StatelessWidget {
                           onReject: chat.rejectInlineAction,
                           onUndo: chat.undoInlineAction,
                           onEditCreated: null,
+                          newFinance: chat.newFinanceController,
                         ),
                       ],
                       // After a reply this is about one of its buttons.

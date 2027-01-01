@@ -11,6 +11,7 @@ import '../l10n.dart';
 import '../models/domain_models.dart';
 import '../storage/token_storage.dart';
 import 'alarm_plan.dart';
+import 'focus_status.dart';
 import 'notification_privacy.dart';
 import 'notification_sounds.dart';
 import 'notification_target.dart';
@@ -25,6 +26,16 @@ enum ReminderNotificationPermissionStatus {
 }
 
 const int kDailyBriefingNotificationId = 200001;
+
+/// Starts the group key of a stack, one for each kind of notification. Android
+/// code of the app posts the summaries and knows this name.
+const String kNotificationGroupPrefix = 'jarvis_group_';
+
+/// The tag of those summaries.
+const String kNotificationSummaryTag = 'jarvis_group';
+
+/// How long a notification stays that tells about one day.
+const Duration _dayLife = Duration(hours: 24);
 
 int reminderNotificationId(String reminderId) {
   var hash = 0x811C9DC5;
@@ -84,6 +95,7 @@ Future<void> handleReminderAction(
     case kReminderSnoozeActionId:
       await notifications.snooze(reminder, now);
   }
+  await notifications.dropEmptyStacks();
 }
 
 /// What the notification is about that the user touched, also when that started
@@ -168,6 +180,10 @@ abstract class ReminderNotificationScheduler {
   /// to ring.
   Future<void> setFocusAlerts(List<RepeatingAlert> alerts);
 
+  /// Shows the session or the break that runs or is paused, without a sound.
+  /// Null takes it away. It never asks for permission.
+  Future<void> setFocusStatus(FocusStatus? status);
+
   /// Replaces the alarms for flash cards that wait, and asks for permission to
   /// ring.
   Future<void> setCardAlerts(List<RepeatingAlert> alerts);
@@ -200,7 +216,29 @@ List<DateTime> _alarmTimes(ReminderItem reminder, DateTime referenceNow) {
       .toList(growable: false);
 }
 
-typedef _Alarm = ({ReminderItem reminder, int index, DateTime time});
+/// [life] ends when the next time of the same reminder comes.
+typedef _Alarm = ({
+  ReminderItem reminder,
+  int index,
+  DateTime time,
+  Duration? life,
+});
+
+List<_Alarm> _alarmsOf(ReminderItem reminder, DateTime referenceNow) {
+  if (reminder.status != 'scheduled') {
+    return const <_Alarm>[];
+  }
+  final times = reminder.upcomingTimes(referenceNow);
+  return [
+    for (var i = 0; i < times.length && i < kMaxAlarmsPerReminder; i++)
+      (
+        reminder: reminder,
+        index: i,
+        time: times[i],
+        life: i + 1 < times.length ? times[i + 1].difference(times[i]) : null,
+      ),
+  ];
+}
 
 class LocalReminderNotificationService
     implements ReminderNotificationScheduler {
@@ -219,6 +257,8 @@ class LocalReminderNotificationService
     AndroidNotificationCategory? category,
     StyleInformation? style,
     List<AndroidNotificationAction>? actions,
+    DateTime? when,
+    Duration? life,
   }) {
     final id = choice.channelId(channel);
     final namesake = channel.namesakeOf(id);
@@ -239,15 +279,23 @@ class LocalReminderNotificationService
           ? Priority.high
           : Priority.defaultPriority,
       actions: actions,
+      groupKey: '$kNotificationGroupPrefix${channel.group.name}',
+      // Without a time Android takes the one at which it rings.
+      when: when?.millisecondsSinceEpoch,
+      timeoutAfter: life?.inMilliseconds,
     );
   }
 
   static AndroidNotificationDetails _reminderDetails(
     AlertChannel channel,
-    SoundChoice choice,
-  ) => _detailsOf(
+    SoundChoice choice, {
+    required DateTime when,
+    Duration? life,
+  }) => _detailsOf(
     channel,
     choice,
+    when: when,
+    life: life,
     icon: 'ic_notify_reminder',
     subText: tr('Reminder', 'Pengingat'),
     category: AndroidNotificationCategory.reminder,
@@ -289,6 +337,9 @@ class LocalReminderNotificationService
           'Buka $assistantName untuk melihatnya',
         )
       : null;
+
+  static String _reminderBody(DateTime time) =>
+      _hint ?? tr('At ', 'Pukul ') + formatTime(time);
 
   static bool _tzInitialized = false;
   static int _cancelEpoch = 0;
@@ -558,14 +609,14 @@ class LocalReminderNotificationService
     final channel = _reminderChannel(isMoney: reminder.isMoney);
     await _withSound(
       channel,
-      (choice) => _reminderDetails(channel, choice),
+      (choice) => _reminderDetails(channel, choice, when: time),
       (details) => _plugin.zonedSchedule(
         id: reminderSnoozeId(reminder.reminderId),
         scheduledDate: tz.TZDateTime.from(time, tz.UTC),
         notificationDetails: details,
         androidScheduleMode: scheduleMode,
         title: _shownTitle(reminder.title),
-        body: _hint,
+        body: _reminderBody(time),
         payload: markAlarmTime(
           ReminderPayload(
             reminderId: reminder.reminderId,
@@ -626,14 +677,19 @@ class LocalReminderNotificationService
       final channel = _reminderChannel(isMoney: _isMoney(alarm.reminder));
       await _withSound(
         channel,
-        (choice) => _reminderDetails(channel, choice),
+        (choice) => _reminderDetails(
+          channel,
+          choice,
+          when: alarm.time,
+          life: alarm.life,
+        ),
         (details) => _plugin.zonedSchedule(
           id: reminderAlarmId(alarm.reminder.id, alarm.index),
           scheduledDate: tz.TZDateTime.from(alarm.time, tz.UTC),
           notificationDetails: details,
           androidScheduleMode: scheduleMode,
           title: _shownTitle(alarm.reminder.title),
-          body: _hint,
+          body: _reminderBody(alarm.time),
           payload: markAlarmTime(
             _payloadOf(alarm.reminder),
             alarm.time,
@@ -768,6 +824,7 @@ class LocalReminderNotificationService
     ),
     channel: AlertChannel.routines,
     icon: 'ic_notify_routine',
+    life: _dayLife,
   );
 
   @override
@@ -776,6 +833,7 @@ class LocalReminderNotificationService
     prefix: kHabitAlertPayloadPrefix,
     body: tr('Time for your habit', 'Waktunya kebiasaan Anda'),
     channel: AlertChannel.habits,
+    life: _dayLife,
     icon: 'ic_notify_habit',
     category: AndroidNotificationCategory.reminder,
     askPermission: true,
@@ -787,6 +845,7 @@ class LocalReminderNotificationService
     prefix: kClassAlertPayloadPrefix,
     body: tr('Your class starts soon', 'Kuliah Anda segera mulai'),
     channel: AlertChannel.classes,
+    life: _dayLife,
     icon: 'ic_class',
     category: AndroidNotificationCategory.event,
     askPermission: true,
@@ -798,6 +857,7 @@ class LocalReminderNotificationService
     prefix: kWorkoutAlertPayloadPrefix,
     body: tr('Time for your workout', 'Waktunya olahraga'),
     channel: AlertChannel.workouts,
+    life: _dayLife,
     icon: 'ic_workout',
     category: AndroidNotificationCategory.reminder,
     askPermission: true,
@@ -836,6 +896,7 @@ class LocalReminderNotificationService
       'Beberapa menit sekarang membuatnya tetap ingat.',
     ),
     channel: AlertChannel.cards,
+    life: _dayLife,
     icon: 'ic_notify_cards',
     category: AndroidNotificationCategory.reminder,
     askPermission: true,
@@ -849,6 +910,7 @@ class LocalReminderNotificationService
     required String icon,
     AndroidNotificationCategory? category,
     bool askPermission = false,
+    Duration? life,
   }) =>
       // One at a time, so that an earlier call cannot add alarms after a later
       // one removed them.
@@ -859,8 +921,15 @@ class LocalReminderNotificationService
               prefix,
               body,
               channel,
-              (choice) =>
-                  _detailsOf(channel, choice, icon: icon, category: category),
+              (choice, alert) => _detailsOf(
+                channel,
+                choice,
+                icon: icon,
+                category: category,
+                // The stored time of a repeating alarm would stay the first.
+                when: alert.repeats ? null : alert.firstTime,
+                life: life,
+              ),
               askPermission,
             ),
           )
@@ -871,7 +940,11 @@ class LocalReminderNotificationService
     String prefix,
     String body,
     AlertChannel channel,
-    AndroidNotificationDetails Function(SoundChoice choice) detailsOf,
+    AndroidNotificationDetails Function(
+      SoundChoice choice,
+      RepeatingAlert alert,
+    )
+    detailsOf,
     bool askPermission,
   ) async {
     final startEpoch = _cancelEpoch;
@@ -897,16 +970,19 @@ class LocalReminderNotificationService
         if (_cancelEpoch != startEpoch) {
           return;
         }
+        // The end of a session takes the place of the one before.
         final id = reminderNotificationId(
-          '${alert.payload}:'
-          '${alert.repeats ? alert.weekday : alert.firstTime.toIso8601String()}',
+          prefix == kFocusAlertPayloadPrefix
+              ? prefix
+              : '${alert.payload}:'
+                    '${alert.repeats ? alert.weekday : alert.firstTime.toIso8601String()}',
         );
         // It takes the place of the old one, which stays when this fails.
         old.remove(id);
         try {
           await _withSound(
             channel,
-            detailsOf,
+            (choice) => detailsOf(choice, alert),
             (details) => _plugin.zonedSchedule(
               id: id,
               scheduledDate: alert.firstTime,
@@ -952,14 +1028,10 @@ class LocalReminderNotificationService
     if (_cancelEpoch != startEpoch) {
       return;
     }
-    final times = _alarmTimes(reminder, referenceNow);
-    if (times.isEmpty) {
+    final alarms = _alarmsOf(reminder, referenceNow);
+    if (alarms.isEmpty) {
       return;
     }
-    final alarms = <_Alarm>[
-      for (var i = 0; i < times.length; i++)
-        (reminder: reminder, index: i, time: times[i]),
-    ];
     if (!isCancelled(reminder.id)) {
       _wantedReminders[reminder.id] = [
         for (final alarm in alarms) _planned(alarm),
@@ -992,6 +1064,78 @@ class LocalReminderNotificationService
       await _cancelNotificationId(reminderAlarmId(reminderId, i));
     }
     await _cancelNotificationId(reminderSnoozeId(reminderId));
+    await dropEmptyStacks();
+  }
+
+  /// Android keeps the summary of a stack after the app removed the last
+  /// notification in it.
+  Future<void> dropEmptyStacks() async {
+    final androidPlugin = _androidPlugin;
+    if (androidPlugin == null ||
+        _permissionStatus == ReminderNotificationPermissionStatus.unsupported) {
+      return;
+    }
+    try {
+      final shown = await androidPlugin.getActiveNotifications();
+      final used = {
+        for (final notification in shown)
+          if (notification.tag != kNotificationSummaryTag) notification.groupKey,
+      };
+      for (final summary in shown) {
+        if (summary.tag == kNotificationSummaryTag &&
+            !used.contains(summary.groupKey)) {
+          await androidPlugin.cancel(id: summary.id!, tag: summary.tag);
+        }
+      }
+    } catch (_) {
+      // The user can swipe it away.
+    }
+  }
+
+  static const _focusStatusChannel = MethodChannel('jarvis/focus_status');
+
+  @override
+  Future<void> setFocusStatus(FocusStatus? status) async {
+    final startEpoch = _cancelEpoch;
+    await initialize();
+    if (status != null &&
+        (await refreshPermissionStatus() !=
+                ReminderNotificationPermissionStatus.granted ||
+            _cancelEpoch != startEpoch)) {
+      return;
+    }
+    if (status == null) {
+      await _hideFocusStatus();
+      return;
+    }
+    final hidden = hidesNotificationContents.value;
+    await _callFocusStatus('show', {
+      'title': _shownTitle(status.title),
+      'text': hidden ? _hint : status.text,
+      'shortText': status.endsAt == null ? tr('Paused', 'Jeda') : null,
+      'endsAt': status.endsAt?.millisecondsSinceEpoch,
+      'payload': '$kFocusAlertPayloadPrefix${status.sessionId}',
+      'channelName': tr('Running focus session', 'Sesi fokus berjalan'),
+      'channelDescription': tr(
+        'Shows the time left, without a sound',
+        'Menampilkan sisa waktu, tanpa bunyi',
+      ),
+    });
+  }
+
+  Future<void> _hideFocusStatus() => _callFocusStatus('cancel');
+
+  Future<void> _callFocusStatus(String method, [Object? arguments]) async {
+    if (_androidPlugin == null) {
+      return;
+    }
+    try {
+      await _focusStatusChannel.invokeMethod<void>(method, arguments);
+    } on MissingPluginException {
+      // An engine without a window of the app cannot show it.
+    } on PlatformException catch (error) {
+      debugPrint('Unable to show the focus session: $error');
+    }
   }
 
   @override
@@ -1001,6 +1145,7 @@ class LocalReminderNotificationService
     _wantedAlerts.clear();
     await initialize();
     await _cancelEverything();
+    await _hideFocusStatus();
   }
 
   @override
@@ -1033,6 +1178,7 @@ class LocalReminderNotificationService
           AlertChannel.briefings,
           choice,
           icon: 'ic_notify_summary',
+          life: _dayLife,
           // Opens to the whole text.
           style: BigTextStyleInformation(shownBody),
         ),
@@ -1069,11 +1215,9 @@ class LocalReminderNotificationService
     final alarms = <_Alarm>[];
 
     for (final reminder in reminders) {
-      final times = _alarmTimes(reminder, referenceNow);
-      if (times.isNotEmpty) {
-        for (var i = 0; i < times.length; i++) {
-          alarms.add((reminder: reminder, index: i, time: times[i]));
-        }
+      final coming = _alarmsOf(reminder, referenceNow);
+      if (coming.isNotEmpty) {
+        alarms.addAll(coming);
         continue;
       }
       if (reminder.isRepeating) {
@@ -1190,6 +1334,7 @@ class InMemoryReminderNotificationScheduler
   List<RepeatingAlert> weeklyAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> focusAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> cardAlerts = const <RepeatingAlert>[];
+  FocusStatus? focusStatus;
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -1240,6 +1385,10 @@ class InMemoryReminderNotificationScheduler
   @override
   Future<void> setFocusAlerts(List<RepeatingAlert> alerts) async =>
       focusAlerts = alerts;
+
+  @override
+  Future<void> setFocusStatus(FocusStatus? status) async =>
+      focusStatus = status;
 
   @override
   Future<void> setCardAlerts(List<RepeatingAlert> alerts) async =>
@@ -1325,6 +1474,7 @@ class InMemoryReminderNotificationScheduler
   @override
   Future<void> cancelAllReminders() async {
     _cancelEpoch++;
+    focusStatus = null;
     final existingIds = _scheduled.keys.toList(growable: false);
     for (final id in existingIds) {
       await cancelReminder(id);

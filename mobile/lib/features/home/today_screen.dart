@@ -893,6 +893,7 @@ class _ApprovalsSheetState extends State<_ApprovalsSheet> {
                 payloadOverride: payload,
               ),
               onReject: () => controller.rejectProposal(proposal.id),
+              newFinance: controller.newFinanceController,
             ),
           ],
         ],

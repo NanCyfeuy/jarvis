@@ -35,6 +35,7 @@ object FlutterWindows {
             result.notImplemented()
         },
     ) {
+        FocusStatus.listen(activity.applicationContext, messenger)
         MethodChannel(messenger, "jarvis/device").setMethodCallHandler { call, result ->
             when (call.method) {
                 "timeZone" -> result.success(TimeZone.getDefault().id)

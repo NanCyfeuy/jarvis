@@ -257,6 +257,14 @@ async def run_breakdown(db: AsyncSession, user_id: str, payload: dict[str, Any])
     by_id = {task.id: task for task in tasks}
     main_id = plan.get("parent_task_id")
     created: list[str] = []
+    before: list[dict[str, Any]] = []
+    renamed = str(payload.get("project_title") or "").strip()
+    if main_id and payload.get("rename_main") and renamed:
+        before.append(TaskOut.model_validate(by_id[main_id]).model_dump(mode="json"))
+        change = TaskUpdate(title=renamed)
+        await update_task(db, user_id, main_id, change, record_audit=False, commit=False)
+        plan["project_title"] = renamed
+    moved: list[str] = []
     if main_id:
         tag = by_id[main_id].project_tag
     else:
@@ -268,7 +276,6 @@ async def run_breakdown(db: AsyncSession, user_id: str, payload: dict[str, Any])
 
     steps: list[str] = []
     placed: list[str] = []
-    before: list[dict[str, Any]] = []
     for item in plan["tasks"]:
         if not isinstance(item, dict):
             continue
@@ -284,6 +291,7 @@ async def run_breakdown(db: AsyncSession, user_id: str, payload: dict[str, Any])
             continue
         placed.append(step_id)
         before.append(TaskOut.model_validate(by_id[step_id]).model_dump(mode="json"))
+        moved.append(step_id)
         if same_name(by_id[step_id].project_tag or "", plan["project_title"]):
             # The name of the main task says it now.
             given.setdefault("project_tag", tag)
@@ -293,7 +301,7 @@ async def run_breakdown(db: AsyncSession, user_id: str, payload: dict[str, Any])
     result = {
         "main_task_id": main_id,
         "created_task_ids": steps,
-        "moved_task_ids": [task["id"] for task in before],
+        "moved_task_ids": moved,
     }
     undo = {"undo_action": "undo_breakdown", "task_ids": [*steps, *created], "before": before}
     return result, undo, "task", main_id

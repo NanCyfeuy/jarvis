@@ -629,6 +629,13 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the panel reads which language is spoken', (tester) async {
+    addTearDown(() => speechSettings.value = const SpeechSettings());
+    await storage.writeSpeech('{"language":"en"}');
+    await open(tester);
+    expect(voice.locales, ['en_US']);
+  });
 }
 
 /// A server that takes its time to start.

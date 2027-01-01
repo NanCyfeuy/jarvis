@@ -972,17 +972,26 @@ class _NoteScreenState extends State<NoteScreen> {
             offset: const Offset(-13, 0),
             child: Padding(
               padding: const EdgeInsets.only(top: 3),
-              child: _field(
-                key: Key('note_part_$index'),
-                controller: part.text,
-                focus: part.focus,
-                hint: tr('Line to tick', 'Baris centang'),
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: isDone ? tokens.textSecondary : null,
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(
+                  end: isDone ? tokens.textSecondary : tokens.textPrimary,
                 ),
-                isOneLine: true,
-                onSubmitted: () => _endTick(part),
-                onChanged: () => _lineChanged(part),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                builder: (context, color, _) => _field(
+                  key: Key('note_part_$index'),
+                  controller: part.text,
+                  focus: part.focus,
+                  hint: tr('Line to tick', 'Baris centang'),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(color: color),
+                  isOneLine: true,
+                  onSubmitted: () => _endTick(part),
+                  onChanged: () => _lineChanged(part),
+                ),
               ),
             ),
           ),
