@@ -25,6 +25,9 @@ All notable changes to JARVIS are documented in this file.
 - A training starts in the layout "Active card". "Classic" is the page as it was.
 - An exercise in seconds starts with the number of its target, no longer with the time of last time.
 
+### Fixed
+- **Ticking a habit by voice or chat:** the assistant finds the habit by its name, and its card names it. It no longer makes a second habit of the same name, and says so when the habit is hidden from it.
+
 ## [0.12.1] - 2027-01-02
 
 ### Added

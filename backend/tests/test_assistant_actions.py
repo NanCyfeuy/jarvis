@@ -273,6 +273,37 @@ async def test_a_habit_that_is_not_shared_stays_unknown(tmp_path: Path) -> None:
                 assert "There is: none" in error
 
 
+async def test_a_habit_is_ticked_by_its_name_and_never_made_twice(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        fields = {"name": "Sholat Maghrib", "share_with_ai": True}
+        habit = await ai.send("POST", "/habits", fields)
+        await ai.send("POST", "/habits", {**fields, "name": "Sholat Isya"})
+
+        marked = await ai.runs("mark_habit", habit="sholat maghrib")
+        assert marked.payload["habit_name"] == "Sholat Maghrib"
+        done = {item["name"]: item["done_days"] for item in (await ai.get("/habits"))["items"]}
+        assert done == {"Sholat Maghrib": [_day()], "Sholat Isya": []}
+        await ai.undo(marked)
+        # An ID still works, and a name that fits two asks which one.
+        await ai.runs("mark_habit", habit_id=habit["id"])
+        assert "More than one habit" in await ai.fails("mark_habit", habit="sholat")
+
+        assert "mark_habit" in await ai.fails("create_habit", name="sholat  maghrib")
+        assert len((await ai.get("/habits"))["items"]) == 2
+
+
+async def test_a_hidden_habit_is_not_made_again(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        await ai.send("POST", "/habits", {"name": "Sholat Maghrib"})
+        for error in (
+            await ai.fails("mark_habit", habit="sholat maghrib"),
+            await ai.fails("create_habit", name="Sholat Maghrib"),
+        ):
+            assert "Dipakai di chat" in error
+        items = (await ai.get("/habits"))["items"]
+        assert [(item["name"], item["done_days"]) for item in items] == [("Sholat Maghrib", [])]
+
+
 # Classes
 
 

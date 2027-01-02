@@ -133,6 +133,11 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
     case 'create_habit':
       final name = _text(payload['name']);
       return tr('New habit “$name”', 'Kebiasaan baru “$name”');
+    case 'mark_habit' when _text(payload['habit_name']).isNotEmpty:
+      final name = _text(payload['habit_name']);
+      return payload['done'] == false
+          ? tr('Untick habit “$name”', 'Hapus centang kebiasaan “$name”')
+          : tr('Tick habit “$name”', 'Centang kebiasaan “$name”');
     case 'update_habit':
       final name = _text(payload['habit_name']);
       return tr('Change habit “$name”', 'Ubah kebiasaan “$name”');
