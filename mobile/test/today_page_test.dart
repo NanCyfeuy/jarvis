@@ -9,9 +9,12 @@ import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/core/utils/currency_formatter.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
+import 'package:jarvis_mobile/features/home/today_line.dart';
+import 'package:jarvis_mobile/features/home/today_motion.dart';
 import 'package:jarvis_mobile/features/home/today_sections.dart';
 import 'package:jarvis_mobile/features/home/today_widgets.dart';
 import 'package:jarvis_mobile/features/profile/today_page_settings.dart';
+import 'package:jarvis_mobile/shared/widgets/struck_text.dart';
 
 import 'support/fake_server.dart';
 import 'support/today_page.dart';
@@ -100,63 +103,6 @@ void main() {
     return opened;
   }
 
-  testWidgets('spending of the week obeys the eye that hides amounts', (
-    tester,
-  ) async {
-    await open(tester, server());
-    final total = formatMoney(25000, 'IDR');
-    expect(find.text('7 days: $total'), findsOneWidget);
-
-    amountsHidden.value = true;
-    await tester.pumpAndSettle();
-    expect(find.textContaining(total), findsNothing);
-    expect(
-      find.bySemanticsLabel(RegExp('amounts are hidden')),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('a finished to-do that leaves the list slides away', (
-    tester,
-  ) async {
-    final fake = server();
-    fake.bodies['/tasks'] = {
-      'items': [
-        for (var i = 1; i <= 5; i++) taskJson('t$i', 'Errand $i', kind: 'todo'),
-      ],
-    };
-    // The newest stands first, so this one is shown and then moves out.
-    fake.bodies['PATCH /tasks/t5'] = taskJson(
-      't5',
-      'Errand 5',
-      kind: 'todo',
-      status: 'done',
-      completed: DateTime.now(),
-    );
-    await open(tester, fake);
-    await tester.tap(find.byKey(const Key('todo_check_t5')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Errand 5'), findsOneWidget);
-    await tester.pumpAndSettle();
-    expect(find.text('Errand 5'), findsNothing);
-    expect(find.text('Errand 1'), findsOneWidget);
-  });
-
-  testWidgets('fits 320 wide with large text, without animations', (
-    tester,
-  ) async {
-    appMotion.value = MotionLevel.off;
-    await open(tester, server(), size: const Size(320, 640), scale: 2);
-    await tester.scrollUntilVisible(
-      find.byType(SpendingSection),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(tester.takeException(), isNull);
-    expect(tester.hasRunningAnimations, isFalse);
-  });
-
   /// A late task, two habits with a time, and a to-do without one.
   FakeServer dayServer() {
     final now = DateTime.now();
@@ -181,8 +127,15 @@ void main() {
     return fake;
   }
 
-  const tiles = TodayArrangement(layout: TodayLayout.tiles);
-  const line = TodayArrangement(layout: TodayLayout.line);
+  /// [count] habits with a symbol of their own, and an online event.
+  FakeServer manyHabits(int count) {
+    final fake = dayServer();
+    fake.bodies['/habits'] = {
+      'timezone': 'UTC',
+      'items': [for (var i = 0; i < count; i++) habitJson('h$i', 'Habit $i')],
+    };
+    return fake;
+  }
 
   Future<void> tap(WidgetTester tester, String key) async {
     await tester.ensureVisible(find.byKey(Key(key)));
@@ -190,6 +143,259 @@ void main() {
     await tester.tap(find.byKey(Key(key)));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('spending of the week obeys the eye that hides amounts', (
+    tester,
+  ) async {
+    await open(tester, server());
+    final total = formatMoney(25000, 'IDR');
+    expect(find.text('7 days: $total'), findsOneWidget);
+
+    amountsHidden.value = true;
+    await tester.pumpAndSettle();
+    expect(find.textContaining(total), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('amounts are hidden')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a finished to-do keeps its place until the page is read anew', (
+    tester,
+  ) async {
+    final fake = server();
+    fake.bodies['/tasks'] = {
+      'items': [
+        for (var i = 1; i <= 5; i++) taskJson('t$i', 'Errand $i', kind: 'todo'),
+      ],
+    };
+    final done = taskJson(
+      't5',
+      'Errand 5',
+      kind: 'todo',
+      status: 'done',
+      completed: DateTime.now(),
+    );
+    fake.bodies['PATCH /tasks/t5'] = done;
+    await open(tester, fake);
+    final before = tester.getTopLeft(find.text('Errand 5'));
+    await tester.tap(find.byKey(const Key('todo_check_t5')));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Errand 5')), before);
+    // The list is still four lines, so no fifth one slid in.
+    expect(find.text('Errand 1'), findsNothing);
+
+    fake.bodies['/tasks'] = {
+      'items': [
+        for (var i = 1; i <= 4; i++) taskJson('t$i', 'Errand $i', kind: 'todo'),
+        done,
+      ],
+    };
+    await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('Errand 5'), findsNothing);
+    expect(find.text('Errand 1'), findsOneWidget);
+  });
+
+  testWidgets('a finished task stays, struck through, until the app returns', (
+    tester,
+  ) async {
+    final fake = dayServer();
+    fake.bodies['PATCH /tasks/late'] = taskJson(
+      'late',
+      'Quiz',
+      status: 'done',
+      due: DateTime.now().subtract(const Duration(days: 1)),
+      completed: DateTime.now(),
+    );
+    await open(tester, fake);
+    await tester.tap(find.byKey(const Key('task_status_late')));
+    await tester.pumpAndSettle();
+    // The circle goes on to done at the second touch.
+    await tester.tap(find.byKey(const Key('task_status_late')));
+    await tester.pumpAndSettle();
+    expect(find.text('Quiz'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint && widget.foregroundPainter is StrikePainter,
+      ),
+      findsOneWidget,
+    );
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Quiz'), findsNothing);
+  });
+
+  testWidgets('habits are one row that swipes, with the symbol and a week', (
+    tester,
+  ) async {
+    final fake = manyHabits(3);
+    await open(tester, fake);
+    Finder row() => find.byKey(const Key('home_habit_row'));
+    final short = tester.getSize(row()).height;
+
+    fake.bodies['/habits'] = manyHabits(9).bodies['/habits']!;
+    final today = isoDay(DateTime.now());
+    fake.bodies['PUT /habits/h0/days/$today'] = habitJson(
+      'h0',
+      'Habit 0',
+      done: [DateTime.now()],
+    );
+    await open(tester, fake);
+    expect(tester.getSize(row()).height, short);
+    final dots = find.descendant(
+      of: find.byKey(const Key('home_habit_h0')),
+      matching: find.byType(AnimatedContainer),
+    );
+    // The circle and seven days.
+    expect(dots, findsNWidgets(8));
+    Color colorOf(Finder finder) =>
+        ((tester.widget<AnimatedContainer>(finder)).decoration!
+                as BoxDecoration)
+            .color!;
+    final symbol = find.descendant(
+      of: find.byKey(const Key('home_habit_h0')),
+      matching: find.byType(Icon),
+    );
+    final icon = tester.widget<Icon>(symbol).icon;
+    final empty = colorOf(dots.last);
+    await tap(tester, 'home_habit_h0');
+    expect(tester.widget<Icon>(symbol).icon, icon);
+    expect(colorOf(dots.last), isNot(empty));
+
+    await tester.drag(row(), const Offset(-900, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home_habit_h8')).hitTestable(), findsOne);
+  });
+
+  testWidgets('a touch on a day tells what was spent on it', (tester) async {
+    final opened = <String>[];
+    await open(tester, server());
+    String note() =>
+        tester.widget<Text>(find.byKey(const Key('spending_note'))).data!;
+    expect(note(), 'Today ${formatMoney(25000, 'IDR')}');
+    await tap(tester, 'spending_day_0');
+    expect(note(), contains(formatMoney(0, 'IDR')));
+    expect(note(), isNot(startsWith('Today')));
+    amountsHidden.value = true;
+    await tester.pumpAndSettle();
+    expect(note(), isNot(contains(formatMoney(0, 'IDR'))));
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('only the changed digit of a count rolls', (tester) async {
+    Future<void> show(String text) => tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: Center(child: RollingText(text)))),
+    );
+    await show('1 of 4 done');
+    await show('2 of 4 done');
+    await tester.pump(const Duration(milliseconds: 100));
+    // One digit, its old and new value.
+    expect(find.byType(ClipRect), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 4 done'), findsOneWidget);
+  });
+
+  testWidgets('a habit grows once when done, and not with little motion', (
+    tester,
+  ) async {
+    for (final level in [MotionLevel.full, MotionLevel.little]) {
+      appMotion.value = level;
+      Future<void> show(bool isOn) => tester.pumpWidget(
+        MaterialApp(
+          home: Pop(key: ValueKey(level), isOn: isOn, child: const Text('x')),
+        ),
+      );
+      double scale() => tester
+          .widget<ScaleTransition>(
+            find.descendant(
+              of: find.byType(Pop),
+              matching: find.byType(ScaleTransition),
+            ),
+          )
+          .scale
+          .value;
+      await show(false);
+      await show(true);
+      await tester.pump(const Duration(milliseconds: 125));
+      expect(scale(), level == MotionLevel.full ? greaterThan(1.05) : 1);
+      await tester.pumpAndSettle();
+      expect(scale(), closeTo(1, 0.001));
+    }
+  });
+
+  testWidgets('the blocks and the line of now move once when the page opens', (
+    tester,
+  ) async {
+    final fake = dayServer();
+    final api = fake.client();
+    final home = HomeController(apiClient: api);
+    addTearDown(home.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.light(),
+        home: TodayPage(
+          api: api,
+          home: home,
+          arrangement: const TodayArrangement(layout: TodayLayout.line),
+          clock: () => DateTime.now(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    final entry = tester.getTopLeft(find.text('Sleep'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Sleep')).dx, entry.dx);
+    expect(find.byKey(const Key('line_now')), findsOneWidget);
+    expect(find.byType(SkyTint), findsOneWidget);
+  });
+
+  test('text stays readable on the tint of the sky', () {
+    double ratio(Color a, Color b) {
+      final l = [a.computeLuminance(), b.computeLuminance()]..sort();
+      return (l[1] + 0.05) / (l[0] + 0.05);
+    }
+
+    for (final tokens in [JarvisTokens.light, JarvisTokens.dark]) {
+      for (var minute = 0; minute <= 1440; minute += 30) {
+        final behind = Color.alphaBlend(
+          skyAt(minute.toDouble()).withValues(alpha: SkyTint.strength),
+          tokens.bgCanvas,
+        );
+        expect(ratio(tokens.textSecondary, behind), greaterThanOrEqualTo(4.5));
+      }
+    }
+  });
+
+  testWidgets('fits 320 wide with large text, without animations', (
+    tester,
+  ) async {
+    appMotion.value = MotionLevel.off;
+    await open(tester, server(), size: const Size(320, 640), scale: 2);
+    await tester.scrollUntilVisible(
+      find.byType(SpendingSection),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  const tiles = TodayArrangement(layout: TodayLayout.tiles);
+  const line = TodayArrangement(layout: TodayLayout.line);
 
   testWidgets('the layout is stored, and an unknown one is the list', (
     tester,
@@ -293,16 +499,6 @@ void main() {
     expect(find.text('Quiz'), findsNothing);
     expect(find.text('Buy milk'), findsOneWidget);
   });
-
-  /// [count] habits with a symbol of their own, and an online event.
-  FakeServer manyHabits(int count) {
-    final fake = dayServer();
-    fake.bodies['/habits'] = {
-      'timezone': 'UTC',
-      'items': [for (var i = 0; i < count; i++) habitJson('h$i', 'Habit $i')],
-    };
-    return fake;
-  }
 
   testWidgets('nine habits are three pages in a half tile', (tester) async {
     Rect rect(String key) => tester.getRect(find.byKey(Key(key)));

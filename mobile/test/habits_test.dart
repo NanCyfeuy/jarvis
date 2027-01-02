@@ -243,6 +243,82 @@ void main() {
     expect(colorIn('habit_read'), JarvisHue.orange.foreground(context));
   });
 
+  testWidgets('a mixed colour is stored, shown and chosen again', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, 'habits_add');
+    await tester.enterText(find.byKey(const Key('habit_name')), 'Read');
+    await tester.pump();
+    await tap(tester, 'habit_color_own');
+    expect(find.byKey(const Key('hue_preview_light')), findsOneWidget);
+    expect(find.byKey(const Key('hue_preview_dark')), findsOneWidget);
+    await tap(tester, 'accent_save');
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const Key('habit_color_own')))
+          .isSelected,
+      isTrue,
+    );
+    habits([
+      {...habitJson('new', 'Read'), 'color': 'custom:200:80'},
+    ]);
+    await tap(tester, 'habit_save');
+    expect(server.changes.single.body, containsPair('color', 'custom:200:80'));
+    final context = tester.element(find.byKey(const Key('habit_new')));
+    expect(
+      tester
+          .widgetList<Icon>(
+            find.descendant(
+              of: find.byKey(const Key('habit_new')),
+              matching: find.byType(Icon),
+            ),
+          )
+          .map((icon) => icon.color),
+      contains(const CustomHue(200, 80).foreground(context)),
+    );
+  });
+
+  test('an unknown colour falls back to that of the symbol', () {
+    for (final color in [null, 'plaid', 'custom:999:1', 'custom:1']) {
+      final habit = HabitItem.fromJson({
+        ...habitJson('run', 'Run'),
+        'color': color,
+      });
+      expect(habitHue(habit), habitIconOf(habit.icon).hue, reason: '$color');
+    }
+    expect(habitColorOf('teal'), ExtraHue.teal);
+    expect(habitColorOf('custom:12:34'), const CustomHue(12, 34));
+  });
+
+  test('every habit colour is readable and unlike the others', () {
+    double ratio(Color a, Color b) {
+      final l = [a.computeLuminance(), b.computeLuminance()]..sort();
+      return (l[1] + 0.05) / (l[0] + 0.05);
+    }
+
+    final presets = <AppHue>[...JarvisHue.values, ...ExtraHue.values];
+    for (final brightness in Brightness.values) {
+      final tokens = brightness == Brightness.dark
+          ? JarvisTokens.dark
+          : JarvisTokens.light;
+      for (final hue in <AppHue>[
+        ...ExtraHue.values,
+        for (var at = 0; at <= 360; at += 15)
+          for (final strength in [0, 50, 100]) CustomHue(at, strength),
+      ]) {
+        final color = hue.foregroundIn(brightness);
+        for (final ground in [tokens.bgSurface, tokens.bgCanvas]) {
+          expect(ratio(color, ground), greaterThanOrEqualTo(4.5));
+        }
+      }
+      expect(
+        {for (final hue in presets) hue.foregroundIn(brightness)},
+        hasLength(13),
+      );
+    }
+  });
+
   testWidgets('a refused habit keeps the form and says why', (tester) async {
     server.failures['POST /habits'] = 'Name is taken';
     await open(tester);

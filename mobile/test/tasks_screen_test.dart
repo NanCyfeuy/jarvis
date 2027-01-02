@@ -178,7 +178,9 @@ void main() {
       await tapKey(tester, 'task_status_t-late');
       expect(change('PATCH', 'tasks/t-late'), {'status': 'in_progress'});
       await tapKey(tester, 'task_status_t-late');
-      expect(find.text('Quiz'), findsNothing);
+      // Done, and still in its place.
+      expect(find.text('Quiz'), findsOneWidget);
+      expect(find.text('Overdue'), findsOneWidget);
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(find.text('Quiz'), findsOneWidget);

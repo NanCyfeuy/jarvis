@@ -185,7 +185,8 @@ async def test_a_habit_keeps_its_own_colour(tmp_path: Path) -> None:
             async with build_session_factory(engine)() as db:
                 for arguments in (
                     {"name": "Swim", "icon": "swim", "color": "cyan"},
-                    {"name": "Odd", "icon": "unicorn", "color": "pink"},
+                    {"name": "Odd", "icon": "unicorn", "color": "plaid"},
+                    {"name": "Mix", "color": "custom:210:80"},
                 ):
                     made = await dispatch_tool_call(
                         db, user_id, tool_name="create_habit", arguments=arguments
@@ -198,6 +199,32 @@ async def test_a_habit_keeps_its_own_colour(tmp_path: Path) -> None:
         looks = {item["name"]: (item["icon"], item["color"]) for item in listing["items"]}
         assert looks["Swim"] == ("swim", "cyan")
         assert looks["Odd"] == ("check", None)
+        assert looks["Mix"] == ("check", "custom:210:80")
+
+
+@pytest.mark.parametrize(
+    ("color", "status"),
+    [
+        *((name, 201) for name in ("pink", "yellow", "lime", "teal", "indigo", "brown")),
+        ("custom:0:0", 201),
+        ("custom:360:100", 201),
+        ("custom:361:0", 422),
+        ("custom:0:101", 422),
+        ("custom:-1:5", 422),
+        ("custom:10", 422),
+        ("custom:1:2:3", 422),
+        ("Custom:1:2", 422),
+        ("plaid", 422),
+        ("", 422),
+    ],
+)
+async def test_which_colours_a_habit_takes(tmp_path: Path, color: str, status: int) -> None:
+    async for client, _ in _make_client(tmp_path / "habits.db"):
+        headers, _ = await _setup_owner(client)
+        resp = await client.post(
+            "/api/v1/habits", json={"name": "Read", "color": color}, headers=headers
+        )
+        assert resp.status_code == status, resp.text
 
 
 def test_the_migration_adds_the_colour_and_takes_it_back(tmp_path: Path) -> None:

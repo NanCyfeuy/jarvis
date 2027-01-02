@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/symbols.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../habits/own_hue_sheet.dart';
 
 Map<String, String> get walletTypes => <String, String>{
   'cash': tr('Cash', 'Tunai'),
@@ -620,7 +621,8 @@ class OptionChip extends StatelessWidget {
   }
 }
 
-/// The colours that a wallet or a category can have.
+/// The colours that a wallet or a category can have, and one of the user's own.
+/// A mixed colour is stored as the others are, as `#RRGGBB`.
 class ColorChoice extends StatelessWidget {
   const ColorChoice({
     super.key,
@@ -633,19 +635,49 @@ class ColorChoice extends StatelessWidget {
   final String selected;
   final ValueChanged<String> onSelected;
 
+  Future<void> _mix(BuildContext context, Color current) async {
+    final tone = HSLColor.fromColor(current);
+    final mixed = await showOwnHueSheet(
+      context,
+      initial: CustomHue(
+        tone.hue.round(),
+        ((tone.saturation - 0.25) / 0.75 * 100).round().clamp(0, 100),
+      ),
+      icon: LucideIcons.wallet,
+    );
+    if (mixed != null) {
+      final value = mixed.foregroundIn(Brightness.light).toARGB32();
+      onSelected(
+        '#${(value & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}',
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Wrap(
-    children: [
-      for (final (index, hex) in walletColors.indexed)
+  Widget build(BuildContext context) {
+    final isOwn = !walletColors.contains(selected.toUpperCase());
+    final current = apiColor(selected, context.jarvis.brandAccent);
+    return Wrap(
+      children: [
+        for (final (index, hex) in walletColors.indexed)
+          _Swatch(
+            key: keyPrefix == null ? null : Key('$keyPrefix$index'),
+            label: tr('Color ${index + 1}', 'Warna ${index + 1}'),
+            color: apiColor(hex, context.jarvis.brandAccent),
+            isSelected: selected.toUpperCase() == hex,
+            onTap: () => onSelected(hex),
+          ),
         _Swatch(
-          key: keyPrefix == null ? null : Key('$keyPrefix$index'),
-          label: tr('Color ${index + 1}', 'Warna ${index + 1}'),
-          color: apiColor(hex, context.jarvis.brandAccent),
-          isSelected: selected.toUpperCase() == hex,
-          onTap: () => onSelected(hex),
+          key: keyPrefix == null ? null : Key('${keyPrefix}own'),
+          label: tr('Your own', 'Pilih sendiri'),
+          color: isOwn ? current : context.jarvis.bgSurfaceRaised,
+          icon: isOwn ? null : LucideIcons.palette,
+          isSelected: isOwn,
+          onTap: () => _mix(context, current),
         ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _Swatch extends StatelessWidget {
@@ -655,8 +687,11 @@ class _Swatch extends StatelessWidget {
     required this.color,
     required this.isSelected,
     required this.onTap,
+    this.icon,
   });
 
+  /// Shown while it is not chosen.
+  final IconData? icon;
   final String label;
   final Color color;
   final bool isSelected;
@@ -679,7 +714,9 @@ class _Swatch extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             child: isSelected
                 ? Icon(LucideIcons.check, size: 18, color: onApiColor(color))
-                : null,
+                : icon == null
+                ? null
+                : Icon(icon, size: 18, color: context.jarvis.textPrimary),
           ),
         ),
       ),

@@ -263,6 +263,29 @@ extension JarvisThemeContext on BuildContext {
   }
 }
 
+/// [hue] and [strength] made as light as [model].
+Color _asLightAs(Color model, int hue, int strength) {
+  // Luminance only rises with the lightness of HSL, so halving finds it.
+  final target = model.computeLuminance();
+  final saturation = 0.25 + 0.75 * strength / 100;
+  Color at(double lightness) => HSLColor.fromAHSL(
+    1,
+    hue.toDouble(),
+    saturation,
+    lightness,
+  ).toColor();
+  var (low, high) = (0.0, 1.0);
+  for (var step = 0; step < 16; step++) {
+    final middle = (low + high) / 2;
+    if (at(middle).computeLuminance() < target) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return at(high);
+}
+
 /// The main colour of the app, chosen by the user. Every pair of colours has a
 /// contrast of at least 4.5, also on the canvas and on raised surfaces.
 abstract interface class AppAccent {
@@ -421,33 +444,19 @@ class CustomAccent implements AppAccent {
   JarvisTokens tokens(Brightness brightness) {
     final blue = JarvisAccent.blue.tokens(brightness);
     return blue.copyWith(
-      brandAccent: _asLightAs(blue.brandAccent),
-      brandOnAccent: _asLightAs(blue.brandOnAccent),
-      brandAccentContainer: _asLightAs(blue.brandAccentContainer),
-      brandOnAccentContainer: _asLightAs(blue.brandOnAccentContainer),
+      brandAccent: _asLightAs(blue.brandAccent, hue, strength),
+      brandOnAccent: _asLightAs(blue.brandOnAccent, hue, strength),
+      brandAccentContainer: _asLightAs(
+        blue.brandAccentContainer,
+        hue,
+        strength,
+      ),
+      brandOnAccentContainer: _asLightAs(
+        blue.brandOnAccentContainer,
+        hue,
+        strength,
+      ),
     );
-  }
-
-  /// Luminance only rises with the lightness of HSL, so halving finds it.
-  Color _asLightAs(Color model) {
-    final target = model.computeLuminance();
-    final saturation = 0.25 + 0.75 * strength / 100;
-    Color at(double lightness) => HSLColor.fromAHSL(
-      1,
-      hue.toDouble(),
-      saturation,
-      lightness,
-    ).toColor();
-    var (low, high) = (0.0, 1.0);
-    for (var step = 0; step < 16; step++) {
-      final middle = (low + high) / 2;
-      if (at(middle).computeLuminance() < target) {
-        low = middle;
-      } else {
-        high = middle;
-      }
-    }
-    return at(high);
   }
 
   @override
@@ -473,9 +482,42 @@ enum DisplaySize {
   final double scale;
 }
 
+/// A colour that tells things apart, as each theme draws it.
+abstract interface class AppHue {
+  Color foreground(BuildContext context);
+
+  /// The tint behind an icon or a label in this colour, on a card.
+  Color background(BuildContext context);
+
+  Color foregroundIn(Brightness brightness);
+
+  Color backgroundIn(Brightness brightness);
+}
+
+/// What every [AppHue] makes of its foreground.
+mixin HueColors implements AppHue {
+  @override
+  Color foreground(BuildContext context) =>
+      foregroundIn(Theme.of(context).brightness);
+
+  @override
+  Color background(BuildContext context) =>
+      backgroundIn(Theme.of(context).brightness);
+
+  @override
+  Color backgroundIn(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    return Color.lerp(
+      (isDark ? JarvisTokens.dark : JarvisTokens.light).bgSurface,
+      foregroundIn(brightness),
+      isDark ? 0.2 : 0.13,
+    )!;
+  }
+}
+
 /// Colours that tell things apart, such as courses and habits. They never carry
 /// a state.
-enum JarvisHue {
+enum JarvisHue with HueColors {
   orange(Color(0xFFC2560C), Color(0xFFFFB68A)),
   blue(Color(0xFF2456E6), Color(0xFF86A8FF)),
   cyan(Color(0xFF0B7A92), Color(0xFF7FD6EA)),
@@ -489,24 +531,62 @@ enum JarvisHue {
   final Color _light;
   final Color _dark;
 
-  Color foreground(BuildContext context) =>
-      foregroundIn(Theme.of(context).brightness);
-
-  /// The tint behind an icon or a label in this colour, on a card.
-  Color background(BuildContext context) =>
-      backgroundIn(Theme.of(context).brightness);
-
+  @override
   Color foregroundIn(Brightness brightness) =>
       brightness == Brightness.dark ? _dark : _light;
+}
 
-  Color backgroundIn(Brightness brightness) {
-    final isDark = brightness == Brightness.dark;
-    return Color.lerp(
-      (isDark ? JarvisTokens.dark : JarvisTokens.light).bgSurface,
-      foregroundIn(brightness),
-      isDark ? 0.2 : 0.13,
-    )!;
+/// Further colours of a habit. Notes and courses do not have them.
+enum ExtraHue with HueColors {
+  pink(Color(0xFFB0246F), Color(0xFFFF9BD0)),
+  yellow(Color(0xFF7A6100), Color(0xFFF2D45C)),
+  lime(Color(0xFF4A6B00), Color(0xFFC2E45C)),
+  teal(Color(0xFF00735C), Color(0xFF45DDB8)),
+  indigo(Color(0xFF32309E), Color(0xFFA39BFF)),
+  brown(Color(0xFF7D4B32), Color(0xFFCBA088));
+
+  const ExtraHue(this._light, this._dark);
+
+  final Color _light;
+  final Color _dark;
+
+  @override
+  Color foregroundIn(Brightness brightness) =>
+      brightness == Brightness.dark ? _dark : _light;
+}
+
+/// A colour that the user mixed, as light as the blue of [JarvisHue] in each
+/// theme, so that it can be read whatever the hue and strength.
+@immutable
+class CustomHue with HueColors {
+  const CustomHue(this.hue, this.strength);
+
+  /// Degrees on the colour wheel.
+  final int hue;
+
+  /// From soft at 0 to strong at 100.
+  final int strength;
+
+  static CustomHue? tryParse(String? stored) {
+    final mixed = CustomAccent.tryParse(stored);
+    return mixed == null ? null : CustomHue(mixed.hue, mixed.strength);
   }
+
+  String get stored => CustomAccent(hue, strength).stored;
+
+  @override
+  Color foregroundIn(Brightness brightness) => _asLightAs(
+    JarvisHue.blue.foregroundIn(brightness),
+    hue,
+    strength,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CustomHue && other.hue == hue && other.strength == strength;
+
+  @override
+  int get hashCode => Object.hash(hue, strength);
 }
 
 class JarvisTheme {

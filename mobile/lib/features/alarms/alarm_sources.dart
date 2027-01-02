@@ -41,7 +41,7 @@ class AlarmOwner {
   });
 
   final IconData icon;
-  final JarvisHue hue;
+  final AppHue hue;
 
   /// The kind, and what tells it apart.
   final List<String> details;

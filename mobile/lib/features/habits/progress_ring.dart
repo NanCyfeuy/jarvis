@@ -15,6 +15,8 @@ class ProgressRing extends StatelessWidget {
     this.width = 3,
     this.color,
     this.fillsFromZero = false,
+    this.duration,
+    this.curve = Curves.easeOutCubic,
   });
 
   /// Null draws no ring.
@@ -31,6 +33,10 @@ class ProgressRing extends StatelessWidget {
   /// Whether the ring fills up when it first appears.
   final bool fillsFromZero;
 
+  /// Of a change. Null for the usual fade.
+  final Duration? duration;
+  final Curve curve;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
@@ -46,8 +52,8 @@ class ProgressRing extends StatelessWidget {
                     : share,
                 end: share,
               ),
-              duration: fadeDuration(context),
-              curve: Curves.easeOutCubic,
+              duration: duration ?? fadeDuration(context),
+              curve: curve,
               builder: (context, share, child) => CustomPaint(
                 painter: _RingPainter(
                   share: share,

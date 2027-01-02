@@ -5,9 +5,15 @@ import '../../shared/symbols.dart';
 
 AppSymbol habitIconOf(String name) => symbolOf(name, SymbolKind.habit);
 
+/// The colour that [stored] names, or null for what this version does not know.
+AppHue? habitColorOf(String? stored) =>
+    JarvisHue.values.asNameMap()[stored] ??
+    ExtraHue.values.asNameMap()[stored] ??
+    CustomHue.tryParse(stored);
+
 /// The colour the user gave [habit], or that of its symbol.
-JarvisHue habitHue(HabitItem habit) =>
-    JarvisHue.values.asNameMap()[habit.color] ?? habitIconOf(habit.icon).hue;
+AppHue habitHue(HabitItem habit) =>
+    habitColorOf(habit.color) ?? habitIconOf(habit.icon).hue;
 
 /// Such as `Every day`, `Monday to Thursday` or `Mon, Wed, Fri`.
 String formatWeekdays(List<int> weekdays) {

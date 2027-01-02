@@ -1,11 +1,12 @@
 """What the assistant can do with habits. It knows only those that the user shares with it."""
 
+import re
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.symbols import HABIT_COLORS, SYMBOL_NAMES
+from app.core.symbols import HABIT_COLOR_PATTERN, HABIT_COLORS, SYMBOL_NAMES
 from app.models.habit import Habit, HabitCheck
 from app.schemas.habit import HabitCreate, HabitUpdate
 from app.services import habit as habits
@@ -22,7 +23,10 @@ REMIND_TIME = {"type": "string", "description": "Reminder, local HH:MM; empty fo
 SYMBOL = {"type": "string", "description": f"One of: {', '.join(SYMBOL_NAMES)}"}
 COLOR = {
     "type": "string",
-    "description": f"One of: {', '.join(HABIT_COLORS)}; empty for the colour of the symbol",
+    "description": (
+        f"One of: {', '.join(HABIT_COLORS)}, or custom:<hue 0-360>:<strength 0-100>; "
+        "empty for the colour of the symbol"
+    ),
 }
 
 HABIT_TOOLS: list[dict[str, Any]] = [
@@ -73,10 +77,14 @@ async def _find(db: AsyncSession, user_id: str, ref: Any) -> Habit:
 
 def _known(payload: dict[str, Any]) -> dict[str, Any]:
     """A symbol or colour the app does not have is as good as none."""
-    allowed = {"icon": SYMBOL_NAMES, "color": ("", *HABIT_COLORS)}
-    return {
-        key: value for key, value in payload.items() if key not in allowed or value in allowed[key]
-    }
+    def is_known(key: str, value: Any) -> bool:
+        if key == "icon":
+            return value in SYMBOL_NAMES
+        if key == "color":
+            return value == "" or re.fullmatch(HABIT_COLOR_PATTERN, str(value)) is not None
+        return True
+
+    return {key: value for key, value in payload.items() if is_known(key, value)}
 
 
 async def describe_habit(

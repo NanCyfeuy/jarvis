@@ -11,6 +11,7 @@ import '../../shared/widgets/symbol_picker.dart';
 import '../../shared/widgets/weekday_picker.dart';
 import 'habit_labels.dart';
 import 'habits_controller.dart';
+import 'own_hue_sheet.dart';
 
 /// Adds a habit, or changes [habit].
 class HabitFormScreen extends StatefulWidget {
@@ -143,30 +144,71 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
   }
 
   /// A colour to choose; null keeps that of the symbol.
-  Widget _hueButton(BuildContext context, JarvisHue? hue) {
-    final isSelected = _color == hue?.name;
-    return IconButton(
-      key: Key('habit_color_${hue?.name ?? 'auto'}'),
-      tooltip: hue == null
+  Widget _hueButton(BuildContext context, AppHue? hue) {
+    final name = hue is Enum ? (hue as Enum).name : null;
+    final isSelected = name == null
+        ? habitColorOf(_color) == null
+        : _color == name;
+    return _colorButton(
+      context,
+      key: Key('habit_color_${name ?? 'auto'}'),
+      label: hue == null
           ? tr('Color of the icon', 'Warna ikon')
           : hueName(hue),
       isSelected: isSelected,
-      onPressed: () => setState(() => _color = hue?.name),
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(JarvisSpacing.minTouchTarget),
-        backgroundColor: isSelected ? context.jarvis.bgSurfaceRaised : null,
-      ),
-      icon: Icon(
-        isSelected
-            ? LucideIcons.circleCheck
-            : hue == null
-            ? LucideIcons.circleDashed
-            : LucideIcons.circle,
-        size: 24,
-        color: (hue ?? habitIconOf(_icon).hue).foreground(context),
-      ),
+      icon: hue == null ? LucideIcons.circleDashed : LucideIcons.circle,
+      hue: hue ?? habitIconOf(_icon).hue,
+      onPressed: () => setState(() => _color = name),
     );
   }
+
+  /// Opens the sheet that mixes a colour.
+  Widget _ownButton(BuildContext context) {
+    final own = CustomHue.tryParse(_color);
+    return _colorButton(
+      context,
+      key: const Key('habit_color_own'),
+      label: tr('Your own', 'Pilih sendiri'),
+      isSelected: own != null,
+      icon: LucideIcons.palette,
+      hue: own,
+      onPressed: () async {
+        final mixed = await showOwnHueSheet(
+          context,
+          initial: own,
+          icon: habitIconOf(_icon).icon,
+        );
+        if (mixed != null && mounted) {
+          setState(() => _color = mixed.stored);
+        }
+      },
+    );
+  }
+
+  /// The chosen one has a tick, so that colour alone does not tell it.
+  Widget _colorButton(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required bool isSelected,
+    required IconData icon,
+    required AppHue? hue,
+    required VoidCallback onPressed,
+  }) => IconButton(
+    key: key,
+    tooltip: label,
+    isSelected: isSelected,
+    onPressed: onPressed,
+    style: IconButton.styleFrom(
+      minimumSize: const Size.square(JarvisSpacing.minTouchTarget),
+      backgroundColor: isSelected ? context.jarvis.bgSurfaceRaised : null,
+    ),
+    icon: Icon(
+      isSelected ? LucideIcons.circleCheck : icon,
+      size: 24,
+      color: hue?.foreground(context) ?? context.jarvis.textSecondary,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -221,9 +263,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
                 keyPrefix: 'habit_icon_',
                 kind: SymbolKind.habit,
                 selected: _icon,
-                color:
-                    (JarvisHue.values.asNameMap()[_color] ??
-                            habitIconOf(_icon).hue)
+                color: (habitColorOf(_color) ?? habitIconOf(_icon).hue)
                         .foreground(context),
                 onSelected: (icon) => setState(() => _icon = icon),
               ),
@@ -237,8 +277,13 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
               child: Wrap(
                 children: [
-                  for (final hue in <JarvisHue?>[null, ...JarvisHue.values])
+                  for (final hue in <AppHue?>[
+                    null,
+                    ...JarvisHue.values,
+                    ...ExtraHue.values,
+                  ])
                     _hueButton(context, hue),
+                  _ownButton(context),
                 ],
               ),
             ),
