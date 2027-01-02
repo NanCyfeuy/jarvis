@@ -4,11 +4,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
-import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/vision/vision_image_picker.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../finance/finance_ui.dart';
 import '../finance/activity_widgets.dart';
 import '../finance/finance_shell.dart';
 import '../routines/routines_card.dart';
@@ -351,20 +351,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: part),
-              duration: moveDuration(context),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, _) => LinearProgressIndicator(
-                value: value,
-                minHeight: 6,
-                backgroundColor: context.jarvis.bgSurfaceRaised,
-                valueColor: AlwaysStoppedAnimation<Color>(color),
-              ),
-            ),
-          ),
+          QuietBar(part: part, color: color),
         ],
       ),
     );

@@ -269,7 +269,7 @@ class SettingsScreen extends StatelessWidget {
               ValueRow(
                 key: const Key('settings_today_page'),
                 icon: LucideIcons.layoutList,
-                label: tr('Today page', 'Tampilan Hari ini'),
+                label: tr('Home page', 'Tampilan beranda'),
                 onTap: () => open(TodayPageSettings(authController: auth)),
               ),
               ValueRow(

@@ -13,6 +13,7 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/action_cards.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/leaving_card.dart';
 import '../classes/class_labels.dart';
 import '../classes/classes_controller.dart';
 import '../classes/classes_screen.dart';
@@ -239,7 +240,7 @@ class _TodayScreenState extends State<TodayScreen> {
             behavior: HitTestBehavior.opaque,
             onLongPress: widget.onOpenPageSettings,
             child: PageTitle(
-              tr('Today', 'Hari ini'),
+              tr('Home', 'Beranda'),
               subtitle: formatLongDay(DateTime.now()),
               actions: [
                 IconButton(
@@ -596,9 +597,9 @@ class _TodayScreenState extends State<TodayScreen> {
           PageItem(
             child: EmptyText(
               tr(
-                'All sections are hidden. Turn them on in Today page.',
-                'Semua bagian disembunyikan. Nyalakan lagi di Tampilan Hari '
-                    'ini.',
+                'All sections are hidden. Turn them on in Home page.',
+                'Semua bagian disembunyikan. Nyalakan lagi di Tampilan '
+                    'beranda.',
               ),
             ),
           ),

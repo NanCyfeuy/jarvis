@@ -41,7 +41,7 @@ class TodayPageSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: SubPageBar(title: tr('Today page', 'Tampilan Hari ini')),
+    appBar: SubPageBar(title: tr('Home page', 'Tampilan beranda')),
     body: SafeArea(
       top: false,
       child: ListenableBuilder(

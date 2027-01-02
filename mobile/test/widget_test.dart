@@ -46,7 +46,7 @@ void main() {
       ))
         entry.label,
     ];
-    expect(labels(), ['Today', 'Plan', 'JARVIS', 'Habits', 'Money']);
+    expect(labels(), ['Home', 'Plan', 'JARVIS', 'Habits', 'Money']);
 
     await tester.tap(find.byKey(const Key('home_open_settings')));
     await tester.pumpAndSettle();
@@ -59,7 +59,7 @@ void main() {
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(labels(), ['Hari ini', 'Rencana', 'JARVIS', 'Kebiasaan', 'Keuangan']);
+    expect(labels(), ['Beranda', 'Rencana', 'JARVIS', 'Kebiasaan', 'Keuangan']);
     expect(tester.takeException(), isNull);
   });
 }

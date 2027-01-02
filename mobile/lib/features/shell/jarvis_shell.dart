@@ -1670,7 +1670,7 @@ class _JarvisShellState extends State<JarvisShell> {
               NavigationDestination(
                 key: const Key('nav_today'),
                 icon: const Icon(LucideIcons.house),
-                label: tr('Today', 'Hari ini'),
+                label: tr('Home', 'Beranda'),
               ),
               NavigationDestination(
                 key: const Key('nav_tasks'),

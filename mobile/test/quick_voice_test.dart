@@ -316,7 +316,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
 
     // The app was open behind it, on another page.
-    await tester.tap(find.text('Today').last);
+    await tester.tap(find.text('Home').last);
     await tester.pumpAndSettle();
     expect(page(), 0);
     conversation = 'c0';
