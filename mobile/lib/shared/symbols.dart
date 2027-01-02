@@ -4,7 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core/l10n.dart';
 import '../core/theme.dart';
 
-String hueName(JarvisHue hue) => switch (hue) {
+String hueName(AppHue hue) => switch (hue) {
   JarvisHue.orange => tr('Orange', 'Oranye'),
   JarvisHue.blue => tr('Blue', 'Biru'),
   JarvisHue.cyan => tr('Cyan', 'Biru toska'),
@@ -12,6 +12,13 @@ String hueName(JarvisHue hue) => switch (hue) {
   JarvisHue.green => tr('Green', 'Hijau'),
   JarvisHue.grey => tr('Grey', 'Abu-abu'),
   JarvisHue.red => tr('Red', 'Merah'),
+  ExtraHue.pink => tr('Pink', 'Merah muda'),
+  ExtraHue.yellow => tr('Yellow', 'Kuning'),
+  ExtraHue.lime => tr('Lime', 'Hijau limau'),
+  ExtraHue.teal => tr('Teal', 'Hijau toska'),
+  ExtraHue.indigo => tr('Indigo', 'Nila'),
+  ExtraHue.brown => tr('Brown', 'Cokelat'),
+  _ => tr('Your own', 'Pilih sendiri'),
 };
 
 /// The parts of the catalogue, in the order the picker shows them.

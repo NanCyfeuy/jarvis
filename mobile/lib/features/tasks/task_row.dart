@@ -23,7 +23,8 @@ Future<void> changeTaskStatus(
     }
     return;
   }
-  if (status != 'done') {
+  // A touch on the circle takes the tick back, but only to the first status.
+  if (status != 'done' || task.status == 'todo') {
     return;
   }
   showUndoBar(

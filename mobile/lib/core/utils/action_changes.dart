@@ -1,5 +1,4 @@
 import '../../shared/symbols.dart';
-import '../theme.dart';
 import '../../features/classes/class_labels.dart';
 import '../../features/habits/habit_labels.dart';
 import '../../features/subscriptions/subscription_labels.dart';
@@ -113,7 +112,7 @@ String _shownValue(String field, Object? value, String currency) {
   }
   return switch (field) {
     'icon' => _symbolName(text),
-    'color' => switch (JarvisHue.values.asNameMap()[text]) {
+    'color' => switch (habitColorOf(text)) {
       final hue? => hueName(hue),
       null => text,
     },

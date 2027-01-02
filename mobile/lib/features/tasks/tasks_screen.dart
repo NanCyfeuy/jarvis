@@ -7,7 +7,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
-import '../../shared/widgets/leaving_card.dart';
+import '../../shared/widgets/staying_order.dart';
 import '../habits/habit_detail_screen.dart';
 import '../habits/habit_labels.dart';
 import '../habits/habits_controller.dart';
@@ -29,7 +29,11 @@ class TasksScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.habitsController,
+    this.isShown = true,
   });
+
+  /// Whether the page is the one in view.
+  final bool isShown;
 
   final TasksController controller;
 
@@ -48,10 +52,28 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
 
   TasksController get _controller => widget.controller;
 
+  /// A finished line keeps its place until the page is read anew.
+  final StayingOrder _titleOrder = StayingOrder();
+  final Map<String, StayingOrder> _groupOrders = {};
+  final StayingOrder _todayOrder = StayingOrder();
+  final StayingOrder _somedayOrder = StayingOrder();
+  TaskFilters? _keptFilters;
+  TasksTab? _keptTab;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Lets the finished lines go, without motion.
+  void _dropFinished() {
+    _titleOrder.clear();
+    _groupOrders.clear();
+    _todayOrder.clear();
+    _somedayOrder.clear();
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _lifecycle = AppLifecycleListener(onShow: () => setState(_dropFinished));
     _loadOnce();
   }
 
@@ -61,11 +83,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     if (oldWidget.controller != widget.controller) {
       _loadOnce();
     }
+    if (widget.isShown && !oldWidget.isShown) {
+      _dropFinished();
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _lifecycle.dispose();
     _search.dispose();
     _newTodo.dispose();
     super.dispose();
@@ -120,6 +146,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     listenable: Listenable.merge([_controller, widget.habitsController]),
     builder: (context, _) {
       final tab = _controller.tab;
+      if (tab != _keptTab) {
+        _keptTab = tab;
+        _dropFinished();
+      }
       final isSearching = _isSearching && tab == TasksTab.tasks;
       return AddButtonScope(
         page: tab,
@@ -137,7 +167,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           body: SafeArea(
             bottom: false,
             child: RefreshIndicator(
-              onRefresh: _controller.load,
+              onRefresh: () {
+                setState(_dropFinished);
+                return _controller.load();
+              },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 96),
@@ -166,8 +199,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       const SizedBox(height: 12),
                   ],
                   for (final card in _buildCards(tab, isSearching))
-                    // A leaving card places its own card.
-                    card is LeavingCard ? card : PageItem(child: card),
+                    PageItem(child: card),
                 ],
               ),
             ),
@@ -315,6 +347,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     ];
   }
 
+  List<TaskItem> _staying(StayingOrder order, List<TaskItem> todos) => [
+    for (final id in order.arrange(
+      [for (final todo in todos) todo.id],
+      stays: (id) => _controller.taskById(id)?.isDone ?? false,
+    ))
+      ?_controller.taskById(id),
+  ];
+
   TaskRow _buildTask(TaskItem task) => TaskRow(
     key: Key('task_${task.id}'),
     controller: _controller,
@@ -357,34 +397,38 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         !filters.showsOpenOnly ||
         filters.courses.isNotEmpty ||
         filters.given != GivenRange.any;
-    return [
+    if (!identical(filters, _keptFilters)) {
+      _keptFilters = filters;
+      _dropFinished();
+    }
+    final open = {for (final group in groups) group.title: group.tasks};
+    final shown = {
       for (final group in groups)
-        LeavingCard(
-          key: ValueKey(('tasks_group', group.title)),
-          frame: (lines) => PageItem(
-            child: AppCard(
-              isPlain: true,
-              title: group.title,
-              trailing: MutedText('${group.tasks.length}'),
-              children: [lines],
-            ),
-          ),
-          // A task that only moved to another group does not leave.
-          finished: (id) {
-            final task = _controller.taskById(id);
-            final isShown = groups.any(
-              (group) => group.tasks.any((task) => task.id == id),
-            );
-            return task == null || !task.isDone || isShown
-                ? null
-                : _buildTask(task);
-          },
-          lines: [
-            for (final task in group.tasks)
-              (id: task.id, child: _buildTask(task)),
-          ],
+        for (final task in group.tasks) task.id,
+    };
+    // A finished task stays in its group; one that only moved does not.
+    bool stays(String id) =>
+        !shown.contains(id) && (_controller.taskById(id)?.isDone ?? false);
+    final titles = _titleOrder.arrange(
+      [...open.keys],
+      stays: (title) => _groupOrders[title]?.shown.any(stays) ?? false,
+    );
+    List<TaskItem> lines(String title) => [
+      for (final id in (_groupOrders[title] ??= StayingOrder()).arrange([
+        for (final task in open[title] ?? <TaskItem>[]) task.id,
+      ], stays: stays))
+        ?_controller.taskById(id),
+    ];
+    return [
+      for (final title in titles)
+        AppCard(
+          key: ValueKey(('tasks_group', title)),
+          isPlain: true,
+          title: title,
+          trailing: MutedText('${open[title]?.length ?? 0}'),
+          children: [for (final task in lines(title)) _buildTask(task)],
         ),
-      if (groups.isEmpty)
+      if (titles.isEmpty)
         if (isFiltered)
           NoticeCard(
             icon: LucideIcons.listFilter,
@@ -444,8 +488,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   );
 
   List<Widget> _buildTodos() {
-    final today = _controller.todosOf('todo');
-    final someday = _controller.todosOf('someday');
+    final today = _staying(_todayOrder, _controller.todosOf('todo'));
+    final someday = _staying(_somedayOrder, _controller.todosOf('someday'));
     final done = today.where((todo) => todo.isDone).length;
     return [
       Material(

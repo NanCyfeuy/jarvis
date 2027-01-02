@@ -1599,6 +1599,7 @@ class _JarvisShellState extends State<JarvisShell> {
                 index: _tab.index,
                 children: [
                   TodayScreen(
+                    isShown: _tab == _Tab.today,
                     arrangement: widget.authController.todayArrangement,
                     onOpenMoney: () => _select(_Tab.finance),
                     onOpenPageSettings: () => openSettingsPage(
@@ -1631,7 +1632,11 @@ class _JarvisShellState extends State<JarvisShell> {
                     showsClassHint: _showsClassHint,
                     onOpenWeek: _openLastWeek,
                   ),
-                  TasksScreen(controller: _tasks, habitsController: _habits),
+                  TasksScreen(
+                    controller: _tasks,
+                    habitsController: _habits,
+                    isShown: _tab == _Tab.tasks,
+                  ),
                   ChatScreen(
                     controller: _chat,
                     onOpenAiSettings: _openAiSettings,

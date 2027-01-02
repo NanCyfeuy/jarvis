@@ -145,7 +145,7 @@ void main() {
       expect(find.text(hidden), findsNothing, reason: hidden);
     }
     expect(top('Buy milk'), lessThan(top('Fill the bottle')));
-    expect(find.text('1 of 2 done'), findsOneWidget);
+    expect(find.text('1 of 2'), findsOneWidget);
   });
 
   testWidgets('the circle moves a task on, and done can be undone', (
@@ -171,7 +171,8 @@ void main() {
     server.changes.clear();
     await tap(tester, 'task_status_soon');
     expect(server.changes.single.body, {'status': 'done'});
-    expect(find.text('Report'), findsNothing);
+    // Done, and still in its place.
+    expect(find.text('Report'), findsOneWidget);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(server.changes.last.body, {'status': 'in_progress'});
@@ -210,11 +211,11 @@ void main() {
     await open(tester);
     await tap(tester, 'home_habit_read');
     expect(server.changes.single.call, 'PUT $path');
-    expect(find.text('2 of 2 done'), findsOneWidget);
+    expect(find.text('2 of 2'), findsOneWidget);
 
     server.failures['DELETE $path'] = 'Disk is full';
     await tap(tester, 'home_habit_read');
-    expect(find.text('2 of 2 done'), findsOneWidget);
+    expect(find.text('2 of 2'), findsOneWidget);
     expect(find.text('Disk is full'), findsWidgets);
   });
 

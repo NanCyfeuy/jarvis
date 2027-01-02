@@ -1,3 +1,4 @@
+import 'package:jarvis_mobile/features/finance/finance_ui.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,32 @@ import 'package:jarvis_mobile/shared/symbols.dart';
 import 'package:jarvis_mobile/shared/widgets/symbol_picker.dart';
 
 void main() {
+  testWidgets('a wallet or category takes a mixed colour as #RRGGBB', (
+    tester,
+  ) async {
+    var chosen = walletColors.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.light(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => ColorChoice(
+              keyPrefix: 'color_',
+              selected: chosen,
+              onSelected: (color) => setState(() => chosen = color),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('color_own')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('accent_save')));
+    await tester.pumpAndSettle();
+    expect(chosen, matches(r'^#[0-9A-F]{6}$'));
+    expect(walletColors, isNot(contains(chosen)));
+  });
+
   test('every symbol has a name of its own in both languages', () {
     for (final AppSymbol(:en, :id) in symbols.values) {
       expect(en, isNotEmpty);

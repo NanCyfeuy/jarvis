@@ -1,6 +1,8 @@
 """Names of the symbols and colours that the app can show."""
 
-from typing import Literal, get_args
+from typing import Annotated
+
+from pydantic import StringConstraints
 
 # The catalogue of the app, by which its symbols are stored.
 SYMBOL_NAMES = (
@@ -85,5 +87,11 @@ SYMBOL_NAMES = (
     "scissors",
 )
 
-HabitColor = Literal["orange", "blue", "cyan", "violet", "green", "grey", "red"]
-HABIT_COLORS: tuple[str, ...] = get_args(HabitColor)
+HABIT_COLORS: tuple[str, ...] = (
+    "orange", "blue", "cyan", "violet", "green", "grey", "red",
+    "pink", "yellow", "lime", "teal", "indigo", "brown",
+)
+# A colour of the user's own: hue 0 to 360 and strength 0 to 100.
+_OWN_COLOR = r"custom:(360|3[0-5][0-9]|[12]?[0-9]?[0-9]):(100|[0-9]?[0-9])"
+HABIT_COLOR_PATTERN = f"^({'|'.join(HABIT_COLORS)}|{_OWN_COLOR})$"
+HabitColor = Annotated[str, StringConstraints(pattern=HABIT_COLOR_PATTERN)]

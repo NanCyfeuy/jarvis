@@ -63,7 +63,7 @@ enum SearchKind {
 typedef _Hit = ({
   String id,
   IconData icon,
-  JarvisHue hue,
+  AppHue hue,
   String title,
   String subtitle,
   String Function()? amount,

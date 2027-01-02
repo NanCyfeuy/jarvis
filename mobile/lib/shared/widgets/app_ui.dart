@@ -10,6 +10,7 @@ import '../../core/faces.dart';
 import '../../core/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
+import 'struck_text.dart';
 
 /// Title of a page that is reached from the main menu.
 class PageTitle extends StatelessWidget {
@@ -381,29 +382,19 @@ class AppRow extends StatelessWidget {
   Widget _buildTitle(BuildContext context) {
     final style = Theme.of(context).textTheme.bodyLarge?.merge(titleStyle);
     final isFinished = this.isFinished;
-    final text = Text.rich(
-      markWords(title, marked),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: isFinished == null ? style : null,
-    );
     if (isFinished == null) {
-      return text;
+      return Text.rich(
+        markWords(title, marked),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
     }
-    return AnimatedDefaultTextStyle(
-      duration: fadeDuration(context),
-      curve: Curves.easeOutCubic,
-      style: DefaultTextStyle.of(context).style
-          .merge(style)
-          .merge(
-            isFinished
-                ? TextStyle(
-                    color: context.jarvis.textSecondary,
-                    decoration: TextDecoration.lineThrough,
-                  )
-                : null,
-          ),
-      child: text,
+    return StruckText(
+      markWords(title, marked),
+      isStruck: isFinished,
+      style: style,
+      finishedColor: isFinished ? context.jarvis.textSecondary : null,
     );
   }
 }
@@ -562,7 +553,7 @@ class IconBubble extends StatelessWidget {
   const IconBubble(this.icon, this.hue, {super.key, this.size = 40});
 
   final IconData icon;
-  final JarvisHue hue;
+  final AppHue hue;
 
   /// Of the space around the icon, which is a little more than half as large.
   final double size;
@@ -623,7 +614,8 @@ class CircleMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final steps = this.steps;
     return _MovingMark(
-      duration: moveDuration(context),
+      // The tick ends 300 ms after the touch.
+      duration: fadeDuration(context, 300),
       size: size,
       done: fill == CircleFill.full ? 1 : 0,
       half: fill == CircleFill.half ? 1 : 0,
@@ -642,7 +634,7 @@ class _MovingMark extends ImplicitlyAnimatedWidget {
     required this.done,
     required this.half,
     required this.share,
-  }) : super(curve: Curves.easeOutCubic);
+  });
 
   final double size;
   final double done;
@@ -677,15 +669,23 @@ class _MovingMarkState extends AnimatedWidgetBaseState<_MovingMark> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
+    final elapsed = 300 * animation.value;
+    double part(int delay, int length) =>
+        Curves.ease.transform(((elapsed - delay) / length).clamp(0.0, 1.0));
+    // The fill fades in first, then the tick is drawn; both ways.
+    final filled = _done!.transform(part(0, 200));
+    final ticked = _done!.transform(part(50, 250));
+    final shown = Curves.easeOutCubic.transform(animation.value);
     return CustomPaint(
       size: Size.square(widget.size),
       painter: CircleMarkPainter(
-        done: _done!.evaluate(animation),
-        half: _half!.evaluate(animation),
-        share: widget.share == null ? null : _share!.evaluate(animation),
+        done: filled,
+        tick: ticked,
+        half: _half!.transform(shown),
+        share: widget.share == null ? null : _share!.transform(shown),
         // Swells and fades once, when the last step is ticked.
         pulse: widget.share == 1
-            ? math.sin(math.pi * _pulse!.evaluate(animation))
+            ? math.sin(math.pi * _pulse!.transform(shown))
             : 0,
         color: tokens.brandAccent,
         onColor: tokens.brandOnAccent,
@@ -699,6 +699,7 @@ class _MovingMarkState extends AnimatedWidgetBaseState<_MovingMark> {
 class CircleMarkPainter extends CustomPainter {
   const CircleMarkPainter({
     required this.done,
+    required this.tick,
     required this.half,
     required this.share,
     required this.pulse,
@@ -707,8 +708,11 @@ class CircleMarkPainter extends CustomPainter {
     required this.outline,
   });
 
-  /// From 0 to 1: how far the circle is filled and the tick drawn.
+  /// From 0 to 1: how far the fill has faded in.
   final double done;
+
+  /// From 0 to 1: how much of the tick is drawn.
+  final double tick;
   final double half;
 
   /// The part of the ring that is filled. Null without steps.
@@ -769,39 +773,52 @@ class CircleMarkPainter extends CustomPainter {
       );
     }
     if (done > 0) {
-      canvas.drawCircle(center, radius * done, Paint()..color = color);
-      final drawn = ((done - 0.3) / 0.7).clamp(0.0, 1.0);
-      if (drawn > 0) {
-        final box = size.shortestSide - 6;
-        Offset at(double x, double y) =>
-            Offset(3 + box * x / 24, 3 + box * y / 24);
-        final tick = Path()
-          ..moveTo(at(4, 12).dx, at(4, 12).dy)
-          ..lineTo(at(9, 17).dx, at(9, 17).dy)
-          ..lineTo(at(20, 6).dx, at(20, 6).dy);
-        final path = tick.computeMetrics().first;
-        canvas.drawPath(
-          path.extractPath(0, path.length * drawn),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = box * 0.15
-            ..strokeCap = StrokeCap.round
-            ..strokeJoin = StrokeJoin.round
-            ..color = onColor,
-        );
-      }
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()..color = color.withValues(alpha: done.clamp(0, 1)),
+      );
+    }
+    if (tick > 0) {
+      paintTick(
+        canvas,
+        Rect.fromCircle(center: center, radius: radius * 7 / 11),
+        onColor,
+        tick,
+      );
     }
   }
 
   @override
   bool shouldRepaint(CircleMarkPainter old) =>
       old.done != done ||
+      old.tick != tick ||
       old.half != half ||
       old.share != share ||
       old.pulse != pulse ||
       old.color != color ||
       old.onColor != onColor ||
       old.outline != outline;
+}
+
+/// The tick in [box], as far as [drawn] of 1 says.
+void paintTick(Canvas canvas, Rect box, Color color, double drawn) {
+  Offset at(double x, double y) =>
+      box.topLeft + Offset(box.width * x / 24, box.height * y / 24);
+  final tick = Path()
+    ..moveTo(at(5, 12).dx, at(5, 12).dy)
+    ..lineTo(at(10, 17).dx, at(10, 17).dy)
+    ..lineTo(at(19, 7).dx, at(19, 7).dy);
+  final path = tick.computeMetrics().first;
+  canvas.drawPath(
+    path.extractPath(0, path.length * drawn.clamp(0, 1)),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = box.width * 3 / 24
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = color,
+  );
 }
 
 /// [CircleMark] with a comfortable area to touch.
@@ -832,7 +849,10 @@ class CircleButton extends StatelessWidget {
           : '$label, ${tr('${steps.done} of ${steps.total} steps done', '${steps.done} dari ${steps.total} langkah selesai')}',
       button: true,
       checked: fill == CircleFill.full,
+      // The mark moves by itself, which answers the touch.
       child: InkResponse(
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
         onTap: onPressed == null
             ? null
             : () {

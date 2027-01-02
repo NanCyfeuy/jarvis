@@ -4,26 +4,51 @@ import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import 'profile_sheet.dart';
 
-/// Lets the user mix a colour of their own. Null when the sheet is left
-/// without saving.
+/// Lets the user mix a colour of their own for the app. Null when the sheet is
+/// left without saving.
 Future<CustomAccent?> showAccentSheet(
   BuildContext context, {
   required AppAccent current,
 }) async {
+  final mixed = await showColorSheet(
+    context,
+    title: tr('Your own', 'Pilih sendiri'),
+    initial: current is CustomAccent
+        ? current
+        : CustomAccent(
+            HSLColor.fromColor(
+              current.tokens(Brightness.light).brandAccent,
+            ).hue.round(),
+            80,
+          ),
+    shown: (context, mixed) =>
+        mixed.tokens(Theme.of(context).brightness).brandAccent,
+    preview: (mixed, brightness) =>
+        _Preview(accent: mixed, brightness: brightness),
+  );
+  return mixed;
+}
+
+/// The sheet that mixes a hue and a strength. [shown] is the colour on the
+/// strips of the sliders, [preview] what the mixed colour looks like in one
+/// theme. Null when the sheet is left without saving.
+Future<CustomAccent?> showColorSheet(
+  BuildContext context, {
+  required String title,
+  required CustomAccent initial,
+  required Color Function(BuildContext context, CustomAccent mixed) shown,
+  required Widget Function(CustomAccent mixed, Brightness brightness) preview,
+}) async {
   CustomAccent? saved;
   await showProfileSheet(
     context,
-    (context) => _AccentSheet(
-      initial: current is CustomAccent
-          ? current
-          : CustomAccent(
-              HSLColor.fromColor(
-                current.tokens(Brightness.light).brandAccent,
-              ).hue.round(),
-              80,
-            ),
-      onSave: (accent) {
-        saved = accent;
+    (context) => _ColorSheet(
+      title: title,
+      initial: initial,
+      shown: shown,
+      preview: preview,
+      onSave: (mixed) {
+        saved = mixed;
         closeProfileSheet(context);
       },
     ),
@@ -31,27 +56,34 @@ Future<CustomAccent?> showAccentSheet(
   return saved;
 }
 
-class _AccentSheet extends StatefulWidget {
-  const _AccentSheet({required this.initial, required this.onSave});
+class _ColorSheet extends StatefulWidget {
+  const _ColorSheet({
+    required this.title,
+    required this.initial,
+    required this.shown,
+    required this.preview,
+    required this.onSave,
+  });
 
+  final String title;
   final CustomAccent initial;
+  final Color Function(BuildContext context, CustomAccent mixed) shown;
+  final Widget Function(CustomAccent mixed, Brightness brightness) preview;
   final ValueChanged<CustomAccent> onSave;
 
   @override
-  State<_AccentSheet> createState() => _AccentSheetState();
+  State<_ColorSheet> createState() => _ColorSheetState();
 }
 
-class _AccentSheetState extends State<_AccentSheet> {
+class _ColorSheetState extends State<_ColorSheet> {
   late CustomAccent _accent = widget.initial;
 
   @override
   Widget build(BuildContext context) {
     final hue = _accent.hue;
     final strength = _accent.strength;
-    Color shown(int hue, int strength) => CustomAccent(
-      hue,
-      strength,
-    ).tokens(Theme.of(context).brightness).brandAccent;
+    Color shown(int hue, int strength) =>
+        widget.shown(context, CustomAccent(hue, strength));
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -59,13 +91,10 @@ class _AccentSheetState extends State<_AccentSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              tr('Your own', 'Pilih sendiri'),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
             for (final brightness in Brightness.values.reversed) ...[
-              _Preview(accent: _accent, brightness: brightness),
+              widget.preview(_accent, brightness),
               const SizedBox(height: 8),
             ],
             const SizedBox(height: 8),

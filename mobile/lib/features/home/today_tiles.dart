@@ -54,7 +54,11 @@ class TileHeader extends StatelessWidget {
     required this.label,
     this.figure,
     this.isFigureQuiet = false,
+    this.countsFromZero = false,
   });
+
+  /// Whether the figure is a count that rolls up when the page opens.
+  final bool countsFromZero;
 
   final IconData? icon;
   final JarvisHue hue;
@@ -85,6 +89,7 @@ class TileHeader extends StatelessWidget {
           if (figure != null)
             RollingText(
               figure,
+              fromZero: countsFromZero,
               style: textTheme.bodySmall?.copyWith(
                 color: isFigureQuiet ? null : hue.foreground(context),
                 fontWeight: isFigureQuiet ? null : FontWeight.w600,
@@ -108,6 +113,7 @@ class TodayTile extends StatelessWidget {
     this.isFigureQuiet = false,
     this.onTap,
     this.isFlush = false,
+    this.countsFromZero = false,
     required this.children,
   });
 
@@ -125,6 +131,9 @@ class TodayTile extends StatelessWidget {
   /// For rows that bring their own margin, so that they start where the heading
   /// does and their ripple reaches the sides.
   final bool isFlush;
+
+  /// See [TileHeader.countsFromZero].
+  final bool countsFromZero;
   final List<Widget> children;
 
   @override
@@ -152,6 +161,7 @@ class TodayTile extends StatelessWidget {
                     label: label,
                     figure: figure,
                     isFigureQuiet: isFigureQuiet,
+                    countsFromZero: countsFromZero,
                   ),
                 ),
               ...children,

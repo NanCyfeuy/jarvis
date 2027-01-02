@@ -4,6 +4,16 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **More colours:** habits have six more (pink, yellow, lime, teal, indigo, brown) and one you mix yourself; wallets and categories can mix their own too. The assistant can set them on habits. **API:** `color` on `/api/v1/habits` takes the new names and `custom:<hue>:<strength>`.
+
+### Changed
+- **Home, habits:** one row that swipes sideways. A done habit keeps its symbol, tinted in its own colour (filled in the tiles), and seven dots show its week. A habit without a symbol shows a tick in its colour.
+- **Home, spending:** a touch on a day tells what was spent on it, and the heading opens Money.
+- **Home, day line:** a faint tint of the sky at the top follows the time of day.
+- **Motion:** ticks fade in and are drawn, titles are struck through from left to right, only the changed digits of a count roll, a done habit grows once, and the blocks, ring, bars, dots and the line of now move when the page opens.
+- **Finished tasks and to-dos** stay in their place on Home and in Plan until the page is opened again, pulled to refresh, or the app comes back.
+
 ## [0.12.0] - 2027-01-02
 
 ### Upgrading from 0.11.0
