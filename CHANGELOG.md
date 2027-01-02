@@ -2,7 +2,7 @@
 
 All notable changes to JARVIS are documented in this file.
 
-## [Unreleased]
+## [0.12.1] - 2027-01-02
 
 ### Added
 - **More colours:** habits have six more (pink, yellow, lime, teal, indigo, brown) and one you mix yourself; wallets and categories can mix their own too. The assistant can set them on habits. **API:** `color` on `/api/v1/habits` takes the new names and `custom:<hue>:<strength>`.
