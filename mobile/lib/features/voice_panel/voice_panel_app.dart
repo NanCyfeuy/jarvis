@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import '../../core/assistant_name.dart';
 import '../../core/device/voice_panel_device.dart';
 import '../../core/l10n.dart';
+import '../../core/motion.dart';
 import '../../core/network/jarvis_api_client.dart';
 import '../../core/storage/token_storage.dart';
 import '../../core/theme.dart';
@@ -468,7 +469,7 @@ class _PanelFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final theme = Theme.of(context).bottomSheetTheme;
-    final position = media.disableAnimations
+    final position = motionOf(context) != MotionLevel.full
         ? const AlwaysStoppedAnimation(Offset.zero)
         : slide
               .drive(CurveTween(curve: Curves.easeOutCubic))

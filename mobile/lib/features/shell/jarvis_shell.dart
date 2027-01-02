@@ -69,7 +69,9 @@ import '../notes/notes_screen.dart';
 import '../profile/ai_model_page.dart';
 import '../profile/profile_controller.dart';
 import '../profile/connections_page.dart';
+import '../profile/settings_page.dart';
 import '../profile/settings_screen.dart';
+import '../profile/today_page_settings.dart';
 import '../quick_voice/quick_voice_controller.dart';
 import '../search/search_screen.dart';
 import '../quick_voice/speech_page.dart';
@@ -1597,6 +1599,12 @@ class _JarvisShellState extends State<JarvisShell> {
                 index: _tab.index,
                 children: [
                   TodayScreen(
+                    arrangement: widget.authController.todayArrangement,
+                    onOpenMoney: () => _select(_Tab.finance),
+                    onOpenPageSettings: () => openSettingsPage(
+                      context,
+                      TodayPageSettings(authController: widget.authController),
+                    ),
                     controller: _home,
                     tasksController: _tasks,
                     habitsController: _habits,

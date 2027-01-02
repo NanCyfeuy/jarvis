@@ -30,6 +30,7 @@ import 'settings_page.dart';
 import 'shortcut_sheet.dart';
 import 'suggestions_page.dart';
 import 'time_zone_page.dart';
+import 'today_page_settings.dart';
 
 /// Every setting as one row with its value. A row opens its own page.
 class SettingsScreen extends StatelessWidget {
@@ -264,6 +265,12 @@ class SettingsScreen extends StatelessWidget {
                 label: tr('Appearance', 'Tampilan'),
                 value: _themeNames[auth.themeMode]!,
                 onTap: () => _chooseTheme(context),
+              ),
+              ValueRow(
+                key: const Key('settings_today_page'),
+                icon: LucideIcons.layoutList,
+                label: tr('Today page', 'Tampilan Hari ini'),
+                onTap: () => open(TodayPageSettings(authController: auth)),
               ),
               ValueRow(
                 key: const Key('settings_display_size'),

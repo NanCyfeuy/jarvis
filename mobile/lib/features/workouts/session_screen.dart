@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import 'exercise_detail_screen.dart';
@@ -528,9 +529,7 @@ class _Progress extends StatelessWidget {
             if (index > 0) const SizedBox(width: 4),
             Expanded(
               child: AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
+                duration: fadeDuration(context, 200),
                 height: 4,
                 decoration: BoxDecoration(
                   color: index < done

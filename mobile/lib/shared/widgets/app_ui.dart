@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/faces.dart';
 import '../../core/l10n.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 
 /// Title of a page that is reached from the main menu.
@@ -390,9 +391,7 @@ class AppRow extends StatelessWidget {
       return text;
     }
     return AnimatedDefaultTextStyle(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
+      duration: fadeDuration(context),
       curve: Curves.easeOutCubic,
       style: DefaultTextStyle.of(context).style
           .merge(style)
@@ -624,9 +623,7 @@ class CircleMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final steps = this.steps;
     return _MovingMark(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
+      duration: moveDuration(context),
       size: size,
       done: fill == CircleFill.full ? 1 : 0,
       half: fill == CircleFill.half ? 1 : 0,
@@ -996,9 +993,7 @@ class _PageTabsState extends State<PageTabs> {
     Scrollable.ensureVisible(
       tab,
       alignment: 0.5,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
+      duration: moveDuration(context, 200),
       curve: Curves.easeOutCubic,
     );
   }
@@ -1082,9 +1077,7 @@ class AddButton extends StatelessWidget {
       ignoring: !isShown,
       child: AnimatedSlide(
         offset: isShown ? Offset.zero : const Offset(0, 2),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
+        duration: moveDuration(context, 200),
         curve: Curves.easeOutCubic,
         child: child,
       ),

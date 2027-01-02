@@ -7,6 +7,7 @@ import '../../core/assistant_name.dart';
 import '../../core/background/proactive_sync_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/l10n.dart';
+import '../../core/motion.dart';
 import '../../core/device/device_time_zone.dart';
 import '../../core/device/home_widgets.dart';
 import '../../core/device/launcher_icon.dart';
@@ -26,6 +27,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../app_lock/app_lock.dart';
 import '../backup/auto_backup.dart';
 import '../home_widgets/home_widget_snapshot.dart';
+import '../home/today_sections.dart';
 
 enum AuthPhase { checking, unauthenticated, authenticated }
 
@@ -63,6 +65,7 @@ class AuthController extends ChangeNotifier {
        _onDeviceServer = onDeviceServer ?? createOnDeviceServer(storage) {
     _look.addListener(_safeNotify);
     _look.addListener(_showIcon);
+    _look.addListener(_applyMotion);
   }
 
   /// The panel for the voice is there only for a moment. It leaves the
@@ -194,6 +197,7 @@ class AuthController extends ChangeNotifier {
     }
     await _look.load();
     _showIcon();
+    _applyMotion();
     _displaySize =
         DisplaySize.values.asNameMap()[await _storage.readDisplaySize()] ??
         _displaySize;
@@ -609,6 +613,40 @@ class AuthController extends ChangeNotifier {
     final hidden = hiddenFeatures;
     isHidden ? hidden.add(id) : hidden.remove(id);
     _look.choose(_hiddenFeatures, hidden.join(','));
+  }
+
+  static const String _todayOrder = 'today_order';
+  static const String _todayHidden = 'today_hidden';
+  static const String _motion = 'motion';
+
+  /// The sections of the start page.
+  TodayArrangement get todayArrangement =>
+      TodayArrangement.read(_look[_todayOrder], _look[_todayHidden]);
+
+  void setTodayOrder(List<TodaySection> order) =>
+      _look.choose(_todayOrder, order.map((item) => item.name).join(','));
+
+  /// Also keeps the names that only another version of the app knows.
+  void setTodaySectionHidden(TodaySection section, bool isHidden) {
+    final hidden = {
+      for (final name in (_look[_todayHidden] ?? '').split(','))
+        if (name.isNotEmpty) name,
+    };
+    isHidden ? hidden.add(section.name) : hidden.remove(section.name);
+    _look.choose(_todayHidden, hidden.join(','));
+  }
+
+  MotionLevel get motion =>
+      MotionLevel.values.asNameMap()[_look[_motion]] ?? MotionLevel.full;
+
+  void setMotion(MotionLevel level) => _look.choose(_motion, level.name);
+
+  void _applyMotion() => appMotion.value = motion;
+
+  void resetTodayPage() {
+    _look.choose(_todayOrder, '');
+    _look.choose(_todayHidden, '');
+    setMotion(MotionLevel.full);
   }
 
   /// The next account, or the data on this phone, has choices of its own.

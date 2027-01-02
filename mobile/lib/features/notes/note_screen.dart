@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/note_item.dart';
+import '../../core/motion.dart';
 import '../../core/network/api_models.dart';
 import '../../core/theme.dart';
 import '../../core/vision/vision_image_picker.dart';
@@ -1773,9 +1774,7 @@ class _NoteScreenState extends State<NoteScreen> {
                 tween: ColorTween(
                   end: isDone ? tokens.textSecondary : tokens.textPrimary,
                 ),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 240),
+                duration: fadeDuration(context),
                 curve: Curves.easeOutCubic,
                 builder: (context, color, _) => _field(
                   key: Key('note_part_$index'),

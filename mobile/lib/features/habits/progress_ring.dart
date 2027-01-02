@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 
 /// A thin ring around [child], filled as far as [share] of 1 says.
@@ -13,6 +14,7 @@ class ProgressRing extends StatelessWidget {
     this.size = 44,
     this.width = 3,
     this.color,
+    this.fillsFromZero = false,
   });
 
   /// Null draws no ring.
@@ -26,6 +28,9 @@ class ProgressRing extends StatelessWidget {
   /// Null for the main colour.
   final Color? color;
 
+  /// Whether the ring fills up when it first appears.
+  final bool fillsFromZero;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
@@ -35,10 +40,13 @@ class ProgressRing extends StatelessWidget {
       child: share == null
           ? child
           : TweenAnimationBuilder<double>(
-              tween: Tween(end: share),
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 240),
+              tween: Tween(
+                begin: fillsFromZero && motionOf(context) == MotionLevel.full
+                    ? 0
+                    : share,
+                end: share,
+              ),
+              duration: fadeDuration(context),
               curve: Curves.easeOutCubic,
               builder: (context, share, child) => CustomPaint(
                 painter: _RingPainter(

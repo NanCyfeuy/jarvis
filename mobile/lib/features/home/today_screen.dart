@@ -7,6 +7,7 @@ import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/event_item.dart';
 import '../../core/models/habit_item.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/action_cards.dart';
 import '../../shared/widgets/app_ui.dart';
@@ -16,7 +17,6 @@ import '../classes/classes_screen.dart';
 import '../habits/habit_labels.dart';
 import '../habits/habits_controller.dart';
 import '../habits/habits_screen.dart';
-import '../tasks/task_labels.dart';
 import '../tasks/task_row.dart';
 import '../tasks/tasks_controller.dart';
 import '../weekly_summary/weekly_summary_controller.dart';
@@ -25,9 +25,11 @@ import '../workouts/workouts_controller.dart';
 import '../workouts/workouts_view.dart';
 import 'home_controller.dart';
 import 'home_failure_card.dart';
+import 'today_sections.dart';
+import 'today_widgets.dart';
 
-/// What the day holds: approvals, events and classes, the nearest tasks, to-dos,
-/// the workout, habits.
+/// What the day holds: how far it is, what needs an answer, and the sections
+/// that the user arranged: schedule, tasks, to-dos, workout, habits, spending.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
@@ -49,6 +51,9 @@ class TodayScreen extends StatefulWidget {
     required this.onOpenHabits,
     required this.onOpenWeek,
     this.showsClassHint = true,
+    this.arrangement = const TodayArrangement(),
+    this.onOpenMoney,
+    this.onOpenPageSettings,
   });
 
   static const _nearestTasks = 3;
@@ -75,6 +80,12 @@ class TodayScreen extends StatefulWidget {
   /// Off when the schedule is hidden on the page with all features.
   final bool showsClassHint;
 
+  final TodayArrangement arrangement;
+  final VoidCallback? onOpenMoney;
+
+  /// A long press on the title.
+  final VoidCallback? onOpenPageSettings;
+
   @override
   State<TodayScreen> createState() => _TodayScreenState();
 }
@@ -82,6 +93,9 @@ class TodayScreen extends StatefulWidget {
 class _TodayScreenState extends State<TodayScreen> {
   late final AppLifecycleListener _lifecycle;
   DateTime _shownDay = dayOf(DateTime.now());
+
+  /// Cards arrive only with the first things that the page shows.
+  bool _hasArrived = false;
 
   HomeController get controller => widget.controller;
   TasksController get tasksController => widget.tasksController;
@@ -182,48 +196,56 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  Widget _buildList(BuildContext context) => RefreshIndicator(
-    onRefresh: widget.onRefresh,
-    child: ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 28),
-      children: [
-        PageTitle(
-          tr('Today', 'Hari ini'),
-          subtitle: formatLongDay(DateTime.now()),
-          actions: [
-            IconButton(
-              key: const Key('home_open_features'),
-              tooltip: tr('All features', 'Semua fitur'),
-              onPressed: widget.onOpenFeatures,
-              icon: const Icon(LucideIcons.layoutGrid, size: 22),
-            ),
-            IconButton(
-              key: const Key('home_open_settings'),
-              tooltip: tr('Settings', 'Pengaturan'),
-              onPressed: widget.onOpenSettings,
-              icon: const Icon(LucideIcons.settings, size: 22),
-            ),
-          ],
-        ),
-        if (_brief() case final brief when brief.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-            child: _Brief(brief),
-          ),
-        for (final card in _buildCards(context)) PageItem(child: card),
-      ],
-    ),
-  );
-
-  /// The day in a few words: what comes next, what is late or nearly due, and
-  /// what is still open.
-  List<({String lead, String text})> _brief() {
-    if (!tasksController.hasLoaded || !habitsController.hasLoaded) {
-      return const [];
+  Widget _buildList(BuildContext context) {
+    final isArriving = !_hasArrived;
+    if (isArriving &&
+        controller.hasLoaded &&
+        tasksController.hasLoaded &&
+        habitsController.hasLoaded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _hasArrived = true);
     }
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 28),
+        children: [
+          GestureDetector(
+            key: const Key('home_title'),
+            behavior: HitTestBehavior.opaque,
+            onLongPress: widget.onOpenPageSettings,
+            child: PageTitle(
+              tr('Today', 'Hari ini'),
+              subtitle: formatLongDay(DateTime.now()),
+              actions: [
+                IconButton(
+                  key: const Key('home_open_features'),
+                  tooltip: tr('All features', 'Semua fitur'),
+                  onPressed: widget.onOpenFeatures,
+                  icon: const Icon(LucideIcons.layoutGrid, size: 22),
+                ),
+                IconButton(
+                  key: const Key('home_open_settings'),
+                  tooltip: tr('Settings', 'Pengaturan'),
+                  onPressed: widget.onOpenSettings,
+                  icon: const Icon(LucideIcons.settings, size: 22),
+                ),
+              ],
+            ),
+          ),
+          // One child, so that a card keeps its state when others come and go.
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _buildCards(context, isArriving: isArriving),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The next class or event of today, or else the workout.
+  String? _nextUp() {
     final now = classesController.now;
-    final today = habitsController.today;
     final next =
         scheduleOf(
               classesController.today,
@@ -238,37 +260,70 @@ class _TodayScreenState extends State<TodayScreen> {
                       entry.event!.start.isAfter(DateTime.now())),
             )
             .firstOrNull;
-    final urgent = tasksController.nearestTasks.where(isDueSoon).length;
-    final open = habitsController
-        .dueOn(today)
-        .where((habit) => !habit.isDoneOn(today))
-        .length;
-    final workout = workoutsController.openToday.firstOrNull;
-    final brief = [
-      if (next?.lesson case final lesson?)
-        (lead: lesson.course, text: formatClassTime(lesson))
-      else if (next?.event case final event?)
-        (
-          lead: event.summary,
-          text: tr('at ', 'pukul ') + formatTime(event.start),
-        ),
-      if (urgent > 0)
-        (
-          lead: tr(urgent == 1 ? '1 task' : '$urgent tasks', '$urgent tugas'),
-          text: tr('nearly due or late', 'mendesak'),
-        ),
-      if (workout != null)
-        (lead: workout.name, text: tr('to train', 'untuk olahraga')),
-      if (open > 0)
-        (
-          lead: tr(open == 1 ? '1 habit' : '$open habits', '$open kebiasaan'),
-          text: tr('still open', 'belum ditandai'),
-        ),
-    ];
-    return brief;
+    if (next?.lesson case final lesson?) {
+      return '${lesson.course}, ${formatClassTime(lesson)}';
+    }
+    if (next?.event case final event?) {
+      return '${event.summary}, ${formatTime(event.start)}';
+    }
+    return workoutsController.openToday.firstOrNull?.name;
   }
 
-  List<Widget> _buildCards(BuildContext context) {
+  Widget? _buildRing({required bool isArriving}) {
+    if (!tasksController.hasLoaded || !habitsController.hasLoaded) {
+      return null;
+    }
+    final today = habitsController.today;
+    final habits = habitsController.dueOn(today);
+    final tasks = tasksController.dueToday;
+    final total = tasks.total + habits.length;
+    if (total == 0) {
+      return null;
+    }
+    final done =
+        tasks.done + habits.where((habit) => habit.isDoneOn(today)).length;
+    final next = _nextUp();
+    return DayRing(
+      key: const Key('home_ring'),
+      done: done,
+      total: total,
+      next: next != null
+          ? tr('Next: $next', 'Berikutnya $next')
+          : done == total
+          ? tr('All done', 'Semua selesai')
+          : null,
+      fillsFromZero: isArriving,
+    );
+  }
+
+  /// The last seven days, if anything was spent in them.
+  Widget? _buildSpending({required bool isArriving}) {
+    final spending = controller.weekSpending;
+    if (spending == null) {
+      return null;
+    }
+    final now = DateTime.now();
+    final days = [
+      for (var back = 6; back >= 0; back--)
+        () {
+          final day = DateTime(now.year, now.month, now.day - back);
+          final name = day.toIso8601String().substring(0, 10);
+          return (day: day, amount: spending.byDay[name] ?? 0);
+        }(),
+    ];
+    if (days.every((item) => item.amount <= 0)) {
+      return null;
+    }
+    return SpendingSection(
+      key: const Key('home_spending'),
+      days: days,
+      currency: spending.currency,
+      fillsFromZero: isArriving,
+      onTap: widget.onOpenMoney,
+    );
+  }
+
+  List<Widget> _buildCards(BuildContext context, {required bool isArriving}) {
     final calendar = controller.calendarEvents;
     final calendarFailure = controller.failureOf(HomePart.calendar);
     final tasksError = tasksController.errorMessage;
@@ -284,6 +339,7 @@ class _TodayScreenState extends State<TodayScreen> {
         (calendar?.connected ?? false) || controller.todayEvents.isNotEmpty;
     final hasClasses = classesController.current.isNotEmpty;
     final workouts = workoutsController.openToday;
+    final arrangement = widget.arrangement;
     final isEmpty =
         tasksController.hasLoaded &&
         habitsController.hasLoaded &&
@@ -293,7 +349,145 @@ class _TodayScreenState extends State<TodayScreen> {
         todos.isEmpty &&
         habits.isEmpty &&
         workouts.isEmpty;
-    return [
+    Widget arrive(int index, Widget child) =>
+        Arrive(index: index, plays: isArriving, child: child);
+
+    /// A section that has nothing to show is null.
+    Widget? section(TodaySection section, int index) {
+      Widget? card(Widget? child) =>
+          child == null ? null : arrive(index, PageItem(child: child));
+      switch (section) {
+        case TodaySection.schedule:
+          final showsCard =
+              isConnected ||
+              hasClasses ||
+              (classesController.isKnown &&
+                  calendar != null &&
+                  calendarFailure == null);
+          final showsFailure =
+              !isConnected &&
+              calendarFailure != null &&
+              calendarFailure != controller.errorMessage;
+          if (!showsCard && !showsFailure) {
+            return null;
+          }
+          return arrive(
+            index,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showsCard)
+                  PageItem(
+                    child: _buildSchedule(
+                      context,
+                      canAddClasses:
+                          widget.showsClassHint && !isConnected && !hasClasses,
+                    ),
+                  ),
+                if (showsFailure)
+                  PageItem(
+                    child: HomeFailureCard(
+                      key: const Key('home_error_calendar'),
+                      part: HomePart.calendar,
+                      message: calendarFailure,
+                      hasData: false,
+                      isRetrying: controller.isRetrying(HomePart.calendar),
+                      onRetry: () => controller.retry(HomePart.calendar),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        case TodaySection.tasks:
+          return LeavingCard(
+            title: tr('Nearest tasks', 'Tugas terdekat'),
+            wrap: (child) => arrive(index, child),
+            finished: (id) {
+              final task = tasksController.taskById(id);
+              return task == null || !task.isDone ? null : _taskRow(task);
+            },
+            lines: [
+              for (final task in nearest.take(TodayScreen._nearestTasks))
+                (id: task.id, child: _taskRow(task)),
+            ],
+          );
+        case TodaySection.todos:
+          return LeavingCard(
+            title: tr('To-do', 'To-do'),
+            trailing: _CardLink(
+              key: const Key('home_open_todos'),
+              label: tr('See all', 'Lihat semua'),
+              onPressed: widget.onOpenTodos,
+            ),
+            wrap: (child) => arrive(index, child),
+            finished: (id) {
+              final todo = tasksController.taskById(id);
+              return todo == null || !todo.isDone ? null : _todoRow(todo);
+            },
+            lines: [
+              for (final todo in todos.take(TodayScreen._shownTodos))
+                (id: todo.id, child: _todoRow(todo)),
+            ],
+          );
+        case TodaySection.workout:
+          return card(
+            workouts.isEmpty
+                ? null
+                : AppCard(
+          isPlain: true,
+          title: tr('Workout', 'Olahraga'),
+          children: [
+            for (final workout in workouts)
+              AppRow(
+                key: Key('home_workout_${workout.id}'),
+                minHeight: 60,
+                leading: const IconBubble(
+                  LucideIcons.dumbbell,
+                  JarvisHue.violet,
+                  size: 36,
+                ),
+                title: workout.name,
+                subtitle: formatExerciseCount(workout.exercises.length),
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: 18,
+                  color: context.jarvis.textSecondary,
+                ),
+                keepsTrailing: true,
+                onTap: () =>
+                    openWorkoutSession(context, workoutsController, workout),
+              ),
+          ],
+        ),
+          );
+        case TodaySection.habits:
+          return card(
+            habits.isEmpty ? null : _buildHabits(context, habits, today),
+          );
+        case TodaySection.spending:
+          return card(_buildSpending(isArriving: isArriving));
+        case TodaySection.week:
+          return card(
+            !isWeekReviewDay(today)
+                ? null
+                : AppCard(
+          children: [
+            ValueRow(
+              key: const Key('home_week'),
+              icon: LucideIcons.calendarCheck,
+              label: tr('Look back at your week', 'Lihat minggu Anda'),
+              onTap: widget.onOpenWeek,
+            ),
+          ],
+        ),
+          );
+      }
+    }
+
+    Widget keyed(Object key, Widget child) =>
+        KeyedSubtree(key: ValueKey(key), child: child);
+    final ring = _buildRing(isArriving: isArriving);
+    final notices = <Widget>[
       if (controller.errorMessage != null)
         HomeErrorCard(controller: controller, onRetry: widget.onRefresh)
       else if (otherError != null)
@@ -341,115 +535,66 @@ class _TodayScreenState extends State<TodayScreen> {
           },
         ),
       if (controller.pendingProposals.isNotEmpty) _buildApprovals(context),
-      if (isConnected ||
-          hasClasses ||
-          (classesController.isKnown &&
-              calendar != null &&
-              calendarFailure == null))
-        _buildSchedule(
-          context,
-          canAddClasses:
-              widget.showsClassHint && !isConnected && !hasClasses,
-        ),
-      if (!isConnected &&
-          calendarFailure != null &&
-          calendarFailure != controller.errorMessage)
-        HomeFailureCard(
-          key: const Key('home_error_calendar'),
-          part: HomePart.calendar,
-          message: calendarFailure,
-          hasData: false,
-          isRetrying: controller.isRetrying(HomePart.calendar),
-          onRetry: () => controller.retry(HomePart.calendar),
+    ];
+    return [
+      if (ring != null) keyed('ring', ring),
+      // What needs an answer stays on top, whatever the order.
+      for (final notice in notices)
+        keyed(
+          notice.key ?? (notice is NoticeCard ? notice.icon : notice.runtimeType),
+          PageItem(child: notice),
         ),
       if (isEmpty)
-        AppCard(
-          title: tr('Nothing to do yet', 'Belum ada yang perlu dikerjakan'),
-          children: [
-            EmptyText(
-              tr(
-                'Tell $assistantName below what you have to do, or add it in Plan '
-                    'and Habits.',
-                'Ceritakan ke $assistantName di bawah apa yang harus Anda kerjakan, '
-                    'atau tambahkan di Rencana dan Kebiasaan.',
-              ),
+        keyed(
+          'empty',
+          PageItem(
+            child: AppCard(
+              title: tr('Nothing to do yet', 'Belum ada yang perlu dikerjakan'),
+              children: [
+                EmptyText(
+                  tr(
+                    'Tell $assistantName below what you have to do, or add it in '
+                        'Plan and Habits.',
+                    'Ceritakan ke $assistantName di bawah apa yang harus Anda '
+                        'kerjakan, atau tambahkan di Rencana dan Kebiasaan.',
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      if (nearest.isNotEmpty)
-        AppCard(
-          isPlain: true,
-          title: tr('Nearest tasks', 'Tugas terdekat'),
-          children: [
-            for (final task in nearest.take(TodayScreen._nearestTasks))
-              TaskRow(
-                key: Key('home_task_${task.id}'),
-                controller: tasksController,
-                task: task,
-                showsNote: false,
-                onTap: () => widget.onOpenTask(task),
-              ),
-          ],
-        ),
-      if (todos.isNotEmpty)
-        AppCard(
-          isPlain: true,
-          title: tr('To-do', 'To-do'),
-          trailing: _CardLink(
-            key: const Key('home_open_todos'),
-            label: tr('See all', 'Lihat semua'),
-            onPressed: widget.onOpenTodos,
           ),
-          children: [
-            for (final todo in todos.take(TodayScreen._shownTodos))
-              TodoRow(
-                key: Key('home_todo_${todo.id}'),
-                controller: tasksController,
-                task: todo,
-              ),
-          ],
         ),
-      if (workouts.isNotEmpty)
-        AppCard(
-          isPlain: true,
-          title: tr('Workout', 'Olahraga'),
-          children: [
-            for (final workout in workouts)
-              AppRow(
-                key: Key('home_workout_${workout.id}'),
-                minHeight: 60,
-                leading: const IconBubble(
-                  LucideIcons.dumbbell,
-                  JarvisHue.violet,
-                  size: 36,
-                ),
-                title: workout.name,
-                subtitle: formatExerciseCount(workout.exercises.length),
-                trailing: Icon(
-                  LucideIcons.chevronRight,
-                  size: 18,
-                  color: context.jarvis.textSecondary,
-                ),
-                keepsTrailing: true,
-                onTap: () =>
-                    openWorkoutSession(context, workoutsController, workout),
+      for (final (index, item) in arrangement.order.indexed)
+        if (!arrangement.hidden.contains(item))
+          if (section(item, index) case final child?) keyed(item, child),
+      if (arrangement.order.every(arrangement.hidden.contains))
+        keyed(
+          'all_hidden',
+          PageItem(
+            child: EmptyText(
+              tr(
+                'All sections are hidden. Turn them on in Today page.',
+                'Semua bagian disembunyikan. Nyalakan lagi di Tampilan Hari '
+                    'ini.',
               ),
-          ],
-        ),
-      if (habits.isNotEmpty) _buildHabits(context, habits, today),
-      if (isWeekReviewDay(today))
-        AppCard(
-          children: [
-            ValueRow(
-              key: const Key('home_week'),
-              icon: LucideIcons.calendarCheck,
-              label: tr('Look back at your week', 'Lihat minggu Anda'),
-              onTap: widget.onOpenWeek,
             ),
-          ],
+          ),
         ),
     ];
   }
+
+  Widget _taskRow(TaskItem task) => TaskRow(
+    key: Key('home_task_${task.id}'),
+    controller: tasksController,
+    task: task,
+    showsNote: false,
+    onTap: () => widget.onOpenTask(task),
+  );
+
+  Widget _todoRow(TaskItem todo) => TodoRow(
+    key: Key('home_todo_${todo.id}'),
+    controller: tasksController,
+    task: todo,
+  );
 
   Widget _buildApprovals(BuildContext context) {
     final proposals = controller.pendingProposals;
@@ -603,43 +748,6 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 }
 
-/// The day as one sentence, in which the things themselves stand out.
-class _Brief extends StatelessWidget {
-  const _Brief(this.parts);
-
-  final List<({String lead, String text})> parts;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    return Text.rich(
-      key: const Key('home_brief'),
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-      TextSpan(
-        children: [
-          for (final (index, part) in parts.indexed) ...[
-            TextSpan(
-              text: part.lead,
-              style: TextStyle(
-                color: tokens.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            TextSpan(
-              text: ' ${part.text}${index == parts.length - 1 ? '.' : ', '}',
-            ),
-          ],
-        ],
-      ),
-      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-        color: tokens.textSecondary,
-        fontWeight: FontWeight.w400,
-        height: 1.4,
-      ),
-    );
-  }
-}
-
 class _CardLink extends StatelessWidget {
   const _CardLink({
     super.key,
@@ -664,7 +772,8 @@ class _CardLink extends StatelessWidget {
           fontWeight: isMuted ? FontWeight.w400 : FontWeight.w500,
         ),
       ),
-      child: Text(label),
+      // A count rolls to its next value.
+      child: isMuted ? RollingText(label) : Text(label),
     );
   }
 }
@@ -796,9 +905,7 @@ class _HabitButton extends StatelessWidget {
           child: Column(
             children: [
               AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
+                duration: fadeDuration(context, 200),
                 curve: Curves.easeOutCubic,
                 width: 52,
                 height: 52,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import 'calendar_view.dart';
@@ -94,9 +95,7 @@ class _CategoryDonutState extends State<CategoryDonut> {
                 alignment: Alignment.center,
                 children: [
                   PieChart(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 200),
+                    duration: moveDuration(context, 200),
                     PieChartData(
                       startDegreeOffset: -90,
                       sectionsSpace: slices.length > 1 ? 3 : 0,
@@ -355,9 +354,7 @@ class _TrendChartState extends State<TrendChart> {
                   ? math.min(12.0, slot * 0.36)
                   : math.min(18.0, slot * 0.66);
               return BarChart(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
+                duration: moveDuration(context, 200),
                 BarChartData(
                   minY: 0,
                   maxY: top,

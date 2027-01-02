@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_ui.dart';
@@ -498,9 +499,7 @@ class QuietBar extends StatelessWidget {
     // Moves from the old value to a new one, not when it first appears.
     child: TweenAnimationBuilder<double>(
       tween: Tween(end: part.clamp(0.0, 1.0)),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
+      duration: moveDuration(context),
       curve: Curves.easeOutCubic,
       builder: (context, value, _) => LinearProgressIndicator(
         value: value,
@@ -609,9 +608,7 @@ class OptionChip extends StatelessWidget {
             widthFactor: 1,
             heightFactor: 1,
             child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 150),
+              duration: fadeDuration(context, 150),
               margin: const EdgeInsets.symmetric(vertical: 4),
               constraints: const BoxConstraints(minHeight: 40),
               padding: EdgeInsets.fromLTRB(icon == null ? 16 : 12, 8, 16, 8),
