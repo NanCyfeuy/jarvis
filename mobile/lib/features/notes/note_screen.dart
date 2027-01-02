@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -60,11 +61,21 @@ class NoteScreen extends StatefulWidget {
 class _Part {
   _Part(NotePart part)
     : text = TextEditingController(text: part.text),
-      kind = part.kind;
+      kind = part.kind,
+      indent = part.indent,
+      number = part.number;
 
   final TextEditingController text;
   final FocusNode focus = FocusNode();
   NoteLine kind;
+  int indent;
+  int number;
+
+  /// The text before the last change in the field.
+  String was = '';
+
+  NotePart get value =>
+      NotePart(text: text.text, kind: kind, indent: indent, number: number);
 
   bool get isBlank => text.text.trim().isEmpty;
 
@@ -115,6 +126,15 @@ class _NoteScreenState extends State<NoteScreen> {
   /// The photo whose grip is held.
   _Part? _held;
   bool _isGone = false;
+  bool _keepsTicked = false;
+  bool _showsDone = false;
+
+  /// How far the mark of a line was dragged sideways.
+  double _dragged = 0;
+
+  /// The last change of typed signs into lines, until anything else happens:
+  /// [parts] came of [body], and the cursor went to [target].
+  ({List<_Part> parts, _Part target, String body, int cursor})? _auto;
 
   NotesController get _controller => widget.controller;
   bool get _isNew => widget.note == null;
@@ -123,6 +143,7 @@ class _NoteScreenState extends State<NoteScreen> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onInactive: _save, onResume: _refresh);
+    _readPreference();
     final note = widget.note;
     if (note != null) {
       _id = note.id;
@@ -152,9 +173,89 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 
   /// The parts of what is typed or pasted into a field, where nothing is a photo.
-  List<_Part> _partsOf(String body) => [
-    for (final part in splitNote(body, photos: false)) _Part(part),
+  List<_Part> _partsOf(String body, {Set<int> asText = const {}}) => [
+    for (final part in splitNote(body, photos: false, asText: asText))
+      _Part(part),
   ];
+
+  Future<void> _readPreference() async {
+    try {
+      final keeps = await _controller.keepsTickedInPlace();
+      if (mounted && keeps != _keepsTicked) {
+        setState(() => _keepsTicked = keeps);
+      }
+    } catch (_) {
+      // The default stays.
+    }
+  }
+
+  void _keepTicked(bool keeps) {
+    setState(() => _keepsTicked = keeps);
+    unawaited(_controller.setKeepsTickedInPlace(keeps).catchError((_) {}));
+  }
+
+  /// Whether a part is shown in the group of ticked lines.
+  bool _isGrouped(_Part part) => !_keepsTicked && part.kind == NoteLine.done;
+
+  bool _isFolded(_Part part) => !_showsDone && _isGrouped(part);
+
+  /// The parts that keep their place on the page.
+  List<_Part> get _open => [
+    for (final part in _parts)
+      if (!_isGrouped(part)) part,
+  ];
+
+  /// A folded line has no field, and would take the focus when it gets one.
+  void _focus(_Part part) {
+    if (!_isFolded(part)) {
+      part.focus.requestFocus();
+    }
+  }
+
+  /// Each numbered line with the first line of its run.
+  Map<_Part, _Part> _runs() {
+    final heads = <int, _Part>{};
+    final runs = <_Part, _Part>{};
+    for (final part in _parts) {
+      if (part.indent == 0) {
+        heads.remove(1);
+      }
+      if (part.kind == NoteLine.number) {
+        runs[part] = heads.putIfAbsent(part.indent, () => part);
+      } else {
+        heads.remove(part.indent);
+      }
+    }
+    return runs;
+  }
+
+  /// Counts the numbers after a change. [before] and [numbers] are the runs and
+  /// what their lines said until then, so that a run goes on from where it
+  /// started when its first line moved or went.
+  void _renumber(Map<_Part, _Part> before, Map<_Part, int> numbers) {
+    final after = _runs();
+    for (final head in after.values.toSet()) {
+      final run = [
+        for (final MapEntry(:key, :value) in after.entries)
+          if (value == head) key,
+      ];
+      var start = head.number;
+      if (before[head] case final old?) {
+        final starts = [
+          for (final part in run)
+            if (before[part] == part) numbers[part]!,
+        ];
+        if (starts.isNotEmpty) {
+          start = starts.reduce((a, b) => a < b ? a : b);
+        } else if (!after.containsKey(old)) {
+          start = numbers[old]!;
+        }
+      }
+      for (final (index, part) in run.indexed) {
+        part.number = start + index;
+      }
+    }
+  }
 
   Future<void> _load() async {
     setState(() => _openError = null);
@@ -173,10 +274,12 @@ class _NoteScreenState extends State<NoteScreen> {
 
   void _show(NoteItem note) {
     _title.text = note.title;
+    _auto = null;
     _parts = [
       for (final part in splitNoteWithPhotos(note.body, note.photoIds))
         _Part(part),
     ];
+    _renumber(const {}, const {});
     _course = note.course;
     _isPinned = note.isPinned;
     _photoIds = note.photoIds;
@@ -230,9 +333,7 @@ class _NoteScreenState extends State<NoteScreen> {
       _last ??
       {
         'title': _title.text.trim(),
-        'body': joinNote([
-          for (final part in _parts) (text: part.text.text, kind: part.kind),
-        ]),
+        'body': joinNote([for (final part in _parts) part.value]),
         'course': _course,
         'is_pinned': _isPinned,
       };
@@ -243,6 +344,7 @@ class _NoteScreenState extends State<NoteScreen> {
 
   /// Something was written: it is stored after a moment.
   void _changed() {
+    _auto = null;
     _timer?.cancel();
     _timer = Timer(_saveDelay, _save);
     if (!_isUnsaved) {
@@ -251,7 +353,12 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 
   void _change(VoidCallback change) {
-    setState(change);
+    final runs = _runs();
+    final numbers = {for (final part in runs.keys) part: part.number};
+    setState(() {
+      change();
+      _renumber(runs, numbers);
+    });
     _changed();
   }
 
@@ -372,7 +479,7 @@ class _NoteScreenState extends State<NoteScreen> {
 
   void _insert(int index, _Part part) {
     _change(() => _parts.insert(index, part));
-    part.focus.requestFocus();
+    _focus(part);
   }
 
   /// Takes a part out. Its field still uses it in this frame.
@@ -386,7 +493,7 @@ class _NoteScreenState extends State<NoteScreen> {
 
   void _removePart(_Part part) {
     final index = _parts.indexOf(part);
-    final line = (text: part.text.text, kind: part.kind);
+    final line = part.value;
     final isBlank = part.isBlank;
     _change(() => _drop(part));
     _focusNear(index);
@@ -394,6 +501,8 @@ class _NoteScreenState extends State<NoteScreen> {
       showUndoBar(
         ScaffoldMessenger.of(context),
         tr('Line removed', 'Baris dihapus'),
+        // The height of the bar with the buttons of the note.
+        above: JarvisSpacing.minTouchTarget + 8,
         onUndo: () {
           if (mounted) {
             _insert(index.clamp(0, _parts.length), _Part(line));
@@ -405,12 +514,13 @@ class _NoteScreenState extends State<NoteScreen> {
 
   /// Writes on at the nearest text above the place [index], or else below it.
   void _focusNear(int index) {
+    bool takesText(_Part part) => !part.isPhoto && !_isFolded(part);
     var at = _parts.lastIndexWhere(
-      (part) => !part.isPhoto,
+      takesText,
       (index - 1).clamp(0, _parts.length - 1),
     );
     if (at < 0) {
-      at = _parts.indexWhere((part) => !part.isPhoto);
+      at = _parts.indexWhere(takesText);
     }
     if (at < 0) {
       FocusManager.instance.primaryFocus?.unfocus();
@@ -428,17 +538,56 @@ class _NoteScreenState extends State<NoteScreen> {
     return event is! KeyUpEvent &&
             event.logicalKey == LogicalKeyboardKey.backspace &&
             isAtStart &&
-            _joinPrevious(part)
+            (_takeBack(part) || _outdentEmpty(part) || _joinPrevious(part))
         ? KeyEventResult.handled
         : KeyEventResult.ignored;
   }
+
+  /// Gives the typed signs back as text, right after they became a line.
+  bool _takeBack(_Part part) {
+    final auto = _auto;
+    if (auto == null || auto.target != part) {
+      return false;
+    }
+    final index = _parts.indexOf(auto.parts.first);
+    final typed = _Part(NotePart(text: auto.body, kind: NoteLine.text));
+    typed.text.selection = TextSelection.collapsed(offset: auto.cursor);
+    _change(
+      () => _parts.replaceRange(index, index + auto.parts.length, [typed]),
+    );
+    typed.focus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final old in auto.parts) {
+        old.dispose();
+      }
+    });
+    return true;
+  }
+
+  bool _outdentEmpty(_Part part) {
+    if (part.indent == 0 || part.text.text.isNotEmpty) {
+      return false;
+    }
+    _setIndent(part, 0);
+    return true;
+  }
+
+  void _setIndent(_Part part, int indent) =>
+      _change(() => part.indent = indent);
 
   /// Writes the line at the start of [part] behind the one above it. The first
   /// line of the note, and one below a photo, becomes text. An empty text below
   /// a photo goes. False when there is nothing to do.
   bool _joinPrevious(_Part part) {
     final index = _parts.indexOf(part);
-    if (index == 0 || _parts[index - 1].isPhoto) {
+    final isGrouped = _isGrouped(part);
+    final above = index == 0
+        ? -1
+        : _parts.lastIndexWhere(
+            (other) => _isGrouped(other) == isGrouped,
+            index - 1,
+          );
+    if (above < 0 || _parts[above].isPhoto) {
       if (part.kind == NoteLine.text) {
         if (index == 0 || !part.isBlank) {
           return false;
@@ -447,11 +596,14 @@ class _NoteScreenState extends State<NoteScreen> {
         _focusNear(index);
         return true;
       }
-      _change(() => part.kind = NoteLine.text);
+      _change(() {
+        part.kind = NoteLine.text;
+        part.indent = 0;
+      });
       part.focus.requestFocus();
       return true;
     }
-    final previous = _parts[index - 1];
+    final previous = _parts[above];
     final text = part.text.text;
     final lineEnd = previous.kind == NoteLine.text ? -1 : text.indexOf('\n');
     final start = previous.text.text;
@@ -470,17 +622,29 @@ class _NoteScreenState extends State<NoteScreen> {
     return true;
   }
 
-  /// Moves a part to another place. The empty place to write in stays last.
+  /// Moves a part to another place among those of [_open]. The empty place to
+  /// write in stays last.
   void _move(int from, int to) {
     _change(() {
+      final shown = _open;
       final last = _parts.last;
       final hasOpenEnd = last.kind == NoteLine.text && last.isBlank;
       if (hasOpenEnd) {
         _parts.removeLast();
+        shown.remove(last);
       }
-      if (from < _parts.length) {
-        final part = _parts.removeAt(from);
-        _parts.insert(to.clamp(0, _parts.length), part);
+      if (from < shown.length) {
+        final part = shown.removeAt(from);
+        _parts.remove(part);
+        final at = to.clamp(0, shown.length);
+        _parts.insert(
+          at < shown.length
+              ? _parts.indexOf(shown[at])
+              : shown.isEmpty
+              ? _parts.length
+              : _parts.indexOf(shown.last) + 1,
+          part,
+        );
       }
       if (hasOpenEnd) {
         _parts.add(last);
@@ -513,10 +677,17 @@ class _NoteScreenState extends State<NoteScreen> {
       for (final line in lines)
         line.isEmpty && lines.length > 1 ? line : '${kind.sign}$line',
     ].join('\n');
+    final first = '\n'.allMatches(text.substring(0, start)).length;
     _split(
       part,
       text.replaceRange(start, selection.end, signed),
       start + signed.length,
+      asText: {
+        for (final (at, line) in text.split('\n').indexed)
+          if ((at < first || at >= first + lines.length) &&
+              signOf(line) != null)
+            at,
+      },
     );
     return true;
   }
@@ -531,7 +702,7 @@ class _NoteScreenState extends State<NoteScreen> {
       part.focus.requestFocus();
       return;
     }
-    _insert(index + 1, _Part((text: '', kind: kind)));
+    _insert(index + 1, _Part(NotePart(text: '', kind: kind)));
   }
 
   /// Makes lines to tick of the text that is written in, or text of an empty
@@ -559,8 +730,13 @@ class _NoteScreenState extends State<NoteScreen> {
 
   /// Puts the parts of [body] in the place of [part]. The cursor stays at its
   /// letter, which is at [cursor] in [body].
-  void _split(_Part part, String body, int cursor) {
-    final parts = _partsOf(body);
+  (List<_Part>, _Part) _split(
+    _Part part,
+    String body,
+    int cursor, {
+    Set<int> asText = const {},
+  }) {
+    final parts = _partsOf(body, asText: asText);
     final lineEnd = body.indexOf('\n', cursor);
     // The start of a line changes, so the place is counted from its end.
     final fromEnd = (lineEnd < 0 ? body.length : lineEnd) - cursor;
@@ -580,20 +756,35 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     final index = _parts.indexOf(part);
     _change(() => _parts.replaceRange(index, index + 1, parts));
-    target.focus.requestFocus();
+    _focus(target);
     // The field still uses them in this frame.
     WidgetsBinding.instance.addPostFrameCallback((_) => part.dispose());
+    return (parts, target);
   }
 
   /// A line that gets the sign of another kind becomes one.
   void _textChanged(_Part part) {
     final text = part.text.text;
     if (hasSigns(text)) {
-      final at = part.text.selection.baseOffset;
-      _split(part, text, at < 0 ? text.length : at);
-    } else {
-      _changed();
+      final kept = keptSigns(part.was, text);
+      if (splitNote(
+        text,
+        photos: false,
+        asText: kept,
+      ).any((line) => line.kind != NoteLine.text)) {
+        final at = part.text.selection.baseOffset;
+        final cursor = at < 0 ? text.length : at;
+        final before = text.substring(0, cursor);
+        final typed = before.substring(before.lastIndexOf('\n') + 1);
+        final (parts, target) = _split(part, text, cursor, asText: kept);
+        // Only when the sign was the last that was typed.
+        if (typed.isNotEmpty && signOf(typed) == typed) {
+          _auto = (parts: parts, target: target, body: text, cursor: cursor);
+        }
+        return;
+      }
     }
+    _changed();
   }
 
   /// Enter in a heading or a line to tick, and pasted text, bring a new line
@@ -602,14 +793,33 @@ class _NoteScreenState extends State<NoteScreen> {
     final text = part.text.text;
     final lineEnd = text.indexOf('\n');
     if (lineEnd < 0) {
+      // "- [ ] " is typed over a bullet, which "- " has made already.
+      final box = RegExp(r'^(?:- )?\[([ xX])\] ').firstMatch(text);
+      if (part.kind == NoteLine.bullet && box != null) {
+        final at = part.text.selection.baseOffset;
+        _change(() {
+          part.kind = box[1] == ' ' ? NoteLine.open : NoteLine.done;
+          part.text.value = TextEditingValue(
+            text: text.substring(box.end),
+            selection: TextSelection.collapsed(
+              offset: (at - box.end).clamp(0, text.length - box.end),
+            ),
+          );
+        });
+        return;
+      }
       _changed();
       return;
     }
-    if (part.kind.isTick && text.trim().isEmpty) {
-      // Enter on an empty line ends the list.
+    if (part.kind.isItem && text.trim().isEmpty) {
+      // Enter on an empty line takes the indent away, and then ends the list.
       _change(() {
         part.text.clear();
-        part.kind = NoteLine.text;
+        if (part.indent > 0) {
+          part.indent = 0;
+        } else {
+          part.kind = NoteLine.text;
+        }
       });
       part.focus.requestFocus();
       return;
@@ -617,7 +827,15 @@ class _NoteScreenState extends State<NoteScreen> {
     final at = part.text.selection.baseOffset;
     // Where the cursor is, counted from the end, as the start of lines changes.
     final fromEnd = at < 0 ? 0 : text.length - at;
-    final first = _tickOf(text.substring(0, lineEnd), part.kind);
+    var first = NotePart(
+      text: text.substring(0, lineEnd),
+      kind: part.kind,
+      indent: part.indent,
+    );
+    final pasted = splitNote(first.text).first;
+    if (part.kind.isTick && pasted.kind.isTick) {
+      first = pasted;
+    }
     final rest = text.substring(lineEnd + 1);
     final index = _parts.indexOf(part) + 1;
     final next = index < _parts.length ? _parts[index] : null;
@@ -628,7 +846,7 @@ class _NoteScreenState extends State<NoteScreen> {
         for (final (number, line) in lines.indexed)
           // An empty one only to go on writing in.
           if (line.trim().isNotEmpty || number == lines.length - 1)
-            _Part(_tickOf(line.trimLeft(), NoteLine.open)),
+            _Part(_lineOf(line, part)),
       ];
     } else if (rest.isEmpty && next?.kind == NoteLine.text) {
       added = const [];
@@ -638,6 +856,7 @@ class _NoteScreenState extends State<NoteScreen> {
     _change(() {
       part.text.text = first.text.trimRight();
       part.kind = first.kind;
+      part.indent = first.indent;
       _parts.insertAll(index, added);
     });
     final target = added.isEmpty ? next! : added.last;
@@ -649,13 +868,20 @@ class _NoteScreenState extends State<NoteScreen> {
               target.text.text.length,
             ),
     );
-    target.focus.requestFocus();
+    _focus(target);
   }
 
-  /// A pasted line with the sign of a line to tick is one without the sign.
-  static NotePart _tickOf(String line, NoteLine kind) {
-    final part = splitNote(line).first;
-    return kind.isTick && part.kind.isTick ? part : (text: line, kind: kind);
+  /// A new line after [part]. A pasted one with the sign of a list keeps its
+  /// own kind, without the sign.
+  static NotePart _lineOf(String line, _Part part) {
+    final pasted = splitNote(line).first;
+    return pasted.kind.isItem
+        ? pasted
+        : NotePart(
+            text: line.trimLeft(),
+            kind: part.kind == NoteLine.done ? NoteLine.open : part.kind,
+            indent: part.indent,
+          );
   }
 
   /// A touch right below a photo writes between it and what follows.
@@ -667,7 +893,11 @@ class _NoteScreenState extends State<NoteScreen> {
       next.focus.requestFocus();
       return;
     }
-    final part = _Part((text: '', kind: NoteLine.text));
+    _writeIn(index);
+  }
+
+  void _writeIn(int index) {
+    final part = _Part(const NotePart(text: '', kind: NoteLine.text));
     setState(() => _parts.insert(index, part));
     part.focus.requestFocus();
   }
@@ -675,7 +905,11 @@ class _NoteScreenState extends State<NoteScreen> {
   /// A touch below the text goes on writing at its end.
   void _writeAtEnd() {
     if (_parts.last.kind != NoteLine.text) {
-      setState(() => _parts.add(_Part((text: '', kind: NoteLine.text))));
+      setState(
+        () => _parts.add(
+          _Part(const NotePart(text: '', kind: NoteLine.text)),
+        ),
+      );
     }
     _parts.last.focus.requestFocus();
   }
@@ -846,7 +1080,7 @@ class _NoteScreenState extends State<NoteScreen> {
     }
     final at = _parts[index];
     final goesOn = writtenIn?.focus.hasFocus ?? false;
-    final photo = _Part((text: photoId, kind: NoteLine.photo));
+    final photo = _Part(NotePart(text: photoId, kind: NoteLine.photo));
     late final _Part next;
     _change(() {
       if (at.kind == NoteLine.text && at.isBlank) {
@@ -859,7 +1093,7 @@ class _NoteScreenState extends State<NoteScreen> {
       if (after != null && after.kind == NoteLine.text && after.isBlank) {
         next = after;
       } else {
-        next = _Part((text: '', kind: NoteLine.text));
+        next = _Part(const NotePart(text: '', kind: NoteLine.text));
         _parts.insert(index + 1, next);
       }
     });
@@ -930,7 +1164,9 @@ class _NoteScreenState extends State<NoteScreen> {
         if (last.kind == NoteLine.text && last.isBlank) {
           last.text.text = summary;
         } else {
-          _parts.add(_Part((text: '\n$summary', kind: NoteLine.text)));
+          _parts.add(
+            _Part(NotePart(text: '\n$summary', kind: NoteLine.text)),
+          );
         }
       });
     }
@@ -986,6 +1222,8 @@ class _NoteScreenState extends State<NoteScreen> {
                       onPressed: _delete,
                       icon: const Icon(LucideIcons.trash2, size: 22),
                     ),
+                    // Without the group there is no header to hold it.
+                    if (_keepsTicked) _buildTickedMenu(),
                     const SizedBox(width: 4),
                   ],
           ),
@@ -1028,6 +1266,11 @@ class _NoteScreenState extends State<NoteScreen> {
   Widget _buildNote(BuildContext context, DateTime? reminder) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
+    final shown = _open;
+    final done = [
+      for (final part in _parts)
+        if (_isGrouped(part)) part,
+    ];
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -1082,7 +1325,9 @@ class _NoteScreenState extends State<NoteScreen> {
                   isOneLine: true,
                   maxLength: 255,
                   onSubmitted: () {
-                    final first = _parts.indexWhere((part) => !part.isPhoto);
+                    final first = _parts.indexWhere(
+                      (part) => !part.isPhoto && !_isFolded(part),
+                    );
                     if (first < 0) {
                       _writeAtEnd();
                     } else {
@@ -1098,31 +1343,28 @@ class _NoteScreenState extends State<NoteScreen> {
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverReorderableList(
-            itemCount: _parts.length,
+            itemCount: shown.length,
             onReorderStart: (_) =>
                 FocusManager.instance.primaryFocus?.unfocus(),
             onReorderEnd: (_) => _hold(null),
             onReorder: (from, to) => _move(from, to > from ? to - 1 : to),
             proxyDecorator: (child, _, _) =>
                 Material(color: tokens.bgSurfaceRaised, child: child),
-            itemBuilder: (context, index) {
-              final part = _parts[index];
-              return Focus(
-                key: ObjectKey(part),
-                canRequestFocus: false,
-                skipTraversal: true,
-                includeSemantics: false,
-                onKeyEvent: (_, event) => _keyPressed(part, event),
-                child: switch (part.kind) {
-                  NoteLine.text => _buildText(context, part, index),
-                  NoteLine.heading => _buildHeading(context, part, index),
-                  NoteLine.photo => _buildPhoto(context, part, index),
-                  _ => _buildTick(context, part, index),
-                },
-              );
-            },
+            itemBuilder: (context, at) =>
+                _buildPart(context, shown[at], at: at),
           ),
         ),
+        if (done.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverList.list(
+              children: [
+                _buildDoneHeader(context, done.length),
+                if (_showsDone)
+                  for (final part in done) _buildPart(context, part),
+              ],
+            ),
+          ),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverList.list(
@@ -1152,6 +1394,81 @@ class _NoteScreenState extends State<NoteScreen> {
     );
   }
 
+  /// A part in its place [at] among those that can be moved, or else in the
+  /// group of ticked lines.
+  Widget _buildPart(BuildContext context, _Part part, {int? at}) {
+    final index = _parts.indexOf(part);
+    return Focus(
+      key: ObjectKey(part),
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: (_, event) => _keyPressed(part, event),
+      child: switch (part.kind) {
+        NoteLine.text => _buildText(context, part, index, at!),
+        NoteLine.heading => _buildHeading(context, part, index, at!),
+        NoteLine.photo => _buildPhoto(context, part, index, at!),
+        _ => _buildItem(context, part, index, at),
+      },
+    );
+  }
+
+  Widget _buildDoneHeader(BuildContext context, int count) => Row(
+    children: [
+      Expanded(
+        child: Semantics(
+          button: true,
+          expanded: _showsDone,
+          child: InkWell(
+            key: const Key('note_done_group'),
+            onTap: () => setState(() => _showsDone = !_showsDone),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: JarvisSpacing.minTouchTarget,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    _showsDone
+                        ? LucideIcons.chevronDown
+                        : LucideIcons.chevronRight,
+                    size: 18,
+                    color: context.jarvis.textMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '${tr('Done', 'Selesai')} ($count)',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      _buildTickedMenu(),
+    ],
+  );
+
+  Widget _buildTickedMenu() => PopupMenuButton<bool>(
+    key: const Key('note_ticked_menu'),
+    tooltip: tr('Ticked lines', 'Baris yang dicentang'),
+    icon: const Icon(LucideIcons.ellipsisVertical, size: 20),
+    onSelected: _keepTicked,
+    itemBuilder: (context) => [
+      CheckedPopupMenuItem(
+        key: const Key('note_keep_ticked'),
+        value: !_keepsTicked,
+        checked: _keepsTicked,
+        child: Text(
+          tr('Keep ticked lines in their place', 'Biarkan di tempatnya'),
+        ),
+      ),
+    ],
+  );
+
   Widget _field({
     required Key key,
     required TextEditingController controller,
@@ -1162,36 +1479,46 @@ class _NoteScreenState extends State<NoteScreen> {
     int? maxLength,
     VoidCallback? onSubmitted,
     VoidCallback? onChanged,
-  }) => TextField(
-    key: key,
-    controller: controller,
-    focusNode: focus,
-    maxLines: null,
-    // Enter ends such a field instead of starting a new line in it.
-    keyboardType: isOneLine ? TextInputType.text : TextInputType.multiline,
-    textInputAction: isOneLine ? TextInputAction.next : TextInputAction.newline,
-    textCapitalization: TextCapitalization.sentences,
-    inputFormatters: [
-      if (maxLength != null) ...[
-        FilteringTextInputFormatter.deny('\n', replacementString: ' '),
-        LengthLimitingTextInputFormatter(maxLength),
+    ValueChanged<String>? onBefore,
+  }) => KeyedSubtree(
+    // A line keeps its field, and with it the keyboard, when its kind changes.
+    key: GlobalObjectKey(controller),
+    child: TextField(
+      key: key,
+      controller: controller,
+      focusNode: focus,
+      maxLines: null,
+      // Enter ends such a field instead of starting a new line in it.
+      keyboardType: isOneLine ? TextInputType.text : TextInputType.multiline,
+      textInputAction: isOneLine ? TextInputAction.next : TextInputAction.newline,
+      textCapitalization: TextCapitalization.sentences,
+      inputFormatters: [
+        if (onBefore != null)
+          TextInputFormatter.withFunction((old, value) {
+            onBefore(old.text);
+            return value;
+          }),
+        if (maxLength != null) ...[
+          FilteringTextInputFormatter.deny('\n', replacementString: ' '),
+          LengthLimitingTextInputFormatter(maxLength),
+        ],
       ],
-    ],
-    style: style,
-    decoration: InputDecoration(
-      hintText: hint,
-      filled: false,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-      border: InputBorder.none,
-      enabledBorder: InputBorder.none,
-      focusedBorder: InputBorder.none,
-    ),
-    onChanged: (_) => (onChanged ?? _changed)(),
-    onEditingComplete: isOneLine ? onSubmitted : null,
+      style: style,
+      decoration: InputDecoration(
+        hintText: hint,
+        filled: false,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+      ),
+      onChanged: (_) => (onChanged ?? _changed)(),
+      onEditingComplete: isOneLine ? onSubmitted : null,
+      ),
   );
 
-  Widget _buildText(BuildContext context, _Part part, int index) => Row(
+  Widget _buildText(BuildContext context, _Part part, int index, int at) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Expanded(
@@ -1206,13 +1533,19 @@ class _NoteScreenState extends State<NoteScreen> {
             context,
           ).textTheme.bodyLarge?.copyWith(height: 1.6),
           onChanged: () => _textChanged(part),
+          onBefore: (text) => part.was = text,
         ),
       ),
-      if (_parts.length > 1 && !part.isBlank) _buildGrip(context, index),
+      if (_parts.length > 1 && !part.isBlank) _buildGrip(context, index, at),
     ],
   );
 
-  Widget _buildHeading(BuildContext context, _Part part, int index) => Row(
+  Widget _buildHeading(
+    BuildContext context,
+    _Part part,
+    int index,
+    int at,
+  ) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Expanded(
@@ -1231,26 +1564,84 @@ class _NoteScreenState extends State<NoteScreen> {
           ),
         ),
       ),
-      _buildRemove(context, part, index),
+      _buildRemove(context, part, index, at),
     ],
   );
 
-  Widget _buildTick(BuildContext context, _Part part, int index) {
+  /// The mark of a line of a list. A drag sideways moves the line in or out.
+  Widget _buildMark(_Part part, int index, Widget child) {
+    // A line can go in only below another one.
+    final canIndent = part.indent == 0 && index > 0;
+    return MergeSemantics(
+      child: Semantics(
+        customSemanticsActions: {
+          if (canIndent)
+            CustomSemanticsAction(label: tr('Indent', 'Menjorokkan')): () =>
+                _setIndent(part, 1),
+          if (part.indent > 0)
+            CustomSemanticsAction(label: tr('Outdent', 'Ke tepi')): () =>
+                _setIndent(part, 0),
+        },
+        child: GestureDetector(
+          key: Key('note_mark_$index'),
+          behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
+          onHorizontalDragStart: (_) => _dragged = 0,
+          onHorizontalDragUpdate: (details) => _dragged += details.delta.dx,
+          onHorizontalDragEnd: (_) {
+            if (_dragged > 24 && canIndent) {
+              _setIndent(part, 1);
+            } else if (_dragged < -24 && part.indent > 0) {
+              _setIndent(part, 0);
+            }
+          },
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  /// A line of a list: to tick, with a bullet or with a number.
+  Widget _buildItem(BuildContext context, _Part part, int index, int? at) {
     final tokens = context.jarvis;
+    final textTheme = Theme.of(context).textTheme;
     final isDone = part.kind == NoteLine.done;
+    final mark = switch (part.kind) {
+      NoteLine.bullet => const Text('•'),
+      NoteLine.number => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('${part.number}.'),
+      ),
+      _ => null,
+    };
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        SizedBox(width: 28.0 * part.indent),
         // The mark starts at the margin of the page.
         Transform.translate(
           offset: const Offset(-13, 0),
-          child: CircleButton(
-            key: Key('note_tick_$index'),
-            fill: isDone ? CircleFill.full : CircleFill.empty,
-            label: part.text.text,
-            onPressed: () => _change(
-              () => part.kind = isDone ? NoteLine.open : NoteLine.done,
-            ),
+          child: _buildMark(
+            part,
+            index,
+            mark == null
+                ? CircleButton(
+                    key: Key('note_tick_$index'),
+                    fill: isDone ? CircleFill.full : CircleFill.empty,
+                    label: part.text.text,
+                    onPressed: () => _change(
+                      () => part.kind = isDone ? NoteLine.open : NoteLine.done,
+                    ),
+                  )
+                : SizedBox.square(
+                    dimension: JarvisSpacing.minTouchTarget,
+                    child: Center(
+                      child: DefaultTextStyle.merge(
+                        style: textTheme.bodyLarge,
+                        child: mark,
+                      ),
+                    ),
+                  ),
           ),
         ),
         Expanded(
@@ -1270,23 +1661,25 @@ class _NoteScreenState extends State<NoteScreen> {
                   key: Key('note_part_$index'),
                   controller: part.text,
                   focus: part.focus,
-                  hint: tr('Line to tick', 'Baris centang'),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge?.copyWith(color: color),
+                  hint: switch (part.kind) {
+                    NoteLine.bullet ||
+                    NoteLine.number => tr('List item', 'Butir daftar'),
+                    _ => tr('Line to tick', 'Baris centang'),
+                  },
+                  style: textTheme.bodyLarge?.copyWith(color: color),
                   onChanged: () => _lineChanged(part),
                 ),
               ),
             ),
           ),
         ),
-        _buildRemove(context, part, index),
+        _buildRemove(context, part, index, at),
       ],
     );
   }
 
   /// The line that is written in offers to go, the others to be moved.
-  Widget _buildRemove(BuildContext context, _Part part, int index) =>
+  Widget _buildRemove(BuildContext context, _Part part, int index, int? at) =>
       ListenableBuilder(
         listenable: part.focus,
         builder: (context, _) => part.focus.hasFocus
@@ -1300,24 +1693,24 @@ class _NoteScreenState extends State<NoteScreen> {
                   color: context.jarvis.textMuted,
                 ),
               )
-            : _parts.length > 1
-            ? _buildGrip(context, index)
+            : at != null && _parts.length > 1
+            ? _buildGrip(context, index, at)
             : const SizedBox.square(dimension: JarvisSpacing.minTouchTarget),
       );
 
-  Widget _buildGrip(BuildContext context, int index) =>
+  Widget _buildGrip(BuildContext context, int index, int at) =>
       ReorderableDragStartListener(
         key: Key('note_part_move_$index'),
-        index: index,
+        index: at,
         child: Semantics(
           label: tr('Change the order', 'Ubah urutan'),
           customSemanticsActions: {
-            if (index > 0)
+            if (at > 0)
               CustomSemanticsAction(label: tr('Move up', 'Naikkan')): () =>
-                  _move(index, index - 1),
-            if (index < _parts.length - 1)
+                  _move(at, at - 1),
+            if (at < _open.length - 1)
               CustomSemanticsAction(label: tr('Move down', 'Turunkan')): () =>
-                  _move(index, index + 1),
+                  _move(at, at + 1),
           },
           child: SizedBox.square(
             dimension: JarvisSpacing.minTouchTarget,
@@ -1337,7 +1730,7 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 
   /// A photo in its place, with a strip below it to touch for writing there.
-  Widget _buildPhoto(BuildContext context, _Part part, int index) {
+  Widget _buildPhoto(BuildContext context, _Part part, int index, int at) {
     final photoId = part.text.text;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1346,6 +1739,15 @@ class _NoteScreenState extends State<NoteScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Else nothing could be written above the first photo.
+              if (index == 0)
+                GestureDetector(
+                  key: Key('note_above_photo_$photoId'),
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: () => _writeIn(0),
+                  child: const SizedBox(height: 24),
+                ),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Semantics(
@@ -1395,7 +1797,7 @@ class _NoteScreenState extends State<NoteScreen> {
             onPointerDown: (_) => _hold(part),
             onPointerUp: (_) => _hold(null),
             onPointerCancel: (_) => _hold(null),
-            child: _buildGrip(context, index),
+            child: _buildGrip(context, index, at),
           ),
       ],
     );

@@ -304,12 +304,12 @@ void main() {
     test('is split into lines to tick and the text between them', () {
       const body = 'a\n\nb\n- [ ] one\n- [x] two\n\nend\n# Part\nlast';
       expect(splitNote(body), [
-        (text: 'a\n\nb', kind: NoteLine.text),
-        (text: 'one', kind: NoteLine.open),
-        (text: 'two', kind: NoteLine.done),
-        (text: '\nend', kind: NoteLine.text),
-        (text: 'Part', kind: NoteLine.heading),
-        (text: 'last', kind: NoteLine.text),
+        NotePart(text: 'a\n\nb', kind: NoteLine.text),
+        NotePart(text: 'one', kind: NoteLine.open),
+        NotePart(text: 'two', kind: NoteLine.done),
+        NotePart(text: '\nend', kind: NoteLine.text),
+        NotePart(text: 'Part', kind: NoteLine.heading),
+        NotePart(text: 'last', kind: NoteLine.text),
       ]);
       expect(joinNote(splitNote(body)), body);
     });
@@ -334,18 +334,18 @@ void main() {
           reason: jsonEncode(body),
         );
       }
-      expect(splitNote(''), [(text: '', kind: NoteLine.text)]);
+      expect(splitNote(''), [NotePart(text: '', kind: NoteLine.text)]);
       expect(joinNote(splitNote('* [X] a\n- [ ]')), '- [x] a\n- [ ] ');
     });
 
     test('gives each photo its line', () {
       const body = 'a\n![photo](p-1)\n![photo](Q2)\n\nb\n![photo](p3)';
       expect(splitNote(body), [
-        (text: 'a', kind: NoteLine.text),
-        (text: 'p-1', kind: NoteLine.photo),
-        (text: 'Q2', kind: NoteLine.photo),
-        (text: '\nb', kind: NoteLine.text),
-        (text: 'p3', kind: NoteLine.photo),
+        NotePart(text: 'a', kind: NoteLine.text),
+        NotePart(text: 'p-1', kind: NoteLine.photo),
+        NotePart(text: 'Q2', kind: NoteLine.photo),
+        NotePart(text: '\nb', kind: NoteLine.text),
+        NotePart(text: 'p3', kind: NoteLine.photo),
       ]);
       expect(joinNote(splitNote(body)), body);
       for (final text in [
@@ -354,7 +354,7 @@ void main() {
         '![photo](a b)',
         '![photo]()',
       ]) {
-        expect(splitNote(text), [(text: text, kind: NoteLine.text)]);
+        expect(splitNote(text), [NotePart(text: text, kind: NoteLine.text)]);
       }
       // A line of a photo that is gone or placed already is left out.
       expect(
@@ -694,6 +694,7 @@ void main() {
     });
 
     testWidgets('are dragged to another place', (tester) async {
+      await notes.setKeepsTickedInPlace(true);
       server.add('a', title: 'A', body: '- [ ] One\n- [x] Two\n# Three\nfour');
       await openNote(tester, id: 'a');
       final drag = await tester.startGesture(
@@ -717,12 +718,21 @@ void main() {
     testWidgets('a removed line comes back, and the bar goes by itself', (
       tester,
     ) async {
+      await notes.setKeepsTickedInPlace(true);
       server.add('a', title: 'A', body: '- [x] One\n- [ ] Two');
       await openNote(tester, id: 'a');
       await tester.showKeyboard(key('note_part_0'));
       await tester.pumpAndSettle();
       await tap(tester, 'note_part_remove_0');
       expect(textOf(tester, 'note_part_0'), 'Two');
+      expect(
+        tester.getBottomLeft(find.byType(SnackBar)).dy,
+        greaterThan(tester.getCenter(find.text('Undo')).dy),
+      );
+      expect(
+        tester.getCenter(find.text('Undo')).dy,
+        lessThan(tester.getTopLeft(key('note_add_tick')).dy),
+      );
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));
@@ -1092,6 +1102,201 @@ void main() {
       expect(find.text('There is no text yet'), findsOneWidget);
       await tap(tester, 'note_remind');
       expect(textOf(tester, 'create_reminder_title_field'), '');
+    });
+  });
+
+  Future<void> backspaceAt(WidgetTester tester, String name, int at) async {
+    await tester.showKeyboard(key(name));
+    putCursor(tester, name, at);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pumpAndSettle();
+  }
+
+  /// Types one letter after the other, as a keyboard does.
+  Future<void> type(WidgetTester tester, String letters) async {
+    for (final letter in letters.split('')) {
+      final value = tester
+          .state<EditableTextState>(
+            find.byWidgetPredicate(
+              (widget) => widget is EditableText && widget.focusNode.hasFocus,
+            ),
+          )
+          .textEditingValue;
+      final at = value.selection.start < 0
+          ? value.text.length
+          : value.selection.start;
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: value.text.replaceRange(at, at, letter),
+          selection: TextSelection.collapsed(offset: at + 1),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+  }
+
+  group('lists', () {
+    test('are read and written with their level, and numbers are counted', () {
+      const body =
+          '- a\n  - b\n  - [ ] c\n3. d\n  1. e\n  9. f\n9. g\n\n7. h\n- i\n'
+          '    - text\n-no';
+      expect(
+        joinNote(splitNote(body)),
+        '- a\n  - b\n  - [ ] c\n3. d\n  1. e\n  2. f\n4. g\n\n7. h\n- i\n'
+        '    - text\n-no',
+      );
+      expect(splitNote('  - [x] a').single.indent, 1);
+    });
+
+    testWidgets('start at their sign, go on with Enter and end', (
+      tester,
+    ) async {
+      await openNote(tester);
+      await tap(tester, 'note_end');
+      await type(tester, '1. one');
+      pressEnter(tester);
+      await tester.pumpAndSettle();
+      await type(tester, 'two');
+      pressEnter(tester);
+      await tester.pumpAndSettle();
+      pressEnter(tester);
+      await tester.pumpAndSettle();
+      await type(tester, '- dot');
+      pressEnter(tester);
+      await tester.pumpAndSettle();
+      await type(tester, '- [ ] box');
+      await leave(tester);
+      expect(
+        server.notes['new1']!['body'],
+        '1. one\n2. two\n- dot\n- [ ] box',
+      );
+    });
+
+    testWidgets('give the sign back with Backspace right away', (tester) async {
+      server.add('a', title: 'A', body: 'milk');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      putCursor(tester, 'note_part_0', 0);
+      await type(tester, '- ');
+      expect(key('note_mark_0'), findsOneWidget);
+      await backspaceAt(tester, 'note_part_0', 0);
+      expect(key('note_mark_0'), findsNothing);
+      expect(textOf(tester, 'note_part_0'), '- milk');
+      await type(tester, 'oat ');
+      pressEnter(tester);
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'note_part_0'), '- oat \nmilk');
+      expect(key('note_mark_0'), findsNothing);
+      await leave(tester);
+    });
+
+    testWidgets('are numbered again after moving and removing', (tester) async {
+      server.add('a', title: 'A', body: '4. a\n5. b\n6. c');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'note_part_remove_0');
+      expect(find.text('4.'), findsOneWidget);
+      expect(find.text('6.'), findsNothing);
+      final drag = await tester.startGesture(
+        tester.getCenter(key('note_part_move_1')),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      for (var step = 0; step < 6; step++) {
+        await drag.moveBy(const Offset(0, -10));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      await leave(tester);
+      expect(server.notes['a']!['body'], '4. c\n5. b');
+    });
+
+    testWidgets('go one level in and out', (tester) async {
+      server.add('a', title: 'A', body: '- a\n- b');
+      await openNote(tester, id: 'a');
+      // The first line has none above.
+      await tester.drag(key('note_mark_0'), const Offset(60, 0));
+      await tester.drag(key('note_mark_1'), const Offset(60, 0));
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(key('note_part_1'));
+      putCursor(tester, 'note_part_1', 1);
+      pressEnter(tester);
+      await tester.pumpAndSettle();
+      await leave(tester);
+      expect(server.notes['a']!['body'], '- a\n  - b\n  - ');
+
+      await openNote(tester, id: 'a');
+      await backspaceAt(tester, 'note_part_2', 0);
+      await tester.drag(key('note_mark_1'), const Offset(-60, 0));
+      await tester.pumpAndSettle();
+      await leave(tester);
+      expect(server.notes['a']!['body'], '- a\n- b\n- ');
+    });
+
+    testWidgets('show ticked lines in a folded group', (tester) async {
+      const body = '- [x] one\n- [ ] two\n  - [x] three';
+      server.add('a', title: 'A', body: body);
+      await openNote(tester, id: 'a');
+      expect(find.text('Done (2)'), findsOneWidget);
+      expect(key('note_part_0'), findsNothing);
+      await leave(tester);
+      expect(server.writes, isEmpty);
+
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_done_group');
+      expect(
+        tester.getTopLeft(key('note_part_0')).dy,
+        greaterThan(tester.getTopLeft(key('note_part_1')).dy),
+      );
+      await tap(tester, 'note_tick_0');
+      expect(find.text('Done (1)'), findsOneWidget);
+      await leave(tester);
+      expect(
+        server.notes['a']!['body'],
+        '- [ ] one\n- [ ] two\n  - [x] three',
+      );
+
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_ticked_menu');
+      await tap(tester, 'note_keep_ticked');
+      expect(find.text('Done (1)'), findsNothing);
+      expect(key('note_part_2'), findsOneWidget);
+      expect(await notes.keepsTickedInPlace(), isTrue);
+      // The bar holds the switch while there is no group.
+      expect(key('note_ticked_menu'), findsOneWidget);
+      await leave(tester);
+    });
+
+    testWidgets('can be written above a first photo', (tester) async {
+      server.add('a', title: 'A', body: '![photo](p)', photos: ['p']);
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_above_photo_p');
+      await tester.enterText(key('note_part_0'), 'above');
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'above\n![photo](p)');
+    });
+
+    testWidgets('fit a small screen with very large text', (tester) async {
+      server.add(
+        'a',
+        title: 'A',
+        body: '100. ${'word ' * 20}\n  - ${'word ' * 20}\n- [x] done',
+      );
+      await openNote(
+        tester,
+        id: 'a',
+        size: const Size(320, 640),
+        scale: 2,
+      );
+      await tester.dragUntilVisible(
+        key('note_done_group'),
+        find.byType(CustomScrollView),
+        const Offset(0, -300),
+      );
+      await tap(tester, 'note_done_group');
+      await tap(tester, 'note_ticked_menu');
+      expect(tester.takeException(), isNull);
     });
   });
 

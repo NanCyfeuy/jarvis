@@ -30,6 +30,13 @@ class NotesController extends ChangeNotifier {
   int _latestLoad = 0;
   bool _disposed = false;
 
+  /// Whether ticked lines stay where they are instead of in a group below.
+  Future<bool> keepsTickedInPlace() =>
+      _apiClient.storage.readKeepTickedInPlace();
+
+  Future<void> setKeepsTickedInPlace(bool keeps) =>
+      _apiClient.storage.writeKeepTickedInPlace(keeps);
+
   /// Pinned ones first, then the latest changed.
   List<NoteItem> get notes => _notes;
 

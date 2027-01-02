@@ -1415,17 +1415,23 @@ class EmptyText extends StatelessWidget {
 }
 
 /// Tells what was done and offers to take it back for a moment. Flutter keeps
-/// a bar with a button until it is touched, unless it is told not to.
+/// a bar with a button until it is touched, unless it is told not to. With
+/// [above] it floats that high, to leave the buttons of the page free.
 void showUndoBar(
   ScaffoldMessengerState messenger,
   String text, {
   required VoidCallback onUndo,
+  double? above,
 }) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(
     SnackBar(
       content: Text(text),
       persist: false,
+      behavior: above == null ? null : SnackBarBehavior.floating,
+      margin: above == null
+          ? null
+          : EdgeInsets.fromLTRB(16, 0, 16, above + 8),
       action: SnackBarAction(
         label: tr('Undo', 'Urungkan'),
         onPressed: onUndo,

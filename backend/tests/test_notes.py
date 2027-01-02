@@ -537,3 +537,10 @@ def test_the_migration_keeps_the_reminders(tmp_path: Path) -> None:
     run("upgrade", "head")
     assert query("SELECT id, note_id FROM reminders ORDER BY id") == [("r1", None), ("r2", None)]
     assert query("SELECT count(*) FROM notes") == [(0,)]
+
+
+async def test_the_mark_of_a_list_is_no_part_of_the_name(tmp_path: Path) -> None:
+    async with _client(tmp_path / "notes.db") as (client, _):
+        headers, _uid = await _setup_owner(client)
+        note = await _create(client, headers, body="- Eggs\n  - Milk\n12. Rice\n-no")
+        assert (note["name"], note["preview"]) == ("Eggs", "Milk\nRice\n-no")
