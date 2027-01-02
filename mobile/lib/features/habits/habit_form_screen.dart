@@ -37,7 +37,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
     ...widget.habit?.weekdays ?? const [1, 2, 3, 4, 5, 6, 7],
   };
   late TimeOfDay? _remindTime = _parse(widget.habit?.remindTime);
-  late bool _sharesWithAi = widget.habit?.sharesWithAi ?? false;
+  late bool _sharesWithAi = widget.habit?.sharesWithAi ?? true;
   String? _problem;
 
   @override

@@ -224,6 +224,24 @@ class _HabitsScreenState extends State<HabitsScreen> {
             for (final habit in habits) _buildRow(context, habit, day),
           ],
         ),
+      if (_controller.hiddenFromAi case final hidden when hidden.isNotEmpty)
+        NoticeCard(
+          icon: LucideIcons.eyeOff,
+          hue: JarvisHue.blue,
+          title: tr(
+            hidden.length == 1
+                ? '1 habit is hidden from $assistantName'
+                : '${hidden.length} habits are hidden from $assistantName',
+            '${hidden.length} kebiasaan tersembunyi dari $assistantName',
+          ),
+          subtitle: tr(
+            'Allow it, and the chat can see and tick them',
+            'Izinkan agar bisa dilihat dan dicentang lewat chat',
+          ),
+          action: tr('Allow', 'Izinkan'),
+          actionKey: const Key('habits_share_all'),
+          onAction: _controller.isSaving ? null : _controller.shareAll,
+        ),
     ];
   }
 

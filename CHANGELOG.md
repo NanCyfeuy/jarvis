@@ -27,6 +27,7 @@ All notable changes to JARVIS are documented in this file.
 
 ### Fixed
 - **Ticking a habit by voice or chat:** the assistant finds the habit by its name, and its card names it. It no longer makes a second habit of the same name, and says so when the habit is hidden from it.
+- **Habits the assistant did not know:** a new habit is used in the chat unless you switch that off. Earlier habits stay as they are; the Habits page says how many are hidden and lets you allow all of them with one touch.
 
 ## [0.12.1] - 2027-01-02
 

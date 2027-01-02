@@ -148,7 +148,7 @@ This needs a Google OAuth client of your own.
 1. Open **Habits** and press **+**.
 2. Enter the **Name** and choose an **Icon** and **Color**. **All symbols** opens the whole list with a search; **Your own** mixes a color.
 3. Choose the **Days** and, if you like, a **Reminder**.
-4. Leave **Used in JARVIS chat** off if the AI must not receive this habit.
+4. Switch **Used in JARVIS chat** off if the AI must not receive this habit. Habits that are still hidden can be allowed together with **Allow** below the list.
 5. Press **Save**. Mark it each day with its circle.
 
 ### Record a workout

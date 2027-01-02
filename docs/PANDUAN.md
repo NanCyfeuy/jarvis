@@ -148,7 +148,7 @@ Ini memerlukan Google OAuth client milik Anda sendiri.
 1. Buka **Kebiasaan** dan tekan **+**.
 2. Isi **Nama**, lalu pilih **Ikon** dan **Warna**. **Semua simbol** membuka daftar lengkap dengan pencarian; **Pilih sendiri** untuk meracik warna.
 3. Pilih **Hari** dan, bila mau, **Pengingat**.
-4. Matikan **Dipakai di chat JARVIS** bila kebiasaan ini tidak boleh dikirim ke AI.
+4. Matikan **Dipakai di chat JARVIS** bila kebiasaan ini tidak boleh dikirim ke AI. Kebiasaan yang masih tersembunyi bisa diizinkan sekaligus lewat **Izinkan** di bawah daftar.
 5. Tekan **Simpan**. Tandai tiap hari lewat lingkarannya.
 
 ### Mencatat olahraga
