@@ -123,8 +123,7 @@ class AuthController extends ChangeNotifier {
   AuthPhase get phase => _phase;
   AuthFormMode get formMode => _formMode;
   ThemeMode get themeMode => _themeMode;
-  JarvisAccent get accent =>
-      JarvisAccent.values.asNameMap()[_look['accent']] ?? JarvisAccent.blue;
+  AppAccent get accent => AppAccent.parse(_look['accent']);
   DisplaySize get displaySize => _displaySize;
   String get defaultServerUrl => _defaultServerUrl;
   bool get hasPresetServerUrl => _defaultServerUrl.isNotEmpty;
@@ -567,7 +566,7 @@ class AuthController extends ChangeNotifier {
 
   void setFace(JarvisFace face) => _look.choose('face', face.name);
 
-  void setAccent(JarvisAccent accent) => _look.choose('accent', accent.name);
+  void setAccent(AppAccent accent) => _look.choose('accent', accent.stored);
 
   /// The face on the home screen of the phone.
   JarvisFace get icon =>

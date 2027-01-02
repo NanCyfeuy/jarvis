@@ -1,3 +1,4 @@
+import 'accent_sheet.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -82,20 +83,38 @@ class SettingsScreen extends StatelessWidget {
 
   Future<void> _chooseAccent(BuildContext context) async {
     final brightness = Theme.of(context).brightness;
-    final accent = await showChoiceSheet(
+    final current = authController.accent;
+    const own = 'custom';
+    final choice = await showChoiceSheet<Object>(
       context,
       title: tr('Colour', 'Warna'),
-      options: _accentNames,
-      selected: authController.accent,
-      leadingOf: (accent) => CircleAvatar(
-        radius: 14,
-        backgroundColor: accent.tokens(brightness).brandAccent,
-      ),
+      options: {..._accentNames, own: _ownAccentName},
+      selected: current is CustomAccent ? own : current,
+      leadingOf: (choice) {
+        final accent = choice is AppAccent
+            ? choice
+            : current is CustomAccent
+            ? current
+            : null;
+        return accent == null
+            ? const _ColourWheel()
+            : CircleAvatar(
+                radius: 14,
+                backgroundColor: accent.tokens(brightness).brandAccent,
+              );
+      },
     );
-    if (accent != null) {
-      authController.setAccent(accent);
+    if (choice is AppAccent) {
+      authController.setAccent(choice);
+    } else if (choice == own && context.mounted) {
+      final mixed = await showAccentSheet(context, current: current);
+      if (mixed != null) {
+        authController.setAccent(mixed);
+      }
     }
   }
+
+  static String get _ownAccentName => tr('Your own', 'Pilih sendiri');
 
   Future<void> _chooseFace(BuildContext context) async {
     final face = await showFaceSheet(
@@ -290,7 +309,7 @@ class SettingsScreen extends StatelessWidget {
                 key: const Key('settings_accent'),
                 icon: LucideIcons.palette,
                 label: tr('Colour', 'Warna'),
-                value: _accentNames[auth.accent]!,
+                value: _accentNames[auth.accent] ?? _ownAccentName,
                 onTap: () => _chooseAccent(context),
               ),
               if (auth.launcherIcon.isSupported)
@@ -489,4 +508,29 @@ class SettingsScreen extends StatelessWidget {
       _ => '${connected.length}',
     };
   }
+}
+
+/// Stands for a colour that is still to be mixed.
+class _ColourWheel extends StatelessWidget {
+  const _ColourWheel();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(
+    dimension: 28,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: SweepGradient(
+          colors: [
+            Color(0xFFE5484D),
+            Color(0xFFF5D90A),
+            Color(0xFF30A46C),
+            Color(0xFF0091FF),
+            Color(0xFF8E4EC6),
+            Color(0xFFE5484D),
+          ],
+        ),
+      ),
+    ),
+  );
 }
