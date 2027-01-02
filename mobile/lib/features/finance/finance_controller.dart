@@ -117,6 +117,36 @@ class FinanceController extends ChangeNotifier {
   Future<dynamic> read(String path, Map<String, String> query) =>
       _apiClient.getJson('$_basePath$path', queryParameters: query);
 
+  /// Whether the wallet has an entry or a transfer of [amount] on [day]. False
+  /// also when that cannot be asked, as it only serves a warning.
+  Future<bool> hasEntry(String walletId, double amount, DateTime day) async {
+    try {
+      for (final path in const ['/transactions', '/transfers']) {
+        final decoded = await read(path, {
+          'wallet_id': walletId,
+          'limit': '500',
+        });
+        final items = decoded is Map ? decoded['items'] : null;
+        for (final item in items is List ? items : const []) {
+          if (item is! Map) {
+            continue;
+          }
+          final at = DateTime.tryParse('${item['occurred_at']}')?.toLocal();
+          if (item['amount'] == amount &&
+              at != null &&
+              at.year == day.year &&
+              at.month == day.month &&
+              at.day == day.day) {
+            return true;
+          }
+        }
+      }
+    } catch (_) {
+      // No warning then.
+    }
+    return false;
+  }
+
   Future<void> load() async {
     final generation = ++_loadGeneration;
     _isLoading = true;

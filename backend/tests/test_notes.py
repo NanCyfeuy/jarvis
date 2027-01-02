@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from app.core.config import Settings
 from app.core.database import build_engine, build_session_factory
+from app.core.note_lines import without_marks
 from app.models.base import utcnow
 from app.services import note as note_service
 from app.services.autonomy import approve_action_proposal, undo_action_proposal
@@ -335,7 +336,10 @@ async def test_a_backup_holds_the_photos(tmp_path: Path) -> None:
     async with _client(path) as (client, cfg):
         headers, _uid = await _setup_owner(client)
         note = await _create(client, headers, title="With a photo", body="- [ ] text")
-        await client.post(f"{BASE}/{note['id']}/photos", headers=headers, json=PHOTO)
+        added = await client.post(f"{BASE}/{note['id']}/photos", headers=headers, json=PHOTO)
+        photo_id = added.json()["id"]
+        body = f"- [ ] text\n![photo]({photo_id})"
+        await client.patch(f"{BASE}/{note['id']}", headers=headers, json={"body": body})
         key = cfg.jarvis_encryption_key
     backup = create_backup(path, key, _PASSWORD)
     phone = tmp_path / "phone" / "jarvis.db"
@@ -343,10 +347,79 @@ async def test_a_backup_holds_the_photos(tmp_path: Path) -> None:
     stage_restore(backup, _PASSWORD, phone, Fernet.generate_key().decode(), _MIGRATIONS)
     with sqlite3.connect(phone.with_name("jarvis.db.restore")) as db:
         rows = db.execute(
-            "SELECT title, body, content FROM notes JOIN note_photos ON note_id = notes.id"
+            "SELECT title, body, note_photos.id, content"
+            " FROM notes JOIN note_photos ON note_id = notes.id"
         ).fetchall()
     db.close()
-    assert rows == [("With a photo", "- [ ] text", JPEG_BYTES)]
+    # The ids stay, so the text still names its photo.
+    assert rows == [("With a photo", body, photo_id, JPEG_BYTES)]
+
+
+async def test_the_line_of_a_photo_is_no_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _client(tmp_path / "notes.db") as (client, cfg):
+        headers, user_id = await _setup_owner(client)
+        note = await _create(client, headers)
+        url = f"{BASE}/{note['id']}"
+        ids = []
+        for _ in range(2):
+            added = await client.post(f"{url}/photos", headers=headers, json=PHOTO)
+            ids.append(added.json()["id"])
+        first, second = (f"![photo]({photo_id})" for photo_id in ids)
+
+        async def write(body: str) -> dict[str, Any]:
+            response = await client.patch(url, headers=headers, json={"body": body})
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        only = await write(f"{first}\n{second}")
+        assert (only["name"], only["preview"]) == ("", "")
+        await _configure_slot(client, headers, "openai")
+        response = await client.post(f"{url}/summary", headers=headers)
+        assert (response.status_code, _code(response)) == (400, "NOTE_WITHOUT_TEXT")
+        response = await client.post(f"/api/v1/cards/from-note/{note['id']}", headers=headers)
+        assert (response.status_code, _code(response)) == (400, "NOTE_WITHOUT_TEXT")
+
+        body = f"{first}\n# Rumus\nsee ![photo](x)\n{second}\nSST"
+        written = await write(body)
+        assert written["body"] == body
+        assert (written["name"], written["preview"]) == ("Rumus", "see ![photo](x)\nSST")
+        # Neither the word in the line nor the id of the photo is found.
+        assert await _names(client, headers, q=ids[0]) == []
+        assert await _names(client, headers, q="rumus sst") == ["Rumus"]
+        found = (await client.get(BASE, headers=headers, params={"q": "sst"})).json()
+        assert found["items"][0]["preview"] == "Rumus see ![photo](x) SST"
+
+        stub = _VisionProviderStub(monkeypatch, "Short")
+        assert (await client.post(f"{url}/summary", headers=headers)).status_code == 200
+        sent = stub.bodies[0]["messages"][-1]["content"]
+        assert sent.endswith("\n\nRumus\nsee ![photo](x)\nSST")
+
+        engine = build_engine(cfg)
+        async with build_session_factory(engine)() as db:
+            read = await dispatch_tool_call(
+                db, user_id, tool_name="read_note", arguments={"note_id": note["id"]}
+            )
+            assert read.output["body"] == "[photo]\n# Rumus\nsee ![photo](x)\n[photo]\nSST"
+            # What the assistant adds goes below the last photo.
+            await write(f"SST\n{first}\n{second}")
+            added = await dispatch_tool_call(
+                db,
+                user_id,
+                tool_name="update_note",
+                arguments={"note_id": note["id"], "add_text": "SSB"},
+            )
+            assert added.proposal.status == "executed"
+        await engine.dispose()
+        assert (await client.get(url, headers=headers)).json()["body"] == (
+            f"SST\n{first}\n{second}\nSSB"
+        )
+
+        # A deleted photo takes its line along.
+        assert (await client.delete(f"{url}/photos/{ids[0]}", headers=headers)).status_code == 204
+        left = (await client.get(url, headers=headers)).json()
+        assert (left["body"], left["photo_ids"]) == (f"SST\n{second}\nSSB", [ids[1]])
 
 
 async def test_the_assistant_reads_and_writes_notes(tmp_path: Path) -> None:
@@ -465,3 +538,97 @@ def test_the_migration_keeps_the_reminders(tmp_path: Path) -> None:
     run("upgrade", "head")
     assert query("SELECT id, note_id FROM reminders ORDER BY id") == [("r1", None), ("r2", None)]
     assert query("SELECT count(*) FROM notes") == [(0,)]
+
+
+async def test_the_mark_of_a_list_is_no_part_of_the_name(tmp_path: Path) -> None:
+    async with _client(tmp_path / "notes.db") as (client, _):
+        headers, _uid = await _setup_owner(client)
+        note = await _create(client, headers, body="- Eggs\n  - Milk\n12. Rice\n-no")
+        assert (note["name"], note["preview"]) == ("Eggs", "Milk\nRice\n-no")
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("**bold** and *italic*, ~~gone~~.", "bold and italic, gone."),
+        ("***both*** (~~**x y**~~)", "both (x y)"),
+        ("2*3*4 = 24, 2 * 3 * 4", "2*3*4 = 24, 2 * 3 * 4"),
+        ("*.txt and *.md in src/*.js, lib/*", "*.txt and *.md in src/*.js, lib/*"),
+        ("**kwargs, **args and a~~b~~c", "**kwargs, **args and a~~b~~c"),
+        ("*one\ntwo*", "*one\ntwo*"),
+        ("~5 to ~10 **🎉 party**", "~5 to ~10 🎉 party"),
+    ],
+)
+def test_marks_are_read_only_around_words(written: str, read: str) -> None:
+    assert without_marks(written) == read
+
+
+async def test_marks_are_no_text_in_lists_and_searches(tmp_path: Path) -> None:
+    async with _client(tmp_path / "notes.db") as (client, _):
+        headers, _ = await _setup_owner(client)
+        body = "**Big** plan\n- [ ] ~~old~~ step\nsay *hello*: 2*3*4"
+        note = await _create(client, headers, body=body)
+        assert note["body"] == body
+        assert note["name"] == "Big plan"
+        assert note["preview"] == "say hello: 2*3*4"
+        assert await _names(client, headers, q="hello:") == ["Big plan"]
+
+
+async def test_a_note_has_a_colour_and_an_archive(tmp_path: Path) -> None:
+    async with _client(tmp_path / "notes.db") as (client, cfg):
+        headers, user_id = await _setup_owner(client)
+        kept = await _create(client, headers, title="Kept plan")
+        old = await _create(client, headers, title="Old plan", color="blue")
+        assert (kept["color"], kept["is_archived"]) == (None, False)
+        url = f"{BASE}/{old['id']}"
+
+        wrong = await client.patch(url, headers=headers, json={"color": "pink"})
+        assert wrong.status_code == 422
+        changed = await client.patch(url, headers=headers, json={"is_archived": True})
+        assert (changed.json()["color"], changed.json()["is_archived"]) == ("blue", True)
+
+        assert await _names(client, headers) == ["Kept plan"]
+        assert await _names(client, headers, archived=True) == ["Old plan"]
+        assert await _names(client, headers, q="plan") == ["Kept plan", "Old plan"]
+        assert await _names(client, headers, q="plan", archived=False) == ["Kept plan"]
+
+        engine = build_engine(cfg)
+        async with build_session_factory(engine)() as db:
+            for args, found in (({}, 1), ({"query": "plan"}, 1), ({"include_archived": True}, 2)):
+                result = await dispatch_tool_call(
+                    db, user_id, tool_name="list_notes", arguments=args
+                )
+                assert result.output["total"] == found, args
+        await engine.dispose()
+
+        cleared = await client.patch(url, headers=headers, json={"color": None})
+        assert (cleared.json()["color"], cleared.json()["is_archived"]) == (None, True)
+
+
+def test_old_notes_are_not_archived_by_the_migration(tmp_path: Path) -> None:
+    path = tmp_path / "old.db"
+    now = "2026-12-28 00:00:00"
+
+    def run(*args: str) -> None:
+        result = _run_alembic(path, *args)
+        assert result.returncode == 0, result.stderr
+
+    def query(*statements: str) -> list[tuple[Any, ...]]:
+        with sqlite3.connect(path) as db:
+            for statement in statements:
+                rows = db.execute(statement).fetchall()
+        db.close()
+        return rows
+
+    run("upgrade", "0027")
+    query(
+        "INSERT INTO users (id, username, email, password_hash, role, is_active, created_at,"
+        f" updated_at) VALUES ('u', 'u', 'u@x.test', 'h', 'owner', 1, '{now}', '{now}')",
+        "INSERT INTO notes (id, user_id, title, body, is_pinned, created_at, updated_at)"
+        f" VALUES ('n', 'u', 'Before', 'text', 0, '{now}', '{now}')",
+    )
+    run("upgrade", "head")
+    rows = query("SELECT title, body, color, is_archived FROM notes")
+    assert rows == [("Before", "text", None, 0)]
+    run("downgrade", "0027")
+    assert query("SELECT title, body FROM notes") == [("Before", "text")]

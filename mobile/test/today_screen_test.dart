@@ -114,17 +114,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('one sentence says what the day holds', (tester) async {
+  testWidgets('the ring says how much of the day is done', (tester) async {
     await open(tester);
-    final brief = tester.widget<Text>(find.byKey(const Key('home_brief')));
-    final text = brief.textSpan!.toPlainText();
-    expect(text, contains('nearly due or late'));
-    expect(text, endsWith('1 habit still open.'));
+    // Done: one to-do and one habit. Open: a to-do, a habit and a late task.
+    expect(find.text('2 of 5 done today'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('home_habit_read')));
     await tester.pumpAndSettle();
-    final after = tester.widget<Text>(find.byKey(const Key('home_brief')));
-    expect(after.textSpan!.toPlainText(), isNot(contains('habit')));
+    expect(find.text('3 of 5 done today'), findsOneWidget);
   });
 
   testWidgets('shows the nearest tasks, the to-dos and the habits of today', (

@@ -106,6 +106,7 @@ from app.services.memory_retrieval import compute_local_embedding, find_similar_
 from app.services.note import add_text, create_note, delete_note, get_note, update_note
 from app.services.preference import get_user_preferences
 from app.services.reminder import create_reminder, delete_reminder
+from app.services.stale_actions import REPLACED, same_wish, why_stale
 from app.services.subscription_tools import (
     SUBSCRIPTION_UNDO_ACTIONS,
     SUBSCRIPTION_WRITE_TOOLS,
@@ -688,7 +689,17 @@ async def _execute_action_inner(
         undo = {
             "undo_action": "recreate_note",
             "note": note.model_dump(
-                mode="json", include={"id", "title", "body", "course", "is_pinned", "created_at"}
+                mode="json",
+                include={
+                    "id",
+                    "title",
+                    "body",
+                    "course",
+                    "is_pinned",
+                    "color",
+                    "is_archived",
+                    "created_at",
+                },
             ),
             "reminders": [
                 ReminderOut.model_validate(reminder).model_dump(mode="json")
@@ -1549,6 +1560,65 @@ async def _use_current_titles(
                 item.result = {**result, key: {**result[key], "title": title}}
 
 
+async def close_stale_proposals(db: AsyncSession, user_id: str) -> None:
+    """Closes the waiting proposals of a user that no longer matter. Nothing is carried out.
+
+    Commits when it closes one, so call it before other changes are made.
+    """
+    mine = ActionProposal.user_id == user_id
+    waiting = (
+        await db.scalars(
+            select(ActionProposal)
+            .where(mine, ActionProposal.status == "pending")
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    if not waiting:
+        return
+    # The newest proposal of each wish, whatever became of it.
+    newest: dict[tuple[str, str], str] = {}
+    since = await db.execute(
+        select(ActionProposal.id, ActionProposal.action_type, ActionProposal.payload_json)
+        .where(mine, ActionProposal.created_at >= min(row.created_at for row in waiting))
+        .order_by(ActionProposal.created_at, ActionProposal.id)
+    )
+    for proposal_id, action_type, payload in since:
+        newest[same_wish(action_type, payload or {})] = proposal_id
+    pref = await get_user_preferences(db, user_id)
+    zone, _ = resolve_timezone(pref.timezone)
+    now = utcnow()
+    closed: list[tuple[ActionProposal, str]] = []
+    for row in waiting:
+        # The same amount can be spent twice.
+        is_money = row.action_type == "record_transaction"
+        wish = same_wish(row.action_type, row.payload_json or {})
+        if not is_money and newest.get(wish, row.id) != row.id:
+            closed.append((row, REPLACED))
+        elif reason := await why_stale(db, row, zone=zone, now=now):
+            closed.append((row, reason))
+    if not closed:
+        return
+    for row, reason in closed:
+        claim = await db.execute(
+            update(ActionProposal)
+            .where(mine, ActionProposal.id == row.id, ActionProposal.status == "pending")
+            .values(status="rejected", result_json={"reason": reason}, updated_at=now)
+        )
+        if claim.rowcount:
+            await record_audit_log(
+                db,
+                user_id,
+                actor="system",
+                action_type=row.action_type,
+                target_type=_infer_target_type(row.action_type),
+                target_id=None,
+                status="rejected",
+                details={"proposal_id": row.id, "reason": reason},
+                commit=False,
+            )
+    await db.commit()
+
+
 async def list_action_proposals(
     db: AsyncSession,
     user_id: str,
@@ -1557,6 +1627,7 @@ async def list_action_proposals(
     action_type: str | None = None,
     limit: int = 100,
 ) -> ActionProposalListResponse:
+    await close_stale_proposals(db, user_id)
     query = select(ActionProposal).where(ActionProposal.user_id == user_id)
     count_query = (
         select(func.count()).select_from(ActionProposal).where(ActionProposal.user_id == user_id)
@@ -1587,6 +1658,7 @@ async def list_conversation_actions(
     until: datetime | None = None,
 ) -> list[ActionProposalOut]:
     """Actions of a conversation made from [since] up to, not including, [until], oldest first."""
+    await close_stale_proposals(db, user_id)
     query = select(ActionProposal).where(
         ActionProposal.user_id == user_id,
         ActionProposal.conversation_id == conversation_id,
@@ -1600,6 +1672,14 @@ async def list_conversation_actions(
     return items
 
 
+_CLOSED_MESSAGES = {
+    "expired": "This request has expired, so nothing was done. Ask for it again if needed",
+    "replaced": "A newer request took the place of this one, so nothing was done",
+    "gone": "What this request is about is no longer there, so nothing was done",
+    "done": "What this request asks for is already done",
+}
+
+
 async def approve_action_proposal(
     db: AsyncSession,
     user_id: str,
@@ -1608,6 +1688,7 @@ async def approve_action_proposal(
     *,
     settings: Settings | None = None,
 ) -> ActionProposalOut:
+    await close_stale_proposals(db, user_id)
     pref = await get_user_preferences(db, user_id)
     user_tz, _ = resolve_timezone(pref.timezone)
 
@@ -1640,11 +1721,14 @@ async def approve_action_proposal(
                     "details": {},
                 },
             )
+        closed = (proposal.result_json or {}).get("reason")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "INVALID_PROPOSAL_STATE",
-                "message": f"Proposal is in '{proposal.status}' state",
+                "message": _CLOSED_MESSAGES.get(
+                    closed, f"Proposal is in '{proposal.status}' state"
+                ),
                 "details": {},
             },
         )

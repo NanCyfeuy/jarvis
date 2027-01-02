@@ -33,6 +33,7 @@ class PythonOnDeviceServer implements OnDeviceServer {
     String Function() startId = _readStartId,
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 60),
+    this.silentRounds = 100,
   }) : _storage = storage,
        _dataDirectory = dataDirectory ?? _defaultDirectory,
        _launch = launch ?? _launchPython,
@@ -45,6 +46,11 @@ class PythonOnDeviceServer implements OnDeviceServer {
   final String Function() _startId;
   final http.Client? _httpClient;
   final Duration timeout;
+
+  /// How many rounds of 50 ms a launch may give no sign of life.
+  final int silentRounds;
+
+  static const _launched = 'launched';
 
   static Future<Directory> _defaultDirectory() async =>
       Directory('${(await getApplicationSupportDirectory()).path}/jarvis');
@@ -66,31 +72,42 @@ class PythonOnDeviceServer implements OnDeviceServer {
 
   @override
   Future<OnDeviceAddress> start() async {
-    final watch = Stopwatch()..start();
+    var watch = Stopwatch()..start();
     final directory = await _dataDirectory();
     await directory.create(recursive: true);
     final startId = _startId();
 
-    if (await _claimStart(directory, startId)) {
-      try {
-        final keys = await _storage.readOrCreateServerKeys(_newKey);
-        await _launch(<String, String>{
-          'JARVIS_DATA_DIR': directory.path,
-          'JARVIS_START_ID': startId,
-          'JARVIS_JWT_SECRET': keys.jwtSecret,
-          'JARVIS_ENCRYPTION_KEY': keys.encryptionKey,
-        });
-      } catch (e) {
-        throw OnDeviceStartException(
-          tr('JARVIS could not start on this phone.', 'JARVIS tidak bisa dijalankan di HP ini.'),
-          details: 'launch: ${e.runtimeType}',
-        );
-      }
+    await _clearOldClaims(directory, startId);
+    var attempt = 0;
+    while (_claimFile(directory, startId, attempt + 1).existsSync()) {
+      attempt++;
+    }
+    var claim = _claimFile(directory, startId, attempt);
+    if (await _claim(directory, startId, attempt)) {
+      await _launchFor(directory, startId, claim);
     }
 
     final client = _httpClient ?? http.Client();
+    String? sign;
+    var silent = 0;
     try {
       while (watch.elapsed < timeout) {
+        // Android can end a caller in the background while it still unpacks
+        // the server. Nobody else would launch it then. Rounds are counted
+        // and not seconds, as Android also stops the whole process at times.
+        final now = await _readClaim(claim);
+        if (now == _launched || now != sign) {
+          sign = now;
+          silent = 0;
+        } else if (++silent >= silentRounds) {
+          claim = _claimFile(directory, startId, ++attempt);
+          sign = null;
+          silent = 0;
+          watch = Stopwatch()..start();
+          if (await _claim(directory, startId, attempt)) {
+            await _launchFor(directory, startId, claim);
+          }
+        }
         final failure = await _readFile(directory, 'server-error', startId);
         if (failure != null) {
           throw _describe(failure);
@@ -122,26 +139,78 @@ class PythonOnDeviceServer implements OnDeviceServer {
   Future<void> restartApp() =>
       const MethodChannel('jarvis/device').invokeMethod<void>('restartApp');
 
-  /// True for one caller per process. Android can close the screen and open it
-  /// again while the process and its server go on, and a second interpreter
-  /// must not start then.
-  Future<bool> _claimStart(Directory directory, String startId) async {
-    final claim = File('${directory.path}/start-$startId');
+  static File _claimFile(Directory directory, String startId, int attempt) =>
+      File('${directory.path}/start-$startId-$attempt');
+
+  /// True for one caller per process and attempt. Android can close the screen
+  /// and open it again while the process and its server go on, and a second
+  /// interpreter must not start then.
+  Future<bool> _claim(Directory directory, String startId, int attempt) async {
+    final claim = _claimFile(directory, startId, attempt);
     try {
       await claim.create(exclusive: true);
+      return true;
     } on FileSystemException {
       if (claim.existsSync()) {
         return false;
       }
       rethrow;
     }
+  }
+
+  Future<void> _clearOldClaims(Directory directory, String startId) async {
     await for (final entry in directory.list()) {
       final name = entry.uri.pathSegments.last;
-      if (name.startsWith('start-') && name != 'start-$startId') {
+      if (name.startsWith('start-') && !name.startsWith('start-$startId-')) {
         await entry.delete().catchError((_) => entry);
       }
     }
-    return true;
+  }
+
+  Future<String?> _readClaim(File claim) async {
+    try {
+      return await claim.readAsString();
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Launches the server, and writes into [claim] that it is still at it.
+  Future<void> _launchFor(
+    Directory directory,
+    String startId,
+    File claim,
+  ) async {
+    void write(String sign) {
+      try {
+        claim.writeAsStringSync(sign);
+      } on FileSystemException {
+        // The next one counts.
+      }
+    }
+
+    var beats = 0;
+    final pulse = Timer.periodic(
+      const Duration(milliseconds: 500),
+      (_) => write('${++beats}'),
+    );
+    try {
+      final keys = await _storage.readOrCreateServerKeys(_newKey);
+      await _launch(<String, String>{
+        'JARVIS_DATA_DIR': directory.path,
+        'JARVIS_START_ID': startId,
+        'JARVIS_JWT_SECRET': keys.jwtSecret,
+        'JARVIS_ENCRYPTION_KEY': keys.encryptionKey,
+      });
+      write(_launched);
+    } catch (e) {
+      throw OnDeviceStartException(
+        tr('JARVIS could not start on this phone.', 'JARVIS tidak bisa dijalankan di HP ini.'),
+        details: 'launch: ${e.runtimeType}',
+      );
+    } finally {
+      pulse.cancel();
+    }
   }
 
   Future<Map<String, dynamic>?> _readFile(

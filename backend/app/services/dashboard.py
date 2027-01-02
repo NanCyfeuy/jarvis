@@ -8,6 +8,7 @@ from app.models.memory import Memory
 from app.models.productivity import Reminder, Task
 from app.schemas.dashboard import DashboardSummaryOut
 from app.schemas.task import TaskOut
+from app.services.autonomy import close_stale_proposals
 from app.services.preference import get_or_create_preference
 from app.services.reminder import (
     find_upcoming_reminders,
@@ -18,6 +19,7 @@ from app.services.reminder import (
 
 async def get_dashboard_summary(db: AsyncSession, user_id: str) -> DashboardSummaryOut:
     await get_or_create_preference(db, user_id)
+    await close_stale_proposals(db, user_id)
     zone = await get_user_zone(db, user_id)
 
     now_utc = datetime.now(UTC)

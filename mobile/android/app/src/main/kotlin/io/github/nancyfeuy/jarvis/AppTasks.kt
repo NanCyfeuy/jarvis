@@ -19,6 +19,7 @@ object AppTasks {
         QuickVoiceActivity::class.java.name,
         VoicePanelActivity::class.java.name,
         OpenAppActivity::class.java.name,
+        ShareActivity::class.java.name,
     )
 
     /** Removes every other task of the app than the one of [app]. */

@@ -131,6 +131,35 @@ class TasksController extends ChangeNotifier {
     ];
   }
 
+  /// The tasks due today, and those that are late and still open or done today.
+  List<TaskItem> get tasksOfToday {
+    final now = DateTime.now();
+    return _properTasks.where((task) {
+      final dueAt = task.dueAt;
+      if (dueAt == null || task.status == 'archived') {
+        return false;
+      }
+      final days = daysBetween(now, dueAt.toLocal());
+      return days == 0 ||
+          (days < 0 && (isOpen(task) || _wasFinishedToday(task)));
+    }).toList()..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+  }
+
+  /// What is due today or late, and how much of that is done today: tasks, and
+  /// to-dos without those whose reminder is for a later day.
+  ({int done, int total}) get dueToday {
+    final now = DateTime.now();
+    int daysTo(DateTime time) => daysBetween(now, time.toLocal());
+    final due = [
+      ...tasksOfToday,
+      ...todosOf('todo').where((todo) {
+        final at = nextReminderOf(todo.id) ?? todo.dueAt;
+        return todo.isDone || at == null || daysTo(at) <= 0;
+      }),
+    ];
+    return (done: due.where((task) => task.isDone).length, total: due.length);
+  }
+
   /// To-dos that were finished before today, the latest first.
   List<TaskItem> get finishedTodos {
     DateTime finished(TaskItem task) => task.completedAt ?? task.updatedAt;

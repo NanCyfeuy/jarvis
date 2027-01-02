@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -46,6 +47,17 @@ class VisionExtractedItem(BaseModel):
     payload: dict[str, Any]
 
 
+class VisionMoney(BaseModel):
+    """Money that a picture shows. A transfer stays between the user's own wallets."""
+
+    direction: Literal["expense", "income", "transfer"]
+    amount: float = Field(gt=0, allow_inf_nan=False)
+    currency: str = Field(default="IDR", max_length=8)
+    party: str | None = Field(default=None, max_length=200)
+    # Date and time as the picture says them, without a time zone.
+    occurred_at: datetime | None = None
+
+
 class VisionAnalyzeResponse(BaseModel):
     mode: VisionMode
     detected_kind: VisionDetectedKind
@@ -53,6 +65,7 @@ class VisionAnalyzeResponse(BaseModel):
     extracted_text: str = ""
     extracted_items: list[VisionExtractedItem] = Field(default_factory=list)
     proposals: list[ActionProposalOut] = Field(default_factory=list)
+    money: VisionMoney | None = None
     # The photo and its answer in the conversation. The photo itself is not stored.
     user_message_id: str | None = None
     assistant_message_id: str | None = None

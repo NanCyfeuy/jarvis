@@ -81,6 +81,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _lastScrollSignature = _computeScrollSignature();
     _lastMessageId = widget.controller.messages.lastOrNull?.id;
     widget.controller.addListener(_handleControllerChanged);
+    _takeDraft();
     if (!widget.controller.hasLoadedConversations &&
         !widget.controller.isLoadingConversations) {
       widget.controller.loadConversations();
@@ -129,7 +130,25 @@ class _ChatScreenState extends State<ChatScreen> {
         '${widget.controller.isStreaming}:${widget.controller.isAnalyzingImage}';
   }
 
+  /// Puts what was shared with the app behind what is typed.
+  void _takeDraft() {
+    final draft = widget.controller.takeDraft();
+    if (draft == null || draft.isEmpty) {
+      return;
+    }
+    // Shared words are a new message, not a change of an old one.
+    if (_edited != null) {
+      _edited = null;
+      _inputController.clear();
+    }
+    final typed = _inputController.text;
+    final text = typed.isEmpty ? draft : '$typed\n$draft';
+    _inputController.text = text;
+    _inputController.selection = TextSelection.collapsed(offset: text.length);
+  }
+
   void _handleControllerChanged() {
+    _takeDraft();
     final signature = _computeScrollSignature();
     if (signature == _lastScrollSignature) {
       return;
@@ -1262,6 +1281,7 @@ class AssistantMessageBlock extends StatelessWidget {
               onApprove: () => onApprove(action.proposalId),
               onEditApprove: (overridePayload) =>
                   onEditApprove(action.proposalId, overridePayload),
+              result: action.result,
               onReject: () => onReject(action.proposalId),
               onEditResult: _editCallback(action),
               newFinance: newFinance,

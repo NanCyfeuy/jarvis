@@ -5,7 +5,9 @@ import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
+import '../../shared/symbols.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/symbol_picker.dart';
 import '../../shared/widgets/weekday_picker.dart';
 import 'habit_labels.dart';
 import 'habits_controller.dart';
@@ -27,7 +29,9 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
   late final TextEditingController _name = TextEditingController(
     text: widget.habit?.name,
   );
-  late String _icon = widget.habit?.icon ?? habitIcons.keys.first;
+  late String _icon =
+      widget.habit?.icon ?? SymbolKind.habit.suggestions.first;
+  late String? _color = widget.habit?.color;
   late final Set<int> _weekdays = {
     ...widget.habit?.weekdays ?? const [1, 2, 3, 4, 5, 6, 7],
   };
@@ -73,6 +77,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
     final saved = await widget.controller.save({
       'name': name,
       'icon': _icon,
+      'color': _color,
       'weekdays': _weekdays.toList()..sort(),
       'remind_time': time == null
           ? null
@@ -137,6 +142,32 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
     }
   }
 
+  /// A colour to choose; null keeps that of the symbol.
+  Widget _hueButton(BuildContext context, JarvisHue? hue) {
+    final isSelected = _color == hue?.name;
+    return IconButton(
+      key: Key('habit_color_${hue?.name ?? 'auto'}'),
+      tooltip: hue == null
+          ? tr('Color of the icon', 'Warna ikon')
+          : hueName(hue),
+      isSelected: isSelected,
+      onPressed: () => setState(() => _color = hue?.name),
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(JarvisSpacing.minTouchTarget),
+        backgroundColor: isSelected ? context.jarvis.bgSurfaceRaised : null,
+      ),
+      icon: Icon(
+        isSelected
+            ? LucideIcons.circleCheck
+            : hue == null
+            ? LucideIcons.circleDashed
+            : LucideIcons.circle,
+        size: 24,
+        color: (hue ?? habitIconOf(_icon).hue).foreground(context),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final habit = widget.habit;
@@ -186,38 +217,28 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-              child: GridView.count(
-                crossAxisCount: 6,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+              child: SymbolField(
+                keyPrefix: 'habit_icon_',
+                kind: SymbolKind.habit,
+                selected: _icon,
+                color:
+                    (JarvisHue.values.asNameMap()[_color] ??
+                            habitIconOf(_icon).hue)
+                        .foreground(context),
+                onSelected: (icon) => setState(() => _icon = icon),
+              ),
+            ),
+          ],
+        ),
+        AppCard(
+          title: tr('Color', 'Warna'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: Wrap(
                 children: [
-                  for (final MapEntry(:key, :value) in habitIcons.entries)
-                    Semantics(
-                      label: tr(value.en, value.id),
-                      button: true,
-                      selected: key == _icon,
-                      child: InkResponse(
-                        key: Key('habit_icon_$key'),
-                        onTap: () => setState(() => _icon = key),
-                        child: Center(
-                          child: Container(
-                            width: 46,
-                            height: 46,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                width: 2,
-                                color: key == _icon
-                                    ? tokens.brandAccent
-                                    : Colors.transparent,
-                              ),
-                            ),
-                            child: IconBubble(value.icon, value.hue, size: 42),
-                          ),
-                        ),
-                      ),
-                    ),
+                  for (final hue in <JarvisHue?>[null, ...JarvisHue.values])
+                    _hueButton(context, hue),
                 ],
               ),
             ),

@@ -80,6 +80,11 @@ abstract class TokenStorage {
 
   Future<void> writeHideAmounts(bool hide);
 
+  /// Whether notes show ticked lines where they are, instead of in a group.
+  Future<bool> readKeepTickedInPlace();
+
+  Future<void> writeKeepTickedInPlace(bool keep);
+
   /// How replies of the assistant are read aloud. Null until that was chosen.
   Future<String?> readSpeech();
 
@@ -166,6 +171,7 @@ class SecureTokenStorage implements TokenStorage {
   static const String _displaySizeKey = 'jarvis_display_size';
   static const String _hideAmountsKey = 'jarvis_hide_amounts';
   static const String _speechKey = 'jarvis_read_aloud';
+  static const String _keepTickedKey = 'jarvis_notes_keep_ticked';
   static const String _appLockKey = 'jarvis_app_lock';
   static const String _lockTriesKey = 'jarvis_app_lock_tries';
   static const String _hideNotificationsKey = 'jarvis_hide_notifications';
@@ -280,6 +286,7 @@ class SecureTokenStorage implements TokenStorage {
     await _storage.delete(key: _displaySizeKey);
     await _storage.delete(key: _hideAmountsKey);
     await _storage.delete(key: _speechKey);
+    await _storage.delete(key: _keepTickedKey);
     await _storage.delete(key: _weeklyNoticeKey);
     await _storage.delete(key: _lastBriefingNotifiedDateKey);
     await _storage.delete(key: _workoutDraftsKey);
@@ -323,6 +330,14 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<void> writeHideAmounts(bool hide) =>
       _storage.write(key: _hideAmountsKey, value: '$hide');
+
+  @override
+  Future<bool> readKeepTickedInPlace() async =>
+      await _storage.read(key: _keepTickedKey) == 'true';
+
+  @override
+  Future<void> writeKeepTickedInPlace(bool keep) =>
+      _storage.write(key: _keepTickedKey, value: '$keep');
 
   @override
   Future<String?> readSpeech() => _storage.read(key: _speechKey);
@@ -461,6 +476,7 @@ class MemoryTokenStorage implements TokenStorage {
   String? _assistantName;
   String? _displaySize;
   bool _hideAmounts = false;
+  bool _keepTicked = false;
   String? _speech;
   String? _appLock;
   String? _lockTries;
@@ -548,6 +564,7 @@ class MemoryTokenStorage implements TokenStorage {
     _displaySize = null;
     _hideAmounts = false;
     _speech = null;
+    _keepTicked = false;
     _weeklyNotice = false;
     _lastBriefingNotifiedDate = null;
     _workoutDrafts = null;
@@ -594,6 +611,14 @@ class MemoryTokenStorage implements TokenStorage {
   @override
   Future<void> writeHideAmounts(bool hide) async {
     _hideAmounts = hide;
+  }
+
+  @override
+  Future<bool> readKeepTickedInPlace() async => _keepTicked;
+
+  @override
+  Future<void> writeKeepTickedInPlace(bool keep) async {
+    _keepTicked = keep;
   }
 
   @override

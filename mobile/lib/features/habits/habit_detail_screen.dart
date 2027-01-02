@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/list_page.dart';
@@ -160,7 +161,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               ),
             ),
             const SizedBox(width: 16),
-            IconBubble(icon.icon, icon.hue, size: 64),
+            IconBubble(icon.icon, habitHue(habit), size: 64),
           ],
         ),
         const SizedBox(height: 20),
@@ -380,9 +381,7 @@ class _CalendarDay extends StatelessWidget {
           height: 48,
           child: Center(
             child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
+              duration: fadeDuration(context, 200),
               width: _size,
               height: _size,
               padding: const EdgeInsets.all(6),

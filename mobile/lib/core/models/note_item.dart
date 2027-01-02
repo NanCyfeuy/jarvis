@@ -5,6 +5,8 @@ class NoteItem {
     required this.name,
     this.course,
     this.isPinned = false,
+    this.color,
+    this.isArchived = false,
     this.preview = '',
     this.body = '',
     this.ticksDone = 0,
@@ -27,6 +29,8 @@ class NoteItem {
       name: '${json['name'] ?? title}',
       course: json['course']?.toString(),
       isPinned: json['is_pinned'] == true,
+      color: json['color']?.toString(),
+      isArchived: json['is_archived'] == true,
       preview: '${json['preview'] ?? ''}',
       body: '${json['body'] ?? ''}',
       ticksDone: count('ticks_done'),
@@ -47,6 +51,10 @@ class NoteItem {
   final String name;
   final String? course;
   final bool isPinned;
+
+  /// The name of a hue, or null without a colour.
+  final String? color;
+  final bool isArchived;
 
   /// The start of the text, or in a search the text around the hit.
   final String preview;

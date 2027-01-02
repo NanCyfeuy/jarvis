@@ -22,6 +22,9 @@ enum HomePart {
   };
 }
 
+/// What was spent per day, named `YYYY-MM-DD`.
+typedef WeekSpending = ({String currency, Map<String, double> byDay});
+
 /// One request whose answer is applied on its own.
 enum _Source {
   pendingActions,
@@ -30,6 +33,7 @@ enum _Source {
   calendar,
   financeSummary,
   financeCategories,
+  weekSpending,
   routines,
   presets,
 }
@@ -62,6 +66,7 @@ class HomeController extends ChangeNotifier {
   DailyBriefingItem? _briefing;
   CalendarEventsSnapshot? _calendarEvents;
   FinanceSummaryItem? _financeSummary;
+  WeekSpending? _weekSpending;
   List<FinanceCategoryItem> _financeCategories = const <FinanceCategoryItem>[];
   List<RoutineItem> _routines = const <RoutineItem>[];
   List<RoutinePresetItem> _routinePresets = const <RoutinePresetItem>[];
@@ -93,6 +98,9 @@ class HomeController extends ChangeNotifier {
   }
 
   FinanceSummaryItem? get financeSummary => _financeSummary;
+
+  /// Null until the server sent it once.
+  WeekSpending? get weekSpending => _weekSpending;
   List<FinanceCategoryItem> get financeCategories =>
       List<FinanceCategoryItem>.unmodifiable(_financeCategories);
   List<RoutineItem> get routines => List<RoutineItem>.unmodifiable(_routines);
@@ -277,6 +285,27 @@ class HomeController extends ChangeNotifier {
     return null;
   }
 
+  /// The last seven days up to [today].
+  Future<WeekSpending?> _fetchWeekSpending(DateTime today) async {
+    String date(DateTime day) => day.toIso8601String().substring(0, 10);
+    final decoded = await _apiClient.getJson(
+      '/api/v1/finance/stats',
+      queryParameters: <String, String>{
+        'start_date': date(DateTime(today.year, today.month, today.day - 6)),
+        'end_date': date(today),
+        'bucket': 'day',
+      },
+    );
+    if (decoded is! Map<String, dynamic> || decoded['trend'] is! List) {
+      return null;
+    }
+    final stats = FinanceStats.fromJson(decoded);
+    return (
+      currency: stats.currency,
+      byDay: {for (final day in stats.trend) day.bucket: day.expense},
+    );
+  }
+
   Future<List<FinanceCategoryItem>> _fetchFinanceCategories() async {
     final decoded = await _apiClient.getJson('/api/v1/finance/categories');
     if (decoded is! Map<String, dynamic>) {
@@ -400,6 +429,11 @@ class HomeController extends ChangeNotifier {
         source,
         _fetchFinanceCategories,
         (categories) => _financeCategories = categories,
+      ),
+      _Source.weekSpending => _receive<WeekSpending?>(
+        source,
+        () => _fetchWeekSpending(today),
+        (spending) => _weekSpending = spending,
       ),
       _Source.routines => _refreshRoutines(),
       _Source.presets => _receive<List<RoutinePresetItem>>(

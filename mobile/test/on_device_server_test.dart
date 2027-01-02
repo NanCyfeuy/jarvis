@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -28,12 +29,14 @@ void main() {
     String startId = '7-100',
     void Function(Map<String, String> environment)? onLaunch,
     Duration timeout = const Duration(seconds: 5),
+    int silentRounds = 100,
     http.Client? client,
   }) => PythonOnDeviceServer(
     storage: storage,
     dataDirectory: () async => directory,
     startId: () => startId,
     timeout: timeout,
+    silentRounds: silentRounds,
     httpClient: client ?? MockClient((_) async => http.Response('{}', 200)),
     launch: (environment) async {
       launches.add(environment);
@@ -81,15 +84,51 @@ void main() {
     expect(launches, hasLength(1));
   });
 
+  test('a launch whose caller was ended is taken over by one', () async {
+    File('${directory.path}/start-7-100-0').writeAsStringSync('3');
+    PythonOnDeviceServer waiting() => server(
+      silentRounds: 3,
+      onLaunch: (_) => write('server', address('7-100')),
+    );
+    final found = await Future.wait([waiting().start(), waiting().start()]);
+    expect(launches, hasLength(1));
+    expect(found.map((a) => a.url).toSet(), hasLength(1));
+  });
+
+  test('a launch that is done or still at it is not repeated', () async {
+    final claim = File('${directory.path}/start-7-100-0')
+      ..writeAsStringSync('launched');
+    final waiting = server(
+      silentRounds: 3,
+      timeout: const Duration(milliseconds: 600),
+    );
+    await expectLater(waiting.start(), throwsA(isA<OnDeviceStartException>()));
+
+    var beats = 0;
+    final pulse = Timer.periodic(
+      const Duration(milliseconds: 20),
+      (_) => claim.writeAsStringSync('${++beats}'),
+    );
+    await expectLater(
+      server(
+        silentRounds: 10,
+        timeout: const Duration(milliseconds: 900),
+      ).start(),
+      throwsA(isA<OnDeviceStartException>()),
+    );
+    pulse.cancel();
+    expect(launches, isEmpty);
+  });
+
   test('a new process ignores the files of the last one', () async {
     write('server', address('7-99', port: 3999));
     write('server-error', {'start_id': '7-99', 'type': 'X', 'message': 'old'});
-    File('${directory.path}/start-7-99').createSync();
+    File('${directory.path}/start-7-99-0').createSync();
     final found = await server(
       onLaunch: (_) => write('server', address('7-100')),
     ).start();
     expect(found.url, endsWith(':4000'));
-    expect(File('${directory.path}/start-7-99').existsSync(), isFalse);
+    expect(File('${directory.path}/start-7-99-0').existsSync(), isFalse);
   });
 
   test('keys stay the same between starts and after signing out', () async {

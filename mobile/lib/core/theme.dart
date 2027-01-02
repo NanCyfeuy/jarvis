@@ -265,7 +265,21 @@ extension JarvisThemeContext on BuildContext {
 
 /// The main colour of the app, chosen by the user. Every pair of colours has a
 /// contrast of at least 4.5, also on the canvas and on raised surfaces.
-enum JarvisAccent {
+abstract interface class AppAccent {
+  /// What [parse] reads back.
+  String get stored;
+
+  JarvisTokens tokens(Brightness brightness);
+
+  /// The default for what this version does not know.
+  static AppAccent parse(String? stored) =>
+      JarvisAccent.values.asNameMap()[stored] ??
+      CustomAccent.tryParse(stored) ??
+      JarvisAccent.blue;
+}
+
+/// The colours that come with the app.
+enum JarvisAccent implements AppAccent {
   blue(
     (
       Color(0xFF2456E6),
@@ -357,6 +371,10 @@ enum JarvisAccent {
   final (Color, Color, Color, Color) _light;
   final (Color, Color, Color, Color) _dark;
 
+  @override
+  String get stored => name;
+
+  @override
   JarvisTokens tokens(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final (accent, onAccent, container, onContainer) = isDark ? _dark : _light;
@@ -367,6 +385,79 @@ enum JarvisAccent {
       brandOnAccentContainer: onContainer,
     );
   }
+}
+
+/// A colour that the user mixed. Each of its colours is as light as the one of
+/// blue in the same place, and contrast depends on nothing else, so that every
+/// hue and strength can be read.
+@immutable
+class CustomAccent implements AppAccent {
+  const CustomAccent(this.hue, this.strength)
+    : assert(hue >= 0 && hue <= 360),
+      assert(strength >= 0 && strength <= 100);
+
+  /// Degrees on the colour wheel.
+  final int hue;
+
+  /// From soft at 0 to strong at 100.
+  final int strength;
+
+  static final RegExp _pattern = RegExp(r'^custom:(\d{1,3}):(\d{1,3})$');
+
+  static CustomAccent? tryParse(String? stored) {
+    final match = _pattern.firstMatch(stored ?? '');
+    if (match == null) {
+      return null;
+    }
+    final hue = int.parse(match[1]!);
+    final strength = int.parse(match[2]!);
+    return hue <= 360 && strength <= 100 ? CustomAccent(hue, strength) : null;
+  }
+
+  @override
+  String get stored => 'custom:$hue:$strength';
+
+  @override
+  JarvisTokens tokens(Brightness brightness) {
+    final blue = JarvisAccent.blue.tokens(brightness);
+    return blue.copyWith(
+      brandAccent: _asLightAs(blue.brandAccent),
+      brandOnAccent: _asLightAs(blue.brandOnAccent),
+      brandAccentContainer: _asLightAs(blue.brandAccentContainer),
+      brandOnAccentContainer: _asLightAs(blue.brandOnAccentContainer),
+    );
+  }
+
+  /// Luminance only rises with the lightness of HSL, so halving finds it.
+  Color _asLightAs(Color model) {
+    final target = model.computeLuminance();
+    final saturation = 0.25 + 0.75 * strength / 100;
+    Color at(double lightness) => HSLColor.fromAHSL(
+      1,
+      hue.toDouble(),
+      saturation,
+      lightness,
+    ).toColor();
+    var (low, high) = (0.0, 1.0);
+    for (var step = 0; step < 16; step++) {
+      final middle = (low + high) / 2;
+      if (at(middle).computeLuminance() < target) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    return at(high);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CustomAccent &&
+      other.hue == hue &&
+      other.strength == strength;
+
+  @override
+  int get hashCode => Object.hash(hue, strength);
 }
 
 /// How large everything in the app is drawn, chosen by the user. The size of
@@ -424,10 +515,10 @@ class JarvisTheme {
   /// Bundled, so that the app looks the same on phones that replace Roboto.
   static const String fontFamily = 'Geist';
 
-  static ThemeData light([JarvisAccent accent = JarvisAccent.blue]) =>
+  static ThemeData light([AppAccent accent = JarvisAccent.blue]) =>
       _buildTheme(Brightness.light, accent.tokens(Brightness.light));
 
-  static ThemeData dark([JarvisAccent accent = JarvisAccent.blue]) =>
+  static ThemeData dark([AppAccent accent = JarvisAccent.blue]) =>
       _buildTheme(Brightness.dark, accent.tokens(Brightness.dark));
 
   static ThemeData _buildTheme(Brightness brightness, JarvisTokens tokens) {
@@ -528,6 +619,18 @@ class JarvisTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: tokens.bgCanvas,
       textTheme: textTheme,
+      // Chosen chips look like the chosen pills of the app.
+      chipTheme: ChipThemeData(
+        selectedColor: tokens.brandAccentContainer,
+        checkmarkColor: tokens.brandOnAccentContainer,
+        labelStyle: textTheme.labelLarge?.copyWith(
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? tokens.brandOnAccentContainer
+                : tokens.textPrimary,
+          ),
+        ),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: tokens.bgCanvas,
         foregroundColor: tokens.textPrimary,

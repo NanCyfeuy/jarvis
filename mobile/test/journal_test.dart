@@ -111,6 +111,18 @@ void main() {
     );
   });
 
+  testWidgets('the chosen day fits a small phone with large text', (
+    tester,
+  ) async {
+    await pump(tester);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tap(tester, 'journal_2028-02-28');
+    expect(tester.takeException(), isNull);
+  });
+
   test('says what was done', () {
     expect(describeDone(0, 0), isNull);
     expect(describeDone(1, 3), '1 habit, 3 tasks done');

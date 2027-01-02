@@ -95,6 +95,7 @@ class ApprovalActionCard extends StatelessWidget {
     required this.title,
     required this.payload,
     required this.status,
+    this.result,
     this.timestampLabel,
     this.isBusy = false,
     required this.onApprove,
@@ -109,6 +110,9 @@ class ApprovalActionCard extends StatelessWidget {
   final String title;
   final Map<String, dynamic> payload;
   final String status;
+
+  /// What the server says became of it, such as why it closed an unanswered one.
+  final Map<String, dynamic>? result;
   final String? timestampLabel;
   final bool isBusy;
   final Future<void> Function() onApprove;
@@ -394,7 +398,7 @@ class ApprovalActionCard extends StatelessWidget {
               ],
             )
           else
-            _ProposalStatusBadge(status: status),
+            _ProposalStatusBadge(status: status, reason: result?['reason']),
         ],
       ),
     );
@@ -706,16 +710,35 @@ class ApprovalActionCard extends StatelessWidget {
 }
 
 class _ProposalStatusBadge extends StatelessWidget {
-  const _ProposalStatusBadge({required this.status});
+  const _ProposalStatusBadge({required this.status, this.reason});
 
   final String status;
+
+  /// Set when the app closed it, so that it does not read as the user's refusal.
+  final Object? reason;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
 
+    final closed = status != 'rejected'
+        ? null
+        : switch (reason) {
+            'expired' => tr('Expired', 'Kedaluwarsa'),
+            'replaced' => tr('Replaced by a newer one', 'Diganti yang lebih baru'),
+            'gone' => tr('No longer there', 'Sudah tidak ada'),
+            'done' => tr('Already done', 'Sudah beres'),
+            _ => null,
+          };
+
     final (label, fg, bg, border) = switch (status) {
+      _ when closed != null => (
+        closed,
+        tokens.textMuted,
+        tokens.bgSurfaceRaised,
+        tokens.borderSubtle,
+      ),
       'approved' || 'executed' => (
         tr('Approved', 'Disetujui'),
         tokens.semanticSuccess,

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/assistant_name.dart';
 import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../workouts/manage_workouts_screen.dart';
@@ -234,7 +235,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
       key: Key('habit_${habit.id}'),
       minHeight: 64,
       padding: EdgeInsets.fromLTRB(16, 6, isDue ? 5 : 16, 6),
-      leading: IconBubble(icon.icon, icon.hue),
+      leading: IconBubble(icon.icon, habitHue(habit)),
       title: habit.name,
       titleStyle: isDue ? null : TextStyle(color: context.jarvis.textSecondary),
       subtitle: isDue && streak > 0
@@ -317,9 +318,7 @@ class _WeekDay extends StatelessWidget {
             ProgressRing(
               share: due == 0 ? null : done / due,
               child: AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
+                duration: fadeDuration(context, 180),
                 margin: const EdgeInsets.all(5),
                 padding: const EdgeInsets.all(5),
                 alignment: Alignment.center,

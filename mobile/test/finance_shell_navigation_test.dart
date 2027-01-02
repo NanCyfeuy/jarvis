@@ -99,7 +99,7 @@ void main() {
     expect(find.byKey(const Key('summary_spent')), findsOneWidget);
 
     // A second visit asks the server again.
-    await tap(tester, menuEntry('Tasks'));
+    await tap(tester, menuEntry('Plan'));
     final before = summaryRequests;
     await tap(tester, menuEntry('Money'));
     expect(summaryRequests, greaterThan(before));
@@ -147,7 +147,7 @@ void main() {
     expect(tester.testTextInput.isVisible, isFalse);
 
     await tester.showKeyboard(field);
-    await tap(tester, menuEntry('Tasks'));
+    await tap(tester, menuEntry('Plan'));
     expect(tester.testTextInput.isVisible, isFalse);
   });
 
@@ -172,7 +172,7 @@ void main() {
       ),
     );
 
-    for (final page in ['Tasks', 'JARVIS', 'Habits', 'Money']) {
+    for (final page in ['Plan', 'JARVIS', 'Habits', 'Money']) {
       await tap(tester, menuEntry(page));
       expect(selected(), isNot(0));
       await tester.binding.handlePopRoute();

@@ -41,6 +41,14 @@ _CHANGE_STATES = {
     "undone": "taken back by the user",
 }
 
+# Why the app closed a proposal that the user never answered.
+_CLOSED_STATES = {
+    "expired": "closed unanswered because it expired, not refused by the user",
+    "replaced": "closed because a newer request replaced it, not refused by the user",
+    "gone": "closed because what it is about is no longer there, not refused by the user",
+    "done": "closed because it is already done, not refused by the user",
+}
+
 # The fields that hold the name of what an action is about, the best first.
 _NAME_FIELDS = (
     "task_title",
@@ -110,7 +118,10 @@ async def _changes_section(db: AsyncSession, user_id: str, conversation_id: str)
     for row in reversed(rows.all()):
         named = describe_action(row.action_type, row.payload_json or {}) or row.action_type
         text = " ".join(named.split())[:_NAME_CHARS]
-        lines.append(f"- {text} ({_CHANGE_STATES.get(row.status, row.status)})")
+        state = _CHANGE_STATES.get(row.status, row.status)
+        if row.status == "rejected":
+            state = _CLOSED_STATES.get((row.result_json or {}).get("reason"), state)
+        lines.append(f"- {text} ({state})")
     if not lines:
         return ""
     return "\n\nChanges asked for in this conversation, oldest first:\n" + "\n".join(lines)

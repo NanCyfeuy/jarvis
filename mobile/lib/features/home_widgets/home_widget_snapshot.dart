@@ -30,7 +30,7 @@ String homeWidgetSnapshot({
   required TaskItem? nearestTask,
   required List<Workout> Function(DateTime day) workoutsOn,
   required List<TaskItem> todos,
-  required JarvisAccent accent,
+  required AppAccent accent,
 }) {
   DateTime dayAhead(int days) => DateTime(now.year, now.month, now.day + days);
   final end = dayAhead(kHomeWidgetDays);

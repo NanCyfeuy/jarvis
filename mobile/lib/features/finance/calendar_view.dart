@@ -343,10 +343,16 @@ class _DayCell extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 56),
           margin: const EdgeInsets.all(1.5),
           padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+          foregroundDecoration: today && !selected
+              ? BoxDecoration(
+                  border: Border.all(color: tokens.brandAccent, width: 2),
+                  borderRadius: radius,
+                )
+              : null,
           decoration: BoxDecoration(
             // The more was spent, the deeper the colour.
             color: selected
-                ? tokens.textPrimary
+                ? tokens.brandAccent
                 : heat > 0
                 ? tokens.brandAccent.withValues(alpha: 0.05 + 0.17 * heat)
                 : null,
@@ -360,9 +366,7 @@ class _DayCell extends StatelessWidget {
                   '${day.day}',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: selected
-                        ? tokens.bgCanvas
-                        : today
-                        ? tokens.brandAccent
+                        ? tokens.brandOnAccent
                         : tokens.textPrimary,
                     fontWeight: today ? FontWeight.w700 : null,
                   ),
@@ -372,14 +376,14 @@ class _DayCell extends StatelessWidget {
               _line(
                 context,
                 expense == 0 ? ' ' : compactAmount(expense),
-                selected ? tokens.bgCanvas : tokens.textPrimary,
+                selected ? tokens.brandOnAccent : tokens.textPrimary,
               ),
               _line(
                 context,
                 income == 0
                     ? ' '
                     : '${amountsHidden.value ? '' : '+'}${compactAmount(income)}',
-                selected ? tokens.bgCanvas : tokens.semanticSuccess,
+                selected ? tokens.brandOnAccent : tokens.semanticSuccess,
               ),
             ],
           ),

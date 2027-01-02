@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, LargeBinary, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -18,10 +18,18 @@ class Note(Base, TimestampMixin):
         index=True,
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
-    # Plain text. A line "- [ ] ..." or "- [x] ..." is a line to tick, "# ..." a heading.
+    # Plain text. A line "- [ ] ..." or "- [x] ..." is a line to tick, "# ..." a heading,
+    # "- ..." and "1. ..." lines of lists, "![photo](<id>)" the place of a photo.
+    # "**x**", "*x*" and "~~x~~" are bold, italic and struck through words.
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
     course: Mapped[str | None] = mapped_column(String(100), nullable=True)
     is_pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The name of one of the hues of the app, or none.
+    color: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Out of the list, but not gone.
+    is_archived: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class NotePhoto(Base):

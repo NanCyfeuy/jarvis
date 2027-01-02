@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import Settings, get_settings
+from app.core.note_lines import without_marks, without_photo_lines
 
 
 class Base(DeclarativeBase):
@@ -87,6 +88,12 @@ def build_engine(settings: Settings | None = None, *, create_dir: bool = True) -
             # The one of SQLite changes only A to Z, so a search would miss "É" for "é".
             dbapi_connection.create_function(  # type: ignore[attr-defined]
                 "lower", 1, _lower, deterministic=True
+            )
+            dbapi_connection.create_function(  # type: ignore[attr-defined]
+                "without_photo_lines", 1, without_photo_lines, deterministic=True
+            )
+            dbapi_connection.create_function(  # type: ignore[attr-defined]
+                "without_marks", 1, without_marks, deterministic=True
             )
 
     return engine

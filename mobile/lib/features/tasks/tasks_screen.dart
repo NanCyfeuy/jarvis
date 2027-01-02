@@ -7,6 +7,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../../shared/widgets/leaving_card.dart';
 import '../habits/habit_detail_screen.dart';
 import '../habits/habit_labels.dart';
 import '../habits/habits_controller.dart';
@@ -165,7 +166,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       const SizedBox(height: 12),
                   ],
                   for (final card in _buildCards(tab, isSearching))
-                    PageItem(child: card),
+                    // A leaving card places its own card.
+                    card is LeavingCard ? card : PageItem(child: card),
                 ],
               ),
             ),
@@ -176,7 +178,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   );
 
   Widget _buildTitle(TasksTab tab) => PageTitle(
-    tr('Tasks', 'Tugas'),
+    tr('Plan', 'Rencana'),
     actions: [
       if (tab == TasksTab.tasks)
         IconButton(
@@ -357,11 +359,30 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         filters.given != GivenRange.any;
     return [
       for (final group in groups)
-        AppCard(
-          isPlain: true,
-          title: group.title,
-          trailing: MutedText('${group.tasks.length}'),
-          children: [for (final task in group.tasks) _buildTask(task)],
+        LeavingCard(
+          key: ValueKey(('tasks_group', group.title)),
+          frame: (lines) => PageItem(
+            child: AppCard(
+              isPlain: true,
+              title: group.title,
+              trailing: MutedText('${group.tasks.length}'),
+              children: [lines],
+            ),
+          ),
+          // A task that only moved to another group does not leave.
+          finished: (id) {
+            final task = _controller.taskById(id);
+            final isShown = groups.any(
+              (group) => group.tasks.any((task) => task.id == id),
+            );
+            return task == null || !task.isDone || isShown
+                ? null
+                : _buildTask(task);
+          },
+          lines: [
+            for (final task in group.tasks)
+              (id: task.id, child: _buildTask(task)),
+          ],
         ),
       if (groups.isEmpty)
         if (isFiltered)
@@ -574,7 +595,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     return AppRow(
       key: Key('reminder_habit_${habit.id}'),
       minHeight: 60,
-      leading: IconBubble(icon.icon, icon.hue),
+      leading: IconBubble(icon.icon, habitHue(habit)),
       title: habit.name,
       subtitle:
           '${tr('Habit', 'Kebiasaan')}, '

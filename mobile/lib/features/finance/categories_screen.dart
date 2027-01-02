@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
+import '../../shared/symbols.dart';
+import '../../shared/widgets/symbol_picker.dart';
 import '../../shared/widgets/app_ui.dart';
 import 'activity_widgets.dart';
 import 'finance_controller.dart';
@@ -304,11 +306,11 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
           onSelect: (index) => setState(() => _kind = kinds[index].key),
         ),
         FieldLabel(tr('Icon', 'Ikon')),
-        IconChoice(
+        SymbolField(
           keyPrefix: 'category_form_icon_',
-          icons: categoryPickerIcons,
+          kind: SymbolKind.category,
           selected: _icon,
-          color: _color,
+          color: apiInk(context, _color),
           onSelected: (icon) => setState(() => _icon = icon),
         ),
         FieldLabel(tr('Color', 'Warna')),

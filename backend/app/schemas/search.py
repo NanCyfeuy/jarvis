@@ -23,6 +23,7 @@ class HabitHit(BaseModel):
     id: str
     name: str
     icon: str
+    color: str | None
     weekdays: list[int]
 
 

@@ -9,8 +9,11 @@ import 'class_labels.dart';
 
 /// Of the column that holds the times, at the usual size of the text.
 const double _timeWidth = 58;
-const double _markWidth = 24;
-const double _markSize = 16;
+// Wider than the mark, so that a long time such as `All day` keeps clear of it.
+const double _markWidth = 32;
+
+/// As large as the icon of an [IconBubble] of 36 on the start page.
+const double _markSize = 21;
 
 /// Whether the text is so large that the time needs a line of its own.
 bool _isLarge(BuildContext context) =>
@@ -42,7 +45,7 @@ class TimetableRow extends StatelessWidget {
     this.isOver = false,
     required this.onTap,
   }) : time = formatClassTime(item),
-       mark = _CourseDot(isOver ? JarvisHue.grey : courseHue(item.course)),
+       mark = _LessonMark(isOver ? JarvisHue.grey : courseHue(item.course)),
        title = item.course,
        titleLines = 2,
        trailing = null,
@@ -97,7 +100,7 @@ class TimetableRow extends StatelessWidget {
                 width: _markWidth,
                 height: line,
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: Alignment.center,
                   child: SizedBox(
                     width: _markSize,
                     child: Center(child: mark),
@@ -179,37 +182,28 @@ class TimetableDetail extends StatelessWidget {
   );
 }
 
-class _CourseDot extends StatelessWidget {
-  const _CourseDot(this.hue);
+class _LessonMark extends StatelessWidget {
+  const _LessonMark(this.hue);
 
   final JarvisHue hue;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 10,
-    height: 10,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: hue.foreground(context),
-    ),
+  Widget build(BuildContext context) => Icon(
+    LucideIcons.graduationCap,
+    size: _markSize,
+    color: hue.foreground(context),
   );
 }
 
-/// Tells an event from a class, and an activity of JARVIS from an event that
-/// is only in the connected calendar.
+/// Tells an event from a class, with the icon that it has on the start page.
 class EventMark extends StatelessWidget {
-  const EventMark({super.key, this.isOwn = false, this.isOver = false});
-
-  final bool isOwn;
-  final bool isOver;
+  const EventMark({super.key});
 
   @override
   Widget build(BuildContext context) => Icon(
     LucideIcons.calendarDays,
     size: _markSize,
-    color: isOwn && !isOver
-        ? context.jarvis.brandAccent
-        : context.jarvis.textSecondary,
+    color: JarvisHue.blue.foreground(context),
   );
 }
 

@@ -49,37 +49,29 @@ Future<void> settleSubscription(
   }
   final wallet = tools.finance.walletById(item.walletId)?.name;
   final day = formatShortDay(due, now: controller.today);
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          !isPaid
-              ? tr('${item.name}: $day skipped', '${item.name}: $day dilewati')
-              : wallet == null
-              ? tr('${item.name} is recorded', '${item.name} dicatat')
-              : tr(
-                  '${item.name} is recorded in $wallet',
-                  '${item.name} dicatat di $wallet',
-                ),
-        ),
-        action: SnackBarAction(
-          label: tr('Undo', 'Urungkan'),
-          onPressed: () async {
-            if (!await controller.reopen(item.id, due)) {
-              messenger.showSnackBar(
-                SnackBar(
-                  content: Text(
-                    controller.errorMessage ??
-                        tr('That did not work.', 'Belum berhasil.'),
-                  ),
-                ),
-              );
-            }
-          },
-        ),
-      ),
-    );
+  showUndoBar(
+    messenger,
+    !isPaid
+        ? tr('${item.name}: $day skipped', '${item.name}: $day dilewati')
+        : wallet == null
+        ? tr('${item.name} is recorded', '${item.name} dicatat')
+        : tr(
+            '${item.name} is recorded in $wallet',
+            '${item.name} dicatat di $wallet',
+          ),
+    onUndo: () async {
+      if (!await controller.reopen(item.id, due)) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              controller.errorMessage ??
+                  tr('That did not work.', 'Belum berhasil.'),
+            ),
+          ),
+        );
+      }
+    },
+  );
 }
 
 /// What comes back every month or year, and what it costs.

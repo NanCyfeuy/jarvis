@@ -41,6 +41,11 @@ def _database(path: Path, key: str = "old-key") -> Path:
             " VALUES ('u1', 'a@b.co', 'ayu', 'x', 'owner', 1, '2026-01-01', '2026-01-01')"
         )
         db.execute(
+            "INSERT INTO habits (id, user_id, name, icon, color, weekdays, share_with_ai,"
+            " start_date, created_at, updated_at) VALUES ('h1', 'u1', 'Run', 'bike', 'red',"
+            " '[1]', 0, '2026-01-01', '2026-01-01', '2026-01-01')"
+        )
+        db.execute(
             "INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at,"
             " created_at, updated_at)"
             " VALUES ('t1', 'u1', 'h', '2030-01-01', '2026-01-01', '2026-01-01')"
@@ -86,6 +91,7 @@ def test_a_backup_opens_on_a_phone_with_another_key(tmp_path: Path) -> None:
         assert decrypt_secret(credentials.fetchone()[0], "new-key") == "ntn"
         assert keys["c3"] is None
         assert db.execute("SELECT count(*) FROM refresh_tokens").fetchone() == (0,)
+        assert db.execute("SELECT icon, color FROM habits").fetchall() == [("bike", "red")]
 
 
 def test_every_encrypted_column_is_known() -> None:

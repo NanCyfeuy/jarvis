@@ -258,6 +258,7 @@ class _SearchScreenState extends State<SearchScreen> {
           hue: JarvisHue.green,
           title: noteName(note),
           subtitle: describe(note.name, [
+            if (note.isArchived) tr('Archived', 'Diarsipkan'),
             noteCourse(note.course),
             formatShortDay(note.createdAt.toLocal()),
             if (note.photoIds.isNotEmpty) tr('photo', 'foto'),
@@ -449,7 +450,7 @@ class _SearchScreenState extends State<SearchScreen> {
         return (
           id: habit.id,
           icon: icon.icon,
-          hue: icon.hue,
+          hue: habitHue(habit),
           title: habit.name,
           subtitle: formatWeekdays(habit.weekdays),
           amount: null,

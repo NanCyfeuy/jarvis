@@ -529,6 +529,11 @@ void main() {
     ) async {
       await start(tester, method: LockMethod.phone);
       await tap(tester, 'home_open_features');
+      await tester.scrollUntilVisible(
+        key('feature_alarms'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tap(tester, 'feature_alarms');
       expect(find.byType(AlarmsScreen), findsOneWidget);
       phone.answer = PhoneAnswer.refused;

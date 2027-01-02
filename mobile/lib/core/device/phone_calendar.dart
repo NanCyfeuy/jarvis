@@ -130,6 +130,10 @@ class PhoneCalendar {
     'copy_of': copyOf,
   }))!;
 
+  /// Removes the reminders that an account gave to new copies, once for each
+  /// copy. Returns how many had some.
+  Future<int> hush() async => await _channel.invokeMethod<int>('hush') ?? 0;
+
   Future<void> delete(int row) =>
       _channel.invokeMethod<void>('delete', {'row': row});
 

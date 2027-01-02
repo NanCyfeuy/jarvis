@@ -587,7 +587,7 @@ class _CalendarWeekScreenState extends State<CalendarWeekScreen> {
     final events = widget.eventsController;
     return TimetableRow(
       time: dayTimeLabel(event, day),
-      mark: EventMark(isOwn: own != null, isOver: isOver),
+      mark: const EventMark(),
       title: event.summary,
       titleLines: 3,
       isOver: isOver,
@@ -707,10 +707,16 @@ class _MonthCell extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 50),
           margin: const EdgeInsets.all(1.5),
           padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+          foregroundDecoration: isToday && !isSelected
+              ? BoxDecoration(
+                  border: Border.all(color: tokens.brandAccent, width: 2),
+                  borderRadius: radius,
+                )
+              : null,
           decoration: BoxDecoration(
             // The fuller the day, the deeper the colour.
             color: isSelected
-                ? tokens.textPrimary
+                ? tokens.brandAccent
                 : count > 0
                 ? tokens.brandAccent.withValues(
                     alpha: 0.05 + 0.05 * min(count, _markLimit),
@@ -726,9 +732,7 @@ class _MonthCell extends StatelessWidget {
                   '${day.day}',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: isSelected
-                        ? tokens.bgCanvas
-                        : isToday
-                        ? tokens.brandAccent
+                        ? tokens.brandOnAccent
                         : tokens.textPrimary,
                     fontWeight: isToday ? FontWeight.w700 : null,
                   ),
@@ -747,7 +751,7 @@ class _MonthCell extends StatelessWidget {
                         height: 6,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: isSelected ? tokens.bgCanvas : mark,
+                          color: isSelected ? tokens.brandOnAccent : mark,
                         ),
                       ),
                   ],

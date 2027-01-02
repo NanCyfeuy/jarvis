@@ -36,6 +36,30 @@ void main() {
     }
   });
 
+  test('every mixed colour can be read in light and dark', () {
+    for (var hue = 0; hue <= 360; hue += 10) {
+      for (final strength in [0, 50, 100]) {
+        for (final brightness in Brightness.values) {
+          final tokens = CustomAccent(hue, strength).tokens(brightness);
+          for (final (front, back) in [
+            (tokens.brandAccent, tokens.bgCanvas),
+            (tokens.brandAccent, tokens.bgSurface),
+            (tokens.brandAccent, tokens.bgSurfaceRaised),
+            (tokens.brandOnAccent, tokens.brandAccent),
+            (tokens.brandOnAccentContainer, tokens.brandAccentContainer),
+            (tokens.textPrimary, tokens.brandAccentContainer),
+          ]) {
+            expect(
+              _contrast(front, back),
+              greaterThanOrEqualTo(4.5),
+              reason: '$hue:$strength, ${brightness.name}: $front on $back',
+            );
+          }
+        }
+      }
+    }
+  });
+
   test('blue is the default and has the colours of the tokens', () {
     expect(
       JarvisAccent.blue.tokens(Brightness.light).brandAccent,
@@ -47,11 +71,21 @@ void main() {
     );
   });
 
+  test('a mixed colour is stored as text that is read back', () {
+    const accent = CustomAccent(360, 0);
+    expect(accent.stored, 'custom:360:0');
+    expect(AppAccent.parse(accent.stored), accent);
+  });
+
   test('the chosen accent is back after a start', () async {
-    for (final (stored, expected) in [
+    for (final (stored, expected) in <(String?, AppAccent)>[
       (null, JarvisAccent.blue),
       ('violet', JarvisAccent.violet),
       ('unknown', JarvisAccent.blue),
+      ('custom:210:70', const CustomAccent(210, 70)),
+      ('custom:361:70', JarvisAccent.blue),
+      ('custom:210', JarvisAccent.blue),
+      ('custom:a:b', JarvisAccent.blue),
     ]) {
       final storage = MemoryTokenStorage(initialAccent: stored);
       final controller = AuthController(

@@ -4,11 +4,28 @@ All notable changes to JARVIS are documented in this file.
 
 ## [Unreleased]
 
+## [0.12.0] - 2027-01-02
+
+### Upgrading from 0.11.0
+- **Server:** run the migrations `0026` to `0029`. The app on the phone alone does this by itself.
+
 ### Added
+- **Share to JARVIS** (Android): text, links and up to five pictures from other apps can go into the chat field, a new note, a task or a to-do. Nothing is stored or sent before you choose.
+- **Payments from screenshots:** a shared receipt, or a screenshot of a bank or an e-wallet, fills an entry with the amount, the direction, the other party and the time. You choose the wallet and the category, and an entry that looks the same on that day gives a warning. **API:** `money` in the answer of `POST /api/v1/vision/analyze`.
+- **Notes, lists:** `1. ` and `- ` start a list that goes on with Enter and counts by itself. Lines go one level in by a drag on their mark. Ticked lines gather in a group that folds, or stay in their place if you prefer.
+- **Notes, parts:** lines, headings and photos are moved by their grip, Backspace at the start of a line joins it to the one above, a removed line can be brought back, and photos have a place in the text with room to write around them.
+- **Notes, look and order:** bold, italic and struck through words, a colour for a note, an archive, and a long press that selects several notes. **API:** `color`, `is_archived` and `archived` on `/api/v1/notes` (migration 0028).
+- **Home** (the page that was Today): a ring shows how much of the day is done, and small bars what was spent in seven days. *Settings → Home page* puts the sections in your order, hides some of them, and chooses how much the app moves. Besides the list, the page can show tiles, or everything on one line in the order of the clock.
+- **Symbols and colours:** habits, wallets and categories choose from 79 symbols in groups, with a search. A habit can have a colour of its own, and wallets and categories have six more. The assistant can choose them too. **API:** `color` on `/api/v1/habits` (migration 0029).
 - **Your own goals:** *Achievements* takes goals such as 25 workouts or a habit on 30 days, counted from a date or from the beginning, with an optional deadline. They give no points. The assistant adds, changes and deletes them. **API:** `/api/v1/achievements/goals` (migration 0027).
 - **Calendar of this phone** (Android): *Connected apps → Google Calendar* connects a calendar of the phone without a Google sign-in. Activities are written to it and changes made there come back. Android syncs it with Google, JARVIS asks for it while it is used once you allow the account, and the page says so when something keeps changes from arriving. The calendar page shows its other events and can change or delete them. **API:** `/api/v1/calendar/device` (migration 0026).
+- **Your own colour:** *Settings → Colour → Your own* mixes the main colour from a hue and a strength, with a preview in light and dark. Every mix stays readable, and the home screen widgets follow it.
 
 ### Fixed
+- **Bars with *Undo*** at the bottom go by themselves again instead of staying until they are touched.
+- **Requests for permission** that were never answered close by themselves after three days, or as soon as they no longer matter: their time is over, a newer one took their place, or what they are about is gone or already done. Nothing is carried out, and the card says why.
+- **Opening the app right after an update** no longer fails when Android ended the work in the background that had begun to unpack the server.
+- **Notes:** Enter in a line to tick is a real Enter on the keyboard, letters typed right after it are kept, and a note that the assistant changed while the app was away is read again before you write on.
 - **Focus by the assistant** takes the length you say, and its card says how long and for what.
 - **A question in the chat** of the assistant no longer shows a red error mark.
 - **Deleting a subscription** that has recorded payments asks whether they stay or are deleted too, so that the balance goes back. The assistant asks the same, and its undo brings them back. Deleting a debt says more clearly what happens to the balance. **API:** `delete_transactions` on `DELETE /api/v1/subscriptions/{id}`, and `payment_count` on a subscription.
@@ -16,6 +33,8 @@ All notable changes to JARVIS are documented in this file.
 - **Language you speak:** *Settings → Spoken replies* chooses what the microphone listens for, apart from the language of the app. While it listens, *ID* or *EN* switches it with one touch.
 
 ### Changed
+- **One look:** chosen pills and days, the marks of events, the names of features and the charts of *Money* look the same on every page.
+- **Plan** is the new name of the page with tasks, to-dos and reminders, so that *Tasks* means one thing only.
 - **Words for everybody:** tasks, notes, focus and flash cards sort by *Category*, the Indonesian app calls the class schedule *Jadwal kelas* and its entries *Kelas*, grades name a *Mata pelajaran*, and no hint points at the class schedule while *Classes* is hidden.
 - **Approval cards:** *Edit* is a real form. Wallets and categories are chosen from your lists, dates and times with pickers, and the steps of a task breakdown can be renamed, added and removed. Raw JSON is gone, and *Edit* only shows where there is something to correct.
 - **The assistant asks first:** when you have several wallets and name none, or the category does not follow from your words, it asks in one question instead of guessing. It also knows which AI model answers.

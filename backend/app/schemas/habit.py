@@ -3,6 +3,8 @@ from datetime import date
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.symbols import HabitColor
+
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 EVERY_DAY = [1, 2, 3, 4, 5, 6, 7]
 
@@ -30,6 +32,7 @@ def _check_time(value: str | None) -> str | None:
 class HabitCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     icon: str = Field(default="check", min_length=1, max_length=32)
+    color: HabitColor | None = None
     weekdays: list[int] = Field(default_factory=lambda: list(EVERY_DAY))
     remind_time: str | None = None
     share_with_ai: bool = False
@@ -42,6 +45,7 @@ class HabitCreate(BaseModel):
 class HabitUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     icon: str | None = Field(default=None, min_length=1, max_length=32)
+    color: HabitColor | None = None
     weekdays: list[int] | None = None
     remind_time: str | None = None
     share_with_ai: bool | None = None
@@ -63,6 +67,7 @@ class HabitOut(BaseModel):
     id: str
     name: str
     icon: str
+    color: str | None
     weekdays: list[int]
     remind_time: str | None
     share_with_ai: bool

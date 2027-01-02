@@ -11,6 +11,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/assistant_name.dart';
 import 'core/background/proactive_sync_service.dart';
 import 'core/device/quick_voice_device.dart';
+import 'core/device/share_intake.dart';
 import 'core/l10n.dart';
 import 'core/network/jarvis_api_client.dart';
 import 'core/notifications/notification_privacy.dart';
@@ -119,6 +120,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
         _controller.clearRoutineAlerts();
         _controller.autoBackup.resume();
         _showChanges();
+        takeShare();
       },
     );
     appLanguage.addListener(_showTexts);
@@ -128,6 +130,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
     if (_controller.phase == AuthPhase.checking) {
       _controller.bootstrap();
     }
+    listenForShares();
     _quickVoiceDevice.listen(
       // The navigator exists after the first frame.
       onRequest: () => WidgetsBinding.instance

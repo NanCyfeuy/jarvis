@@ -8,7 +8,7 @@ A personal assistant for Android that keeps your day in one place: tasks, remind
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/app-dark.png">
-  <img src="docs/screenshots/app-light.png" alt="Six pages of the app: Today, the chat, the voice panel over another app, Tasks, Habits and Money" width="820">
+  <img src="docs/screenshots/app-light.png" alt="Six pages of the app: Home, the chat, the voice panel over another app, Tasks, Habits and Money" width="820">
 </picture>
 
 ## Install on Android

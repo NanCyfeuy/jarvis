@@ -5,6 +5,7 @@ class HabitItem {
     required this.id,
     required this.name,
     required this.icon,
+    this.color,
     required this.weekdays,
     required this.remindTime,
     required this.sharesWithAi,
@@ -21,6 +22,7 @@ class HabitItem {
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
       icon: (json['icon'] ?? '').toString(),
+      color: json['color']?.toString(),
       weekdays: list('weekdays').whereType<int>().toList(growable: false),
       remindTime: json['remind_time']?.toString(),
       sharesWithAi: json['share_with_ai'] == true,
@@ -37,6 +39,9 @@ class HabitItem {
   final String id;
   final String name;
   final String icon;
+
+  /// Name of the hue the user gave it; null for that of its symbol.
+  final String? color;
 
   /// Days on which it is due, from [DateTime.monday] to [DateTime.sunday].
   final List<int> weekdays;
@@ -60,6 +65,7 @@ class HabitItem {
         id: id,
         name: name,
         icon: icon,
+        color: color,
         weekdays: weekdays,
         remindTime: remindTime,
         sharesWithAi: sharesWithAi,

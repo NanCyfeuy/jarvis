@@ -165,9 +165,9 @@ class _ClassesScreenState extends State<ClassesScreen> {
             EmptyText(
               tr(
                 'Enter the classes of your week once. They then show up by '
-                    'themselves on Today, with a reminder if you like.',
+                    'themselves on Home, with a reminder if you like.',
                 'Isi kelas mingguan Anda sekali saja. Setelah itu muncul '
-                    'sendiri di Hari ini, dengan pengingat bila Anda mau.',
+                    'sendiri di Beranda, dengan pengingat bila Anda mau.',
               ),
             ),
             if (controller.semesters.isEmpty)
@@ -235,15 +235,15 @@ class _ClassesScreenState extends State<ClassesScreen> {
         ? null
         : semester.isEnded(today)
         ? tr(
-            'Over. Its classes no longer show on Today.',
-            'Sudah selesai. Kelasnya tidak lagi muncul di Hari ini.',
+            'Over. Its classes no longer show on Home.',
+            'Sudah selesai. Kelasnya tidak lagi muncul di Beranda.',
           )
         : semester.isComing(today)
         ? tr(
             'Starts on ${day(semester.start)}. Until then its classes do not '
-                'show on Today.',
+                'show on Home.',
             'Mulai ${day(semester.start)}. Sebelum itu, kelasnya belum '
-                'muncul di Hari ini.',
+                'muncul di Beranda.',
           )
         : tr('Until ${day(semester.end)}.', 'Sampai ${day(semester.end)}.');
     return AppCard(

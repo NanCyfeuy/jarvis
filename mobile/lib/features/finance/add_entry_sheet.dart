@@ -17,6 +17,58 @@ Map<String, String> get _entryTypes => <String, String>{
   'transfer': tr('Transfer', 'Transfer'),
 };
 
+/// Money that was read from a picture, to be checked and recorded.
+class MoneyDraft {
+  const MoneyDraft({
+    required this.type,
+    required this.amount,
+    this.party = '',
+    this.occurredAt,
+  });
+
+  /// `expense`, `income` or `transfer` between the user's own wallets.
+  final String type;
+  final double amount;
+
+  /// Who was paid or who paid.
+  final String party;
+  final DateTime? occurredAt;
+
+  /// What a look at a picture says about money, or null when it says nothing.
+  static MoneyDraft? fromAnalysis(Object? analysis) {
+    if (analysis is! Map) {
+      return null;
+    }
+    var money = analysis['money'];
+    var type = money is Map ? money['direction'] : null;
+    var party = money is Map ? money['party'] : null;
+    if (money is! Map) {
+      // A shop receipt may come as an entry only.
+      for (final item in analysis['extracted_items'] as List? ?? const []) {
+        if (item is Map && item['action_type'] == 'record_transaction') {
+          money = item['payload'];
+          type = money is Map ? money['tx_type'] : null;
+          party = money is Map ? money['description'] : null;
+          break;
+        }
+      }
+    }
+    if (money is! Map || !_entryTypes.containsKey(type)) {
+      return null;
+    }
+    final amount = money['amount'];
+    if (amount is! num || amount <= 0) {
+      return null;
+    }
+    return MoneyDraft(
+      type: '$type',
+      amount: amount.toDouble(),
+      party: '${party ?? ''}'.trim(),
+      occurredAt: DateTime.tryParse('${money['occurred_at']}')?.toLocal(),
+    );
+  }
+}
+
 /// Records an expense, an income, or a transfer between wallets, or edits one
 /// when [transaction] or [transfer] is given.
 class AddEntrySheet extends StatefulWidget {
@@ -25,11 +77,15 @@ class AddEntrySheet extends StatefulWidget {
     required this.controller,
     this.transaction,
     this.transfer,
+    this.draft,
   });
 
   final FinanceController controller;
   final FinanceTransactionItem? transaction;
   final TransferItem? transfer;
+
+  /// Fills a new entry. The wallet and the category are left for the user.
+  final MoneyDraft? draft;
 
   @override
   State<AddEntrySheet> createState() => _AddEntrySheetState();
@@ -47,6 +103,12 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
   bool _saving = false;
   String? _error;
   String _initialAmount = '';
+
+  /// Says that an entry like this one is there already.
+  String? _double;
+
+  /// What [_double] was last asked about.
+  String? _askedAbout;
 
   FinanceTransactionItem? get _transaction => widget.transaction;
   TransferItem? get _transfer => widget.transfer;
@@ -73,8 +135,16 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
       _note.text = transfer.notes ?? '';
       _occurredAt = transfer.occurredAt.toLocal();
       _initialAmount = amountText(transfer.amount);
+    } else if (widget.draft case final draft?) {
+      _type = draft.type;
+      _note.text = draft.party;
+      _occurredAt = draft.occurredAt ?? DateTime.now();
+      _initialAmount = amountText(draft.amount);
     }
     _amount.text = _initialAmount;
+    if (widget.draft != null) {
+      _amount.addListener(_lookForDouble);
+    }
   }
 
   @override
@@ -90,6 +160,46 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
       .wallets
       .where((wallet) => !wallet.isArchived || wallet.id == keepId)
       .toList();
+
+  /// The wallet that is taken when none is chosen. Money that was read from a
+  /// picture can have gone through any of them.
+  String? get _fallbackWalletId =>
+      widget.draft == null ? _defaultWalletId : null;
+
+  /// Warns of an entry with this amount in a chosen wallet on this day. True
+  /// when that warning is new.
+  Future<bool> _lookForDouble() async {
+    final amount = parseAmount(_amount.text);
+    final wallets = [
+      if (_type != 'transfer') ?_walletId else ...[?_fromId, ?_toId],
+    ];
+    final day = DateUtils.dateOnly(_occurredAt);
+    final about = '$_type $amount $wallets $day';
+    if (about == _askedAbout) {
+      return false;
+    }
+    _askedAbout = about;
+    var found = false;
+    if (amount != null && amount > 0) {
+      for (final wallet in wallets) {
+        found = found || await widget.controller.hasEntry(wallet, amount, day);
+      }
+    }
+    if (!mounted || about != _askedAbout) {
+      return false;
+    }
+    setState(
+      () => _double = found
+          ? tr(
+              'An entry with this amount in this wallet is there on this day. '
+                  'Save only when it is another one.',
+              'Sudah ada catatan dengan jumlah ini di dompet ini pada hari itu. '
+                  'Simpan hanya kalau ini yang lain.',
+            )
+          : null,
+    );
+    return found;
+  }
 
   WalletItem? _walletById(String? id) {
     final wallets = _isEdit
@@ -129,6 +239,9 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
           _occurredAt.minute,
         );
       });
+      if (widget.draft != null) {
+        await _lookForDouble();
+      }
     }
   }
 
@@ -164,11 +277,14 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
           : null;
     }
     if (_type != 'transfer') {
-      return _walletById(_walletId ?? _defaultWalletId) == null
-          ? tr('Choose a wallet.', 'Pilih dompet.')
+      if (_walletById(_walletId ?? _fallbackWalletId) == null) {
+        return tr('Choose a wallet.', 'Pilih dompet.');
+      }
+      return widget.draft != null && _categoryKey == null
+          ? tr('Choose a category.', 'Pilih kategori.')
           : null;
     }
-    final from = _walletById(_fromId ?? _defaultWalletId);
+    final from = _walletById(_fromId ?? _fallbackWalletId);
     final to = _walletById(_toId);
     if (from == null || to == null) {
       return tr('Choose both wallets.', 'Pilih kedua dompet.');
@@ -277,6 +393,16 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
           ? () => widget.controller.updateTransaction(transaction.id, changes)
           : () => widget.controller.updateTransfer(_transfer!.id, changes);
     } else {
+      // The first press shows the warning, the next one records.
+      if (widget.draft != null && await _lookForDouble()) {
+        if (mounted) {
+          setState(() => _saving = false);
+        }
+        return;
+      }
+      if (!mounted) {
+        return;
+      }
       request = () => _send(amount!);
     }
     await _submit(request);
@@ -358,7 +484,12 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
             icon: walletIconData(wallet.icon),
             iconColor: apiInk(context, wallet.color),
             selected: selectedId == wallet.id,
-            onSelected: () => setState(() => onSelected(wallet.id)),
+            onSelected: () {
+              setState(() => onSelected(wallet.id));
+              if (widget.draft != null) {
+                _lookForDouble();
+              }
+            },
           ),
       ],
     );
@@ -443,6 +574,7 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
         onPressed: _save,
       ),
       children: [
+        if (_double case final warning?) ErrorText(warning),
         if (_isLoan) ...[
           Text(
             formatMoney(_transaction!.amount, _transaction!.currency),
@@ -472,7 +604,7 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
             fieldKey: const Key('entry_amount'),
             controller: _amount,
             currency: _currency,
-            autofocus: !_isEdit,
+            autofocus: !_isEdit && widget.draft == null,
           ),
         if (controller.activeWallets.isEmpty) ...[
           ErrorText(
@@ -488,7 +620,7 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
           FieldLabel(tr('From wallet', 'Dari dompet')),
           _walletChips(
             'entry_from',
-            _fromId ?? _defaultWalletId,
+            _fromId ?? _fallbackWalletId,
             (id) => _fromId = id,
             keepId: _transfer?.fromWalletId,
           ),
@@ -503,7 +635,7 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
           FieldLabel(tr('Wallet', 'Dompet')),
           _walletChips(
             'entry_wallet',
-            _walletId ?? _defaultWalletId,
+            _walletId ?? _fallbackWalletId,
             (id) => _walletId = id,
             keepId: _transaction?.walletId,
           ),

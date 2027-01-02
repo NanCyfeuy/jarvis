@@ -232,6 +232,35 @@ void main() {
     });
   }
 
+  testWidgets('the tiles of a row are as high, with one size of text', (
+    tester,
+  ) async {
+    await pump(tester);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tap(tester, 'home_open_features');
+    final rows = find.byType(IntrinsicHeight);
+    for (var i = 0; i < rows.evaluate().length; i++) {
+      final tiles = find.descendant(
+        of: rows.at(i),
+        matching: find.byType(InkWell),
+      );
+      expect({
+        for (var j = 0; j < tiles.evaluate().length; j++)
+          tester.getSize(tiles.at(j)).height,
+      }, hasLength(1));
+    }
+    expect(
+      find.descendant(of: rows, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('one switch hides all that is academic', (tester) async {
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1;

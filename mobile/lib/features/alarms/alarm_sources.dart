@@ -189,7 +189,7 @@ class AlarmSources {
     final time = habit?.remindTime;
     return AlarmOwner(
       icon: icon?.icon ?? LucideIcons.repeat,
-      hue: icon?.hue ?? JarvisHue.green,
+      hue: habit == null ? JarvisHue.green : habitHue(habit),
       details: [tr('Habit', 'Kebiasaan'), ?repeat],
       open: habit == null
           ? null

@@ -1,13 +1,20 @@
 import base64
 import re
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.note_lines import (
+    photo_line,
+    sql_without_marks,
+    sql_without_photo_lines,
+    without_marks,
+    without_photo_lines,
+)
 from app.models.base import utcnow
 from app.models.note import Note, NotePhoto
 from app.schemas.note import (
@@ -36,6 +43,8 @@ _PREVIEW_LENGTH = 200
 _NAME_LENGTH = 100
 _TICK = re.compile(r"^\s*[-*] \[([ xX])\](?: (.*))?$")
 _HEADING = re.compile(r"^# ", re.MULTILINE)
+# A bullet or a number, at the margin or one level in.
+_LIST_MARK = re.compile(r"^(?:  )?(?:-|\d{1,3}\.) ")
 # The app saves while the user writes. That is one change for the history.
 _SAME_EDIT = timedelta(minutes=10)
 
@@ -48,19 +57,22 @@ def _error(code: str, message: str, status_code: int, **details: object) -> HTTP
 
 def _plain_line(line: str) -> str:
     tick = _TICK.match(line)
-    return (tick[2] or "") if tick else line.removeprefix("# ")
+    if tick:
+        return without_marks(tick[2] or "")
+    mark = _LIST_MARK.match(line)
+    return without_marks(line[mark.end() :] if mark else line.removeprefix("# "))
 
 
 def plain_text(body: str) -> str:
-    """The text without the marks of the lines to tick and of the headings."""
-    return "\n".join(_plain_line(line) for line in body.split("\n"))
+    """The text without photos, the marks of headings and lists, and those around words."""
+    return "\n".join(_plain_line(line) for line in without_photo_lines(body).split("\n"))
 
 
 def _to_summary(note: Note, photo_ids: list[str], words: list[str] | None = None) -> NoteSummary:
     done = total = 0
     texts: list[str] = []
     first_line = ""
-    for line in note.body.split("\n"):
+    for line in without_photo_lines(note.body).split("\n"):
         tick = _TICK.match(line)
         content = _plain_line(line).strip()
         if tick:
@@ -80,6 +92,8 @@ def _to_summary(note: Note, photo_ids: list[str], words: list[str] | None = None
         name=note.title or first_line[:_NAME_LENGTH],
         course=note.course,
         is_pinned=note.is_pinned,
+        color=note.color,
+        is_archived=note.is_archived,
         preview=preview,
         ticks_done=done,
         ticks_total=total,
@@ -126,13 +140,21 @@ async def list_notes(
     course: str | None = None,
     limit: int = 100,
     offset: int = 0,
+    archive: Literal["no", "only", "with"] | None = None,
 ) -> NoteListResponse:
-    """Pinned notes first, then the latest changed. With a query, hits in the title come first."""
+    """Pinned notes first, then the latest changed. With a query, hits in the title come first.
+
+    Archived notes are left out of the list, but a search finds them, after the others.
+    """
     conditions = [Note.user_id == user_id]
     words = split_words(q or "")
+    archive = archive or ("with" if words else "no")
+    if archive != "with":
+        conditions.append(Note.is_archived.is_(archive == "only"))
     if words:
-        # The sign of a heading is not a part of the text.
-        text = func.replace("\n" + Note.body, "\n# ", "\n")
+        # Neither the sign of a heading nor a line of a photo is a part of the text.
+        text = func.replace("\n" + sql_without_photo_lines(Note.body), "\n# ", "\n")
+        text = sql_without_marks(text)
         conditions.append(holds_words(words, Note.title, text, Note.course))
     if course is not None and course.strip():
         conditions.append(func.lower(Note.course) == course.strip().lower())
@@ -141,6 +163,7 @@ async def list_notes(
         order.insert(0, case((holds_words(words, Note.title), 0), else_=1))
     else:
         order.insert(0, Note.is_pinned.desc())
+    order.insert(0, Note.is_archived)
     total = await db.scalar(select(func.count()).select_from(Note).where(*conditions))
     query = select(Note).where(*conditions).order_by(*order).offset(offset).limit(limit)
     notes = (await db.execute(query)).scalars().all()
@@ -185,7 +208,7 @@ async def update_note(
     is_new_edit = utcnow() - note.updated_at > _SAME_EDIT
     for field in req.model_fields_set:
         value = getattr(req, field)
-        if value is not None or field == "course":
+        if value is not None or field in ("course", "color"):
             setattr(note, field, value)
     if record_audit and is_new_edit:
         await _audit(db, user_id, "update_note", note)
@@ -297,6 +320,8 @@ async def delete_photo(db: AsyncSession, user_id: str, note_id: str, photo_id: s
     )
     if not gone.rowcount:
         raise _error("NOTE_PHOTO_NOT_FOUND", "Photo not found", status.HTTP_404_NOT_FOUND)
+    gone_line = photo_line(photo_id)
+    note.body = "\n".join(line for line in note.body.split("\n") if line != gone_line)
     note.updated_at = utcnow()
     await db.commit()
 
@@ -307,8 +332,8 @@ async def summarize_note(
     """Asks the AI model for the main points. Nothing is stored, and photos are not sent."""
     note = await find_note(db, user_id, note_id)
     # The lines to tick keep their marks: what is done matters in a summary.
-    body = _HEADING.sub("", note.body)
-    if not body.strip():
+    body = _HEADING.sub("", without_photo_lines(note.body))
+    if not plain_text(note.body).strip():
         raise _error(
             "NOTE_WITHOUT_TEXT", "This note has no text to summarize", status.HTTP_400_BAD_REQUEST
         )

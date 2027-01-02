@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/faces.dart';
 import '../../core/l10n.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 
 /// Title of a page that is reached from the main menu.
@@ -122,10 +123,14 @@ class SubPageBar extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     required this.title,
     this.actions = const <Widget>[],
+    this.color,
   });
 
   final String title;
   final List<Widget> actions;
+
+  /// For a page with a colour of its own.
+  final Color? color;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -133,6 +138,7 @@ class SubPageBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
+      backgroundColor: color,
       leading: IconButton(
         tooltip: tr('Back', 'Kembali'),
         onPressed: () => Navigator.of(context).maybePop(),
@@ -385,9 +391,7 @@ class AppRow extends StatelessWidget {
       return text;
     }
     return AnimatedDefaultTextStyle(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
+      duration: fadeDuration(context),
       curve: Curves.easeOutCubic,
       style: DefaultTextStyle.of(context).style
           .merge(style)
@@ -619,9 +623,7 @@ class CircleMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final steps = this.steps;
     return _MovingMark(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
+      duration: moveDuration(context),
       size: size,
       done: fill == CircleFill.full ? 1 : 0,
       half: fill == CircleFill.half ? 1 : 0,
@@ -867,7 +869,9 @@ class ChoicePill extends StatelessWidget {
       button: true,
       selected: isSelected,
       child: Material(
-        color: isSelected ? tokens.textPrimary : tokens.bgSurfaceRaised,
+        color: isSelected
+            ? tokens.brandAccentContainer
+            : tokens.bgSurfaceRaised,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -881,7 +885,7 @@ class ChoicePill extends StatelessWidget {
                 child: Text(
                   label,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: isSelected ? tokens.bgCanvas : null,
+                    color: isSelected ? tokens.brandOnAccentContainer : null,
                   ),
                 ),
               ),
@@ -991,9 +995,7 @@ class _PageTabsState extends State<PageTabs> {
     Scrollable.ensureVisible(
       tab,
       alignment: 0.5,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
+      duration: moveDuration(context, 200),
       curve: Curves.easeOutCubic,
     );
   }
@@ -1077,9 +1079,7 @@ class AddButton extends StatelessWidget {
       ignoring: !isShown,
       child: AnimatedSlide(
         offset: isShown ? Offset.zero : const Offset(0, 2),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
+        duration: moveDuration(context, 200),
         curve: Curves.easeOutCubic,
         child: child,
       ),
@@ -1413,3 +1413,28 @@ class EmptyText extends StatelessWidget {
     child: Text(text, style: Theme.of(context).textTheme.bodySmall),
   );
 }
+
+/// Tells what was done and offers to take it back for a moment. Flutter keeps
+/// a bar with a button until it is touched, unless it is told not to. With
+/// [above] it floats that high, to leave the buttons of the page free.
+void showUndoBar(
+  ScaffoldMessengerState messenger,
+  String text, {
+  required VoidCallback onUndo,
+  double? above,
+}) => messenger
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    SnackBar(
+      content: Text(text),
+      persist: false,
+      behavior: above == null ? null : SnackBarBehavior.floating,
+      margin: above == null
+          ? null
+          : EdgeInsets.fromLTRB(16, 0, 16, above + 8),
+      action: SnackBarAction(
+        label: tr('Undo', 'Urungkan'),
+        onPressed: onUndo,
+      ),
+    ),
+  );
