@@ -78,7 +78,11 @@ _STATISTICS_PERIOD_ADAPTER: TypeAdapter[StatisticsPeriod] = TypeAdapter(Statisti
 ASSISTANT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_tasks",
-        "description": "List the user's tasks with optional filtering.",
+        "description": (
+            "List what the user has to do, with optional filtering. The app shows it on the "
+            "page Plan (Rencana), which has Tasks (Tugas), To-do and Reminders (Pengingat). "
+            "Without kind both tasks and to-dos come back; reminders have their own tool."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
@@ -99,7 +103,10 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
                 "kind": {
                     "type": "string",
                     "enum": ["task", "todo", "someday"],
-                    "description": "Filter by kind",
+                    "description": (
+                        "task when the user says tasks or tugas, todo when they say to-do; "
+                        "leave it out when they ask what there is to do"
+                    ),
                 },
                 "overdue_only": {
                     "type": "boolean",
@@ -114,7 +121,7 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "create_task",
-        "description": "Create a new task for the user.",
+        "description": "Create a new task or to-do for the user; kind tells which.",
         "parameters": {
             "type": "object",
             "properties": {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -255,6 +256,30 @@ void main() {
   }
 
   Finder key(String name) => find.byKey(Key(name));
+
+  /// What a keyboard does for Enter: a new line in the field written in.
+  void pressEnter(WidgetTester tester) {
+    final value = tester
+        .state<EditableTextState>(
+          find.byWidgetPredicate(
+            (widget) => widget is EditableText && widget.focusNode.hasFocus,
+          ),
+        )
+        .textEditingValue;
+    final at = value.selection.start < 0
+        ? value.text.length
+        : value.selection.start;
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: value.text.replaceRange(at, at, '\n'),
+        selection: TextSelection.collapsed(offset: at + 1),
+      ),
+    );
+  }
+
+  void putCursor(WidgetTester tester, String name, int at) =>
+      tester.widget<TextField>(key(name)).controller!.selection =
+          TextSelection.collapsed(offset: at);
 
   Future<void> tap(WidgetTester tester, String name) async {
     await tester.ensureVisible(key(name));
@@ -554,14 +579,14 @@ void main() {
       await tap(tester, 'note_tick_1');
 
       await tester.showKeyboard(key('note_part_2'));
-      await tester.testTextInput.receiveAction(TextInputAction.next);
+      pressEnter(tester);
       await tester.pumpAndSettle();
       await tester.enterText(key('note_part_3'), 'Bread');
-      await tester.testTextInput.receiveAction(TextInputAction.next);
+      pressEnter(tester);
       await tester.pumpAndSettle();
       // Enter on an empty line ends the list.
       expect(key('note_tick_4'), findsOneWidget);
-      await tester.testTextInput.receiveAction(TextInputAction.next);
+      pressEnter(tester);
       await tester.pumpAndSettle();
       expect(key('note_tick_4'), findsNothing);
       await tester.enterText(key('note_part_4'), 'Before noon');
@@ -584,7 +609,7 @@ void main() {
       await tester.showKeyboard(key('note_part_0'));
       tester.widget<TextField>(key('note_part_0')).controller!.selection =
           const TextSelection.collapsed(offset: 4);
-      await tester.testTextInput.receiveAction(TextInputAction.next);
+      pressEnter(tester);
       await tester.pumpAndSettle();
       expect(textOf(tester, 'note_part_0'), 'Eggs');
       expect(textOf(tester, 'note_part_1'), 'Milk');
@@ -609,6 +634,130 @@ void main() {
       await tester.enterText(key('note_part_2'), 'End');
       await leave(tester);
       expect(server.notes['new1']!['body'], '- [ ] One\n- [ ] Two\nEnd');
+    });
+  });
+
+  group('parts', () {
+    testWidgets('Backspace at the start joins a line to the one above', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: '- [ ] Eggs\n- [ ] \n- [ ] Milk\nend');
+      await openNote(tester, id: 'a');
+      Future<void> backspace(String name) async {
+        await tester.showKeyboard(key(name));
+        putCursor(tester, name, 0);
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pumpAndSettle();
+      }
+
+      await backspace('note_part_1');
+      expect(textOf(tester, 'note_part_1'), 'Milk');
+      await backspace('note_part_1');
+      expect(textOf(tester, 'note_part_0'), 'EggsMilk');
+      final field = tester.widget<TextField>(key('note_part_0'));
+      expect(field.controller!.selection.baseOffset, 4);
+      expect(field.focusNode!.hasFocus, isTrue);
+      await backspace('note_part_0');
+      expect(key('note_tick_0'), findsNothing);
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'EggsMilk\nend');
+    });
+
+    testWidgets('are dragged to another place', (tester) async {
+      server.add('a', title: 'A', body: '- [ ] One\n- [x] Two\n# Three\nfour');
+      await openNote(tester, id: 'a');
+      final drag = await tester.startGesture(
+        tester.getCenter(key('note_part_move_0')),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      for (var step = 0; step < 5; step++) {
+        await drag.moveBy(const Offset(0, 10));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      await leave(tester);
+      expect(
+        server.notes['a']!['body'],
+        '- [x] Two\n- [ ] One\n# Three\nfour',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a removed line comes back, and the bar goes by itself', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: '- [x] One\n- [ ] Two');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'note_part_remove_0');
+      expect(textOf(tester, 'note_part_0'), 'Two');
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(server.notes['a']!['body'], '- [x] One\n- [ ] Two');
+
+      await tap(tester, 'note_part_remove_0');
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      await leave(tester);
+    });
+
+    testWidgets('selected text becomes lines to tick', (tester) async {
+      server.add('a', title: 'A', body: 'intro\none\ntwo\nend');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      tester.widget<TextField>(key('note_part_0')).controller!.selection =
+          const TextSelection(baseOffset: 7, extentOffset: 13);
+      await tap(tester, 'note_add_tick');
+      await leave(tester);
+      expect(
+        server.notes['a']!['body'],
+        'intro\n- [ ] one\n- [ ] two\nend',
+      );
+    });
+
+    testWidgets('letters typed right after Enter are kept, signs are not', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: '- [ ] One');
+      await openNote(tester, id: 'a');
+      await tester.enterText(key('note_part_0'), 'One\ntwo');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(key('note_part_1')).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.enterText(key('note_part_1'), '- [x] two\n- [ ] three');
+      await leave(tester);
+      expect(
+        server.notes['a']!['body'],
+        '- [ ] One\n- [x] two\n- [ ] three',
+      );
+    });
+
+    testWidgets('show what changed while the app was away', (tester) async {
+      server.add('a', title: 'A', body: 'old');
+      await openNote(tester, id: 'a');
+      void go(AppLifecycleState state) =>
+          tester.binding.handleAppLifecycleStateChanged(state);
+      go(AppLifecycleState.inactive);
+      server.notes['a']!['body'] = 'old\nnew';
+      go(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'note_part_0'), 'old\nnew');
+
+      await tester.enterText(key('note_part_0'), 'mine');
+      server.notes['a']!['body'] = 'other';
+      go(AppLifecycleState.inactive);
+      go(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'note_part_0'), 'mine');
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'mine');
     });
   });
 
@@ -651,7 +800,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(textOf(tester, 'note_part_0'), 'Intro');
       await tester.enterText(key('note_part_1'), 'Asumsi');
-      await tester.testTextInput.receiveAction(TextInputAction.next);
+      pressEnter(tester);
       await tester.pumpAndSettle();
       await tester.enterText(key('note_part_2'), 'Normal');
       await leave(tester);

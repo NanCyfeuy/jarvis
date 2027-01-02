@@ -368,10 +368,10 @@ class _TodayScreenState extends State<TodayScreen> {
           children: [
             EmptyText(
               tr(
-                'Tell $assistantName below what you have to do, or add it in Tasks '
+                'Tell $assistantName below what you have to do, or add it in Plan '
                     'and Habits.',
                 'Ceritakan ke $assistantName di bawah apa yang harus Anda kerjakan, '
-                    'atau tambahkan di Tugas dan Kebiasaan.',
+                    'atau tambahkan di Rencana dan Kebiasaan.',
               ),
             ),
           ],

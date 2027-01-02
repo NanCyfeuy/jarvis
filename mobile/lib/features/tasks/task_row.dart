@@ -26,18 +26,11 @@ Future<void> changeTaskStatus(
   if (status != 'done') {
     return;
   }
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(tr('Done: ', 'Selesai: ') + task.title),
-        action: SnackBarAction(
-          label: tr('Undo', 'Urungkan'),
-          onPressed: () =>
-              controller.updateTask(task.id, {'status': task.status}),
-        ),
-      ),
-    );
+  showUndoBar(
+    messenger,
+    tr('Done: ', 'Selesai: ') + task.title,
+    onUndo: () => controller.updateTask(task.id, {'status': task.status}),
+  );
 }
 
 /// A task with its course, note, deadline and status. Touching the circle moves

@@ -1413,3 +1413,22 @@ class EmptyText extends StatelessWidget {
     child: Text(text, style: Theme.of(context).textTheme.bodySmall),
   );
 }
+
+/// Tells what was done and offers to take it back for a moment. Flutter keeps
+/// a bar with a button until it is touched, unless it is told not to.
+void showUndoBar(
+  ScaffoldMessengerState messenger,
+  String text, {
+  required VoidCallback onUndo,
+}) => messenger
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    SnackBar(
+      content: Text(text),
+      persist: false,
+      action: SnackBarAction(
+        label: tr('Undo', 'Urungkan'),
+        onPressed: onUndo,
+      ),
+    ),
+  );

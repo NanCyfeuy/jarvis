@@ -1154,7 +1154,7 @@ class _JarvisShellState extends State<JarvisShell> {
       group: FeatureGroup.daily,
       icon: LucideIcons.listChecks,
       hue: JarvisHue.orange,
-      name: tr('Tasks', 'Tugas'),
+      name: tr('Plan', 'Rencana'),
       open: () => _showTab(_Tab.tasks),
     ),
     AppFeature(
@@ -1568,7 +1568,7 @@ class _JarvisShellState extends State<JarvisShell> {
               NavigationDestination(
                 key: const Key('nav_tasks'),
                 icon: const Icon(LucideIcons.listChecks),
-                label: tr('Tasks', 'Tugas'),
+                label: tr('Plan', 'Rencana'),
               ),
               // The name is as long as the user wants.
               DefaultTextStyle.merge(

@@ -176,7 +176,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   );
 
   Widget _buildTitle(TasksTab tab) => PageTitle(
-    tr('Tasks', 'Tugas'),
+    tr('Plan', 'Rencana'),
     actions: [
       if (tab == TasksTab.tasks)
         IconButton(
