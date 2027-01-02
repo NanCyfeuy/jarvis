@@ -23,6 +23,7 @@ from app.schemas.workout import (
     EntryNote,
     ExerciseCreate,
     ExerciseName,
+    Load,
     Note,
     RestSeconds,
     Sets,
@@ -119,6 +120,21 @@ WORKOUT_TOOLS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {}},
     },
     {
+        "name": "set_exercise_load",
+        "description": (
+            "Set what is lifted in an exercise: body (no weight), weight, or added to the "
+            "weight of the body."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "exercise": {"type": "string", "description": "Name or ID"},
+                "load": {"type": "string", "enum": ["body", "weight", "added"]},
+            },
+            "required": ["exercise", "load"],
+        },
+    },
+    {
         "name": "record_workout",
         "description": (
             "Write down exercises that the user did. They are added to what is there for that "
@@ -186,6 +202,10 @@ class _Done(_Spoken):
     sets: Sets
     amount: Amount
     note: EntryNote = None
+
+
+class _LoadChange(BaseModel):
+    load: Load
 
 
 class _Training(BaseModel):
@@ -377,9 +397,15 @@ async def read_workouts(db: AsyncSession, user_id: str) -> dict[str, Any]:
             {
                 "name": item.name,
                 "unit": item.unit,
+                "load": item.load,
+                "best": item.best.model_dump(mode="json", exclude_none=True)
+                if item.best
+                else None,
                 "rest_seconds": item.rest_seconds,
                 "last_result": item.last_result.model_dump(
-                    mode="json", include={"day", "sets", "amount", "note"}, exclude_none=True
+                    mode="json",
+                    include={"day", "sets", "amount", "note", "set_results"},
+                    exclude_none=True,
                 )
                 if item.last_result
                 else None,
@@ -394,7 +420,9 @@ async def read_workouts(db: AsyncSession, user_id: str) -> dict[str, Any]:
                         "day": True,
                         "workout_name": True,
                         "note": True,
-                        "entries": {"__all__": {"name", "unit", "sets", "amount", "note"}},
+                        "entries": {
+                            "__all__": {"name", "unit", "sets", "amount", "note", "set_results"}
+                        },
                     }
                 }
             },
@@ -499,6 +527,8 @@ async def describe_workout(
         return await _describe_record(db, user_id, payload)
     if action_type == "create_workout":
         return await _describe_new(db, user_id, payload)
+    if action_type == "set_exercise_load":
+        return await _describe_load(db, user_id, payload)
     found = await _find_workout(db, user_id, payload.get("workout"))
     shown: dict[str, Any] = {"workout_id": found.id, "workout_name": found.name}
     if action_type == "delete_workout":
@@ -513,6 +543,32 @@ async def describe_workout(
 
 def _unset_parts(workout: WorkoutCreate) -> set[str]:
     return {part for part in _PARTS if getattr(workout, part) is None}
+
+
+async def _describe_load(
+    db: AsyncSession, user_id: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    wanted = _LoadChange.model_validate({"load": payload.get("load")})
+    ref = payload.get("exercise") or payload.get("exercise_id")
+    found = pick(ref, await _library(db, user_id), "exercise", name_of=lambda item: item.name)
+    return {
+        "exercise_id": found.id,
+        "exercise_name": found.name,
+        **only_changes({"load": wanted.load}, {"load": found.load}),
+    }
+
+
+async def _set_load(
+    db: AsyncSession, user_id: str, payload: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any], str, str]:
+    ref = str(payload.get("exercise_id"))
+    found = (await workouts.exercises_by_id(db, user_id, [ref]))[ref]
+    change = new_values(payload, _LoadChange)
+    rows = [changed(found, "load")]
+    found.load = change.load
+    await db.flush()
+    result = {"exercise_id": found.id, "name": found.name, "load": found.load}
+    return result, undo_rows(rows, "exercise", found.id), "exercise", found.id
 
 
 async def _describe_new(
@@ -692,6 +748,8 @@ async def run_workout_action(
 ) -> tuple[dict[str, Any], dict[str, Any], str, str]:
     if action_type == "record_workout":
         return await _record(db, user_id, payload)
+    if action_type == "set_exercise_load":
+        return await _set_load(db, user_id, payload)
     items = [_ShownPlan.model_validate(item) for item in payload.get("exercises") or []]
     if action_type == "create_workout":
         new = WorkoutCreate.model_validate({**payload, "exercises": []})

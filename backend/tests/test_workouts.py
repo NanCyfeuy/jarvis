@@ -200,6 +200,10 @@ async def test_history_outlives_workouts_and_exercises(tmp_path: Path) -> None:
             "sets": 3,
             "amount": 50,
             "note": None,
+            "set_results": _sets((50, None), (50, None), (50, None)),
+            "record_set": None,
+            "best_before": None,
+            "previous": None,
         }
         # An entry without its exercise can be stored again.
         await _send(client, headers, "PUT /workout-sessions", {**body, "entries": [entry]})
@@ -407,3 +411,135 @@ def test_migration_0031_adds_the_warm_up_and_takes_it_back(tmp_path: Path) -> No
     assert "warm_up_done" not in columns("workout_sessions")
     run("upgrade", "head")
     assert "cool_down" in columns("workouts")
+
+
+def _sets(*pairs: tuple[int, int | None]) -> list[dict[str, int | None]]:
+    return [{"amount": amount, "load_g": load_g} for amount, load_g in pairs]
+
+
+async def test_sets_records_and_the_last_time(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        headers, _ = await _setup_owner(client)
+        squat = await _send(
+            client, headers, "POST /exercises", {**PUSH_UP, "name": "Squat", "load": "weight"}, 201  # noqa: B023
+        )
+        dip = await _send(
+            client, headers, "POST /exercises", {**PUSH_UP, "name": "Dip", "load": "added"}, 201  # noqa: B023
+        )
+        push_up = await _send(client, headers, "POST /exercises", PUSH_UP, 201)
+        assert (squat["load"], push_up["load"], squat["best"]) == ("weight", "body", None)
+        day = await _send(client, headers, "POST /workouts", {"name": "Legs"}, 201)
+        today = await _today(client, headers)
+        put = "PUT /workout-sessions"
+
+        async def train(ago: int, *entries: tuple[dict, dict], **fields: object) -> dict:
+            body = {
+                "workout_id": day["id"],  # noqa: B023
+                "day": str(today - timedelta(days=ago)),  # noqa: B023
+                "entries": [{"exercise_id": item["id"], **rest} for item, rest in entries],
+                **fields,
+            }
+            return await _send(client, headers, put, body)  # noqa: B023
+
+        first = await train(
+            2,
+            (squat, {"set_results": _sets((10, 40000), (8, 40000))}),
+            (dip, {"set_results": _sets((6, None))}),
+            (push_up, {"sets": 3, "amount": 10}),
+        )
+        entry = first["entries"][0]
+        assert (entry["sets"], entry["amount"], entry["record_set"]) == (2, 8, None)
+        assert entry["previous"] is None and first["duration_seconds"] is None
+        assert first["entries"][2]["set_results"] == _sets((10, None), (10, None), (10, None))
+
+        # The same load with more repetitions, added load, and a tie that is no record.
+        second = await train(
+            1,
+            (squat, {"set_results": _sets((10, 40000), (11, 40000), (20, None))}),
+            (dip, {"set_results": _sets((4, 2500))}),
+            (push_up, {"set_results": _sets((10, None))}),
+            duration_seconds=1800,
+        )
+        assert [item["record_set"] for item in second["entries"]] == [1, 0, None]
+        assert second["entries"][0]["best_before"]["amount"] == 10
+        assert second["entries"][0]["previous"]["set_results"] == _sets((10, 40000), (8, 40000))
+
+        third = await train(0, (squat, {"set_results": _sets((1, 42500), (12, 40000))}))
+        assert third["entries"][0]["record_set"] == 0
+        library = (await _send(client, headers, "GET /exercises"))["items"]
+        best = {item["name"]: item["best"] for item in library}
+        assert (best["Squat"]["load_g"], best["Squat"]["amount"]) == (42500, 1)
+        assert (best["Dip"]["load_g"], best["Push-up"]["amount"]) == (2500, 10)
+        assert best["Push-up"]["day"] == str(today - timedelta(days=2))
+        results = await _send(client, headers, f"GET /exercises/{squat['id']}/results")
+        assert results["items"][0]["set_results"] == _sets((1, 42500), (12, 40000))
+
+
+async def test_a_client_that_knows_no_sets_keeps_them(tmp_path: Path) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        headers, _ = await _setup_owner(client)
+        body = {**PUSH_UP, "load": "weight"}
+        bench = await _send(client, headers, "POST /exercises", body, 201)
+        path = f"PATCH /exercises/{bench['id']}"
+        assert (await _send(client, headers, path, {"name": "Bench"}))["load"] == "weight"
+        day = await _send(client, headers, "POST /workouts", {"name": "Push"}, 201)
+        base = {"workout_id": day["id"], "day": str(await _today(client, headers))}
+
+        async def save(entry: dict, **fields: object) -> dict:
+            entries = [{"exercise_id": bench["id"], **entry}]  # noqa: B023
+            return await _send(
+                client, headers, "PUT /workout-sessions", {**base, **fields, "entries": entries}  # noqa: B023
+            )
+
+        sets = _sets((10, 40000), (8, 42500))
+        await save({"set_results": sets}, duration_seconds=600)
+        kept = await save({"sets": 2, "amount": 8})
+        assert kept["duration_seconds"] == 600
+        assert kept["entries"][0]["set_results"] == sets
+        changed = await save({"sets": 3, "amount": 9})
+        assert changed["entries"][0]["set_results"] == _sets((9, 40000), (9, 42500), (9, 42500))
+        cleared = await save({"sets": 1, "amount": 9, "set_results": None}, duration_seconds=None)
+        assert cleared["duration_seconds"] is None
+        assert cleared["entries"][0]["set_results"] == _sets((9, None))
+
+        for entry, fields in [
+            ({"set_results": []}, {}),
+            ({"set_results": _sets((1, None)) * 51}, {}),
+            ({"set_results": _sets((0, None))}, {}),
+            ({"set_results": _sets((1, 750))}, {}),
+            ({"set_results": _sets((1, 500500))}, {}),
+            ({"sets": 3}, {}),
+            ({"sets": 1, "amount": 1}, {"duration_seconds": 86401}),
+        ]:
+            wrong = {**base, **fields, "entries": [{"exercise_id": bench["id"], **entry}]}  # noqa: B023
+            await _send(client, headers, "PUT /workout-sessions", wrong, 422)  # noqa: B023
+        await _send(client, headers, path, {"load": "kg"}, 422)
+
+
+def test_migration_0032_keeps_old_trainings(tmp_path: Path) -> None:
+    path = tmp_path / "migration.db"
+
+    def run(*args: str) -> None:
+        result = _run_alembic(path, *args)
+        assert result.returncode == 0, result.stderr
+
+    def query(sql: str) -> list[tuple]:
+        db = sqlite3.connect(path)
+        try:
+            rows = db.execute(sql).fetchall()
+            db.commit()
+            return rows
+        finally:
+            db.close()
+
+    run("upgrade", "0030")
+    query(
+        "INSERT INTO workout_entries "
+        "(id, session_id, name, unit, per_side, position, sets, amount) "
+        "VALUES ('e', 's', 'Push-up', 'reps', 0, 0, 3, 10)"
+    )
+    run("upgrade", "0032")
+    assert query("SELECT sets, amount, set_results FROM workout_entries") == [(3, 10, None)]
+    run("downgrade", "0030")
+    assert query("SELECT sets, amount FROM workout_entries") == [(3, 10)]
+    run("upgrade", "head")

@@ -160,6 +160,7 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "create_workout": "low",
     "update_workout": "low",
     "delete_workout": "high",
+    "set_exercise_load": "low",
     "create_habit": "low",
     "update_habit": "low",
     "delete_habit": "high",

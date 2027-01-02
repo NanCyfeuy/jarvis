@@ -65,6 +65,7 @@ DEFAULT_AUTONOMY_RULES: dict[str, int] = {
     "create_workout": 4,
     "update_workout": 4,
     "delete_workout": 3,
+    "set_exercise_load": 4,
     "create_habit": 4,
     "update_habit": 4,
     "delete_habit": 3,

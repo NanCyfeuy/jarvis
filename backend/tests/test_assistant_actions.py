@@ -888,6 +888,7 @@ async def _example(ai: Assistant, tool: str) -> dict[str, Any]:
     lesson = {"course": "Kimia", "weekdays": [1], "start_time": "08:00", "end_time": "09:00"}
     return {
         "record_workout": {"workout": "Kaki"},
+        "set_exercise_load": {"exercise": "Squat", "load": "weight"},
         "create_workout": {"name": "Dada"},
         "update_workout": {"workout": "Kaki", "weekdays": [2]},
         "create_habit": {"name": "Tidur awal"},

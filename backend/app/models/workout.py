@@ -32,6 +32,10 @@ class Exercise(Base, TimestampMixin):
     muscles: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     # What target_min, target_max and the amount of an entry count: "reps" or "seconds".
     unit: Mapped[str] = mapped_column(String(16), nullable=False)
+    # What is lifted: "body" (no weight), "weight", or "added" to the weight of the body.
+    load: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="body", server_default="body"
+    )
     # Whether the amount is meant for each leg or arm.
     per_side: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     target_sets: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -108,6 +112,7 @@ class WorkoutSession(Base, TimestampMixin):
     cool_down_done: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class WorkoutEntry(Base):
@@ -131,4 +136,9 @@ class WorkoutEntry(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     sets: Mapped[int] = mapped_column(Integer, nullable=False)
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Each set as {"amount", "load_g"}. Null when all sets are alike and without load; `sets`
+    # counts them and `amount` is the smallest either way.
+    set_results: Mapped[list[dict[str, int | None]] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
