@@ -157,7 +157,11 @@ This needs a Google OAuth client of your own.
 2. At the start, press **See an example plan** and **Use this plan**, or **Make my own**.
 3. Press **Start training** and mark each set you did. After a set, the rest counts down.
 4. For an exercise in seconds, such as a plank, touch an open set to run its timer. Hold it to mark it without the timer.
-5. Press **Save training**.
+5. Press **Save training**. A summary appears: duration, sets, records and how each exercise differs from the time before. In the history, the chart icon opens it.
+
+**Load** is chosen on the edit page of an exercise: **Body weight** (no kg), **Weight** or **Added weight**. Touch the number under a set mark, such as 10 × 40 kg, to change the repetitions or seconds and the kg of that set; **Same for the sets after this** copies them on. The kg buttons go 2.5 kg (hold for 0.5 kg), or type the number. Classic has one kg control for all sets. A set that beats your best gets a trophy.
+
+Equipment taken? Choose **Swap for today** in the menu of the exercise; the workout itself stays as it is. Classic has no such menu.
 
 **Warm-up** and **Cool-down** are set in the form of the workout; **Add warm-up and cool-down** fills in ready lists for the muscles it trains. While training, press **Start** on their line: all moves run one after another with 5 seconds between them, with **Pause**, **Next** and **Stop**. The line can also be ticked by hand or skipped. Neither counts as sets.
 

@@ -11,7 +11,10 @@ import '../../core/notifications/sound_settings.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import 'exercise_detail_screen.dart';
+import 'exercise_picker_screen.dart';
+import 'load_widgets.dart';
 import 'session_draft.dart';
+import 'session_summary_screen.dart';
 import 'session_timer.dart';
 import 'session_widgets.dart';
 import 'part_card.dart';
@@ -158,6 +161,7 @@ class _SessionScreenState extends State<SessionScreen> {
     setState(() {
       change();
       _timer.reconcile();
+      _time();
       _problem = null;
     });
     _revision.value++;
@@ -168,6 +172,104 @@ class _SessionScreenState extends State<SessionScreen> {
       _controller.dropDraft(_draft.workoutId, _draft.origin);
     }
   }
+
+  /// Keeps when this training began, if it is done as it is written down.
+  void _time() {
+    if (_draft.timer == null &&
+        _draft.doneSetCount == 0 &&
+        _draft.partsDone.isEmpty) {
+      _draft.startedAt = null;
+    } else if (_draft.day == _controller.today &&
+        _controller.sessionOf(widget.workout.id, _draft.origin) == null) {
+      _draft.startedAt ??= _controller.now();
+    }
+  }
+
+  ExerciseLoad _loadOf(DraftRow row) =>
+      _controller.exerciseById(row.exerciseId)?.load ??
+      (row.hasLoad ? ExerciseLoad.weight : ExerciseLoad.body);
+
+  /// Whether the marked set [set] beats the record: the one before the stored
+  /// training of this day, else that of the exercise.
+  bool _isRecord(DraftRow row, int set) {
+    if (!row.doneSets.contains(set)) {
+      return false;
+    }
+    final stored = _controller
+        .sessionOf(widget.workout.id, _draft.origin)
+        ?.entries
+        .where((entry) => entry.exerciseId == row.exerciseId)
+        .firstOrNull;
+    final best = stored != null
+        ? stored.bestBefore
+        : _controller.exerciseById(row.exerciseId)?.best;
+    return best != null && row.resultOf(set).beats(best, _loadOf(row));
+  }
+
+  bool _hasRecord(DraftRow row) =>
+      row.doneSets.any((set) => _isRecord(row, set));
+
+  String _numberOf(DraftRow row, int set) =>
+      formatSet(row.resultOf(set), unit: row.unit, load: _loadOf(row));
+
+  Future<void> _editSet(DraftRow row, int set) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (_) => SetSheet(
+      title: '${_nameOf(row)}, set ${set + 1}',
+      value: row.resultOf(set),
+      unit: row.unit,
+      perSide: row.perSide,
+      hasLoad: _loadOf(row) != ExerciseLoad.body,
+      onChanged: (value, {required andAfter}) {
+        if (mounted && set < row.sets) {
+          _change(() => row.setValue(set, value, andAfter: andAfter));
+        }
+      },
+    ),
+  );
+
+  /// Takes another exercise for [row], for this training only.
+  Future<void> _swap(DraftRow row) async {
+    final chosen = await Navigator.of(context).push(
+      MaterialPageRoute<List<String>>(
+        builder: (_) => ExercisePickerScreen(
+          controller: _controller,
+          chosen: const [],
+          swapFor: _controller.exerciseById(row.exerciseId),
+          taken: {for (final other in _draft.rows) other.key},
+        ),
+      ),
+    );
+    final exercise = _controller.exerciseById(chosen?.firstOrNull);
+    if (!mounted || exercise == null || !_draft.rows.contains(row)) {
+      return;
+    }
+    final next = SessionDraft.rowFor(
+      exercise,
+      null,
+      _controller.lastResult(exercise, _draft.day),
+    );
+    _change(() {
+      _draft.swap(row, next);
+      _see = next.key;
+    });
+  }
+
+  Widget _menu(DraftRow row) => PopupMenuButton<void>(
+    key: Key('session_menu_${row.key}'),
+    tooltip: tr('More', 'Lainnya'),
+    icon: const Icon(LucideIcons.ellipsisVertical, size: 20),
+    itemBuilder: (_) => [
+      PopupMenuItem<void>(
+        key: const Key('session_swap'),
+        onTap: () => _swap(row),
+        child: Text(tr('Swap for today', 'Ganti untuk hari ini')),
+      ),
+    ],
+  );
 
   void _startOver() {
     _controller.dropDraft(_draft.workoutId, _draft.origin);
@@ -223,12 +325,28 @@ class _SessionScreenState extends State<SessionScreen> {
         )) {
       return;
     }
-    final isStored = await _controller.saveSession(_draft);
+    WorkoutSession? stored;
+    final isStored = await _controller.saveSession(
+      _draft,
+      saved: (session) => stored = session,
+    );
     if (!mounted) {
       return;
     }
     if (isStored) {
-      Navigator.of(context).pop();
+      final session = stored;
+      if (session == null) {
+        Navigator.of(context).pop();
+      } else {
+        await Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => SessionSummaryScreen(
+              controller: _controller,
+              session: session,
+            ),
+          ),
+        );
+      }
     } else {
       setState(() => _problem = _controller.writeError);
     }
@@ -288,6 +406,9 @@ class _SessionScreenState extends State<SessionScreen> {
   void _toggleRow(DraftRow row) => _change(() {
     _clearOverRest();
     final timer = _draft.timer;
+    if (_isClassic && row.doneSets.isEmpty) {
+      row.flatten();
+    }
     row.isDone = !row.isDone;
     if (!row.isDone && timer != null && timer.row == row.key) {
       _timer.stop();
@@ -342,8 +463,8 @@ class _SessionScreenState extends State<SessionScreen> {
   WorkoutTarget? _targetOf(DraftRow row) =>
       _runner.targetOf(widget.workout.id, row);
 
-  ({int low, int high}) _lengthOf(DraftRow row) =>
-      _runner.lengthOf(widget.workout.id, row);
+  ({int low, int high}) _lengthOf(DraftRow row, int set) =>
+      _timer.lengthOfSet(row, set);
 
   Widget _buildMarks(DraftRow row) => SetMarks(
     rowKey: row.key,
@@ -353,6 +474,9 @@ class _SessionScreenState extends State<SessionScreen> {
     stateOf: (set) => _stateOf(row, set),
     onTap: (set) => _tapSet(row, set),
     onMark: (set) => _markSet(row, set),
+    numberOf: (set) => _numberOf(row, set),
+    onEdit: (set) => _editSet(row, set),
+    isRecord: (set) => _isRecord(row, set),
   );
 
   /// The rest or hold that runs, or null.
@@ -463,7 +587,7 @@ class _SessionScreenState extends State<SessionScreen> {
         final lead = timer.lead(now);
         final isLead = lead > Duration.zero;
         final elapsed = timer.elapsed(now);
-        final (:low, :high) = _lengthOf(row!);
+        final (:low, :high) = _lengthOf(row!, timer.set);
         final side = !row.perSide
             ? null
             : timer.side == 0
@@ -545,7 +669,7 @@ class _SessionScreenState extends State<SessionScreen> {
           16,
           16 + MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: _buildRow(context, row, withMarks: true),
+        child: _buildRow(context, row, withMarks: true, hasMenu: false),
       ),
     ),
   );
@@ -815,7 +939,8 @@ class _SessionScreenState extends State<SessionScreen> {
         : _controller.lastResult(exercise, _draft.day);
     return last == null
         ? null
-        : '${tr('Last', 'Terakhir')} ${formatResult(last)}, '
+        : '${tr('Last', 'Terakhir')} '
+              '${formatResult(last, load: _loadOf(row))}, '
               '${formatDay(last.day, now: _controller.today)}';
   }
 
@@ -878,27 +1003,38 @@ class _SessionScreenState extends State<SessionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            InkWell(
-              onTap: _detailOf(row),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: JarvisSpacing.minTouchTarget,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _nameOf(row),
-                      style: textTheme.titleMedium?.copyWith(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: _detailOf(row),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: JarvisSpacing.minTouchTarget,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            _nameOf(row),
+                            style: textTheme.titleMedium?.copyWith(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            _targetAndLast(row),
+                            style: textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
-                    Text(_targetAndLast(row), style: textTheme.bodySmall),
-                  ],
+                  ),
                 ),
-              ),
+                _menu(row),
+              ],
             ),
             const SizedBox(height: 6),
             _buildMarks(row),
@@ -929,7 +1065,8 @@ class _SessionScreenState extends State<SessionScreen> {
     final isTimed = current.unit == ExerciseUnit.seconds;
     final set = current.openSet();
     final target = _targetOf(current);
-    final (:low, :high) = _lengthOf(current);
+    final shownSet = set ?? current.sets - 1;
+    final (:low, :high) = _lengthOf(current, shownSet);
     final goal = isTimed
         ? (high > low ? '$low–$high' : '$low')
         : target?.max != null && target!.max != target.min
@@ -1005,13 +1142,38 @@ class _SessionScreenState extends State<SessionScreen> {
                   unitName(current.unit, perSide: current.perSide),
                   style: textTheme.bodySmall,
                 ),
+                TextButton(
+                  key: const Key('session_value'),
+                  onPressed: () => _editSet(current, shownSet),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_hasRecord(current)) ...[
+                        const RecordMark(size: 18),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          'Set ${shownSet + 1}: '
+                          '${_numberOf(current, shownSet)}',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ?button,
-              _editLink(current),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(child: _editLink(current)),
+                  _menu(current),
+                ],
+              ),
               Row(
                 children: [
                   Expanded(
@@ -1096,6 +1258,9 @@ class _SessionScreenState extends State<SessionScreen> {
             onPressed: () => _change(() {
               _clearOverRest();
               for (final row in rows) {
+                if (_isClassic && row.doneSets.isEmpty) {
+                  row.flatten();
+                }
                 row.isDone = !isAll;
               }
               if (!isAll) {
@@ -1118,6 +1283,7 @@ class _SessionScreenState extends State<SessionScreen> {
     BuildContext context,
     DraftRow row, {
     required bool withMarks,
+    bool hasMenu = true,
   }) {
     final exercise = _controller.exerciseById(row.exerciseId);
     final target = _targetOf(row);
@@ -1151,8 +1317,11 @@ class _SessionScreenState extends State<SessionScreen> {
                   '${tr('Target', 'Target')} '
                       '${formatTarget(target, unit: row.unit, perSide: row.perSide)}',
                 if (last != null)
-                  '${tr('Last', 'Terakhir')} ${formatResult(last)}, '
+                  '${tr('Last', 'Terakhir')} '
+                      '${formatResult(last, load: _loadOf(row))}, '
                       '${formatDay(last.day, now: _controller.today)}',
+                // The classic page has no marks for the sets.
+                if (!withMarks && _hasRecord(row)) tr('Record', 'Rekor'),
               ]),
               keepsTrailing: true,
               onTap: exercise == null
@@ -1198,15 +1367,18 @@ class _SessionScreenState extends State<SessionScreen> {
                     // is to be. The classic page marks it, as it always did.
                     onChanged: (value) =>
                         !_isClassic && isTimed && row.doneSets.isEmpty
-                        ? _change(() => row.amount = value)
-                        : count(() {
-                            row.held.clear();
-                            row.amount = value;
-                          }),
+                        ? _change(() => row.setAmount(value))
+                        : count(() => row.setAmount(value)),
                   ),
                 ],
               ),
             ),
+            if (_isClassic && _loadOf(row) != ExerciseLoad.body)
+              KgStepper(
+                key: Key('session_kg_$id'),
+                value: row.valueOf(0).loadG,
+                onChanged: (grams) => count(() => row.setLoad(grams)),
+              ),
             if (_isClassic &&
                 isTimed &&
                 open != null &&
@@ -1224,6 +1396,8 @@ class _SessionScreenState extends State<SessionScreen> {
               ),
             _Fold(
               key: Key('session_fold_$id'),
+              // The classic page has no room for it.
+              menu: hasMenu && !_isClassic ? _menu(row) : null,
               technique: exercise?.note,
               note: row.note,
               isOpen: _unfolded.contains(row),
@@ -1455,8 +1629,10 @@ class _Fold extends StatefulWidget {
     required this.isOpen,
     required this.onToggle,
     required this.onNote,
+    this.menu,
   });
 
+  final Widget? menu;
   final String? technique;
   final String note;
   final bool isOpen;
@@ -1494,7 +1670,10 @@ class _FoldState extends State<_Fold> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
           button: true,
           expanded: widget.isOpen,
           child: InkWell(
@@ -1527,6 +1706,10 @@ class _FoldState extends State<_Fold> {
               ),
             ),
           ),
+        ),
+            ),
+            ?widget.menu,
+          ],
         ),
         if (widget.isOpen) ...[
           if (technique != null)

@@ -1,6 +1,86 @@
+import 'package:flutter/foundation.dart';
+
 import '../l10n.dart';
 
 enum ExerciseUnit { reps, seconds }
+
+/// What an exercise is loaded with, by the name that is stored.
+enum ExerciseLoad {
+  /// The own body, which has no number of kilograms.
+  body,
+  weight,
+
+  /// The own body and a weight on top.
+  added;
+
+  static ExerciseLoad of(Object? stored) => values.asNameMap()[stored] ?? body;
+}
+
+/// One set: repetitions or seconds, and the load in grams.
+@immutable
+class SetResult {
+  const SetResult(this.amount, [this.loadG]);
+
+  factory SetResult.fromJson(Map<dynamic, dynamic> json) => SetResult(
+    _int(json['amount'], 1),
+    json['load_g'] is num ? _int(json['load_g']) : null,
+  );
+
+  static const maxLoadG = 500000;
+
+  final int amount;
+  final int? loadG;
+
+  /// Whether this set is a record over [best].
+  bool beats(BestSet best, ExerciseLoad load) {
+    if (load == ExerciseLoad.body) {
+      return amount > best.amount;
+    }
+    if (load == ExerciseLoad.weight && loadG == null) {
+      return false;
+    }
+    final mine = loadG ?? 0;
+    final other = best.loadG ?? 0;
+    return mine > other || (mine == other && amount > best.amount);
+  }
+
+  Map<String, dynamic> toJson() => {'amount': amount, 'load_g': loadG};
+
+  @override
+  bool operator ==(Object other) =>
+      other is SetResult && other.amount == amount && other.loadG == loadG;
+
+  @override
+  int get hashCode => Object.hash(amount, loadG);
+}
+
+/// The record of an exercise.
+class BestSet {
+  const BestSet({required this.amount, this.loadG, required this.day});
+
+  static BestSet? fromJson(Object? json) => json is Map
+      ? BestSet(
+          amount: _int(json['amount'], 1),
+          loadG: json['load_g'] is num ? _int(json['load_g']) : null,
+          day: _day(json['day']),
+        )
+      : null;
+
+  final int amount;
+  final int? loadG;
+  final DateTime day;
+}
+
+/// The stored sets, else [sets] equal ones, as of an old training.
+List<SetResult> _sets(Map<String, dynamic> json) {
+  final stored = json['set_results'];
+  return stored is List && stored.isNotEmpty
+      ? [for (final set in stored.whereType<Map>()) SetResult.fromJson(set)]
+      : List.filled(
+          _int(json['sets'], 1).clamp(1, 50),
+          SetResult(_int(json['amount'], 1)),
+        );
+}
 
 /// Parts of the body an exercise trains, by the name that is stored.
 enum Muscle {
@@ -68,6 +148,7 @@ class ExerciseResult {
     required this.sets,
     required this.amount,
     this.note,
+    this.setResults = const [],
   });
 
   factory ExerciseResult.fromJson(Map<String, dynamic> json) => ExerciseResult(
@@ -78,6 +159,7 @@ class ExerciseResult {
     sets: _int(json['sets'], 1),
     amount: _int(json['amount'], 1),
     note: _text(json['note']),
+    setResults: _sets(json),
   );
 
   final DateTime day;
@@ -87,6 +169,7 @@ class ExerciseResult {
   final int sets;
   final int amount;
   final String? note;
+  final List<SetResult> setResults;
 }
 
 class Exercise {
@@ -100,6 +183,8 @@ class Exercise {
     this.note,
     this.restSeconds,
     this.lastResult,
+    this.load = ExerciseLoad.body,
+    this.best,
   });
 
   factory Exercise.fromJson(Map<String, dynamic> json) => Exercise(
@@ -117,6 +202,8 @@ class Exercise {
     restSeconds: json['rest_seconds'] is num
         ? _int(json['rest_seconds'])
         : null,
+    load: ExerciseLoad.of(json['load']),
+    best: BestSet.fromJson(json['best']),
     lastResult: json['last_result'] is Map
         ? ExerciseResult.fromJson((json['last_result'] as Map).cast())
         : null,
@@ -137,6 +224,8 @@ class Exercise {
   /// Seconds of rest after a set, 0 for none. Null for the usual rest.
   final int? restSeconds;
   final ExerciseResult? lastResult;
+  final ExerciseLoad load;
+  final BestSet? best;
 }
 
 /// An exercise in a workout, with a target of its own or null.
@@ -253,6 +342,10 @@ class WorkoutEntry {
     required this.sets,
     required this.amount,
     this.note,
+    this.setResults = const [],
+    this.recordSet,
+    this.bestBefore,
+    this.previous,
   });
 
   factory WorkoutEntry.fromJson(Map<String, dynamic> json) => WorkoutEntry(
@@ -263,6 +356,12 @@ class WorkoutEntry {
     sets: _int(json['sets'], 1),
     amount: _int(json['amount'], 1),
     note: _text(json['note']),
+    setResults: _sets(json),
+    recordSet: json['record_set'] is num ? _int(json['record_set']) : null,
+    bestBefore: BestSet.fromJson(json['best_before']),
+    previous: json['previous'] is Map
+        ? ExerciseResult.fromJson((json['previous'] as Map).cast())
+        : null,
   );
 
   /// Null once the exercise was deleted.
@@ -273,6 +372,16 @@ class WorkoutEntry {
   final int sets;
   final int amount;
   final String? note;
+  final List<SetResult> setResults;
+
+  /// The set of [setResults] that is a record.
+  final int? recordSet;
+
+  /// The record before this training.
+  final BestSet? bestBefore;
+
+  /// The training of this exercise before this one.
+  final ExerciseResult? previous;
 
   Map<String, dynamic> toJson() => {
     'exercise_id': exerciseId,
@@ -282,6 +391,8 @@ class WorkoutEntry {
     'sets': sets,
     'amount': amount,
     'note': note,
+    if (setResults.isNotEmpty)
+      'set_results': [for (final set in setResults) set.toJson()],
   };
 }
 
@@ -295,6 +406,7 @@ class WorkoutSession {
     required this.note,
     required this.entries,
     this.partsDone = const {},
+    this.durationSeconds,
   });
 
   factory WorkoutSession.fromJson(Map<String, dynamic> json) => WorkoutSession(
@@ -304,6 +416,9 @@ class WorkoutSession {
     day: dayOf(_day(json['day'])),
     note: _text(json['note']),
     entries: _list(json['entries'], WorkoutEntry.fromJson),
+    durationSeconds: json['duration_seconds'] is num
+        ? _int(json['duration_seconds'])
+        : null,
     partsDone: {
       for (final part in WorkoutPart.values)
         if (json['${part.stored}_done'] == true) part,
@@ -321,6 +436,9 @@ class WorkoutSession {
 
   /// The warm-up and cool-down that were done.
   final Set<WorkoutPart> partsDone;
+
+  /// From the first mark to saving. Null for one written down later.
+  final int? durationSeconds;
 
   int get sets => entries.fold(0, (sum, entry) => sum + entry.sets);
 }

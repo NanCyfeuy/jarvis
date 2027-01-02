@@ -157,7 +157,11 @@ Ini memerlukan Google OAuth client milik Anda sendiri.
 2. Saat baru mulai, tekan **Lihat contoh rencana** lalu **Pakai rencana ini**, atau **Buat sendiri**.
 3. Tekan **Mulai latihan** dan tandai tiap set yang sudah dikerjakan. Setelah satu set, waktu istirahat dihitung mundur.
 4. Untuk gerakan dalam detik, seperti plank, sentuh set yang masih kosong untuk menjalankan timernya. Tekan lama untuk menandainya tanpa timer.
-5. Tekan **Simpan latihan**.
+5. Tekan **Simpan latihan**. Ringkasannya muncul: durasi, jumlah set, rekor, dan beda tiap gerakan dari latihan sebelumnya. Dari riwayat, ringkasan dibuka lewat ikon grafik.
+
+**Beban** dipilih di halaman ubah gerakan: **Beban tubuh** (tanpa kg), **Beban**, atau **Beban tambahan**. Angka di bawah tanda set, misalnya 10 × 40 kg, bisa disentuh untuk mengubah repetisi atau detik dan kg set itu; **Sama untuk set berikutnya** menyalinnya ke set setelahnya. Tombol kg bergerak 2,5 kg (tekan lama 0,5 kg) atau angkanya diketik. Di tampilan Klasik ada satu tombol kg untuk semua set. Set yang mengalahkan hasil terbaik Anda diberi tanda piala.
+
+Alat sedang dipakai orang lain? Di menu gerakan pilih **Ganti untuk hari ini**; rencana latihannya tidak berubah. Menu ini tidak ada di tampilan Klasik.
 
 **Pemanasan** dan **Pendinginan** diatur di formulir latihan; tombol **Tambah pemanasan dan pendinginan** mengisi daftar siap pakai sesuai otot yang dilatih. Saat latihan, tekan **Mulai** di barisnya: semua gerakan berjalan berurutan dengan jeda 5 detik, dengan **Jeda**, **Berikutnya**, dan **Berhenti**. Barisnya bisa juga dicentang sendiri atau dilewati. Keduanya tidak dihitung sebagai set.
 

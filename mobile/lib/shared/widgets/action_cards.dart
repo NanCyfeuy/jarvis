@@ -48,7 +48,10 @@ import 'proposal_edit_dialog.dart';
       icon: LucideIcons.notebookPen,
       hue: JarvisHue.green,
     ),
-    'record_workout' || 'create_workout' || 'update_workout' => (
+    'record_workout' ||
+    'create_workout' ||
+    'update_workout' ||
+    'set_exercise_load' => (
       icon: LucideIcons.dumbbell,
       hue: JarvisHue.orange,
     ),
@@ -828,6 +831,7 @@ class ExecutedActionStrip extends StatelessWidget {
       'create_workout' => tr('Workout Added', 'Latihan ditambah'),
       'update_workout' => tr('Workout Changed', 'Latihan diubah'),
       'delete_workout' => tr('Workout Deleted', 'Latihan dihapus'),
+      'set_exercise_load' => tr('Exercise Changed', 'Gerakan diubah'),
       'create_own_goal' => tr('Goal Added', 'Target ditambah'),
       'update_own_goal' => tr('Goal Changed', 'Target diubah'),
       'delete_own_goal' => tr('Goal Deleted', 'Target dihapus'),

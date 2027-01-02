@@ -8,6 +8,7 @@ import '../../core/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../habits/progress_ring.dart';
+import 'load_widgets.dart';
 
 enum SetState { open, next, done, running }
 
@@ -22,7 +23,17 @@ class SetMarks extends StatelessWidget {
     required this.stateOf,
     required this.onTap,
     required this.onMark,
+    required this.numberOf,
+    required this.onEdit,
+    required this.isRecord,
   });
+
+  /// What stands under a mark, such as `10 × 40 kg`.
+  final String Function(int set) numberOf;
+
+  /// Changes the numbers of a set.
+  final void Function(int set) onEdit;
+  final bool Function(int set) isRecord;
 
   final String rowKey;
   final String name;
@@ -40,8 +51,47 @@ class SetMarks extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(
     spacing: 4,
     children: [
-      for (var set = 0; set < count; set++) _buildMark(context, set),
+      for (var set = 0; set < count; set++)
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [_buildMark(context, set), _buildNumber(context, set)],
+        ),
     ],
+  );
+
+  Widget _buildNumber(BuildContext context, int set) => Semantics(
+    key: Key('num_${rowKey}_$set'),
+    container: true,
+    button: true,
+    label:
+        '${tr('Change', 'Ubah')} $name, set ${set + 1}: ${numberOf(set)}',
+    onTap: () => onEdit(set),
+    excludeSemantics: true,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => onEdit(set),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: 60,
+          minHeight: JarvisSpacing.minTouchTarget,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              numberOf(set),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.jarvis.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 
   Widget _buildMark(BuildContext context, int set) {
@@ -59,7 +109,10 @@ class SetMarks extends StatelessWidget {
       container: true,
       button: true,
       checked: isDone,
-      label: '$name, set ${set + 1}',
+      label: [
+        '$name, set ${set + 1}',
+        if (isRecord(set)) tr('record', 'rekor'),
+      ].join(', '),
       onTap: () => onTap(set),
       customSemanticsActions: canMark
           ? {
@@ -81,7 +134,10 @@ class SetMarks extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AnimatedContainer(
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedContainer(
                   duration: fadeDuration(context, 200),
                   width: 38,
                   height: 38,
@@ -105,6 +161,14 @@ class SetMarks extends StatelessWidget {
                               : color,
                         )
                       : null,
+                    ),
+                    if (isRecord(set))
+                      const Positioned(
+                        right: -9,
+                        top: -4,
+                        child: RecordMark(),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 3),
                 Text('Set ${set + 1}', style: _small(context)),

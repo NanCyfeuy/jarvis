@@ -181,6 +181,7 @@ class WorkoutsController extends ChangeNotifier {
             sets: entry.sets,
             amount: entry.amount,
             note: entry.note,
+            setResults: entry.setResults,
           );
         }
       }
@@ -362,19 +363,41 @@ class WorkoutsController extends ChangeNotifier {
       ) !=
       null;
 
-  Future<bool> saveSession(SessionDraft draft) async {
-    final isStored =
-        await _write(
-          () => _apiClient.putJson(
-            _sessionsPath,
-            body: draft.toRequest((id) => exerciseById(id) != null),
-          ),
-        ) !=
-        null;
-    if (isStored) {
-      await dropDraft(draft.workoutId, draft.origin);
+  /// False when it was not stored. [saved] gets the stored training, if the
+  /// server told it.
+  Future<bool> saveSession(
+    SessionDraft draft, {
+    void Function(WorkoutSession session)? saved,
+  }) async {
+    final answer = await _write(
+      () => _apiClient.putJson(
+        _sessionsPath,
+        body: draft.toRequest(
+          (id) => exerciseById(id) != null,
+          durationSeconds: _durationOf(draft),
+        ),
+      ),
+    );
+    if (answer == null) {
+      return false;
     }
-    return isStored;
+    await dropDraft(draft.workoutId, draft.origin);
+    if (answer is Map && answer['id'] != null && answer['entries'] is List) {
+      saved?.call(WorkoutSession.fromJson(answer.cast()));
+    }
+    return true;
+  }
+
+  /// A training that took longer was not written down as it was done.
+  static const _longest = Duration(hours: 6);
+
+  int? _durationOf(SessionDraft draft) {
+    final start = draft.startedAt;
+    if (start == null || dayOf(start) != draft.day) {
+      return null;
+    }
+    final took = now().difference(start);
+    return took.isNegative || took > _longest ? null : took.inSeconds;
   }
 
   Future<bool> removeSession(String id) async =>

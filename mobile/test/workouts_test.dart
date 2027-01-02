@@ -280,6 +280,7 @@ void main() {
     expect(server.changes.single.body, {
       'workout_id': 'push',
       'day': '2026-12-26',
+      'duration_seconds': 0,
       'note': null,
       'warm_up_done': false,
       'cool_down_done': false,
@@ -292,6 +293,7 @@ void main() {
           'sets': 4,
           'amount': 12,
           'note': null,
+          'set_results': List.filled(4, {'amount': 12, 'load_g': null}),
         },
       ],
     });
@@ -629,6 +631,7 @@ void main() {
       'target': {'sets': 3, 'min': 90, 'max': null},
       'note': null,
       'rest_seconds': null,
+      'load': 'body',
     });
   });
 

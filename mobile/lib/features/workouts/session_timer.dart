@@ -39,6 +39,12 @@ class SessionTimer {
 
   SetTimer? get timer => draft().timer;
 
+  /// [lengthOf] for the set [set], which can have seconds of its own.
+  ({int low, int high}) lengthOfSet(DraftRow row, int set) {
+    final own = row.valueOf(set).amount;
+    return own == row.amount ? lengthOf(row) : (low: own, high: own);
+  }
+
   /// Runs all moves of [part], one after another.
   void startPart(WorkoutPart part) {
     if (movesOf(part).isNotEmpty) {
@@ -233,7 +239,7 @@ class SessionTimer {
         if (row == null || start == null) {
           return null;
         }
-        final (:low, :high) = lengthOf(row);
+        final (:low, :high) = lengthOfSet(row, hold.set);
         final elapsed = hold.elapsed(now);
         DateTime reached(int seconds) =>
             start.add(Duration(seconds: seconds) - hold.before);
@@ -333,7 +339,8 @@ class SessionTimer {
         draft().timer = null;
       case final HoldTimer hold when !hold.isPaused:
         final row = draft().rowOf(hold.row)!;
-        if (hold.elapsed(now) >= Duration(seconds: lengthOf(row).high)) {
+        if (hold.elapsed(now) >=
+            Duration(seconds: lengthOfSet(row, hold.set).high)) {
           draft().timer = null;
         }
       // One that ran out is done.

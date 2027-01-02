@@ -127,6 +127,9 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
     case 'delete_workout':
       final name = _text(payload['workout_name']);
       return tr('Delete workout “$name”', 'Hapus latihan “$name”');
+    case 'set_exercise_load':
+      final name = _text(payload['exercise_name']);
+      return tr('Load of “$name”', 'Beban “$name”');
     case 'create_habit':
       final name = _text(payload['name']);
       return tr('New habit “$name”', 'Kebiasaan baru “$name”');
@@ -631,6 +634,7 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
         'update_debt' ||
         'update_subscription' ||
         'update_card_deck' ||
+        'set_exercise_load' ||
         'set_grade_target':
       return changedFields(payload);
   }

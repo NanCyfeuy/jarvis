@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/list_page.dart';
 import 'exercise_detail_screen.dart';
+import 'session_summary_screen.dart';
 import 'workout_labels.dart';
 import 'workout_widgets.dart';
 import 'workouts_controller.dart';
@@ -47,6 +48,18 @@ class SessionDetailScreen extends StatelessWidget {
     }
   }
 
+  String _result(WorkoutEntry entry) => formatSets(
+    entry.setResults,
+    unit: entry.unit,
+    perSide: entry.perSide,
+    load: loadOfEntry(entry, controller.exerciseById(entry.exerciseId)),
+  );
+
+  bool _isLong(WorkoutEntry entry) {
+    final text = _result(entry);
+    return text.contains(',') || text.contains('kg');
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
@@ -72,6 +85,19 @@ class SessionDetailScreen extends StatelessWidget {
       return ListPage(
         title: session.workoutName,
         actions: [
+          IconButton(
+            key: const Key('session_summary'),
+            tooltip: tr('Summary', 'Ringkasan'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SessionSummaryScreen(
+                  controller: controller,
+                  session: session,
+                ),
+              ),
+            ),
+            icon: const Icon(LucideIcons.chartColumn, size: 22),
+          ),
           if (workout != null)
             IconButton(
               key: const Key('session_edit'),
@@ -107,19 +133,22 @@ class SessionDetailScreen extends StatelessWidget {
               for (final entry in session.entries)
                 AppRow(
                   title: entry.name,
-                  subtitle: entry.note,
-                  trailing: Text(
-                    formatDoneSets(
-                      entry.sets,
-                      entry.amount,
-                      unit: entry.unit,
-                      perSide: entry.perSide,
-                    ),
-                    textAlign: TextAlign.end,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
+                  // Sets that differ take a line of their own.
+                  subtitle: _isLong(entry)
+                      ? [_result(entry), ?entry.note].join('\n')
+                      : entry.note,
+                  trailing: _isLong(entry)
+                      ? null
+                      : Text(
+                          _result(entry),
+                          textAlign: TextAlign.end,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
                   onTap: controller.exerciseById(entry.exerciseId) == null
                       ? null
                       : () => Navigator.of(context).push(

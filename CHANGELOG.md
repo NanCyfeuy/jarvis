@@ -5,7 +5,7 @@ All notable changes to JARVIS are documented in this file.
 ## [Unreleased]
 
 ### Upgrading from 0.12.1
-- **Server:** run the migration `0030`. The app on the phone alone does this by itself.
+- **Server:** run the migrations up to `0032`. The app on the phone alone does this by itself.
 
 ### Added
 - **Set marks and rest:** each set of a training has its own mark, and marking one starts a countdown with -15 s, +15 s and skip. The rest is 90 seconds unless you choose another, for all or for one exercise. **API:** `rest_seconds` on `/api/v1/exercises` (0 to 900, `null` for the usual rest).
@@ -15,6 +15,10 @@ All notable changes to JARVIS are documented in this file.
 - **Sound of the timer:** choose it on the settings page of the training, or as "Training timer" under Notification sounds.
 - **Warm-up and cool-down:** a workout can have both, as timed moves that run one after another, with a ready list for the muscles it trains. The history ticks them, and the assistant can plan them.
 - **Four layouts of a training:** List, Full screen, Active card and Classic, chosen with the timer icon.
+- **Load:** an exercise can be body weight, weight or added weight, with kilograms in steps of 0.5. Body weight shows no kg anywhere.
+- **Results per set:** each set keeps its own repetitions or seconds and load; touch the number under a set mark to change it. History, progress and "Last time" show them.
+- **Records and summary:** a set that beats your best is marked. After saving, a summary shows the duration, sets, records and the difference to the last time; the history opens it too.
+- **Swap for today:** replace an exercise in the running training without changing the workout (not in Classic).
 
 ### Changed
 - Leaving a training no longer asks and loses nothing; it waits under "Continue". "Discard" throws it away.

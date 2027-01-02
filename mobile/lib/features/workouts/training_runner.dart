@@ -302,7 +302,10 @@ class TrainingRunner extends ChangeNotifier with WidgetsBindingObserver {
     return row == null || start == null
         ? null
         : start.add(
-            Duration(seconds: lengthOf(draft.workoutId, row).low) - hold.before,
+            Duration(
+              seconds: timerOf(() => draft).lengthOfSet(row, hold.set).low,
+            ) -
+                hold.before,
           );
   }
 
