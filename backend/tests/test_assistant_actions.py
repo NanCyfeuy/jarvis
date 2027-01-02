@@ -197,6 +197,26 @@ async def test_a_deleted_workout_comes_back_with_its_trainings(tmp_path: Path) -
         assert (await ai.get("/workout-sessions"))["items"][0]["workout_id"] == workout_id
 
 
+async def test_the_warm_up_of_a_workout_is_set_read_and_taken_back(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        move = {"name": "Arm circles", "seconds": 30}
+        stored = [{**move, "per_side": False, "note": None}]
+        made = await ai.runs("create_workout", name="Push day", warm_up=[move])
+        assert (await ai.get("/workouts"))["items"][0]["warm_up"] == stored
+        changed = await ai.runs(
+            "update_workout", workout="Push day", warm_up=[], cool_down=[move]
+        )
+        after = (await ai.get("/workouts"))["items"][0]
+        assert (after["warm_up"], after["cool_down"]) == (None, stored)
+        found = (await ai.call("list_workouts")).output["workouts"][0]
+        assert found["cool_down"] == [{**move, "per_side": False}] and "warm_up" not in found
+        await ai.undo(changed)
+        before = (await ai.get("/workouts"))["items"][0]
+        assert (before["warm_up"], before["cool_down"]) == (stored, None)
+        await ai.undo(made)
+        assert (await ai.get("/workouts"))["items"] == []
+
+
 async def test_workouts_are_read_with_what_was_done(tmp_path: Path) -> None:
     async with assistant(tmp_path) as ai:
         await _workout(ai, "Push day", await _exercise(ai, "Push-up"))

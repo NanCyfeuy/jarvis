@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
+import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/list_page.dart';
 import 'exercise_detail_screen.dart';
@@ -97,6 +98,8 @@ class SessionDetailScreen extends StatelessWidget {
             formatSessionResult(session),
             isLead: true,
           ),
+          if (session.partsDone.contains(WorkoutPart.warmUp))
+            const _DonePart(WorkoutPart.warmUp),
           AppCard(
             isPlain: true,
             title: tr('Exercises', 'Gerakan'),
@@ -130,10 +133,37 @@ class SessionDetailScreen extends StatelessWidget {
                 ),
             ],
           ),
+          if (session.partsDone.contains(WorkoutPart.coolDown))
+            const _DonePart(WorkoutPart.coolDown),
           if (note != null)
             AppCard(title: tr('Note', 'Catatan'), children: [EmptyText(note)]),
         ],
       );
     },
+  );
+}
+
+/// A warm-up or cool-down that was done.
+class _DonePart extends StatelessWidget {
+  const _DonePart(this.part);
+
+  final WorkoutPart part;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    isPlain: true,
+    children: [
+      AppRow(
+        key: Key('done_${part.stored}'),
+        title: part.label,
+        keepsTrailing: true,
+        trailing: Icon(
+          LucideIcons.check,
+          size: 20,
+          semanticLabel: tr('done', 'selesai'),
+          color: context.jarvis.brandAccent,
+        ),
+      ),
+    ],
   );
 }

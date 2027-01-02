@@ -17,6 +17,7 @@ from app.models.workout import (
 )
 from app.schemas.workout import (
     MAX_EXERCISES,
+    MAX_MOVES,
     Amount,
     EntryIn,
     EntryNote,
@@ -59,6 +60,29 @@ _IS_NEW = {
 _WORKOUT = {"type": "string", "description": "Name or ID"}
 
 
+def _moves(part: str) -> dict[str, Any]:
+    return {
+        "type": "array",
+        "description": (
+            f"The whole {part}: timed moves in order, at most {MAX_MOVES}. "
+            "An empty list takes it away"
+        ),
+        "items": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "seconds": {"type": "integer", "description": "5 to 600"},
+                "per_side": {"type": "boolean", "description": "The time is for each side"},
+                "note": {"type": "string"},
+            },
+            "required": ["name", "seconds"],
+        },
+    }
+
+
+_PARTS = {"warm_up": _moves("warm-up"), "cool_down": _moves("cool-down")}
+
+
 def _exercises(description: str, *, is_done: bool) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "name": {"type": "string"},
@@ -89,8 +113,8 @@ WORKOUT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_workouts",
         "description": (
-            "Read the workouts with their exercises and targets, the library of exercises, "
-            "and the last trainings."
+            "Read the workouts with their exercises, targets, warm-up and cool-down, the "
+            "library of exercises, and the last trainings."
         ),
         "parameters": {"type": "object", "properties": {}},
     },
@@ -115,7 +139,9 @@ WORKOUT_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "create_workout",
-        "description": "Plan a workout with its days, reminder and exercises.",
+        "description": (
+            "Plan a workout with its days, reminder, exercises, warm-up and cool-down."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
@@ -123,6 +149,7 @@ WORKOUT_TOOLS: list[dict[str, Any]] = [
                 "weekdays": WEEKDAYS,
                 "remind_time": REMIND_TIME,
                 "exercises": _exercises("In the order of the training", is_done=False),
+                **_PARTS,
             },
             "required": ["name"],
         },
@@ -139,6 +166,7 @@ WORKOUT_TOOLS: list[dict[str, Any]] = [
                 "remind_time": REMIND_TIME,
                 "exercises": _exercises("To add, or with a new target", is_done=False),
                 "remove_exercises": {"type": "array", "items": {"type": "string"}},
+                **_PARTS,
             },
             "required": ["workout"],
         },
@@ -332,6 +360,7 @@ async def read_workouts(db: AsyncSession, user_id: str) -> dict[str, Any]:
                 "name": workout.name,
                 "weekdays": workout.weekdays,
                 "remind_time": workout.remind_time,
+                **workout.model_dump(include={"warm_up", "cool_down"}, exclude_none=True),
                 "exercises": [
                     {
                         "name": names[item.exercise_id].name,
@@ -482,10 +511,15 @@ async def describe_workout(
     return {**shown, **await _describe_change(db, user_id, found, payload)}
 
 
+def _unset_parts(workout: WorkoutCreate) -> set[str]:
+    return {part for part in _PARTS if getattr(workout, part) is None}
+
+
 async def _describe_new(
     db: AsyncSession, user_id: str, payload: dict[str, Any]
 ) -> dict[str, Any]:
-    given = {key: payload.get(key) for key in ("name", "weekdays", "remind_time")}
+    keys = ("name", "weekdays", "remind_time", "warm_up", "cool_down")
+    given = {key: payload.get(key) for key in keys}
     workout = WorkoutCreate.model_validate(
         {key: value for key, value in given.items() if value not in (None, "")}
     )
@@ -494,7 +528,7 @@ async def _describe_new(
             "ALREADY_THERE", f"There is a workout '{workout.name}' already; change that one", 409
         )
     return {
-        **workout.model_dump(exclude={"exercises"}),
+        **workout.model_dump(exclude={"exercises", *_unset_parts(workout)}),
         "exercises": _planned(payload, await _library(db, user_id)),
     }
 
@@ -536,6 +570,11 @@ async def _describe_change(
         lists["removed_exercises"] = [
             {"exercise_id": item.id, "name": item.name} for item in removed
         ]
+    # A list, also an empty one, replaces the whole part.
+    for part in _PARTS:
+        if payload.get(part) is not None:
+            update_of = WorkoutUpdate.model_validate({part: payload[part]})
+            given[part] = update_of.model_dump()[part]
     current = {field: getattr(workout, field) for field in given}
     if given != current:
         return {**only_changes(given, current), **lists}

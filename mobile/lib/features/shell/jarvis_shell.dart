@@ -91,6 +91,7 @@ import '../tasks/tasks_screen.dart';
 import '../weekly_summary/weekly_summary_controller.dart';
 import '../weekly_summary/weekly_summary_screen.dart';
 import '../workouts/session_screen.dart';
+import '../workouts/training_bar.dart';
 import '../workouts/workouts_controller.dart';
 
 class JarvisShell extends StatefulWidget {
@@ -537,6 +538,7 @@ class _JarvisShellState extends State<JarvisShell> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
+    trainingRoutes.menu = _route;
   }
 
   void _initTabControllers() {
@@ -1663,7 +1665,14 @@ class _JarvisShellState extends State<JarvisShell> {
             BackupNotice(authController: widget.authController),
           ],
         ),
-        bottomNavigationBar: MediaQuery.withClampedTextScaling(
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TrainingBar(
+              runner: _workouts.runner,
+              onOpen: () => trainingRoutes.open(_workouts.runner),
+            ),
+            MediaQuery.withClampedTextScaling(
           // Five names side by side; on a narrow screen larger ones would break.
           maxScaleFactor: MediaQuery.sizeOf(context).width < 380 ? 1 : 1.15,
           child: NavigationBar(
@@ -1716,6 +1725,8 @@ class _JarvisShellState extends State<JarvisShell> {
               ),
             ],
           ),
+        ),
+          ],
         ),
       ),
     );

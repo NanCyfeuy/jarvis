@@ -155,7 +155,7 @@ class SessionDraft {
       note: stored?.note ?? '',
       // What is no longer in the workout was done all the same.
       rows: [...rows, ...entries.map(DraftRow.done)],
-    );
+    )..partsDone.addAll(stored?.partsDone ?? const {});
   }
 
   final String workoutId;
@@ -166,8 +166,12 @@ class SessionDraft {
   String note;
   final List<DraftRow> rows;
 
-  /// The rest or hold that runs.
+  /// The rest, hold or move that runs.
   SetTimer? timer;
+
+  /// The warm-up and cool-down that were done, and those that were skipped.
+  final Set<WorkoutPart> partsDone = {};
+  final Set<WorkoutPart> skipped = {};
 
   /// Exercises of which all sets are done.
   int get doneCount => rows.where((row) => row.isDone).length;
@@ -198,8 +202,20 @@ class SessionDraft {
     'day': dateOnly(day),
     'note': note,
     'rows': [for (final row in rows) row.toJson()],
+    if (partsDone.isNotEmpty) 'parts_done': _stored(partsDone),
+    if (skipped.isNotEmpty) 'skipped': _stored(skipped),
     if (timer != null) 'timer': timer!.toJson(),
   };
+
+  static List<String> _stored(Set<WorkoutPart> parts) => [
+    for (final part in WorkoutPart.values)
+      if (parts.contains(part)) part.stored,
+  ];
+
+  static Iterable<WorkoutPart> _read(Object? parts) => [
+    if (parts is List)
+      for (final part in parts) ?WorkoutPart.of('$part'),
+  ];
 
   String encode() => jsonEncode(toJson());
 
@@ -251,8 +267,11 @@ class SessionDraft {
       origin: base.origin,
       day: DateTime.parse('${json['day']}'),
       note: '${json['note'] ?? ''}',
-      rows: rows,
-    )..timer = SetTimer.fromJson(json['timer']);
+        rows: rows,
+      )
+      ..partsDone.addAll(_read(json['parts_done']))
+      ..skipped.addAll(_read(json['skipped']))
+      ..timer = SetTimer.fromJson(json['timer']);
   }
 
   static void _mark(DraftRow row, List<int> sets, Object? held) {
@@ -274,6 +293,8 @@ class SessionDraft {
     'day': dateOnly(day),
     if (origin != day) 'moved_from': dateOnly(origin),
     'note': note.trim().isEmpty ? null : note.trim(),
+    for (final part in WorkoutPart.values)
+      '${part.stored}_done': partsDone.contains(part),
     'entries': [
       for (final row in rows)
         if (row.doneSets.isNotEmpty)

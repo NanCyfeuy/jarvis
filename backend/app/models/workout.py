@@ -8,6 +8,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -59,6 +60,9 @@ class Workout(Base, TimestampMixin):
     # Local time "HH:MM" of the reminder on those days.
     remind_time: Mapped[str | None] = mapped_column(String(5), nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Timed moves before and after the training, as {name, seconds, per_side, note}.
+    warm_up: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    cool_down: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
 
 class WorkoutExercise(Base):
@@ -98,6 +102,12 @@ class WorkoutSession(Base, TimestampMixin):
     workout_name: Mapped[str] = mapped_column(String(60), nullable=False)
     day: Mapped[date] = mapped_column(Date, nullable=False)
     note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    warm_up_done: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    cool_down_done: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class WorkoutEntry(Base):

@@ -344,3 +344,66 @@ def test_migration_0030_adds_the_rest_and_takes_it_back(tmp_path: Path) -> None:
     assert "rest_seconds" not in columns()
     run("upgrade", "head")
     assert "rest_seconds" in columns()
+
+
+async def test_warm_up_and_cool_down_are_kept_and_told_apart_from_the_sets(
+    tmp_path: Path,
+) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        headers, _ = await _setup_owner(client)
+        move = {"name": "Arm circles", "seconds": 30, "per_side": True, "note": None}
+        body = {"name": "Push", "warm_up": [move], "cool_down": []}
+        push = await _send(client, headers, "POST /workouts", body, 201)
+        assert (push["warm_up"], push["cool_down"]) == ([move], None)
+        path = f"PATCH /workouts/{push['id']}"
+        changed = await _send(client, headers, path, {"name": "Upper"})
+        assert changed["warm_up"] == [move]
+        changed = await _send(client, headers, path, {"warm_up": [], "cool_down": [move]})
+        assert (changed["warm_up"], changed["cool_down"]) == (None, [move])
+        for wrong in ([{**move, "seconds": 4}], [{**move, "seconds": 601}], [move] * 13):
+            await _send(client, headers, path, {"warm_up": wrong}, 422)
+
+        squat = await _send(client, headers, "POST /exercises", PUSH_UP, 201)
+        session = {
+            "workout_id": push["id"],
+            "day": str(await _today(client, headers)),
+            "entries": [{"exercise_id": squat["id"], "sets": 1, "amount": 8}],
+        }
+        put = "PUT /workout-sessions"
+        stored = await _send(client, headers, put, session)
+        assert (stored["warm_up_done"], stored["cool_down_done"]) == (False, False)
+        stored = await _send(client, headers, put, {**session, "warm_up_done": True})
+        # A client that does not know them keeps them.
+        stored = await _send(client, headers, put, session)
+        assert (stored["warm_up_done"], len(stored["entries"])) == (True, 1)
+
+        plan = {
+            "exercises": [PLANK],
+            "workouts": [{"name": "Core", "exercises": [{"exercise": 0}], "cool_down": [move]}],
+        }
+        added = await _send(client, headers, "POST /workouts/plan", plan, 201)
+        assert added["items"][-1]["cool_down"] == [move]
+
+
+def test_migration_0031_adds_the_warm_up_and_takes_it_back(tmp_path: Path) -> None:
+    path = tmp_path / "migration.db"
+
+    def run(*args: str) -> None:
+        result = _run_alembic(path, *args)
+        assert result.returncode == 0, result.stderr
+
+    def columns(table: str) -> set[str]:
+        db = sqlite3.connect(path)
+        try:
+            return {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+        finally:
+            db.close()
+
+    run("upgrade", "0031")
+    assert {"warm_up", "cool_down"} <= columns("workouts")
+    assert {"warm_up_done", "cool_down_done"} <= columns("workout_sessions")
+    run("downgrade", "0030")
+    assert "warm_up" not in columns("workouts")
+    assert "warm_up_done" not in columns("workout_sessions")
+    run("upgrade", "head")
+    assert "cool_down" in columns("workouts")

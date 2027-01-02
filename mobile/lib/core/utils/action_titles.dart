@@ -426,7 +426,13 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
     case 'create_workout':
       return [
         '${weekdaysText(payload['weekdays'])}${remind()}',
+        if (payload['warm_up'] case final List<dynamic> moves
+            when moves.isNotEmpty)
+          '${tr('Warm-up', 'Pemanasan')}: ${movesText(moves)}',
         for (final item in _maps(payload['exercises'])) exerciseText(item),
+        if (payload['cool_down'] case final List<dynamic> moves
+            when moves.isNotEmpty)
+          '${tr('Cool-down', 'Pendinginan')}: ${movesText(moves)}',
       ];
     case 'update_workout':
       return [

@@ -278,6 +278,7 @@ class AuthController extends ChangeNotifier {
   Future<void> useRemoteServer() async {
     if (isOnDevice) {
       autoBackup.close();
+      await _endTrainingTimer();
       await _notificationScheduler.cancelAllReminders();
       await _backgroundSyncScheduler.cancelAll();
       await _storage.clearTokens();
@@ -346,6 +347,7 @@ class AuthController extends ChangeNotifier {
       await _storage.writeNextWakeUp(null);
       await planNextBackup();
       // They belong to the data that goes away.
+      await _endTrainingTimer();
       await _notificationScheduler.cancelAllReminders();
       await _clearHomeWidgets();
       await _look.startOver();
@@ -981,7 +983,20 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// The timer of a training belongs to the data of one account.
+  Future<void> _endTrainingTimer() async {
+    timerStops.value++;
+    try {
+      await _storage.writeWorkoutDrafts(
+        withoutTimers(await _storage.readWorkoutDrafts()),
+      );
+    } catch (_) {
+      // Its workout is not there afterwards, which ends it as well.
+    }
+  }
+
   Future<void> _signOut() async {
+    await _endTrainingTimer();
     await _notificationScheduler.cancelAllReminders();
     await _backgroundSyncScheduler.cancelAll();
     try {

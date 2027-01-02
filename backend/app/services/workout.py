@@ -286,6 +286,8 @@ async def _workouts_out(db: AsyncSession, workouts: Sequence[Workout]) -> list[W
             weekdays=workout.weekdays,
             remind_time=workout.remind_time,
             exercises=exercises[workout.id],
+            warm_up=workout.warm_up,
+            cool_down=workout.cool_down,
         )
         for workout in workouts
     ]
@@ -353,7 +355,9 @@ async def update_workout(
     workout = await find_workout(db, user_id, workout_id)
     for field in req.model_fields_set - {"exercises"}:
         value = getattr(req, field)
-        if value is not None or field == "remind_time":
+        if field in ("warm_up", "cool_down"):
+            setattr(workout, field, None if value is None else [m.model_dump() for m in value])
+        elif value is not None or field == "remind_time":
             setattr(workout, field, value)
     if req.name is not None:
         await name_sessions(db, workout)
@@ -400,7 +404,11 @@ async def add_plan(db: AsyncSession, user_id: str, req: WorkoutPlan) -> WorkoutL
         exercises.append(exercise)
     first = await _next_position(db, user_id)
     workouts = [
-        Workout(user_id=user_id, name=plan.name, weekdays=plan.weekdays, position=first + index)
+        Workout(
+            user_id=user_id,
+            position=first + index,
+            **plan.model_dump(exclude={"exercises"}),
+        )
         for index, plan in enumerate(req.workouts)
     ]
     db.add_all(workouts)
@@ -442,6 +450,8 @@ async def _sessions_out(
             day=session.day,
             note=session.note,
             entries=entries[session.id],
+            warm_up_done=session.warm_up_done,
+            cool_down_done=session.cool_down_done,
         )
         for session in sessions
     ]
@@ -514,6 +524,10 @@ async def _store_session(db: AsyncSession, user_id: str, req: SessionSave) -> Wo
         session.day = req.day
     session.workout_name = workout.name
     session.note = req.note
+    for field in ("warm_up_done", "cool_down_done"):
+        value = getattr(req, field)
+        if value is not None:
+            setattr(session, field, value)
     await db.flush()
     await db.execute(delete(WorkoutEntry).where(WorkoutEntry.session_id == session.id))
     db.add_all(

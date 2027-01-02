@@ -376,12 +376,13 @@ Iterable<RepeatingAlert> _alertsAt(
 /// about to end.
 List<RepeatingAlert> planRestAlerts(
   ({String workoutId, DateTime endsAt, String body})? rest,
-  DateTime now,
-) => [
+  DateTime now, {
+  String? title,
+}) => [
   if (rest != null && rest.endsAt.isAfter(now.add(const Duration(seconds: 1))))
     RepeatingAlert(
       payload: '$kRestAlertPayloadPrefix${rest.workoutId}',
-      name: tr('Rest is over', 'Istirahat selesai'),
+      name: title ?? tr('Rest is over', 'Istirahat selesai'),
       weekday: null,
       firstTime: tz.TZDateTime.from(rest.endsAt, tz.UTC),
       repeats: false,

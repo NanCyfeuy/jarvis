@@ -1,3 +1,4 @@
+import '../../core/models/workout_models.dart';
 import 'session_draft.dart';
 import 'workout_timer.dart';
 
@@ -13,10 +14,14 @@ class SessionTimer {
     required this.settings,
     required this.restOf,
     required this.lengthOf,
+    required this.movesOf,
   });
 
   static const _countDown = Duration(seconds: 3);
   static const _sideChange = Duration(seconds: 5);
+
+  /// Between two moves, and between the sides of one.
+  static const moveChange = _sideChange;
 
   final SessionDraft Function() draft;
   final DateTime Function() clock;
@@ -29,7 +34,99 @@ class SessionTimer {
   /// the ring is full after `high`.
   final ({int low, int high}) Function(DraftRow row) lengthOf;
 
+  /// The moves of the warm-up or cool-down of the training.
+  final List<WorkoutMove> Function(WorkoutPart part) movesOf;
+
   SetTimer? get timer => draft().timer;
+
+  /// Runs all moves of [part], one after another.
+  void startPart(WorkoutPart part) {
+    if (movesOf(part).isNotEmpty) {
+      draft()
+        ..partsDone.remove(part)
+        ..skipped.remove(part)
+        ..timer = MoveTimer(row: part.stored, set: 0, startsAt: clock());
+    }
+  }
+
+  void _endPart(WorkoutPart part) {
+    draft()
+      ..partsDone.add(part)
+      ..skipped.remove(part)
+      ..timer = null;
+  }
+
+  /// Ticks or unticks [part] by hand.
+  void togglePart(WorkoutPart part) {
+    if (timer case final MoveTimer move when move.row == part.stored) {
+      draft().timer = null;
+    }
+    final done = draft().partsDone;
+    if (!done.remove(part)) {
+      done.add(part);
+      draft().skipped.remove(part);
+    }
+  }
+
+  void skipPart(WorkoutPart part) {
+    if (timer case final MoveTimer move when move.row == part.stored) {
+      draft().timer = null;
+    }
+    draft().skipped.add(part);
+  }
+
+  /// Goes on to the next side or move, or ends the part.
+  void nextMove() {
+    if (timer case final MoveTimer move) {
+      final part = WorkoutPart.of(move.row)!;
+      if (!_follow(move, movesOf(part), clock())) {
+        _endPart(part);
+      }
+    }
+  }
+
+  /// Takes [move] to what comes after it, which starts a moment after [from].
+  /// False when it was the last.
+  bool _follow(MoveTimer move, List<WorkoutMove> moves, DateTime from) {
+    if (moves[move.set].perSide && move.side == 0) {
+      move.side = 1;
+    } else if (move.set + 1 < moves.length) {
+      move
+        ..set = move.set + 1
+        ..side = 0;
+    } else {
+      return false;
+    }
+    move
+      ..before = Duration.zero
+      ..startsAt = from.add(moveChange);
+    return true;
+  }
+
+  /// When the whole part is over, if it runs.
+  DateTime? partEnd() {
+    final move = timer;
+    final start = move is MoveTimer ? move.startsAt : null;
+    final part = move == null ? null : WorkoutPart.of(move.row);
+    if (move is! MoveTimer || start == null || part == null) {
+      return null;
+    }
+    final moves = movesOf(part);
+    if (move.set >= moves.length) {
+      return null;
+    }
+    var end = start.add(
+      Duration(seconds: moves[move.set].seconds) - move.before,
+    );
+    for (var index = move.set; index < moves.length; index++) {
+      final sides = moves[index].perSide ? 2 : 1;
+      final first = index == move.set ? move.side + 1 : 0;
+      for (var side = first; side < sides; side++) {
+        end = end.add(moveChange + Duration(seconds: moves[index].seconds));
+      }
+    }
+    return end;
+  }
 
   /// Marks the set [set] and rests after it, from [at].
   void mark(DraftRow row, int set, {DateTime? at}) {
@@ -71,17 +168,17 @@ class SessionTimer {
   );
 
   void pause() {
-    if (timer case final HoldTimer hold when !hold.isPaused) {
+    if (timer case final ClockedTimer clocked when !clocked.isPaused) {
       // During a count down there is nothing to keep.
-      hold
-        ..before = hold.elapsed(clock())
+      clocked
+        ..before = clocked.elapsed(clock())
         ..startsAt = null;
     }
   }
 
   void resume() {
-    if (timer case final HoldTimer hold when hold.isPaused) {
-      hold.startsAt = clock();
+    if (timer case final ClockedTimer clocked when clocked.isPaused) {
+      clocked.startsAt = clock();
     }
   }
 
@@ -153,6 +250,23 @@ class SessionTimer {
           signal ??= low < high ? (at: at) : null;
         }
         return signal;
+      case final MoveTimer move:
+        final part = WorkoutPart.of(move.row);
+        final moves = part == null ? const <WorkoutMove>[] : movesOf(part);
+        // A sleep can pass several moves.
+        while (move.startsAt != null && move.set < moves.length) {
+          final end = move.startsAt!.add(
+            Duration(seconds: moves[move.set].seconds) - move.before,
+          );
+          if (end.isAfter(now)) {
+            return null;
+          }
+          if (!_follow(move, moves, end)) {
+            _endPart(part!);
+            return (at: end);
+          }
+        }
+        return null;
       case null:
         return null;
     }
@@ -188,6 +302,13 @@ class SessionTimer {
     if (now == null) {
       return;
     }
+    if (now is MoveTimer) {
+      final part = WorkoutPart.of(now.row);
+      if (part == null || now.set >= movesOf(part).length) {
+        draft().timer = null;
+      }
+      return;
+    }
     final row = draft().rowOf(now.row);
     final fits =
         row != null &&
@@ -195,6 +316,7 @@ class SessionTimer {
         switch (now) {
           RestTimer() => draft().nextOpen(row, now.set) != null,
           HoldTimer() => !row.doneSets.contains(now.set),
+          MoveTimer() => false,
         };
     if (!fits) {
       draft().timer = null;
@@ -214,6 +336,9 @@ class SessionTimer {
         if (hold.elapsed(now) >= Duration(seconds: lengthOf(row).high)) {
           draft().timer = null;
         }
+      // One that ran out is done.
+      case MoveTimer():
+        advance();
       default:
     }
   }

@@ -159,7 +159,11 @@ This needs a Google OAuth client of your own.
 4. For an exercise in seconds, such as a plank, touch an open set to run its timer. Hold it to mark it without the timer.
 5. Press **Save training**.
 
-The timer icon on the training page opens its settings: four **Layouts** (List, Full screen, Active card and Classic), the length of the rest, vibration, sound and the 3-2-1 count. Classic has one mark for each exercise and no rest. Each exercise can have a rest of its own on its edit page.
+**Warm-up** and **Cool-down** are set in the form of the workout; **Add warm-up and cool-down** fills in ready lists for the muscles it trains. While training, press **Start** on their line: all moves run one after another with 5 seconds between them, with **Pause**, **Next** and **Stop**. The line can also be ticked by hand or skipped. Neither counts as sets.
+
+The timer goes on while you are on other pages. A small bar at the bottom shows its time; touch it to go back to the training. Leaving the training page keeps what you entered: find it under **Continue**. To throw it away, press **Discard**.
+
+The timer icon on the training page opens its settings: four **Layouts** (List, Full screen, Active card and Classic), the length of the rest, vibration, sound and the 3-2-1 count. Its **Sound** row chooses the sound of the timer, the group **Training timer** of Notification sounds. Classic has one mark for each exercise and no rest. Each exercise can have a rest of its own on its edit page.
 
 ### Health, journal and achievements
 

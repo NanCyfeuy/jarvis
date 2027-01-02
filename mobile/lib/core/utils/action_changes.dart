@@ -56,6 +56,8 @@ String _fieldName(String field) => switch (field) {
   'icon' => tr('Icon', 'Ikon'),
   'color' => tr('Color', 'Warna'),
   'weekdays' || 'weekday' => tr('Day', 'Hari'),
+  'warm_up' => tr('Warm-up', 'Pemanasan'),
+  'cool_down' => tr('Cool-down', 'Pendinginan'),
   'remind_time' || 'remind_minutes' => tr('Reminder', 'Pengingat'),
   'start_time' => tr('Start', 'Mulai'),
   'end_time' => tr('End', 'Selesai'),
@@ -95,6 +97,9 @@ String _symbolName(String name) {
 
 String _shownValue(String field, Object? value, String currency) {
   final text = _text(value);
+  if (field == 'warm_up' || field == 'cool_down') {
+    return movesText(value);
+  }
   if (field == 'weekdays') {
     return weekdaysText(value);
   }
@@ -156,6 +161,15 @@ const _hidden = {
 
 /// What an action changes, one line for each field: `Amount: Rp20.000 →
 /// Rp25.000`.
+/// The names of the moves of a warm-up or cool-down in a payload.
+String movesText(Object? moves) {
+  final names = [
+    if (moves is List)
+      for (final move in moves.whereType<Map>()) '${move['name']}',
+  ];
+  return names.isEmpty ? tr('none', 'tidak ada') : names.join(', ');
+}
+
 List<String> changedFields(Map<String, dynamic> payload) {
   final before = payload['before'];
   if (before is! Map) {

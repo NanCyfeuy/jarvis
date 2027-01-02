@@ -21,7 +21,7 @@ def _check_weekdays(value: list[int]) -> list[int]:
     return sorted(set(value))
 
 
-def _none_if_blank(value: str | None) -> str | None:
+def _none_if_blank[T](value: T) -> T | None:
     return value or None
 
 
@@ -46,6 +46,22 @@ Sets = Annotated[int, Field(ge=1, le=50)]
 Amount = Annotated[int, Field(ge=1, le=3600)]
 # Seconds of rest after a set. 0 is none, and null is the usual rest of the app.
 RestSeconds = Annotated[int, Field(ge=0, le=900)]
+
+
+MAX_MOVES = 12
+
+
+class Move(BaseModel):
+    """A timed movement of a warm-up or cool-down."""
+
+    name: ExerciseName
+    seconds: int = Field(ge=5, le=600)
+    per_side: bool = False
+    note: EntryNote = None
+
+
+# Empty is none.
+Moves = Annotated[list[Move], Field(max_length=MAX_MOVES), AfterValidator(_none_if_blank)]
 
 
 class Target(BaseModel):
@@ -142,6 +158,8 @@ class WorkoutCreate(BaseModel):
     weekdays: Weekdays = Field(default_factory=list)
     remind_time: RemindTime = None
     exercises: WorkoutExercises = Field(default_factory=list)
+    warm_up: Moves | None = None
+    cool_down: Moves | None = None
 
 
 class WorkoutUpdate(BaseModel):
@@ -149,6 +167,9 @@ class WorkoutUpdate(BaseModel):
     weekdays: Weekdays | None = None
     remind_time: RemindTime = None
     exercises: WorkoutExercises | None = None
+    # Left out keeps them, null or empty takes them away.
+    warm_up: Moves | None = None
+    cool_down: Moves | None = None
 
 
 class WorkoutOut(BaseModel):
@@ -157,6 +178,8 @@ class WorkoutOut(BaseModel):
     weekdays: list[int]
     remind_time: str | None
     exercises: list[WorkoutExerciseOut]
+    warm_up: list[Move] | None
+    cool_down: list[Move] | None
 
 
 class WorkoutListResponse(BaseModel):
@@ -181,6 +204,8 @@ class PlanWorkout(BaseModel):
     name: WorkoutName
     weekdays: Weekdays = Field(default_factory=list)
     exercises: list[PlanExercise] = Field(max_length=MAX_EXERCISES)
+    warm_up: Moves | None = None
+    cool_down: Moves | None = None
 
 
 class WorkoutPlan(BaseModel):
@@ -224,6 +249,9 @@ class SessionSave(BaseModel):
     moved_from: date | None = None
     note: Note = None
     entries: list[EntryIn] = Field(min_length=1, max_length=MAX_EXERCISES * 2)
+    # Left out keeps what was stored.
+    warm_up_done: bool | None = None
+    cool_down_done: bool | None = None
 
 
 class EntryOut(BaseModel):
@@ -244,6 +272,8 @@ class SessionOut(BaseModel):
     day: date
     note: str | None
     entries: list[EntryOut]
+    warm_up_done: bool
+    cool_down_done: bool
 
 
 class SessionListResponse(BaseModel):

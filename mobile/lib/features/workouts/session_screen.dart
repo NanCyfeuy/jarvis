@@ -1,23 +1,23 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/device/workout_device.dart';
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
 import '../../core/motion.dart';
-import '../../core/notifications/focus_status.dart';
-import '../../core/notifications/notification_sounds.dart';
+import '../../core/notifications/sound_settings.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import 'exercise_detail_screen.dart';
 import 'session_draft.dart';
 import 'session_timer.dart';
 import 'session_widgets.dart';
+import 'part_card.dart';
 import 'timer_settings_page.dart';
+import 'training_bar.dart';
+import 'training_runner.dart';
 import 'workout_form_screen.dart';
 import 'workout_labels.dart';
 import 'workout_timer.dart';
@@ -42,12 +42,8 @@ class SessionScreen extends StatefulWidget {
   State<SessionScreen> createState() => _SessionScreenState();
 }
 
-class _SessionScreenState extends State<SessionScreen>
-    with WidgetsBindingObserver {
+class _SessionScreenState extends State<SessionScreen> {
   static const _years = 5;
-
-  /// A signal later than this is not about what just happened.
-  static const _justNow = Duration(seconds: 2);
 
   late final TextEditingController _note = TextEditingController();
   late SessionDraft _draft;
@@ -58,35 +54,19 @@ class _SessionScreenState extends State<SessionScreen>
   final Set<DraftRow> _unfolded = {};
   String? _problem;
 
-  late final SessionTimer _timer = SessionTimer(
-    draft: () => _draft,
-    clock: _controller.now,
-    settings: () => timerSettings.value,
-    restOf: _restOf,
-    lengthOf: _lengthOf,
-  );
-  Timer? _ticker;
-
-  /// Redraws the timer while it runs.
-  final ValueNotifier<int> _pulse = ValueNotifier<int>(0);
+  TrainingRunner get _runner => _controller.runner;
+  late final SessionTimer _timer = _runner.timerOf(() => _draft);
 
   /// Redraws the sheet of an exercise after a change.
   final ValueNotifier<int> _revision = ValueNotifier<int>(0);
-
-  late TrainingLayout _layoutBefore = _layout;
 
   /// The exercise that the user opened, by its row.
   String? _see;
   final GlobalKey _openCard = GlobalKey();
   String? _shownRow;
-
-  /// Whether the app is not in front.
-  bool _isAway = false;
-  bool _isScreenKept = false;
-
-  /// What the notifications were last told.
-  String? _notice;
-  int? _count;
+  final GlobalKey _coolDownCard = GlobalKey();
+  bool _wasOffered = false;
+  Route<dynamic>? _route;
 
   TrainingLayout get _layout => timerSettings.value.layout;
   bool get _isClassic => _layout == TrainingLayout.classic;
@@ -97,207 +77,81 @@ class _SessionScreenState extends State<SessionScreen>
   @override
   void initState() {
     super.initState();
-    _layoutBefore = _layout;
-    WidgetsBinding.instance.addObserver(this);
     timerSettings.addListener(_onSettings);
+    _runner.addListener(_onRunner);
     _start(widget.day);
-    _syncTimer();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The bar of a running timer stays away from this page.
+    final route = ModalRoute.of(context);
+    if (route != null) {
+      _route = route;
+      trainingRoutes.trainings[route] = widget.workout.id;
+    }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     timerSettings.removeListener(_onSettings);
-    _ticker?.cancel();
-    if (_isScreenKept) {
-      keepScreenOn(false);
-    }
-    if (_notice != null) {
-      _controller.showRest(null);
-      _controller.setRestAlert(null);
-    }
-    _pulse.dispose();
+    _runner.removeListener(_onRunner);
+    trainingRoutes.trainings.remove(_route);
     _revision.dispose();
     _note.dispose();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Behind the shade of the notifications it is still in front.
-    if (state == AppLifecycleState.inactive) {
-      return;
-    }
-    _isAway = state != AppLifecycleState.resumed;
-    if (!_isAway) {
-      _tick();
-    }
-    _syncTimer();
-  }
+  void _onSettings() => setState(() {});
 
-  void _onSettings() {
-    final isChanged = _layoutBefore != _layout;
-    _layoutBefore = _layout;
-    // The classic page has no rest, and a change to it ends what runs.
-    if (isChanged && _isClassic && _draft.timer != null) {
-      _change(_timer.stop);
-    } else {
-      setState(() {});
-    }
-  }
-
-  int _restOf(DraftRow row) => _isClassic
-      ? 0
-      : _controller.exerciseById(row.exerciseId)?.restSeconds ??
-            timerSettings.value.restSeconds;
-
-  /// The target of the workout, else of the exercise.
-  WorkoutTarget? _targetOf(DraftRow row) =>
-      _controller
-          .workoutById(widget.workout.id)
-          ?.exercises
-          .where((planned) => planned.exerciseId == row.exerciseId)
-          .firstOrNull
-          ?.target ??
-      _controller.exerciseById(row.exerciseId)?.target;
-
-  /// A number that was changed counts over the target.
-  ({int low, int high}) _lengthOf(DraftRow row) {
-    final target = _targetOf(row);
-    final isTarget = target != null && target.min == row.amount;
-    return (
-      low: row.amount,
-      high: isTarget ? math.max(target.max ?? 0, row.amount) : row.amount,
-    );
-  }
-
-  void _tick() {
+  /// The timer went on, also through a touch on its bar.
+  void _onRunner() {
     if (!mounted) {
       return;
     }
-    final signal = _timer.advance();
-    if (signal != null) {
-      if (!_isAway && _controller.now().difference(signal.at) < _justNow) {
-        _signal();
+    setState(() {
+      // The page goes on from an exercise that the timer just finished.
+      if (_runner.finished != null && _runner.finished == _see) {
+        _see = null;
       }
-      _change(_leaveFinished);
-      return;
-    }
-    final timer = _draft.timer;
-    if (timer is HoldTimer) {
-      final lead = timer.lead(_controller.now());
-      final count = lead > Duration.zero
-          ? (lead.inMilliseconds / 1000).ceil()
-          : null;
-      if (count != null && count != _count) {
-        HapticFeedback.lightImpact();
-      }
-      _count = count;
-    }
-    _pulse.value++;
+    });
+    _revision.value++;
   }
 
-  void _signal() {
-    final settings = timerSettings.value;
-    final sound = soundOf(SoundGroup.rest).played;
-    signalTimer(
-      vibrates: settings.vibrates,
-      sound: settings.sounds && sound.isAudible ? sound.uri ?? sound.key : null,
-    );
-  }
-
-  /// Brings the clock, the screen and the notifications in line with the timer.
-  void _syncTimer() {
-    final timer = _draft.timer;
-    final now = _controller.now();
-    final isRunning = switch (timer) {
-      RestTimer() => timer.endsAt != null,
-      HoldTimer() => !timer.isPaused,
-      null => false,
-    };
-    if (!isRunning) {
-      _ticker?.cancel();
-      _ticker = null;
-    } else {
-      _ticker ??= Timer.periodic(
-        const Duration(milliseconds: 200),
-        (_) => _tick(),
-      );
-    }
-    if (_isScreenKept != timer is HoldTimer) {
-      _isScreenKept = timer is HoldTimer;
-      keepScreenOn(_isScreenKept);
-    }
-    final end = timer is RestTimer ? timer.endsAt : null;
-    if (end != null && end.isAfter(now)) {
-      final next = _nextText(timer!);
-      final notice = '${end.millisecondsSinceEpoch} $next $_isAway';
-      if (notice == _notice) {
-        return;
-      }
-      _notice = notice;
-      _controller.showRest(
-        FocusStatus(
-          sessionId: widget.workout.id,
-          title: tr('Rest', 'Istirahat'),
-          text: next,
-          endsAt: end,
-        ),
-      );
-      // In front the app rings itself.
-      _controller.setRestAlert(
-        _isAway ? (workoutId: widget.workout.id, endsAt: end, body: next) : null,
-      );
-    } else if (_notice != null &&
-        // Its alarm is ringing now, which must not be taken away.
-        !(_isAway && timer is RestTimer && timer.isOver)) {
-      _notice = null;
-      _controller.showRest(null);
-      _controller.setRestAlert(null);
-    }
-  }
-
-  String _nextText(SetTimer timer) {
-    final next = _draft.nextOpen(_draft.rowOf(timer.row), timer.set);
-    return next == null
-        ? ''
-        : tr(
-            'Next: ${_nameOf(next.row)}, set ${next.set + 1}',
-            'Berikutnya: ${_nameOf(next.row)}, set ${next.set + 1}',
-          );
-  }
-
-  String _nameOf(DraftRow row) =>
-      _controller.exerciseById(row.exerciseId)?.name ?? row.name;
-
-  SessionDraft _fresh(DateTime day) => SessionDraft.of(
-    _controller.workoutById(widget.workout.id) ?? widget.workout,
-    day,
-    exercise: _controller.exerciseById,
-    lastResult: (exercise) => _controller.lastResult(exercise, day),
-    stored: _controller.sessionOf(widget.workout.id, day),
-  );
+  SessionDraft _fresh(DateTime day) =>
+      _controller.freshDraft(widget.workout, day);
 
   /// Shows [day] with what was entered for it earlier, if there is something.
   void _start(DateTime day) {
     _untouched = _fresh(day).encode();
-    final kept = _controller.draftOf(widget.workout.id, day);
-    _isRestored = kept != null;
-    _use(kept == null ? _fresh(day) : SessionDraft.restore(kept, _fresh(day)));
+    final workout = _controller.workoutById(widget.workout.id) ?? widget.workout;
+    _isRestored = _controller.draftOf(workout.id, day) != null;
+    _use(_controller.openDraft(workout, day));
   }
 
   void _use(SessionDraft draft) {
     _draft = draft;
     _see = null;
-    _timer.dropStale();
-    if (_isClassic && draft.timer is RestTimer) {
-      draft.timer = null;
+    if (!identical(draft, _runner.draft)) {
+      _timer.dropStale();
+      if (_isClassic && draft.timer is RestTimer) {
+        draft.timer = null;
+      }
     }
     _note.text = draft.note;
     _problem = null;
     _unfolded
       ..clear()
       ..addAll(draft.rows.where((row) => row.note.isNotEmpty));
+    // A page is built while this runs.
+    if (draft.timer != null && !identical(draft, _runner.draft)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(draft, _draft)) {
+          _runner.follow(draft);
+        }
+      });
+    }
   }
 
   void _change(VoidCallback change) {
@@ -307,7 +161,7 @@ class _SessionScreenState extends State<SessionScreen>
       _problem = null;
     });
     _revision.value++;
-    _syncTimer();
+    _runner.follow(_draft);
     if (_hasChanges) {
       _controller.keepDraft(_draft);
     } else {
@@ -321,7 +175,6 @@ class _SessionScreenState extends State<SessionScreen>
       _isRestored = false;
       _use(_fresh(_draft.origin));
     });
-    _syncTimer();
   }
 
   Future<void> _pickDay() async {
@@ -342,7 +195,6 @@ class _SessionScreenState extends State<SessionScreen>
       _change(() => _draft.day = picked);
     } else {
       setState(() => _start(picked));
-      _syncTimer();
     }
   }
 
@@ -382,15 +234,15 @@ class _SessionScreenState extends State<SessionScreen>
     }
   }
 
-  Future<void> _leave() async {
+  Future<void> _discard() async {
     final confirmed = await confirmLoss(
       context,
-      title: tr('Leave without saving?', 'Keluar tanpa menyimpan?'),
+      title: tr('Discard this training?', 'Buang latihan ini?'),
       text: tr(
         'What you entered for this training is lost.',
         'Isian latihan ini akan hilang.',
       ),
-      action: tr('Leave', 'Keluar'),
+      action: tr('Discard', 'Buang'),
       cancel: tr('Stay', 'Tetap di sini'),
     );
     if (confirmed && mounted) {
@@ -398,13 +250,6 @@ class _SessionScreenState extends State<SessionScreen>
       if (mounted) {
         Navigator.of(context).pop();
       }
-    }
-  }
-
-  /// The page goes on from an exercise that the timer just finished.
-  void _leaveFinished() {
-    if (_draft.rowOf(_see)?.isDone ?? false) {
-      _see = null;
     }
   }
 
@@ -429,9 +274,7 @@ class _SessionScreenState extends State<SessionScreen>
       _change(() {
         _see = row.key;
         _timer.startHold(row, set);
-        _count = null;
       });
-      _tick();
     } else {
       _markSet(row, set);
     }
@@ -452,22 +295,24 @@ class _SessionScreenState extends State<SessionScreen>
     _see = row.isDone ? _draft.nextOpen(row)?.row.key : row.key;
   });
 
-  /// Opens another exercise, which ends what runs.
-  void _look(String key) => _change(() {
-    _timer.stop();
-    _see = key;
-  });
+  /// Opens another exercise. What runs goes on.
+  void _look(String key) => setState(() => _see = key);
 
-  /// The exercise at work. Null when all sets are done.
-  DraftRow? get _current {
+  /// The exercise that the timer is about: the one that is held, or the one
+  /// whose set comes after the rest.
+  DraftRow? get _timerRow {
     final timer = _draft.timer;
     final timed = _draft.rowOf(timer?.row);
     return switch (timer) {
       HoldTimer() => timed,
       RestTimer() => _draft.nextOpen(timed, timer.set)?.row ?? timed,
-      null => _draft.rowOf(_see) ?? _draft.nextOpen()?.row,
+      MoveTimer() || null => null,
     };
   }
+
+  /// The open exercise. Null when all sets are done and none was opened.
+  DraftRow? get _current =>
+      _draft.rowOf(_see) ?? _timerRow ?? _draft.nextOpen()?.row;
 
   SetState _stateOf(DraftRow row, int set) {
     if (row.doneSets.contains(set)) {
@@ -492,6 +337,14 @@ class _SessionScreenState extends State<SessionScreen>
         : SetState.open;
   }
 
+  String _nameOf(DraftRow row) => _runner.nameOf(row);
+
+  WorkoutTarget? _targetOf(DraftRow row) =>
+      _runner.targetOf(widget.workout.id, row);
+
+  ({int low, int high}) _lengthOf(DraftRow row) =>
+      _runner.lengthOf(widget.workout.id, row);
+
   Widget _buildMarks(DraftRow row) => SetMarks(
     rowKey: row.key,
     name: _nameOf(row),
@@ -506,7 +359,8 @@ class _SessionScreenState extends State<SessionScreen>
   Widget? _buildTimer(TimerPlace place) {
     final timer = _draft.timer;
     final row = _draft.rowOf(timer?.row);
-    if (timer == null || row == null) {
+    final moved = _runner.moveOf(_draft);
+    if (timer == null || row == null && moved == null) {
       return null;
     }
     final now = _controller.now();
@@ -534,7 +388,7 @@ class _SessionScreenState extends State<SessionScreen>
           time: timer.isOver
               ? tr('Done', 'Selesai')
               : formatTimer((left.inMilliseconds / 1000).ceil()),
-          detail: _nextText(timer),
+          detail: _runner.nextText(_draft, timer),
           share: left.inMilliseconds / timer.total.inMilliseconds,
           actions: [
             if (timer.isOver)
@@ -563,11 +417,53 @@ class _SessionScreenState extends State<SessionScreen>
             ],
           ],
         );
+      case MoveTimer():
+        final lead = timer.lead(now);
+        final isLead = lead > Duration.zero;
+        final move = moved!.move;
+        final total = move.seconds * 1000;
+        final left = total - timer.elapsed(now).inMilliseconds;
+        final side = !move.perSide
+            ? null
+            : timer.side == 0
+            ? tr('Left', 'Kiri')
+            : tr('Right', 'Kanan');
+        final next = moved.next;
+        return TimerCard(
+          key: const Key('timer_card'),
+          place: place,
+          title: '${moved.part.label}: ${move.name}',
+          time: isLead
+              ? '${(lead.inMilliseconds / 1000).ceil()}'
+              : formatTimer((left / 1000).ceil()),
+          detail: [
+            ?side,
+            if (isLead) tr('Get ready', 'Bersiap'),
+            next == null
+                ? tr('Last move', 'Gerakan terakhir')
+                : tr('Next: ${next.name}', 'Berikutnya: ${next.name}'),
+          ].join(' · '),
+          share: left / total,
+          color: JarvisHue.green.foreground(context),
+          actions: [
+            if (timer.isPaused)
+              action('timer_pause', tr('Resume', 'Lanjut'), _timer.resume)
+            else
+              action('timer_pause', tr('Pause', 'Jeda'), _timer.pause),
+            action(
+              'timer_next',
+              tr('Next', 'Berikutnya'),
+              _timer.nextMove,
+              isMain: true,
+            ),
+            action('timer_stop', tr('Stop', 'Berhenti'), _timer.stop),
+          ],
+        );
       case HoldTimer():
         final lead = timer.lead(now);
         final isLead = lead > Duration.zero;
         final elapsed = timer.elapsed(now);
-        final (:low, :high) = _lengthOf(row);
+        final (:low, :high) = _lengthOf(row!);
         final side = !row.perSide
             ? null
             : timer.side == 0
@@ -599,7 +495,9 @@ class _SessionScreenState extends State<SessionScreen>
               action('timer_pause', tr('Pause', 'Jeda'), _timer.pause),
             action('timer_done', tr('Done', 'Selesai'), () {
               _timer.done();
-              _leaveFinished();
+              if (row.isDone && _see == row.key) {
+                _see = null;
+              }
             }, isMain: true),
           ],
         );
@@ -607,7 +505,7 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   Widget _timed(TimerPlace place) => ValueListenableBuilder(
-    valueListenable: _pulse,
+    valueListenable: _runner.pulse,
     builder: (context, _, _) => _buildTimer(place) ?? const SizedBox.shrink(),
   );
 
@@ -615,9 +513,10 @@ class _SessionScreenState extends State<SessionScreen>
   Widget? _buildSetButton(DraftRow row) {
     final set = row.openSet();
     final timer = _draft.timer;
+    final isOwn = identical(row, _timerRow);
     if (set == null ||
-        timer is HoldTimer ||
-        (timer is RestTimer && !timer.isOver)) {
+        (isOwn &&
+            (timer is HoldTimer || (timer is RestTimer && !timer.isOver)))) {
       return null;
     }
     final number = set + 1;
@@ -680,28 +579,28 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_hasChanges,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) {
-        _leave();
-      }
-    },
-    child: ListenableBuilder(
+  Widget build(BuildContext context) => ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
         final problem = _problem;
         final rows = _draft.rows;
         final height = MediaQuery.sizeOf(context).height;
-        // The other layouts have the timer in their own place.
-        final isBelow = _layout == TrainingLayout.list || _isClassic;
+        // The other layouts have the timer of a set in their own place.
+        final isBelow =
+            _layout == TrainingLayout.list ||
+            _isClassic ||
+            _draft.timer is MoveTimer;
         return Scaffold(
           appBar: _SessionBar(
             title: widget.workout.name,
             done: _isClassic ? _draft.doneCount : _draft.doneSetCount,
             total: _isClassic ? rows.length : _draft.setCount,
             countsSets: !_isClassic,
-            onTimer: () => _open(const TimerSettingsPage()),
+            onTimer: () => _open(
+              TimerSettingsPage(
+                sounds: SoundSettings(storage: _controller.storage),
+              ),
+            ),
           ),
           body: SafeArea(
             top: false,
@@ -716,6 +615,14 @@ class _SessionScreenState extends State<SessionScreen>
                     ),
                   ),
                 ),
+                // On another exercise the timer of B and C is a line.
+                if (!isBelow &&
+                    _draft.timer != null &&
+                    !identical(_current, _timerRow))
+                  TrainingBar(
+                    runner: _runner,
+                    onOpen: () => _look(_timerRow!.key),
+                  ),
                 if (isBelow && _draft.timer != null)
                   ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: height * 0.4),
@@ -751,7 +658,6 @@ class _SessionScreenState extends State<SessionScreen>
           ),
         );
       },
-    ),
   );
 
   List<Widget> _buildParts(BuildContext context) {
@@ -772,6 +678,7 @@ class _SessionScreenState extends State<SessionScreen>
       ],
       _buildDay(),
       const SizedBox(height: 4),
+      ..._buildPart(context, WorkoutPart.warmUp),
       if (rows.isEmpty)
         AppCard(
           title: tr('No exercises yet', 'Belum ada gerakan'),
@@ -794,6 +701,7 @@ class _SessionScreenState extends State<SessionScreen>
           TrainingLayout.full => [_buildFull(context), gap],
           TrainingLayout.card => [..._buildActive(context), gap],
         },
+      ..._buildPart(context, WorkoutPart.coolDown),
       if (rows.isNotEmpty)
         AppCard(
           title: tr('Note', 'Catatan'),
@@ -810,6 +718,59 @@ class _SessionScreenState extends State<SessionScreen>
         ),
     ];
   }
+
+  /// The line of the warm-up or cool-down, if the workout has one.
+  List<Widget> _buildPart(BuildContext context, WorkoutPart part) {
+    final moves = _runner.movesOf(widget.workout.id, part);
+    if (moves.isEmpty) {
+      return const [];
+    }
+    final isDone = _draft.partsDone.contains(part);
+    final isSkipped = _draft.skipped.contains(part);
+    final isRunning = _draft.timer?.row == part.stored;
+    final isOffered =
+        part == WorkoutPart.coolDown &&
+        !isDone &&
+        !isSkipped &&
+        !isRunning &&
+        _draft.setCount > 0 &&
+        _draft.doneSetCount >= _draft.setCount;
+    if (isOffered && !_wasOffered) {
+      _bringPartIntoView();
+    }
+    if (part == WorkoutPart.coolDown) {
+      _wasOffered = isOffered;
+    }
+    return [
+      PartCard(
+        key: part == WorkoutPart.coolDown
+            ? _coolDownCard
+            : ValueKey(part.stored),
+        part: part,
+        moves: moves,
+        isDone: isDone,
+        isSkipped: isSkipped,
+        isRunning: isRunning,
+        isOffered: isOffered,
+        onTick: () => _change(() => _timer.togglePart(part)),
+        onStart: () => _change(() => _timer.startPart(part)),
+        onSkip: () => _change(() => _timer.skipPart(part)),
+      ),
+      const SizedBox(height: 12),
+    ];
+  }
+
+  void _bringPartIntoView() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final card = _coolDownCard.currentContext;
+        if (card != null && card.mounted) {
+          Scrollable.ensureVisible(
+            card,
+            duration: moveDuration(card),
+            alignment: 0.5,
+          );
+        }
+      });
 
   Widget _allDone(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 40),
@@ -941,7 +902,7 @@ class _SessionScreenState extends State<SessionScreen>
             ),
             const SizedBox(height: 6),
             _buildMarks(row),
-            if (_draft.timer != null) ...[
+            if (identical(row, _timerRow)) ...[
               const SizedBox(height: 10),
               _timed(TimerPlace.inside),
             ],
@@ -1020,7 +981,7 @@ class _SessionScreenState extends State<SessionScreen>
               ],
             ),
           ),
-          if (_draft.timer != null)
+          if (identical(current, _timerRow))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: _timed(TimerPlace.full),
@@ -1120,6 +1081,12 @@ class _SessionScreenState extends State<SessionScreen>
             ),
           ),
         ),
+        if (_hasChanges || _isRestored)
+          TextButton(
+            key: const Key('session_discard'),
+            onPressed: _discard,
+            child: Text(tr('Discard', 'Buang')),
+          ),
         if (rows.isNotEmpty)
           TextButton(
             key: const Key('session_mark_all'),

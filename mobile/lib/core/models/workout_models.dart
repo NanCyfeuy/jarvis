@@ -142,6 +142,57 @@ class Exercise {
 /// An exercise in a workout, with a target of its own or null.
 typedef PlannedExercise = ({String exerciseId, WorkoutTarget? target});
 
+/// The timed moves before and after the exercises of a training.
+enum WorkoutPart {
+  warmUp('warm_up'),
+  coolDown('cool_down');
+
+  const WorkoutPart(this.stored);
+
+  final String stored;
+
+  static WorkoutPart? of(String stored) =>
+      values.where((part) => part.stored == stored).firstOrNull;
+
+  String get label => switch (this) {
+    warmUp => tr('Warm-up', 'Pemanasan'),
+    coolDown => tr('Cool-down', 'Pendinginan'),
+  };
+}
+
+/// One move of a warm-up or cool-down.
+class WorkoutMove {
+  const WorkoutMove({
+    required this.name,
+    required this.seconds,
+    this.perSide = false,
+    this.note,
+  });
+
+  factory WorkoutMove.fromJson(Map<String, dynamic> json) => WorkoutMove(
+    name: '${json['name'] ?? ''}',
+    seconds: _int(json['seconds'], 30),
+    perSide: json['per_side'] == true,
+    note: _text(json['note']),
+  );
+
+  static const most = 12;
+
+  final String name;
+
+  /// For each side when [perSide].
+  final int seconds;
+  final bool perSide;
+  final String? note;
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'seconds': seconds,
+    'per_side': perSide,
+    'note': note,
+  };
+}
+
 /// A kind of training day.
 class Workout {
   const Workout({
@@ -150,6 +201,8 @@ class Workout {
     required this.weekdays,
     required this.remindTime,
     required this.exercises,
+    this.warmUp = const [],
+    this.coolDown = const [],
   });
 
   factory Workout.fromJson(Map<String, dynamic> json) => Workout(
@@ -167,6 +220,8 @@ class Workout {
         target: WorkoutTarget.fromJson(item['target']),
       ),
     ),
+    warmUp: _list(json['warm_up'], WorkoutMove.fromJson),
+    coolDown: _list(json['cool_down'], WorkoutMove.fromJson),
   );
 
   final String id;
@@ -179,6 +234,11 @@ class Workout {
   /// Local time `HH:MM` of its reminder.
   final String? remindTime;
   final List<PlannedExercise> exercises;
+  final List<WorkoutMove> warmUp;
+  final List<WorkoutMove> coolDown;
+
+  List<WorkoutMove> movesOf(WorkoutPart part) =>
+      part == WorkoutPart.warmUp ? warmUp : coolDown;
 
   bool isPlannedOn(DateTime day) => weekdays.contains(day.weekday);
 }
@@ -234,6 +294,7 @@ class WorkoutSession {
     required this.day,
     required this.note,
     required this.entries,
+    this.partsDone = const {},
   });
 
   factory WorkoutSession.fromJson(Map<String, dynamic> json) => WorkoutSession(
@@ -243,6 +304,10 @@ class WorkoutSession {
     day: dayOf(_day(json['day'])),
     note: _text(json['note']),
     entries: _list(json['entries'], WorkoutEntry.fromJson),
+    partsDone: {
+      for (final part in WorkoutPart.values)
+        if (json['${part.stored}_done'] == true) part,
+    },
   );
 
   final String id;
@@ -253,6 +318,9 @@ class WorkoutSession {
   final DateTime day;
   final String? note;
   final List<WorkoutEntry> entries;
+
+  /// The warm-up and cool-down that were done.
+  final Set<WorkoutPart> partsDone;
 
   int get sets => entries.fold(0, (sum, entry) => sum + entry.sets);
 }

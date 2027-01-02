@@ -1,5 +1,6 @@
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
+import 'warm_up_lists.dart';
 
 /// An exercise of the example plan, in the language of the app.
 typedef ExampleExercise = ({
@@ -234,6 +235,14 @@ List<ExampleWorkout> exampleWorkouts() => [
   ),
 ];
 
+Map<String, dynamic> _partsFor(List<Muscle> muscles) {
+  final ready = readyMoves(muscles);
+  return {
+    'warm_up': [for (final move in ready.warmUp) move.toJson()],
+    'cool_down': [for (final move in ready.coolDown) move.toJson()],
+  };
+}
+
 /// The whole plan as the server takes it.
 Map<String, dynamic> examplePlanRequest() {
   final exercises = exampleExercises();
@@ -259,6 +268,10 @@ Map<String, dynamic> examplePlanRequest() {
             for (final MapEntry(:key, :value) in workout.exercises.entries)
               {'exercise': keys.indexOf(key), 'target': value?.toJson()},
           ],
+          ..._partsFor([
+            for (final key in workout.exercises.keys)
+              ...exercises[key]!.muscles,
+          ]),
         },
     ],
   };

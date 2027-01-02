@@ -105,6 +105,26 @@ final ValueNotifier<TimerSettings> timerSettings = ValueNotifier<TimerSettings>(
   const TimerSettings(),
 );
 
+/// Tells the running timer to end, as the data it belongs to goes away.
+final ValueNotifier<int> timerStops = ValueNotifier<int>(0);
+
+/// Also takes the timer out of the stored drafts.
+String? withoutTimers(String? drafts) {
+  Object? json;
+  try {
+    json = jsonDecode(drafts ?? 'null');
+  } on FormatException {
+    return drafts;
+  }
+  if (json is! Map) {
+    return drafts;
+  }
+  for (final draft in json.values.whereType<Map>()) {
+    draft.remove('timer');
+  }
+  return jsonEncode(json);
+}
+
 /// Such as `1:30`.
 String formatTimer(int seconds) =>
     '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
@@ -119,7 +139,7 @@ sealed class SetTimer {
   SetTimer({required this.row, required this.set});
 
   final String row;
-  final int set;
+  int set;
 
   Map<String, dynamic> toJson();
 
@@ -154,9 +174,75 @@ sealed class SetTimer {
         leftSeconds: json['left'] is int ? number('left') : null,
         hasSignalled: json['signalled'] == true,
       ),
+      'move' => MoveTimer(
+        row: row,
+        set: set,
+        startsAt: _time(json['starts_at']),
+        before: Duration(milliseconds: number('before')),
+        side: number('side'),
+      ),
       _ => null,
     };
   }
+}
+
+/// A timer that counts what is done, and can be paused.
+sealed class ClockedTimer extends SetTimer {
+  ClockedTimer({
+    required super.row,
+    required super.set,
+    this.startsAt,
+    this.before = Duration.zero,
+    this.side = 0,
+  });
+
+  /// From when it counts, which is ahead during a count down. Null while paused.
+  DateTime? startsAt;
+
+  /// Counted before the last pause.
+  Duration before;
+
+  /// 0 for the only or the left side, 1 for the right one.
+  int side;
+
+  bool get isPaused => startsAt == null;
+
+  /// What is left of a count down.
+  Duration lead(DateTime now) {
+    final start = startsAt;
+    return start == null || !start.isAfter(now)
+        ? Duration.zero
+        : start.difference(now);
+  }
+
+  Duration elapsed(DateTime now) {
+    final start = startsAt;
+    return start == null || start.isAfter(now)
+        ? before
+        : before + now.difference(start);
+  }
+}
+
+/// A move of a warm-up or cool-down: [row] is the part, and [set] the place of
+/// the move in it.
+final class MoveTimer extends ClockedTimer {
+  MoveTimer({
+    required super.row,
+    required super.set,
+    super.startsAt,
+    super.before,
+    super.side,
+  });
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'kind': 'move',
+    'row': row,
+    'set': set,
+    'starts_at': startsAt?.millisecondsSinceEpoch,
+    'before': before.inMilliseconds,
+    'side': side,
+  };
 }
 
 /// The rest after the set [set].
@@ -197,48 +283,22 @@ final class RestTimer extends SetTimer {
 }
 
 /// The time of a set that is held, such as a plank.
-final class HoldTimer extends SetTimer {
+final class HoldTimer extends ClockedTimer {
   HoldTimer({
     required super.row,
     required super.set,
-    this.startsAt,
-    this.before = Duration.zero,
-    this.side = 0,
+    super.startsAt,
+    super.before,
+    super.side,
     this.leftSeconds,
     this.hasSignalled = false,
   });
-
-  /// From when it counts, which is ahead during a count down. Null while paused.
-  DateTime? startsAt;
-
-  /// Counted before the last pause.
-  Duration before;
-
-  /// 0 for the only or the left side, 1 for the right one.
-  int side;
 
   /// The time of the left side, once it is done.
   int? leftSeconds;
 
   /// Whether the target was told already.
   bool hasSignalled;
-
-  bool get isPaused => startsAt == null;
-
-  /// What is left of a count down.
-  Duration lead(DateTime now) {
-    final start = startsAt;
-    return start == null || !start.isAfter(now)
-        ? Duration.zero
-        : start.difference(now);
-  }
-
-  Duration elapsed(DateTime now) {
-    final start = startsAt;
-    return start == null || start.isAfter(now)
-        ? before
-        : before + now.difference(start);
-  }
 
   @override
   Map<String, dynamic> toJson() => {

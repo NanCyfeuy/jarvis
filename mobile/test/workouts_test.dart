@@ -281,6 +281,8 @@ void main() {
       'workout_id': 'push',
       'day': '2026-12-26',
       'note': null,
+      'warm_up_done': false,
+      'cool_down_done': false,
       'entries': [
         {
           'exercise_id': 'up',
@@ -329,7 +331,7 @@ void main() {
     expect(entries.first['note'], 'Easy');
   });
 
-  testWidgets('entries survive a closed app, and leaving asks first', (
+  testWidgets('entries survive a closed app and leaving, until discarded', (
     tester,
   ) async {
     serveUsual();
@@ -346,7 +348,10 @@ void main() {
     expect(find.text('1 of 2 done'), findsOneWidget);
 
     await goBack(tester);
-    expect(find.text('Leave without saving?'), findsOneWidget);
+    expect(find.text('Continue training'), findsOneWidget);
+    await tap(tester, 'workout_start_push');
+    expect(numberIn(tester, 'session_sets_up'), '5');
+    await tap(tester, 'session_discard');
     await tap(tester, 'workout_loss_cancel');
     expect(numberIn(tester, 'session_sets_up'), '5');
     await tap(tester, 'session_start_over');
@@ -354,7 +359,7 @@ void main() {
 
     await tap(tester, 'session_mark_all');
     expect(find.text('2 of 2 done'), findsOneWidget);
-    await goBack(tester);
+    await tap(tester, 'session_discard');
     await tap(tester, 'workout_loss_confirm');
     expect(find.text('Start training'), findsOneWidget);
     expect(await api.storage.readWorkoutDrafts(), isNull);
@@ -567,6 +572,8 @@ void main() {
           'target': {'sets': 3, 'min': 40, 'max': 60},
         },
       ],
+      'warm_up': <Object>[],
+      'cool_down': <Object>[],
     });
   });
 

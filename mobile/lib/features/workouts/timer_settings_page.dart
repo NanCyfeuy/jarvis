@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
+import '../../core/notifications/notification_sounds.dart';
+import '../../core/notifications/sound_settings.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
+import '../notification_sounds/notification_sounds_page.dart';
 import 'rest_choice.dart';
 import 'workout_timer.dart';
 
 /// The layout of the running training, and how its timers behave.
 class TimerSettingsPage extends StatelessWidget {
-  const TimerSettingsPage({super.key});
+  const TimerSettingsPage({super.key, this.sounds});
+
+  /// Of the notifications of this phone, to which the timer's sound belongs.
+  final SoundSettings? sounds;
 
   static String _layoutName(TrainingLayout layout) => switch (layout) {
     TrainingLayout.list => tr('List', 'Daftar'),
@@ -78,6 +85,30 @@ class TimerSettingsPage extends StatelessWidget {
                 settings.sounds,
                 (value) => settings.copyWith(sounds: value),
               ),
+              if (sounds case final sounds? when sounds.isSupported)
+                ValueListenableBuilder(
+                  valueListenable: notificationSounds,
+                  builder: (context, _, _) => AppRow(
+                    key: const Key('timer_sound'),
+                    minHeight: 56,
+                    title: tr('Sound', 'Suara'),
+                    subtitle: soundOf(SoundGroup.rest).played.label,
+                    keepsTrailing: true,
+                    trailing: Icon(
+                      LucideIcons.chevronRight,
+                      size: 18,
+                      color: context.jarvis.textSecondary,
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SoundChoicePage(
+                          settings: sounds,
+                          group: SoundGroup.rest,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
           AppCard(

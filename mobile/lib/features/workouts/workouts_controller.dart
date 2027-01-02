@@ -9,7 +9,9 @@ import '../../core/network/jarvis_api_client.dart';
 import '../../core/notifications/focus_status.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/notifications/routine_alerts.dart';
+import '../../core/storage/token_storage.dart';
 import 'session_draft.dart';
+import 'training_runner.dart';
 
 class WorkoutsController extends ChangeNotifier {
   WorkoutsController({
@@ -73,6 +75,41 @@ class WorkoutsController extends ChangeNotifier {
   String? get writeError => _writeError;
   DateTime get today => dayOf(_clock());
 
+  /// Where the choices of this phone are kept.
+  TokenStorage get storage => _apiClient.storage;
+
+  /// Runs the timer of a training.
+  TrainingRunner get runner => _runner ??= TrainingRunner(this);
+  TrainingRunner? _runner;
+
+  SessionDraft freshDraft(Workout workout, DateTime day) => SessionDraft.of(
+    workoutById(workout.id) ?? workout,
+    day,
+    exercise: exerciseById,
+    lastResult: (exercise) => lastResult(exercise, day),
+    stored: sessionOf(workout.id, day),
+  );
+
+  /// The draft of [workout] on [day]: the one whose timer runs, the one that
+  /// was kept, or a fresh one.
+  SessionDraft openDraft(Workout workout, DateTime day) {
+    final live = _runner?.draft;
+    if (live != null && live.workoutId == workout.id && live.origin == day) {
+      return live;
+    }
+    final fresh = freshDraft(workout, day);
+    final kept = draftOf(workout.id, day);
+    return kept == null ? fresh : SessionDraft.restore(kept, fresh);
+  }
+
+  /// The kept trainings that have a timer.
+  List<({Workout workout, DateTime origin})> get timedDrafts => [
+    for (final draft in [...?_drafts?.values])
+      if (draft['timer'] != null)
+        if (workoutById('${draft['workout_id']}') case final workout?)
+          (workout: workout, origin: DateTime.parse('${draft['origin']}')),
+  ];
+
   /// By which a training is timed.
   DateTime now() => _clock();
 
@@ -82,8 +119,11 @@ class WorkoutsController extends ChangeNotifier {
 
   /// The alarm at the end of a rest while the app is not in front.
   Future<void> setRestAlert(
-    ({String workoutId, DateTime endsAt, String body})? rest,
-  ) => _notificationScheduler.setRestAlerts(planRestAlerts(rest, _clock()));
+    ({String workoutId, DateTime endsAt, String body})? rest, {
+    String? title,
+  }) => _notificationScheduler.setRestAlerts(
+    planRestAlerts(rest, _clock(), title: title),
+  );
 
   bool get remindersAreBlocked =>
       _notificationScheduler.permissionStatus ==
@@ -158,6 +198,7 @@ class WorkoutsController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _runner?.dispose();
     _disposed = true;
     super.dispose();
   }
@@ -372,16 +413,12 @@ class WorkoutsController extends ChangeNotifier {
   Map<String, dynamic>? draftOf(String workoutId, DateTime origin) =>
       _drafts?[_draftKey(workoutId, origin)];
 
-  /// Everything that was not saved, except for the workouts of today.
-  List<({Workout workout, DateTime origin})> get unfinished {
-    final shown = {for (final workout in openToday) _draftKey(workout.id, today)};
-    return [
-      for (final MapEntry(:key, :value) in {...?_drafts}.entries)
-        if (workoutById('${value['workout_id']}') case final workout?
-            when !shown.contains(key))
-          (workout: workout, origin: DateTime.parse('${value['origin']}')),
-    ];
-  }
+  /// Everything that was not saved.
+  List<({Workout workout, DateTime origin})> get unfinished => [
+    for (final value in [...?_drafts?.values])
+      if (workoutById('${value['workout_id']}') case final workout?)
+        (workout: workout, origin: DateTime.parse('${value['origin']}')),
+  ];
 
   Future<void> _readDrafts() async {
     if (_drafts != null) {
@@ -418,6 +455,7 @@ class WorkoutsController extends ChangeNotifier {
   }
 
   Future<void> dropDraft(String workoutId, DateTime origin) async {
+    _runner?.release(workoutId, origin);
     if (_drafts?.remove(_draftKey(workoutId, origin)) != null) {
       _notify();
       await _writeDrafts();

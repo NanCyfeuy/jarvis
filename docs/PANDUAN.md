@@ -159,7 +159,11 @@ Ini memerlukan Google OAuth client milik Anda sendiri.
 4. Untuk gerakan dalam detik, seperti plank, sentuh set yang masih kosong untuk menjalankan timernya. Tekan lama untuk menandainya tanpa timer.
 5. Tekan **Simpan latihan**.
 
-Ikon jam di halaman latihan membuka pengaturannya: empat **Tampilan** (Daftar, Layar penuh, Kartu aktif, dan Klasik), lama istirahat, getar, bunyi, dan aba-aba 3-2-1. Tampilan Klasik memakai satu tanda per gerakan tanpa istirahat. Tiap gerakan bisa punya waktu istirahat sendiri di halaman ubahnya.
+**Pemanasan** dan **Pendinginan** diatur di formulir latihan; tombol **Tambah pemanasan dan pendinginan** mengisi daftar siap pakai sesuai otot yang dilatih. Saat latihan, tekan **Mulai** di barisnya: semua gerakan berjalan berurutan dengan jeda 5 detik, dengan **Jeda**, **Berikutnya**, dan **Berhenti**. Barisnya bisa juga dicentang sendiri atau dilewati. Keduanya tidak dihitung sebagai set.
+
+Timer tetap berjalan saat Anda pindah halaman. Satu baris kecil di bawah layar menunjukkan waktunya; sentuh untuk kembali ke latihan. Kembali dari halaman latihan tidak menghapus isian: latihannya ada di **Lanjutkan**. Untuk membuangnya, tekan **Buang**.
+
+Ikon jam di halaman latihan membuka pengaturannya: empat **Tampilan** (Daftar, Layar penuh, Kartu aktif, dan Klasik), lama istirahat, getar, bunyi, dan aba-aba 3-2-1. Baris **Suara** di sana memilih nada timer, sama dengan grup **Timer latihan** di Suara notifikasi. Tampilan Klasik memakai satu tanda per gerakan tanpa istirahat. Tiap gerakan bisa punya waktu istirahat sendiri di halaman ubahnya.
 
 ### Kesehatan, jurnal, dan pencapaian
 
