@@ -620,3 +620,67 @@ async def test_vision_holdout_rejects_bool_amount_and_approves_normalized_memory
 
         mems = (await client.get("/api/v1/memories", headers=headers)).json()
         assert any("oat milk" in m["content"] for m in mems["items"])
+
+
+@pytest.mark.anyio
+async def test_vision_reads_money_of_a_screenshot_and_records_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async for client, _cfg in _make_client(tmp_path / "vision_money.db"):
+        headers, _uid = await _setup_owner(client)
+        await _configure_slot(client, headers, "anthropic", slot="fast")
+        top_up = {
+            "detected_kind": "receipt",
+            "summary": "Top-up of a wallet.",
+            "money": {
+                "direction": "transfer",
+                "amount": 50000,
+                "party": "Example Wallet",
+                "occurred_at": "2027-01-02T09:30:00",
+            },
+            "items": [
+                {
+                    "action_type": "record_transaction",
+                    "payload": {"tx_type": "expense", "amount": 50000, "description": "Top-up"},
+                }
+            ],
+        }
+
+        async def analyze(
+            reply: dict[str, Any], client: Any = client, headers: dict[str, str] = headers
+        ) -> dict[str, Any]:
+            stub = _VisionProviderStub(monkeypatch, json.dumps(reply))
+            resp = await client.post(
+                "/api/v1/vision/analyze",
+                headers=headers,
+                json={
+                    "image_base64": PNG_B64,
+                    "mime_type": "image/png",
+                    "mode": "receipt",
+                    "create_proposals": False,
+                },
+            )
+            assert resp.status_code == 200, resp.text
+            assert "top-up or transfer" in json.dumps(stub.bodies[0])
+            return resp.json()
+
+        data = await analyze(top_up)
+        assert data["money"]["direction"] == "transfer"
+        assert data["money"]["amount"] == 50000
+        assert data["money"]["occurred_at"] == "2027-01-02T09:30:00"
+        # A transfer between own wallets is no expense.
+        assert data["extracted_items"] == []
+        assert data["proposals"] == []
+
+        # A time that cannot be read does not lose the amount.
+        data = await analyze(
+            {"money": {"direction": "income", "amount": 20000, "occurred_at": "today"}}
+        )
+        assert data["money"]["direction"] == "income"
+        assert data["money"]["occurred_at"] is None
+
+        for money in ({"direction": "income", "amount": 0}, {"amount": 5}, "none"):
+            assert (await analyze({"money": money}))["money"] is None
+
+        listed = await client.get("/api/v1/finance/transactions", headers=headers)
+        assert listed.json()["items"] == []

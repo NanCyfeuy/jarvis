@@ -25,6 +25,7 @@ class AppActivity : FlutterFragmentActivity() {
     private var phoneCalendar: PhoneCalendar? = null
     private var homeWidgets: HomeWidgetsChannel? = null
     private var notificationSounds: NotificationSounds? = null
+    private var share: ShareChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         FlutterWindows.prepareEngines(this)
@@ -38,6 +39,7 @@ class AppActivity : FlutterFragmentActivity() {
         AppTasks.keepOnly(this)
         if (savedInstanceState == null) {
             HomeWidgetsChannel.readPage(intent)
+            ShareReader.take(this, intent) { share?.announce() }
         }
     }
 
@@ -47,6 +49,7 @@ class AppActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         HomeShortcut.listen(this, flutterEngine.dartExecutor.binaryMessenger)
         quickVoice = QuickVoice(this, flutterEngine.dartExecutor.binaryMessenger)
+        share = ShareChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         backupFolder = BackupFolder(this, flutterEngine.dartExecutor.binaryMessenger)
         // Only here, so that the voice panel never writes the calendar.
         phoneCalendar = PhoneCalendar(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -76,6 +79,7 @@ class AppActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         quickVoice?.announceRequest()
+        ShareReader.take(this, intent) { share?.announce() }
         HomeWidgetsChannel.readPage(intent)
     }
 

@@ -134,6 +134,27 @@
             android:noHistory="true"
             android:taskAffinity="io.github.nancyfeuy.jarvis.shortcut"
             android:theme="@android:style/Theme.NoDisplay" />
+        <!-- "Share" in other apps. It passes what came on to the app (Share.kt). -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="JARVIS"
+            android:icon="@mipmap/ic_launcher"
+            android:excludeFromRecents="true"
+            android:taskAffinity="io.github.nancyfeuy.jarvis.share"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".QuickVoiceTileService"
             android:exported="true"

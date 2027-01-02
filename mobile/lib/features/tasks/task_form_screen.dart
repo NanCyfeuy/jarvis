@@ -19,10 +19,16 @@ class TaskFormScreen extends StatefulWidget {
     required this.controller,
     this.task,
     this.onSaved,
+    this.title,
+    this.note,
   });
 
   final TasksController controller;
   final TaskItem? task;
+
+  /// What a new one starts with.
+  final String? title;
+  final String? note;
 
   /// Called with every saved version, also when the page was closed meanwhile.
   final ValueChanged<TaskItem>? onSaved;
@@ -34,10 +40,10 @@ class TaskFormScreen extends StatefulWidget {
 class _TaskFormScreenState extends State<TaskFormScreen> {
   late final TaskItem? _task = widget.task;
   late final TextEditingController _title = TextEditingController(
-    text: _task?.title,
+    text: _task?.title ?? widget.title,
   );
   late final TextEditingController _note = TextEditingController(
-    text: _task?.description,
+    text: _task?.description ?? widget.note,
   );
   final TextEditingController _newStep = TextEditingController();
   final List<String> _steps = [];
@@ -401,7 +407,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           ),
         if (_isStep) AppCard(children: [_buildDue()]) else _buildValues(),
         if (task == null && !_isTodo) _buildSteps(),
-        if (!_isTodo || (task?.description ?? '').isNotEmpty)
+        if (!_isTodo || (task?.description ?? widget.note ?? '').isNotEmpty)
           AppCard(
             title: tr('Note', 'Catatan'),
             children: [

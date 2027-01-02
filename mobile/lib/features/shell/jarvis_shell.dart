@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/assistant_name.dart';
+import '../../core/device/share_intake.dart';
 import '../../core/l10n.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/models/note_item.dart';
@@ -78,6 +79,7 @@ import '../tasks/task_form_screen.dart';
 import '../tasks/task_labels.dart';
 import '../statistics/statistics_overview_controller.dart';
 import '../statistics/statistics_overview_screen.dart';
+import '../share/share_sheet.dart';
 import '../subscriptions/subscription_sheet.dart';
 import '../subscriptions/subscriptions_controller.dart';
 import '../subscriptions/subscriptions_screen.dart';
@@ -155,6 +157,9 @@ class _JarvisShellState extends State<JarvisShell> {
   final Map<_PageKind, Route<void>> _pages = <_PageKind, Route<void>>{};
   bool _editingCreated = false;
 
+  /// One shared thing at a time.
+  bool _isShowingShare = false;
+
   /// Counts the notifications that were touched. Only the last one opens.
   int _targetTurn = 0;
 
@@ -170,6 +175,7 @@ class _JarvisShellState extends State<JarvisShell> {
       onShow: () => _phoneSync.run().ignore(),
     );
     wantedTarget.addListener(_openWantedTarget);
+    wantedShare.addListener(_openWantedShare);
     amountsHidden.addListener(_showAmounts);
     hidesNotificationContents.addListener(_resetAlarms);
     chosenAssistantName.addListener(_renameAlarms);
@@ -184,6 +190,7 @@ class _JarvisShellState extends State<JarvisShell> {
       _openWantedFocus();
       _openWantedCards();
       _openWantedTarget();
+      _openWantedShare();
     });
   }
 
@@ -216,6 +223,88 @@ class _JarvisShellState extends State<JarvisShell> {
         !LockGate.isShut(_lock, widget.authController)) {
       wantedTarget.value = null;
       _openTarget(target).ignore();
+    }
+  }
+
+  /// Also waits for the unlock.
+  Future<void> _openWantedShare() async {
+    final content = wantedShare.value;
+    if (!mounted ||
+        content == null ||
+        _isShowingShare ||
+        LockGate.isShut(_lock, widget.authController)) {
+      return;
+    }
+    wantedShare.value = null;
+    _isShowingShare = true;
+    final notes = _notes;
+    final choice = await showShareSheet(
+      context,
+      content: content,
+      apiClient: widget.authController.apiClient,
+      notes: notes,
+    );
+    _isShowingShare = false;
+    if (!mounted || !identical(notes, _notes)) {
+      return;
+    }
+    switch (choice) {
+      case AskAssistant():
+        _chat.fillComposer(
+          wordsOf(content),
+          photos: [
+            for (final image in content.images)
+              PickedVisionImage(
+                bytes: image,
+                mimeType: 'image/jpeg',
+                fileName: 'shared.jpg',
+              ),
+          ],
+        );
+        _openChat();
+      case MakeTask():
+        final task = taskOf(content);
+        _push(
+          TaskFormScreen(
+            controller: _tasks,
+            title: task.title,
+            note: task.note,
+          ),
+        ).ignore();
+      case SavedNote(:final note, :final isComplete):
+        if (!isComplete) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr(
+                  'Saved, but not every picture.',
+                  'Tersimpan, tetapi tidak semua gambar.',
+                ),
+              ),
+            ),
+          );
+        }
+        _openNote(note).ignore();
+      case RecordMoney(:final draft):
+        _recordShared(draft).ignore();
+      case null:
+        break;
+    }
+    // Something may have been shared meanwhile.
+    _openWantedShare().ignore();
+  }
+
+  Future<void> _recordShared(MoneyDraft draft) async {
+    _dropFocus();
+    final finance = _finance ??= _createFinance();
+    if (!finance.hasLoaded) {
+      await finance.load();
+    }
+    if (mounted && identical(finance, _finance)) {
+      await showFinanceSheet<void>(
+        context,
+        (_) => AddEntrySheet(controller: finance, draft: draft),
+      );
     }
   }
 
@@ -452,7 +541,9 @@ class _JarvisShellState extends State<JarvisShell> {
     final auth = widget.authController;
     final scheduler =
         widget.notificationScheduler ?? auth.notificationScheduler;
-    _lock = auth.appLock..addListener(_openWantedTarget);
+    _lock = auth.appLock
+      ..addListener(_openWantedTarget)
+      ..addListener(_openWantedShare);
     late final HomeController home;
     late final TasksController tasks;
     late final HabitsController habits;
@@ -677,6 +768,7 @@ class _JarvisShellState extends State<JarvisShell> {
     widget.onQuickVoiceHost?.call(null);
     _targetTurn++;
     _lock.removeListener(_openWantedTarget);
+    _lock.removeListener(_openWantedShare);
     _homeWidgets.dispose();
     final controllers = <ChangeNotifier>[
       _home,
@@ -743,6 +835,7 @@ class _JarvisShellState extends State<JarvisShell> {
   @override
   void dispose() {
     wantedTarget.removeListener(_openWantedTarget);
+    wantedShare.removeListener(_openWantedShare);
     amountsHidden.removeListener(_showAmounts);
     hidesNotificationContents.removeListener(_resetAlarms);
     chosenAssistantName.removeListener(_renameAlarms);

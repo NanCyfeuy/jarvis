@@ -1547,6 +1547,30 @@ class ChatController extends ChangeNotifier {
     _safeNotify();
   }
 
+  String? _draft;
+
+  /// Puts [words] and [photos] where the next message is written. Nothing is
+  /// sent.
+  void fillComposer(
+    String words, {
+    List<PickedVisionImage> photos = const [],
+  }) {
+    _draft = words;
+    final usable = [
+      for (final photo in photos)
+        if (_isUsable(photo)) photo,
+    ];
+    _attached = [..._attached, ...usable.take(kMostPhotos - _attached.length)];
+    _safeNotify();
+  }
+
+  /// The words of [fillComposer], once.
+  String? takeDraft() {
+    final draft = _draft;
+    _draft = null;
+    return draft;
+  }
+
   /// Lets the user pick photos, which join those of the next message.
   Future<bool> attachPhotos(VisionImageSource source) async {
     final room = kMostPhotos - _attached.length;

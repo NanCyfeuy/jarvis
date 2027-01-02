@@ -21,6 +21,7 @@ from app.schemas.vision import (
     VisionAnalyzeResponse,
     VisionDetectedKind,
     VisionExtractedItem,
+    VisionMoney,
 )
 from app.services.autonomy import propose_or_execute_action
 from app.services.finance import infer_finance_category
@@ -147,6 +148,23 @@ def _parse_llm_vision_output(
     return detected_kind, summary, extracted_text, extracted_items
 
 
+def _parse_money(raw_text: str) -> VisionMoney | None:
+    try:
+        parsed = json.loads(_strip_json_fence(raw_text))
+    except (ValueError, TypeError):
+        return None
+    money = parsed.get("money") if isinstance(parsed, dict) else None
+    if not isinstance(money, dict) or isinstance(money.get("amount"), bool):
+        return None
+    # A party or a time that cannot be read must not lose the amount.
+    for spare in (("party", "occurred_at"), ()):
+        try:
+            return VisionMoney.model_validate(money)
+        except ValidationError:
+            money = {key: value for key, value in money.items() if key not in spare}
+    return None
+
+
 def _build_vision_messages(
     req: VisionAnalyzeRequest,
     canonical_b64: str,
@@ -173,6 +191,16 @@ def _build_vision_messages(
         '3. "create_reminder": {"title": string, "remind_at": ISO-8601 datetime}\n'
         '4. "save_memory": {"category": "profile"|"persistent"|"contextual", '
         '"content": string, "tags": optional list of strings}\n'
+        'Also add "money" when the image is a receipt or a screenshot of a bank or '
+        "e-wallet app that shows one payment, receipt of money, top-up or transfer: "
+        '{"direction": "expense"|"income"|"transfer", "amount": number>0, '
+        '"currency": "IDR", "party": shop, person or account on the other side, '
+        '"occurred_at": date and time as shown, ISO-8601 without time zone}. '
+        '"expense" is money paid or sent to somebody else, "income" is money received, '
+        '"transfer" is a top-up or transfer between the user\'s own accounts or wallets. '
+        'Rupiah amounts use "." for thousands: "Rp50.000" is 50000. Use the total '
+        "that moved. For a transfer between own wallets add no record_transaction item. "
+        'Leave "money" out when no money moved, such as for a balance or an offer.\n'
         f"User timezone: {preferences.timezone}. Preferred language: {preferences.language}. "
         f"Requested mode: {req.mode}."
         # The other values are read from the image and must stay as they are.
@@ -269,6 +297,13 @@ async def analyze_visual_input(
         llm_resp.content
     )
 
+    money = _parse_money(llm_resp.content)
+    # Between own wallets nothing is spent or earned.
+    if money is not None and money.direction == "transfer":
+        extracted_items = [
+            item for item in extracted_items if item.action_type != "record_transaction"
+        ]
+
     if turn is not None:
         if await is_stopped(db, turn[1].id):
             raise tool_error("REPLY_STOPPED", "The user stopped this", status.HTTP_409_CONFLICT)
@@ -301,6 +336,7 @@ async def analyze_visual_input(
         extracted_text=extracted_text,
         extracted_items=extracted_items,
         proposals=proposals,
+        money=money,
         user_message_id=turn[0].id if turn else None,
         assistant_message_id=turn[1].id if turn else None,
         provider=llm_cfg.provider,
