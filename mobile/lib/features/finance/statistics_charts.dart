@@ -281,7 +281,8 @@ class _TrendChartState extends State<TrendChart> {
     final incomeColor = Color.lerp(tokens.bgCanvas, tokens.borderStrong, 0.7)!;
     final expenseColor = tokens.brandAccent;
     List<(double, Color)> bars(StatsBucket bucket) => [
-      if (isByMonth || !widget.isExpense) (bucket.income, incomeColor),
+      if (isByMonth || !widget.isExpense)
+        (bucket.income, isByMonth ? incomeColor : expenseColor),
       if (isByMonth || widget.isExpense) (bucket.expense, expenseColor),
     ];
 
@@ -289,8 +290,22 @@ class _TrendChartState extends State<TrendChart> {
       0,
       (peak, b) => bars(b).fold(peak, (peak, bar) => math.max(peak, bar.$1)),
     );
-    final step = peak <= 0 ? 1.0 : _niceStep(peak / 3);
-    final top = step * math.max(1, (peak / step).ceil());
+    if (peak <= 0) {
+      return Text(
+        widget.isExpense
+            ? tr(
+                'Nothing spent in this period.',
+                'Belum ada pengeluaran di periode ini.',
+              )
+            : tr(
+                'Nothing received in this period.',
+                'Belum ada pemasukan di periode ini.',
+              ),
+        style: textTheme.bodySmall,
+      );
+    }
+    final step = _niceStep(peak / 3);
+    final top = step * (peak / step).ceil();
     final axisStyle = textTheme.labelSmall?.copyWith(fontFeatures: _tabular);
     var leftWidth = 0.0;
     for (var value = 0.0; value <= top + step / 2; value += step) {
@@ -309,6 +324,14 @@ class _TrendChartState extends State<TrendChart> {
     // The zero of the left axis reaches half a line below the plot.
     final labelGap = labelHeight / 2 + 2;
     final selected = trend.where((b) => b.bucket == _selected).firstOrNull;
+    // One group is solid, as today is on the start page; the others are softer.
+    final now = DateTime.now();
+    final solid =
+        selected ??
+        trend.lastWhere(
+          (b) => !_date(b.bucket).isAfter(now),
+          orElse: () => trend.last,
+        );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -432,13 +455,12 @@ class _TrendChartState extends State<TrendChart> {
                           for (final (amount, color) in bars(trend[i]))
                             BarChartRodData(
                               toY: amount,
-                              // The selected group stands out from the others.
-                              color: selected == null || trend[i] == selected
+                              color: trend[i] == solid
                                   ? color
-                                  : color.withValues(alpha: 0.35),
+                                  : Color.lerp(tokens.bgCanvas, color, 0.42),
                               width: rod,
-                              borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(math.min(4, rod / 2)),
+                              borderRadius: BorderRadius.circular(
+                                math.min(4, rod / 2),
                               ),
                               // Invisible; makes the whole column touchable.
                               backDrawRodData: BackgroundBarChartRodData(

@@ -535,7 +535,7 @@ class ErrorText extends StatelessWidget {
   }
 }
 
-/// One choice out of a group. The chosen one is solid.
+/// One choice out of a group. The chosen one is filled in the soft accent.
 class OptionChip extends StatelessWidget {
   const OptionChip({
     super.key,
@@ -556,7 +556,9 @@ class OptionChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.jarvis;
     final icon = this.icon;
-    final color = selected ? tokens.bgCanvas : tokens.textPrimary;
+    final color = selected
+        ? tokens.brandOnAccentContainer
+        : tokens.textPrimary;
     return Semantics(
       button: true,
       selected: selected,
@@ -577,7 +579,9 @@ class OptionChip extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 40),
               padding: EdgeInsets.fromLTRB(icon == null ? 16 : 12, 8, 16, 8),
               decoration: ShapeDecoration(
-                color: selected ? tokens.textPrimary : tokens.bgSurfaceRaised,
+                color: selected
+                    ? tokens.brandAccentContainer
+                    : tokens.bgSurfaceRaised,
                 shape: const StadiumBorder(),
               ),
               child: Row(

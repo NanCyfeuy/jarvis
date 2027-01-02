@@ -32,6 +32,7 @@ All notable changes to JARVIS are documented in this file.
 - **Language you speak:** *Settings → Spoken replies* chooses what the microphone listens for, apart from the language of the app. While it listens, *ID* or *EN* switches it with one touch.
 
 ### Changed
+- **One look:** chosen pills and days, the marks of events, the names of features and the charts of *Money* look the same on every page.
 - **Plan** is the new name of the page with tasks, to-dos and reminders, so that *Tasks* means one thing only.
 - **Words for everybody:** tasks, notes, focus and flash cards sort by *Category*, the Indonesian app calls the class schedule *Jadwal kelas* and its entries *Kelas*, grades name a *Mata pelajaran*, and no hint points at the class schedule while *Classes* is hidden.
 - **Approval cards:** *Edit* is a real form. Wallets and categories are chosen from your lists, dates and times with pickers, and the steps of a task breakdown can be renamed, added and removed. Raw JSON is gone, and *Edit* only shows where there is something to correct.

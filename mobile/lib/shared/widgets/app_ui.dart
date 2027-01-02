@@ -869,7 +869,9 @@ class ChoicePill extends StatelessWidget {
       button: true,
       selected: isSelected,
       child: Material(
-        color: isSelected ? tokens.textPrimary : tokens.bgSurfaceRaised,
+        color: isSelected
+            ? tokens.brandAccentContainer
+            : tokens.bgSurfaceRaised,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -883,7 +885,7 @@ class ChoicePill extends StatelessWidget {
                 child: Text(
                   label,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: isSelected ? tokens.bgCanvas : null,
+                    color: isSelected ? tokens.brandOnAccentContainer : null,
                   ),
                 ),
               ),

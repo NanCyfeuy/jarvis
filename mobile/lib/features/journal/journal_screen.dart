@@ -599,8 +599,16 @@ class _DayCell extends StatelessWidget {
           margin: const EdgeInsets.all(2),
           padding: const EdgeInsets.symmetric(horizontal: 2),
           alignment: Alignment.center,
+          foregroundDecoration: isToday && !isSelected
+              ? BoxDecoration(
+                  border: Border.all(color: tokens.brandAccent, width: 2),
+                  borderRadius: BorderRadius.circular(10),
+                )
+              : null,
           decoration: BoxDecoration(
-            color: color != null
+            color: isSelected
+                ? tokens.brandAccent
+                : color != null
                 ? Color.alphaBlend(
                     color.withValues(alpha: 0.3),
                     tokens.bgSurface,
@@ -609,9 +617,6 @@ class _DayCell extends StatelessWidget {
                 ? null
                 : tokens.bgSurface,
             borderRadius: BorderRadius.circular(10),
-            border: isSelected
-                ? Border.all(color: tokens.textPrimary, width: 2)
-                : null,
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -621,7 +626,9 @@ class _DayCell extends StatelessWidget {
                   // A day with only a text has a dot in place of a face.
                   '${day.day}${mood == null && hasText ? '•' : ''}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: onTap == null
+                    color: isSelected
+                        ? tokens.brandOnAccent
+                        : onTap == null
                         ? tokens.textSecondary
                         : tokens.textPrimary,
                     fontWeight: isToday ? FontWeight.w800 : FontWeight.w500,

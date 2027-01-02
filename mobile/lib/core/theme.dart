@@ -528,6 +528,18 @@ class JarvisTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: tokens.bgCanvas,
       textTheme: textTheme,
+      // Chosen chips look like the chosen pills of the app.
+      chipTheme: ChipThemeData(
+        selectedColor: tokens.brandAccentContainer,
+        checkmarkColor: tokens.brandOnAccentContainer,
+        labelStyle: textTheme.labelLarge?.copyWith(
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? tokens.brandOnAccentContainer
+                : tokens.textPrimary,
+          ),
+        ),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: tokens.bgCanvas,
         foregroundColor: tokens.textPrimary,

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -157,6 +159,7 @@ class _AllFeaturesScreenState extends State<AllFeaturesScreen> {
                     for (final feature in features)
                       if (feature.group == group) feature,
                   ],
+                  names: [for (final feature in widget.features) feature.name],
                   hidden: hidden,
                   onHide: _isChoosing ? widget.onHide : null,
                 ),
@@ -232,11 +235,19 @@ class SearchBox extends StatelessWidget {
 }
 
 class _Tiles extends StatelessWidget {
-  const _Tiles(this.features, {required this.hidden, this.onHide});
+  const _Tiles(
+    this.features, {
+    required this.names,
+    required this.hidden,
+    this.onHide,
+  });
 
   static const double _gap = 10;
 
   final List<AppFeature> features;
+
+  /// Of all features, so that every group has the same number of columns.
+  final List<String> names;
   final Set<String> hidden;
 
   /// Null while a touch opens the feature.
@@ -245,26 +256,50 @@ class _Tiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      // Four side by side, and fewer when large text needs the room.
-      final needed = MediaQuery.textScalerOf(context).scale(64);
+      // Four side by side, and fewer when large text needs the room, so that
+      // no word of a label is broken in two.
+      final scaler = MediaQuery.textScalerOf(context);
+      var needed = scaler.scale(64);
+      for (final name in names) {
+        final painter = TextPainter(
+          text: TextSpan(text: name, style: _Tile.labelStyle(context)),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+        )..layout();
+        needed = math.max(
+          needed,
+          painter.minIntrinsicWidth.ceilToDouble() + 2 * _Tile.side,
+        );
+        painter.dispose();
+      }
       final columns = ((box.maxWidth + _gap) / (needed + _gap)).floor().clamp(
-        2,
+        1,
         4,
       );
       // Rounded down, or the last tile would not fit.
       final width = ((box.maxWidth - _gap * (columns - 1)) / columns)
           .floorToDouble();
-      return Wrap(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: _gap,
-        runSpacing: _gap,
         children: [
-          for (final feature in features)
-            SizedBox(
-              width: width,
-              child: _Tile(
-                feature,
-                isHidden: hidden.contains(feature.id),
-                onHide: onHide,
+          for (var first = 0; first < features.length; first += columns)
+            // The tiles of a row are as high as its highest one.
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: _gap,
+                children: [
+                  for (final feature in features.skip(first).take(columns))
+                    SizedBox(
+                      width: width,
+                      child: _Tile(
+                        feature,
+                        isHidden: hidden.contains(feature.id),
+                        onHide: onHide,
+                      ),
+                    ),
+                ],
               ),
             ),
         ],
@@ -278,6 +313,12 @@ class _Tile extends StatelessWidget {
 
   static const double _height = 84;
 
+  /// Between the label and the edges of the tile.
+  static const double side = 2;
+
+  static TextStyle? labelStyle(BuildContext context) =>
+      Theme.of(context).textTheme.labelMedium;
+
   final AppFeature feature;
   final bool isHidden;
   final void Function(String id, {required bool isHidden})? onHide;
@@ -289,7 +330,7 @@ class _Tile extends StatelessWidget {
     final tile = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: _height),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: side, vertical: 10),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           spacing: 8,
@@ -301,14 +342,13 @@ class _Tile extends StatelessWidget {
                   ? tokens.textSecondary
                   : feature.hue.foreground(context),
             ),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                feature.name,
-                maxLines: 1,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: isHidden ? tokens.textSecondary : tokens.textPrimary,
-                ),
+            Text(
+              feature.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: labelStyle(context)?.copyWith(
+                color: isHidden ? tokens.textSecondary : tokens.textPrimary,
               ),
             ),
           ],

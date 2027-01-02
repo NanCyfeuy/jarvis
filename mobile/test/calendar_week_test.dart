@@ -487,6 +487,19 @@ void main() {
     }
   });
 
+  testWidgets('a day of the month can be chosen on a small phone with large '
+      'text', (tester) async {
+    await openWeek(tester, size: const Size(320, 640), scale: 2);
+    await tester.ensureVisible(find.byKey(const Key('calendar_span_month')));
+    await tester.tap(find.byKey(const Key('calendar_span_month')));
+    await tester.pumpAndSettle();
+    final day = find.byKey(const Key('calendar_cell_2026-12-26'));
+    await tester.ensureVisible(day);
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   group('from Home', () {
     Future<void> openShell(WidgetTester tester) async {
       setView(tester, const Size(390, 844), 1);
