@@ -21,6 +21,7 @@ All notable changes to JARVIS are documented in this file.
 
 ### Fixed
 - **Bars with *Undo*** at the bottom go by themselves again instead of staying until they are touched.
+- **Opening the app right after an update** no longer fails when Android ended the work in the background that had begun to unpack the server.
 - **Notes:** Enter in a line to tick is a real Enter on the keyboard, letters typed right after it are kept, and a note that the assistant changed while the app was away is read again before you write on.
 - **Focus by the assistant** takes the length you say, and its card says how long and for what.
 - **A question in the chat** of the assistant no longer shows a red error mark.

@@ -182,8 +182,10 @@ class PhoneCalendarSync extends ChangeNotifier {
       await _delete(calendarId, deleted, gone);
       await _write(calendarId, events, written);
       await _check(calendarId, account, copies, states);
+      final hushed = await _hush();
       final last = _lastPull;
       if (gone.isNotEmpty ||
+          hushed > 0 ||
           written.any((item) => item['error'] == null) ||
           last == null ||
           _now().difference(last) >= _pull) {
@@ -228,6 +230,14 @@ class PhoneCalendarSync extends ChangeNotifier {
     _seen = seen;
     if (isDifferent && !_isDisposed) {
       notifyListeners();
+    }
+  }
+
+  Future<int> _hush() async {
+    try {
+      return await phone.hush();
+    } on PlatformException {
+      return 0; // The next run tries again.
     }
   }
 

@@ -129,6 +129,12 @@ class _Phone extends PhoneCalendar {
   Future<void> deleteOne(int row, int beginMs) async =>
       writes.add('deleteOne $row');
 
+  /// What the next calls of [hush] answer.
+  final loud = <int>[];
+
+  @override
+  Future<int> hush() async => loud.isEmpty ? 0 : loud.removeAt(0);
+
   @override
   Future<bool> syncNow(String calendarId) async {
     syncs++;
@@ -317,6 +323,10 @@ void main() {
     expect(phone.syncs, 3);
     await sync(events: [waiting(_known(5))], again: const Duration(seconds: 5));
     expect(phone.syncs, 5);
+    // Reminders of the account that were removed have to reach it.
+    phone.loud.addAll([0, 1]);
+    await sync(copies: copies, again: const Duration(seconds: 5));
+    expect(phone.syncs, 7);
   });
 
   testWidgets('the account is allowed from the notice', (tester) async {

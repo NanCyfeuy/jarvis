@@ -1245,6 +1245,15 @@ void main() {
       expect(server.notes['a']!['body'], '- a\n- b\n- ');
     });
 
+    testWidgets('count from one on a new level', (tester) async {
+      server.add('a', title: 'A', body: '1. a\n2. b\n3. c');
+      await openNote(tester, id: 'a');
+      await tester.drag(key('note_mark_1'), const Offset(60, 0));
+      await tester.pumpAndSettle();
+      await leave(tester);
+      expect(server.notes['a']!['body'], '1. a\n  1. b\n2. c');
+    });
+
     testWidgets('show ticked lines in a folded group', (tester) async {
       const body = '- [x] one\n- [ ] two\n  - [x] three';
       server.add('a', title: 'A', body: body);

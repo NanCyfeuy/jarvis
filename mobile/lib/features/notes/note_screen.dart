@@ -583,8 +583,11 @@ class _NoteScreenState extends State<NoteScreen> {
     return true;
   }
 
-  void _setIndent(_Part part, int indent) =>
-      _change(() => part.indent = indent);
+  /// A line that is the first of its new level counts from one.
+  void _setIndent(_Part part, int indent) => _change(() {
+    part.indent = indent;
+    part.number = 1;
+  });
 
   /// Writes the line at the start of [part] behind the one above it. The first
   /// line of the note, and one below a photo, becomes text. An empty text below

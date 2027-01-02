@@ -70,6 +70,7 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
                 "find" -> answer(result) { byMark(call.argument<List<String>>("ids")!!) }
                 "count" -> answer(result) { count(call.argument<String>("calendar_id")!!) }
                 "put" -> answer(result) { put(call) }
+                "hush" -> answer(result) { hush() }
                 "delete" -> answer(result) {
                     resolver.delete(eventUri(call.long("row")!!), null, null)
                 }
@@ -499,17 +500,54 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
             val uri = resolver.insert(Events.CONTENT_URI, values)
                 ?: throw IllegalStateException("The event was not created")
             row = ContentUris.parseId(uri)
+            if (copyOf != null) {
+                store.edit().putStringSet(LOUD, loud() + row.toString()).apply()
+            }
         } else if (resolver.update(eventUri(row), values, null, null) == 0) {
             throw IllegalStateException("The event was not changed")
         }
         if (copyOf != null) {
-            resolver.delete(
-                Reminders.CONTENT_URI,
-                "${Reminders.EVENT_ID} = ?",
-                arrayOf(row.toString()),
-            )
+            removeReminders(row)
         }
         return row
+    }
+
+    private fun removeReminders(row: Long) = resolver.delete(
+        Reminders.CONTENT_URI,
+        "${Reminders.EVENT_ID} = ?",
+        arrayOf(row.toString()),
+    )
+
+    /** The copies that were not seen with their account yet. At first, all that are there. */
+    private fun loud(): Set<String> = store.getStringSet(LOUD, null) ?: query(
+        Events.CONTENT_URI,
+        arrayOf(Events._ID),
+        "${Events.CUSTOM_APP_PACKAGE} = ?",
+        arrayOf(activity.packageName),
+    ) { it.number(Events._ID).toString() }.toSet()
+
+    /**
+     * An account gives a new event its default reminders once it has it, and JARVIS rings itself.
+     * They are removed once, so that a reminder the user adds later stays. Returns how many
+     * events had some.
+     */
+    private fun hush(): Int {
+        val rows = loud()
+        val found = rows.chunked(CHUNK).flatMap { chunk ->
+            query(
+                Events.CONTENT_URI,
+                arrayOf(Events._ID, Events._SYNC_ID, Events.DIRTY),
+                "${Events._ID} IN (${marks(chunk.size)}) AND ${Events.DELETED} = 0",
+                chunk.toTypedArray(),
+            ) {
+                it.number(Events._ID)!! to
+                    (it.text(Events._SYNC_ID) != null && it.number(Events.DIRTY) == 0L)
+            }
+        }
+        val (synced, waiting) = found.partition { it.second }
+        val count = synced.count { removeReminders(it.first) > 0 }
+        store.edit().putStringSet(LOUD, waiting.map { it.first.toString() }.toSet()).apply()
+        return count
     }
 
     /** Changes or cancels one time of a series. */
@@ -525,6 +563,7 @@ class PhoneCalendar(private val activity: Activity, messenger: BinaryMessenger) 
         const val ACCOUNT_REQUEST = 7304
         const val CHUNK = 500
         const val LINK = "jarvis://event/"
+        const val LOUD = "loud_rows"
         val PLAIN_ID = Regex("([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})")
         val PERMISSIONS = arrayOf(
             Manifest.permission.READ_CALENDAR,
