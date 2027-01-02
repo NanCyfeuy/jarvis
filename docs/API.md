@@ -191,11 +191,11 @@ A streak counts days on which the habit is due; other days neither end it nor ad
 | `PATCH` / `DELETE` | `/api/v1/workouts/{id}` | Updates a workout (`exercises` replaces the whole list), or deletes it. |
 | `PUT` | `/api/v1/workouts/order` | Orders the workouts by `ids`; those left out come last. |
 | `POST` | `/api/v1/workouts/plan` | Adds several workouts with their `exercises` in one step. A workout names an exercise by its position. An exercise whose name exists already is used again. |
-| `GET` / `POST` | `/api/v1/exercises` | Lists exercises with their `last_result`, or creates one: `name`, `muscles`, `unit` (`reps` or `seconds`), `per_side`, `target`, `note`. |
+| `GET` / `POST` | `/api/v1/exercises` | Lists exercises with their `last_result`, or creates one: `name`, `muscles`, `unit` (`reps` or `seconds`), `load` (`body`, `weight` or `added`), `per_side`, `target`, `note`. Each has `best`, its record (`amount`, `load_g`, `day`) over the stored trainings, or `null`. |
 | `PATCH` / `DELETE` | `/api/v1/exercises/{id}` | Updates an exercise, or deletes it and takes it out of every workout. |
 | `GET` | `/api/v1/exercises/{id}/results` | Everything that was done of an exercise, newest first. |
 | `GET` | `/api/v1/workout-sessions` | Lists trainings, newest first (`start`, `end`, `limit`), with their `total`. |
-| `PUT` | `/api/v1/workout-sessions` | Stores a training: `workout_id`, `day`, `note` and all `entries` (`exercise_id`, `sets`, `amount`, `note`). It replaces the one of the same workout and day. `moved_from` names its earlier day. A coming day is refused with `400 WORKOUT_DAY_IN_FUTURE`. |
+| `PUT` | `/api/v1/workout-sessions` | Stores a training: `workout_id`, `day`, `note` and all `duration_seconds` and all `entries` (`exercise_id`, `set_results` or `sets` and `amount`, `note`). A set is `amount` and `load_g` (whole grams in steps of 500, up to 500000, or `null`). Answers give each entry its `set_results`, `record_set` (the set that is a new record, or `null`), `best_before` and `previous`. A client that sends only `sets` and `amount` keeps the stored sets and loads. It replaces the one of the same workout and day. `moved_from` names its earlier day. A coming day is refused with `400 WORKOUT_DAY_IN_FUTURE`. |
 | `DELETE` | `/api/v1/workout-sessions/{id}` | Deletes a training. |
 
 A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `null` means the target of the exercise. Trainings keep the names and units when their workout or exercise is deleted; the id is `null` then. Workouts are not part of the context of the assistant or the briefing; it reads them with `list_workouts`.
@@ -270,6 +270,7 @@ A `target` is `{ sets, min, max }`, where `max` may be `null`. In a workout, `nu
 | `log_sleep` | Level 4 (Undo) | `start`, `end`, `day?` | Writes a night in place of the one that is there. |
 | `log_weight` | Level 4 (Undo) | `kg`, `day?` | Writes a weight in place of the one that is there. |
 | `list_workouts` | Level 0 | none | Returns the workouts, the library of exercises with their last result, and the last ten trainings. |
+| `set_exercise_load` | Level 4 (Undo) | `exercise`, `load` | Sets whether an exercise is done with body weight, a weight or added weight. |
 | `record_workout` | Level 4 (Undo) | `workout?`, `exercises?` (`name`, `sets`, `amount`, `unit?`, `note?`, `is_new?`), `day?`, `note?` | Adds exercises to the training of the day. A workout without exercises is recorded as planned. |
 | `create_workout` | Level 4 (Undo) | `name`, `weekdays?`, `remind_time?`, `exercises?` | Plans a workout. Exercises that the library does not have are added to it. |
 | `update_workout` | Level 4 (Undo) | `workout`, `name?`, `weekdays?`, `remind_time?`, `exercises?`, `remove_exercises?` | Changes a workout; exercises that are not named stay. |

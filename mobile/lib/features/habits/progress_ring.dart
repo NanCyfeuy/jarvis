@@ -14,6 +14,7 @@ class ProgressRing extends StatelessWidget {
     this.size = 44,
     this.width = 3,
     this.color,
+    this.track,
     this.fillsFromZero = false,
     this.duration,
     this.curve = Curves.easeOutCubic,
@@ -29,6 +30,9 @@ class ProgressRing extends StatelessWidget {
 
   /// Null for the main colour.
   final Color? color;
+
+  /// Behind the ring, on a surface where the usual one does not show.
+  final Color? track;
 
   /// Whether the ring fills up when it first appears.
   final bool fillsFromZero;
@@ -59,7 +63,7 @@ class ProgressRing extends StatelessWidget {
                   share: share,
                   width: width,
                   color: color ?? tokens.brandAccent,
-                  track: tokens.bgSurfaceRaised,
+                  track: track ?? tokens.bgSurfaceRaised,
                 ),
                 child: child,
               ),

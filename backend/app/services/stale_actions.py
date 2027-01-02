@@ -30,7 +30,7 @@ from app.models.journal import JournalEntry
 from app.models.memory import Memory
 from app.models.note import Note
 from app.models.productivity import Reminder, Task
-from app.models.workout import Workout
+from app.models.workout import Exercise, Workout
 from app.services import debt as debts
 from app.services import subscription as subscriptions
 from app.services.common import ensure_utc
@@ -73,6 +73,7 @@ _TARGETS: dict[str, tuple[str, Any]] = {
     "delete_class": ("class_id", WeeklyClass),
     "update_workout": ("workout_id", Workout),
     "delete_workout": ("workout_id", Workout),
+    "set_exercise_load": ("exercise_id", Exercise),
     "update_card": ("card_id", Card),
     "delete_card": ("card_id", Card),
     "update_card_deck": ("deck_id", CardDeck),

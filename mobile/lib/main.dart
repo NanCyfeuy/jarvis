@@ -28,6 +28,7 @@ import 'features/quick_voice/quick_voice_controller.dart';
 import 'features/quick_voice/quick_voice_sheet.dart';
 import 'features/shell/jarvis_shell.dart';
 import 'features/voice_panel/voice_panel_app.dart';
+import 'features/workouts/training_bar.dart';
 
 /// What every view needs before its first picture.
 Future<AppLock> _prepare() async {
@@ -331,7 +332,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
         return MaterialApp(
           title: kAppName,
           navigatorKey: _navigator,
-          navigatorObservers: [_keyboard],
+          navigatorObservers: [_keyboard, trainingRoutes],
           debugShowCheckedModeBanner: false,
           theme: JarvisTheme.light(_controller.accent),
           darkTheme: JarvisTheme.dark(_controller.accent),
@@ -342,7 +343,7 @@ class _JarvisAppState extends State<JarvisApp> with WidgetsBindingObserver {
               lock: _controller.appLock,
               authController: _controller,
               navigatorKey: _lockNavigator,
-              child: child!,
+              child: TrainingBarHost(child: child!),
             ),
           ),
           locale: Locale(appLanguage.value.name),

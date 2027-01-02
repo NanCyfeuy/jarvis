@@ -86,6 +86,7 @@ FEATURE_ACTIONS: dict[str, Feature] = {
     "create_workout": _WORKOUT,
     "update_workout": _WORKOUT,
     "delete_workout": _WORKOUT,
+    "set_exercise_load": Feature("exercise", describe_workout, run_workout_action),
     "update_transaction": Feature(
         "finance_transaction", describe_transaction, run_transaction_action
     ),

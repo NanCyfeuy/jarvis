@@ -147,6 +147,7 @@ class AlarmSources {
       kWorkoutAlertPayloadPrefix,
       kWeeklyAlertPayloadPrefix,
       kFocusAlertPayloadPrefix,
+      kRestAlertPayloadPrefix,
       kCardAlertPayloadPrefix,
       kRoutineAlertPayloadPrefix,
     ].where(payload.startsWith).firstOrNull;
@@ -174,6 +175,14 @@ class AlarmSources {
           tr('At the end of the session', 'Saat sesi habis'),
         ],
         open: onOpenFocus,
+      ),
+      kRestAlertPayloadPrefix => AlarmOwner(
+        icon: LucideIcons.dumbbell,
+        hue: JarvisHue.orange,
+        details: [
+          tr('Workout', 'Olahraga'),
+          tr('At the end of a rest', 'Saat istirahat habis'),
+        ],
       ),
       kCardAlertPayloadPrefix => _cardReview(),
       _ => _reminder(context, payload, repeat),

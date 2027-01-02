@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -208,6 +210,16 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         .where((result) => result.unit == exercise.unit)
         .toList(growable: false);
     final shown = _showsAll ? alike : alike.take(_shownAtFirst).toList();
+    final record = exercise.best;
+    final load = exercise.load;
+    // A loaded exercise is drawn by its load, every other by its amount.
+    int measure(ExerciseResult result) => load == ExerciseLoad.weight
+        ? result.setResults.fold(0, (top, set) => math.max(top, set.loadG ?? 0))
+        : result.amount;
+    final top = alike.map(measure).fold(1, math.max);
+    final marked = record == null
+        ? best
+        : alike.where((result) => result.day == record.day).firstOrNull;
     return [
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -223,9 +235,26 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: _number(tr('Best', 'Terbaik'), best)),
+              Expanded(
+                child: record == null
+                    ? _number(tr('Best', 'Terbaik'), best, load)
+                    : Fact(
+                        record.loadG == null || load == ExerciseLoad.body
+                            ? '${record.amount} '
+                                  '${exercise.unit == ExerciseUnit.seconds ? tr('sec', 'detik') : tr('reps', 'repetisi')}'
+                            : formatSet(
+                                SetResult(record.amount, record.loadG),
+                                unit: exercise.unit,
+                                load: load,
+                              ),
+                        tr('Best', 'Terbaik'),
+                        detail: formatShortDay(record.day),
+                      ),
+              ),
               const SizedBox(width: 16),
-              Expanded(child: _number(tr('Latest', 'Terbaru'), alike.first)),
+              Expanded(
+                child: _number(tr('Latest', 'Terbaru'), alike.first, load),
+              ),
             ],
           ),
         ],
@@ -233,7 +262,9 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       AppCard(
         isPlain: true,
         key: const Key('exercise_progress'),
-        title: unitName(exercise.unit, perSide: exercise.perSide),
+        title: load == ExerciseLoad.weight
+            ? 'kg'
+            : unitName(exercise.unit, perSide: exercise.perSide),
         trailing: MutedText(tr('Newest first', 'Terbaru dulu')),
         children: [
           Padding(
@@ -243,8 +274,9 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                 for (final result in shown)
                   _ResultBar(
                     result: result,
-                    share: result.amount / best.amount,
-                    isBest: identical(result, best),
+                    share: measure(result) / top,
+                    load: load,
+                    isBest: identical(result, marked),
                     today: widget.controller.today,
                   ),
               ],
@@ -269,9 +301,15 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   }
 }
 
-Widget _number(String label, ExerciseResult result) => Fact(
-  '${result.sets} × '
-  '${formatAmount(result.amount, unit: result.unit, perSide: false)}',
+String _value(ExerciseResult result, ExerciseLoad load) => formatSets(
+  result.setResults,
+  unit: result.unit,
+  perSide: false,
+  load: load,
+);
+
+Widget _number(String label, ExerciseResult result, ExerciseLoad load) => Fact(
+  _value(result, load),
   label,
   detail: formatShortDay(result.day),
 );
@@ -281,14 +319,16 @@ class _ResultBar extends StatelessWidget {
   const _ResultBar({
     required this.result,
     required this.share,
+    required this.load,
     required this.isBest,
     required this.today,
   });
 
   final ExerciseResult result;
 
-  /// Of the largest amount.
+  /// Of the largest amount or load.
   final double share;
+  final ExerciseLoad load;
   final bool isBest;
   final DateTime today;
 
@@ -299,9 +339,7 @@ class _ResultBar extends StatelessWidget {
     final tokens = context.jarvis;
     final textTheme = Theme.of(context).textTheme;
     final day = formatShortDay(result.day, now: today);
-    final value =
-        '${result.sets} × '
-        '${formatAmount(result.amount, unit: result.unit, perSide: false)}';
+    final value = _value(result, load);
     final scale = MediaQuery.textScalerOf(context);
     final digits = textTheme.bodyMedium?.copyWith(
       fontWeight: isBest ? FontWeight.w600 : null,
@@ -353,7 +391,10 @@ class _ResultBar extends StatelessWidget {
                   Expanded(child: bar),
                   const SizedBox(width: 8),
                   ConstrainedBox(
-                    constraints: BoxConstraints(minWidth: scale.scale(48)),
+                    constraints: BoxConstraints(
+                      minWidth: scale.scale(48),
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.42,
+                    ),
                     child: valueText,
                   ),
                 ],

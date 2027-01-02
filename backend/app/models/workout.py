@@ -8,6 +8,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,12 +32,18 @@ class Exercise(Base, TimestampMixin):
     muscles: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     # What target_min, target_max and the amount of an entry count: "reps" or "seconds".
     unit: Mapped[str] = mapped_column(String(16), nullable=False)
+    # What is lifted: "body" (no weight), "weight", or "added" to the weight of the body.
+    load: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="body", server_default="body"
+    )
     # Whether the amount is meant for each leg or arm.
     per_side: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     target_sets: Mapped[int] = mapped_column(Integer, nullable=False)
     target_min: Mapped[int] = mapped_column(Integer, nullable=False)
     target_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
     note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    # Seconds of rest after a set, 0 for none. Null for the usual rest of the app.
+    rest_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Workout(Base, TimestampMixin):
@@ -57,6 +64,9 @@ class Workout(Base, TimestampMixin):
     # Local time "HH:MM" of the reminder on those days.
     remind_time: Mapped[str | None] = mapped_column(String(5), nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Timed moves before and after the training, as {name, seconds, per_side, note}.
+    warm_up: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    cool_down: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
 
 class WorkoutExercise(Base):
@@ -96,6 +106,13 @@ class WorkoutSession(Base, TimestampMixin):
     workout_name: Mapped[str] = mapped_column(String(60), nullable=False)
     day: Mapped[date] = mapped_column(Date, nullable=False)
     note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    warm_up_done: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    cool_down_done: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class WorkoutEntry(Base):
@@ -119,4 +136,9 @@ class WorkoutEntry(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     sets: Mapped[int] = mapped_column(Integer, nullable=False)
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Each set as {"amount", "load_g"}. Null when all sets are alike and without load; `sets`
+    # counts them and `amount` is the smallest either way.
+    set_results: Mapped[list[dict[str, int | None]] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)

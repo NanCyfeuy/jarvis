@@ -148,15 +148,26 @@ This needs a Google OAuth client of your own.
 1. Open **Habits** and press **+**.
 2. Enter the **Name** and choose an **Icon** and **Color**. **All symbols** opens the whole list with a search; **Your own** mixes a color.
 3. Choose the **Days** and, if you like, a **Reminder**.
-4. Leave **Used in JARVIS chat** off if the AI must not receive this habit.
+4. Switch **Used in JARVIS chat** off if the AI must not receive this habit. Habits that are still hidden can be allowed together with **Allow** below the list.
 5. Press **Save**. Mark it each day with its circle.
 
 ### Record a workout
 
 1. Open **Habits**, tab **Workouts**.
 2. At the start, press **See an example plan** and **Use this plan**, or **Make my own**.
-3. Press **Start training** and mark what you did.
-4. Press **Save training**.
+3. Press **Start training** and mark each set you did. After a set, the rest counts down.
+4. For an exercise in seconds, such as a plank, touch an open set to run its timer. Hold it to mark it without the timer.
+5. Press **Save training**. A summary appears: duration, sets, records and how each exercise differs from the time before. In the history, the chart icon opens it.
+
+**Load** is chosen on the edit page of an exercise: **Body weight** (no kg), **Weight** or **Added weight**. Touch the number under a set mark, such as 10 × 40 kg, to change the repetitions or seconds and the kg of that set; **Same for the sets after this** copies them on. The kg buttons go 2.5 kg (hold for 0.5 kg), or type the number. Classic has one kg control for all sets. A set that beats your best gets a trophy.
+
+Equipment taken? Choose **Swap for today** in the menu of the exercise; the workout itself stays as it is. Classic has no such menu.
+
+**Warm-up** and **Cool-down** are set in the form of the workout; **Add warm-up and cool-down** fills in ready lists for the muscles it trains. While training, press **Start** on their line: all moves run one after another with 5 seconds between them, with **Pause**, **Next** and **Stop**. The line can also be ticked by hand or skipped. Neither counts as sets.
+
+The timer goes on while you are on other pages. A small bar at the bottom shows its time; touch it to go back to the training. Leaving the training page keeps what you entered: find it under **Continue**. To throw it away, press **Discard**.
+
+The timer icon on the training page opens its settings: four **Layouts** (List, Full screen, Active card and Classic), the length of the rest, vibration, sound and the 3-2-1 count. Its **Sound** row chooses the sound of the timer, the group **Training timer** of Notification sounds. Classic has one mark for each exercise and no rest. Each exercise can have a rest of its own on its edit page.
 
 ### Health, journal and achievements
 

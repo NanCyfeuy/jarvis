@@ -14,6 +14,7 @@ extension on SoundGroup {
   String get label => switch (this) {
     SoundGroup.tasks => tr('Tasks and reminders', 'Tugas dan pengingat'),
     SoundGroup.habits => tr('Habits and workouts', 'Kebiasaan dan olahraga'),
+    SoundGroup.rest => tr('Training timer', 'Timer latihan'),
     SoundGroup.classes => tr('Classes', 'Kelas'),
     SoundGroup.focus => tr('Focus', 'Fokus'),
     SoundGroup.money => tr('Money', 'Uang'),
@@ -26,6 +27,10 @@ extension on SoundGroup {
       'Also notes and flash cards',
       'Juga catatan dan kartu hafalan',
     ),
+    SoundGroup.rest => tr(
+      'End of a rest or hold',
+      'Istirahat atau gerakan selesai',
+    ),
     SoundGroup.money => tr('Debts and subscriptions', 'Utang dan langganan'),
     SoundGroup.summary => tr(
       'Of the day and the week, and routines',
@@ -37,6 +42,7 @@ extension on SoundGroup {
   IconData get icon => switch (this) {
     SoundGroup.tasks => LucideIcons.listChecks,
     SoundGroup.habits => LucideIcons.repeat,
+    SoundGroup.rest => LucideIcons.dumbbell,
     SoundGroup.classes => LucideIcons.graduationCap,
     SoundGroup.focus => LucideIcons.timer,
     SoundGroup.money => LucideIcons.wallet,

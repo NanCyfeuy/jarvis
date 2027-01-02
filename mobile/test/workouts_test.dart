@@ -11,6 +11,7 @@ import 'package:jarvis_mobile/features/habits/habits_screen.dart';
 import 'package:jarvis_mobile/features/workouts/example_plan.dart';
 import 'package:jarvis_mobile/features/workouts/exercise_detail_screen.dart';
 import 'package:jarvis_mobile/features/workouts/workout_labels.dart';
+import 'package:jarvis_mobile/features/workouts/workout_timer.dart';
 import 'package:jarvis_mobile/features/workouts/workouts_controller.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 
@@ -29,8 +30,13 @@ void main() {
     server = FakeServer();
     api = server.client();
     alarms = InMemoryReminderNotificationScheduler();
+    // The page of a training as it always was.
+    timerSettings.value = const TimerSettings(layout: TrainingLayout.classic);
   });
-  tearDown(() => appLanguage.value = AppLanguage.en);
+  tearDown(() {
+    appLanguage.value = AppLanguage.en;
+    timerSettings.value = const TimerSettings();
+  });
 
   void serve({
     List<Map<String, dynamic>> workouts = const [],
@@ -274,7 +280,10 @@ void main() {
     expect(server.changes.single.body, {
       'workout_id': 'push',
       'day': '2026-12-26',
+      'duration_seconds': 0,
       'note': null,
+      'warm_up_done': false,
+      'cool_down_done': false,
       'entries': [
         {
           'exercise_id': 'up',
@@ -284,6 +293,7 @@ void main() {
           'sets': 4,
           'amount': 12,
           'note': null,
+          'set_results': List.filled(4, {'amount': 12, 'load_g': null}),
         },
       ],
     });
@@ -323,7 +333,7 @@ void main() {
     expect(entries.first['note'], 'Easy');
   });
 
-  testWidgets('entries survive a closed app, and leaving asks first', (
+  testWidgets('entries survive a closed app and leaving, until discarded', (
     tester,
   ) async {
     serveUsual();
@@ -340,7 +350,10 @@ void main() {
     expect(find.text('1 of 2 done'), findsOneWidget);
 
     await goBack(tester);
-    expect(find.text('Leave without saving?'), findsOneWidget);
+    expect(find.text('Continue training'), findsOneWidget);
+    await tap(tester, 'workout_start_push');
+    expect(numberIn(tester, 'session_sets_up'), '5');
+    await tap(tester, 'session_discard');
     await tap(tester, 'workout_loss_cancel');
     expect(numberIn(tester, 'session_sets_up'), '5');
     await tap(tester, 'session_start_over');
@@ -348,7 +361,7 @@ void main() {
 
     await tap(tester, 'session_mark_all');
     expect(find.text('2 of 2 done'), findsOneWidget);
-    await goBack(tester);
+    await tap(tester, 'session_discard');
     await tap(tester, 'workout_loss_confirm');
     expect(find.text('Start training'), findsOneWidget);
     expect(await api.storage.readWorkoutDrafts(), isNull);
@@ -561,6 +574,8 @@ void main() {
           'target': {'sets': 3, 'min': 40, 'max': 60},
         },
       ],
+      'warm_up': <Object>[],
+      'cool_down': <Object>[],
     });
   });
 
@@ -615,6 +630,8 @@ void main() {
       'per_side': true,
       'target': {'sets': 3, 'min': 90, 'max': null},
       'note': null,
+      'rest_seconds': null,
+      'load': 'body',
     });
   });
 

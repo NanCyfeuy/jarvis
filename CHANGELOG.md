@@ -2,6 +2,33 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [Unreleased]
+
+### Upgrading from 0.12.1
+- **Server:** run the migrations up to `0032`. The app on the phone alone does this by itself.
+
+### Added
+- **Set marks and rest:** each set of a training has its own mark, and marking one starts a countdown with -15 s, +15 s and skip. The rest is 90 seconds unless you choose another, for all or for one exercise. **API:** `rest_seconds` on `/api/v1/exercises` (0 to 900, `null` for the usual rest).
+- **Timer for holds:** every exercise counted in seconds has a timer with 3-2-1, pause, both sides, and an own length from its target.
+- **Away from the app:** a running rest shows a quiet notification and rings at its end, with a sound of its own.
+- **The timer stays with you:** rest and hold go on while you use other pages, with a small bar that leads back to the training.
+- **Sound of the timer:** choose it on the settings page of the training, or as "Training timer" under Notification sounds.
+- **Warm-up and cool-down:** a workout can have both, as timed moves that run one after another, with a ready list for the muscles it trains. The history ticks them, and the assistant can plan them.
+- **Four layouts of a training:** List, Full screen, Active card and Classic, chosen with the timer icon.
+- **Load:** an exercise can be body weight, weight or added weight, with kilograms in steps of 0.5. Body weight shows no kg anywhere.
+- **Results per set:** each set keeps its own repetitions or seconds and load; touch the number under a set mark to change it. History, progress and "Last time" show them.
+- **Records and summary:** a set that beats your best is marked. After saving, a summary shows the duration, sets, records and the difference to the last time; the history opens it too.
+- **Swap for today:** replace an exercise in the running training without changing the workout (not in Classic).
+
+### Changed
+- Leaving a training no longer asks and loses nothing; it waits under "Continue". "Discard" throws it away.
+- A training starts in the layout "Active card". "Classic" is the page as it was.
+- An exercise in seconds starts with the number of its target, no longer with the time of last time.
+
+### Fixed
+- **Ticking a habit by voice or chat:** the assistant finds the habit by its name, and its card names it. It no longer makes a second habit of the same name, and says so when the habit is hidden from it.
+- **Habits the assistant did not know:** a new habit is used in the chat unless you switch that off. Earlier habits stay as they are; the Habits page says how many are hidden and lets you allow all of them with one touch.
+
 ## [0.12.1] - 2027-01-02
 
 ### Added

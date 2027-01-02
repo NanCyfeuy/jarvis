@@ -6,6 +6,7 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_
 from app.schemas.habit import _check_time
 
 Unit = Literal["reps", "seconds"]
+Load = Literal["body", "weight", "added"]
 Muscle = Literal["chest", "back", "shoulders", "arms", "core", "legs", "full_body"]
 
 MAX_EXERCISES = 50
@@ -21,7 +22,7 @@ def _check_weekdays(value: list[int]) -> list[int]:
     return sorted(set(value))
 
 
-def _none_if_blank(value: str | None) -> str | None:
+def _none_if_blank[T](value: T) -> T | None:
     return value or None
 
 
@@ -44,6 +45,41 @@ Muscles = Annotated[list[Muscle], AfterValidator(_unique)]
 Sets = Annotated[int, Field(ge=1, le=50)]
 # Repetitions or seconds.
 Amount = Annotated[int, Field(ge=1, le=3600)]
+# Seconds of rest after a set. 0 is none, and null is the usual rest of the app.
+RestSeconds = Annotated[int, Field(ge=0, le=900)]
+
+
+MAX_MOVES = 12
+
+
+class Move(BaseModel):
+    """A timed movement of a warm-up or cool-down."""
+
+    name: ExerciseName
+    seconds: int = Field(ge=5, le=600)
+    per_side: bool = False
+    note: EntryNote = None
+
+
+# Empty is none.
+Moves = Annotated[list[Move], Field(max_length=MAX_MOVES), AfterValidator(_none_if_blank)]
+
+
+# Whole grams, in steps of half a kilo.
+LoadGrams = Annotated[int, Field(ge=0, le=500_000, multiple_of=500)]
+# From the first set of a training to saving it.
+DurationSeconds = Annotated[int, Field(ge=0, le=86_400)]
+
+
+class SetResult(BaseModel):
+    amount: Amount
+    load_g: LoadGrams | None = None
+
+
+class Best(SetResult):
+    """The record of an exercise, and the day it was first reached."""
+
+    day: date
 
 
 class Target(BaseModel):
@@ -64,18 +100,22 @@ class ExerciseCreate(BaseModel):
     name: ExerciseName
     muscles: Muscles = Field(default_factory=list)
     unit: Unit = "reps"
+    load: Load = "body"
     per_side: bool = False
     target: Target
     note: Note = None
+    rest_seconds: RestSeconds | None = None
 
 
 class ExerciseUpdate(BaseModel):
     name: ExerciseName | None = None
     muscles: Muscles | None = None
     unit: Unit | None = None
+    load: Load | None = None
     per_side: bool | None = None
     target: Target | None = None
     note: Note = None
+    rest_seconds: RestSeconds | None = None
 
 
 class ExerciseResult(BaseModel):
@@ -88,6 +128,7 @@ class ExerciseResult(BaseModel):
     sets: int
     amount: int
     note: str | None
+    set_results: list[SetResult]
 
 
 class ExerciseOut(BaseModel):
@@ -95,10 +136,13 @@ class ExerciseOut(BaseModel):
     name: str
     muscles: list[Muscle]
     unit: Unit
+    load: Load
     per_side: bool
     target: Target
     note: str | None
+    rest_seconds: int | None
     last_result: ExerciseResult | None
+    best: Best | None
 
 
 class ExerciseListResponse(BaseModel):
@@ -137,6 +181,8 @@ class WorkoutCreate(BaseModel):
     weekdays: Weekdays = Field(default_factory=list)
     remind_time: RemindTime = None
     exercises: WorkoutExercises = Field(default_factory=list)
+    warm_up: Moves | None = None
+    cool_down: Moves | None = None
 
 
 class WorkoutUpdate(BaseModel):
@@ -144,6 +190,9 @@ class WorkoutUpdate(BaseModel):
     weekdays: Weekdays | None = None
     remind_time: RemindTime = None
     exercises: WorkoutExercises | None = None
+    # Left out keeps them, null or empty takes them away.
+    warm_up: Moves | None = None
+    cool_down: Moves | None = None
 
 
 class WorkoutOut(BaseModel):
@@ -152,6 +201,8 @@ class WorkoutOut(BaseModel):
     weekdays: list[int]
     remind_time: str | None
     exercises: list[WorkoutExerciseOut]
+    warm_up: list[Move] | None
+    cool_down: list[Move] | None
 
 
 class WorkoutListResponse(BaseModel):
@@ -176,6 +227,8 @@ class PlanWorkout(BaseModel):
     name: WorkoutName
     weekdays: Weekdays = Field(default_factory=list)
     exercises: list[PlanExercise] = Field(max_length=MAX_EXERCISES)
+    warm_up: Moves | None = None
+    cool_down: Moves | None = None
 
 
 class WorkoutPlan(BaseModel):
@@ -201,14 +254,25 @@ class EntryIn(BaseModel):
     name: ExerciseName | None = None
     unit: Unit = "reps"
     per_side: bool = False
-    sets: Sets
-    amount: Amount
+    # With set_results these two follow from them.
+    sets: Sets | None = None
+    amount: Amount | None = None
+    set_results: Annotated[list[SetResult], Field(min_length=1, max_length=50)] | None = None
     note: EntryNote = None
 
     @model_validator(mode="after")
     def check_name(self) -> Self:
         if self.exercise_id is None and self.name is None:
             raise ValueError("An entry needs an exercise_id or a name")
+        return self
+
+    @model_validator(mode="after")
+    def check_results(self) -> Self:
+        if self.set_results is not None:
+            self.sets = len(self.set_results)
+            self.amount = min(item.amount for item in self.set_results)
+        elif self.sets is None or self.amount is None:
+            raise ValueError("An entry needs set_results, or sets and amount")
         return self
 
 
@@ -218,7 +282,12 @@ class SessionSave(BaseModel):
     # The day of this session before, when it is moved to another one.
     moved_from: date | None = None
     note: Note = None
+    # Left out, the stored one stays.
+    duration_seconds: DurationSeconds | None = None
     entries: list[EntryIn] = Field(min_length=1, max_length=MAX_EXERCISES * 2)
+    # Left out keeps what was stored.
+    warm_up_done: bool | None = None
+    cool_down_done: bool | None = None
 
 
 class EntryOut(BaseModel):
@@ -229,6 +298,11 @@ class EntryOut(BaseModel):
     sets: int
     amount: int
     note: str | None
+    set_results: list[SetResult]
+    # The set that beats all trainings before this one.
+    record_set: int | None = None
+    best_before: Best | None = None
+    previous: ExerciseResult | None = None
 
 
 class SessionOut(BaseModel):
@@ -238,7 +312,10 @@ class SessionOut(BaseModel):
     workout_name: str
     day: date
     note: str | None
+    duration_seconds: int | None
     entries: list[EntryOut]
+    warm_up_done: bool
+    cool_down_done: bool
 
 
 class SessionListResponse(BaseModel):

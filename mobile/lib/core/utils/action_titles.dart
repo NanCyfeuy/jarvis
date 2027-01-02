@@ -127,9 +127,17 @@ String? featureActionTitle(String actionType, Map<String, dynamic> payload) {
     case 'delete_workout':
       final name = _text(payload['workout_name']);
       return tr('Delete workout “$name”', 'Hapus latihan “$name”');
+    case 'set_exercise_load':
+      final name = _text(payload['exercise_name']);
+      return tr('Load of “$name”', 'Beban “$name”');
     case 'create_habit':
       final name = _text(payload['name']);
       return tr('New habit “$name”', 'Kebiasaan baru “$name”');
+    case 'mark_habit' when _text(payload['habit_name']).isNotEmpty:
+      final name = _text(payload['habit_name']);
+      return payload['done'] == false
+          ? tr('Untick habit “$name”', 'Hapus centang kebiasaan “$name”')
+          : tr('Tick habit “$name”', 'Centang kebiasaan “$name”');
     case 'update_habit':
       final name = _text(payload['habit_name']);
       return tr('Change habit “$name”', 'Ubah kebiasaan “$name”');
@@ -426,7 +434,13 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
     case 'create_workout':
       return [
         '${weekdaysText(payload['weekdays'])}${remind()}',
+        if (payload['warm_up'] case final List<dynamic> moves
+            when moves.isNotEmpty)
+          '${tr('Warm-up', 'Pemanasan')}: ${movesText(moves)}',
         for (final item in _maps(payload['exercises'])) exerciseText(item),
+        if (payload['cool_down'] case final List<dynamic> moves
+            when moves.isNotEmpty)
+          '${tr('Cool-down', 'Pendinginan')}: ${movesText(moves)}',
       ];
     case 'update_workout':
       return [
@@ -625,6 +639,7 @@ List<String>? _featureLines(String actionType, Map<String, dynamic> payload) {
         'update_debt' ||
         'update_subscription' ||
         'update_card_deck' ||
+        'set_exercise_load' ||
         'set_grade_target':
       return changedFields(payload);
   }

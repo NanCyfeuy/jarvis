@@ -16,10 +16,17 @@ class ExercisePickerScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.chosen,
+    this.swapFor,
+    this.taken,
   });
 
   final WorkoutsController controller;
   final List<String> chosen;
+
+  /// Set to choose one exercise in the place of this one: those of [taken] are
+  /// left out, those for the same muscles come first, and a touch closes.
+  final Exercise? swapFor;
+  final Set<String>? taken;
 
   @override
   State<ExercisePickerScreen> createState() => _ExercisePickerScreenState();
@@ -33,6 +40,21 @@ class _ExercisePickerScreenState extends State<ExercisePickerScreen> {
     () => _chosen.contains(id) ? _chosen.remove(id) : _chosen.add(id),
   );
 
+  bool get _isSwap => widget.taken != null;
+
+  List<Exercise> get _offered {
+    final all = widget.controller.exercises;
+    if (!_isSwap) {
+      return all;
+    }
+    final muscles = {...?widget.swapFor?.muscles};
+    final left = all.where((exercise) => !widget.taken!.contains(exercise.id));
+    return [
+      ...left.where((exercise) => exercise.muscles.any(muscles.contains)),
+      ...left.where((exercise) => !exercise.muscles.any(muscles.contains)),
+    ];
+  }
+
   Future<void> _create() async {
     final created = await Navigator.of(context).push(
       MaterialPageRoute<Exercise>(
@@ -40,7 +62,11 @@ class _ExercisePickerScreenState extends State<ExercisePickerScreen> {
       ),
     );
     if (created != null && mounted) {
-      setState(() => _chosen.add(created.id));
+      if (_isSwap) {
+        Navigator.of(context).pop([created.id]);
+      } else {
+        setState(() => _chosen.add(created.id));
+      }
     }
   }
 
@@ -49,8 +75,10 @@ class _ExercisePickerScreenState extends State<ExercisePickerScreen> {
     listenable: widget.controller,
     builder: (context, _) {
       return ListPage(
-        title: tr('Choose exercises', 'Pilih gerakan'),
-        button: MainButton(
+        title: _isSwap
+            ? tr('Swap for today', 'Ganti untuk hari ini')
+            : tr('Choose exercises', 'Pilih gerakan'),
+        button: _isSwap ? null : MainButton(
           key: const Key('picker_done'),
           label: tr(
             'Use ${formatExerciseCount(_chosen.length)}',
@@ -62,21 +90,23 @@ class _ExercisePickerScreenState extends State<ExercisePickerScreen> {
           AppCard(
             isPlain: true,
             children: [
-              for (final exercise in widget.controller.exercises)
+              for (final exercise in _offered)
                 Semantics(
                   button: true,
                   checked: _chosen.contains(exercise.id),
                   child: AppRow(
                     key: Key('picker_${exercise.id}'),
                     minHeight: 60,
-                    leading: CircleMark(
+                    leading: _isSwap ? null : CircleMark(
                       _chosen.contains(exercise.id)
                           ? CircleFill.full
                           : CircleFill.empty,
                     ),
                     title: exercise.name,
                     subtitle: exercise.muscles.map(muscleName).join(', '),
-                    onTap: () => _toggle(exercise.id),
+                    onTap: () => _isSwap
+                        ? Navigator.of(context).pop([exercise.id])
+                        : _toggle(exercise.id),
                   ),
                 ),
               AddRow(

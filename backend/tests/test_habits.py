@@ -137,6 +137,8 @@ async def test_assistant_sees_and_marks_only_shared_habits(tmp_path: Path) -> No
                     db, user_id, tool_name="list_habits", arguments={}
                 )
                 assert [item["name"] for item in listed.output["items"]] == ["Run"]
+                assert listed.output["not_shared"] == 1
+                assert "Private" not in str(listed.output)
 
                 refused = await dispatch_tool_call(
                     db, user_id, tool_name="mark_habit", arguments={"habit_id": private["id"]}

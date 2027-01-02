@@ -199,6 +199,19 @@ class HabitsController extends ChangeNotifier {
         : _apiClient.patchJson('$_path/$id', body: fields);
   });
 
+  List<HabitItem> get hiddenFromAi =>
+      _habits.where((habit) => !habit.sharesWithAi).toList(growable: false);
+
+  /// Lets the assistant see and mark every habit.
+  Future<bool> shareAll() => _write(() async {
+    for (final habit in hiddenFromAi) {
+      await _apiClient.patchJson(
+        '$_path/${habit.id}',
+        body: const {'share_with_ai': true},
+      );
+    }
+  });
+
   Future<bool> remove(String id) =>
       _write(() => _apiClient.delete('$_path/$id'));
 

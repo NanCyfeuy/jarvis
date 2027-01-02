@@ -94,6 +94,7 @@ from app.services.focus import describe_focus_start, remove_session, start_focus
 from app.services.gmail import execute_create_email_draft, execute_send_email
 from app.services.grade import check_letter, restore_grade, set_grade
 from app.services.habit import find_habit, set_habit_day, today_for
+from app.services.habit_tools import describe_mark
 from app.services.health_tools import (
     HEALTH_WRITE_TOOLS,
     UNDO_HEALTH,
@@ -160,6 +161,7 @@ ACTION_RISK_LEVEL: dict[str, str] = {
     "create_workout": "low",
     "update_workout": "low",
     "delete_workout": "high",
+    "set_exercise_load": "low",
     "create_habit": "low",
     "update_habit": "low",
     "delete_habit": "high",
@@ -1433,6 +1435,8 @@ async def propose_or_execute_action(
     if action_type in FEATURE_ACTIONS:
         feature = FEATURE_ACTIONS[action_type]
         clean_payload = await feature.describe(db, user_id, action_type, clean_payload)
+    if action_type == "mark_habit":
+        clean_payload = await describe_mark(db, user_id, clean_payload)
     if action_type in DEBT_WRITE_TOOLS:
         clean_payload = await describe_debt(db, user_id, action_type, clean_payload)
     if action_type in SUBSCRIPTION_WRITE_TOOLS:

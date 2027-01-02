@@ -3,9 +3,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
+import '../../core/theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/list_page.dart';
 import 'exercise_detail_screen.dart';
+import 'session_summary_screen.dart';
 import 'workout_labels.dart';
 import 'workout_widgets.dart';
 import 'workouts_controller.dart';
@@ -46,6 +48,18 @@ class SessionDetailScreen extends StatelessWidget {
     }
   }
 
+  String _result(WorkoutEntry entry) => formatSets(
+    entry.setResults,
+    unit: entry.unit,
+    perSide: entry.perSide,
+    load: loadOfEntry(entry, controller.exerciseById(entry.exerciseId)),
+  );
+
+  bool _isLong(WorkoutEntry entry) {
+    final text = _result(entry);
+    return text.contains(',') || text.contains('kg');
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
@@ -71,6 +85,19 @@ class SessionDetailScreen extends StatelessWidget {
       return ListPage(
         title: session.workoutName,
         actions: [
+          IconButton(
+            key: const Key('session_summary'),
+            tooltip: tr('Summary', 'Ringkasan'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SessionSummaryScreen(
+                  controller: controller,
+                  session: session,
+                ),
+              ),
+            ),
+            icon: const Icon(LucideIcons.chartColumn, size: 22),
+          ),
           if (workout != null)
             IconButton(
               key: const Key('session_edit'),
@@ -97,6 +124,8 @@ class SessionDetailScreen extends StatelessWidget {
             formatSessionResult(session),
             isLead: true,
           ),
+          if (session.partsDone.contains(WorkoutPart.warmUp))
+            const _DonePart(WorkoutPart.warmUp),
           AppCard(
             isPlain: true,
             title: tr('Exercises', 'Gerakan'),
@@ -104,19 +133,22 @@ class SessionDetailScreen extends StatelessWidget {
               for (final entry in session.entries)
                 AppRow(
                   title: entry.name,
-                  subtitle: entry.note,
-                  trailing: Text(
-                    formatDoneSets(
-                      entry.sets,
-                      entry.amount,
-                      unit: entry.unit,
-                      perSide: entry.perSide,
-                    ),
-                    textAlign: TextAlign.end,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
+                  // Sets that differ take a line of their own.
+                  subtitle: _isLong(entry)
+                      ? [_result(entry), ?entry.note].join('\n')
+                      : entry.note,
+                  trailing: _isLong(entry)
+                      ? null
+                      : Text(
+                          _result(entry),
+                          textAlign: TextAlign.end,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
                   onTap: controller.exerciseById(entry.exerciseId) == null
                       ? null
                       : () => Navigator.of(context).push(
@@ -130,10 +162,37 @@ class SessionDetailScreen extends StatelessWidget {
                 ),
             ],
           ),
+          if (session.partsDone.contains(WorkoutPart.coolDown))
+            const _DonePart(WorkoutPart.coolDown),
           if (note != null)
             AppCard(title: tr('Note', 'Catatan'), children: [EmptyText(note)]),
         ],
       );
     },
+  );
+}
+
+/// A warm-up or cool-down that was done.
+class _DonePart extends StatelessWidget {
+  const _DonePart(this.part);
+
+  final WorkoutPart part;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    isPlain: true,
+    children: [
+      AppRow(
+        key: Key('done_${part.stored}'),
+        title: part.label,
+        keepsTrailing: true,
+        trailing: Icon(
+          LucideIcons.check,
+          size: 20,
+          semanticLabel: tr('done', 'selesai'),
+          color: context.jarvis.brandAccent,
+        ),
+      ),
+    ],
   );
 }

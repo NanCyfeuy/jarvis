@@ -4,8 +4,13 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngineGroup
 import io.flutter.embedding.engine.FlutterEngineGroupCache
@@ -45,6 +50,18 @@ object FlutterWindows {
                     hidePreview(activity, call.arguments as Boolean)
                     result.success(null)
                 }
+                "keepScreenOn" -> {
+                    keepScreenOn(activity, call.arguments as Boolean)
+                    result.success(null)
+                }
+                "timerSignal" -> {
+                    signal(
+                        activity,
+                        call.argument<Boolean>("vibrate") == true,
+                        call.argument<String>("sound"),
+                    )
+                    result.success(null)
+                }
                 else -> others(call, result)
             }
         }
@@ -58,6 +75,46 @@ object FlutterWindows {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    private fun keepScreenOn(activity: Activity, isKept: Boolean) {
+        if (isKept) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    /** The end of a rest or hold while the app is in front. [sound] as the Dart side names it. */
+    private fun signal(activity: Activity, vibrates: Boolean, sound: String?) {
+        if (vibrates) {
+            @Suppress("DEPRECATION")
+            val vibrator = activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            val pattern = longArrayOf(0, 250, 150, 250)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(pattern, -1)
+            }
+        }
+        if (sound == null) {
+            return
+        }
+        val uri = when {
+            ':' in sound -> Uri.parse(sound)
+            sound == "default" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            else -> Uri.parse("android.resource://${activity.packageName}/raw/sound_$sound")
+        }
+        runCatching {
+            RingtoneManager.getRingtone(activity, uri)?.apply {
+                audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                play()
+            }
         }
     }
 

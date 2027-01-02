@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.achievement import OwnGoal
@@ -81,6 +81,11 @@ async def find_habit(
     if habit is None:
         raise _error("HABIT_NOT_FOUND", "Habit not found", status.HTTP_404_NOT_FOUND)
     return habit
+
+
+async def count_private_habits(db: AsyncSession, user_id: str) -> int:
+    private = select(func.count()).where(Habit.user_id == user_id, Habit.share_with_ai.is_(False))
+    return await db.scalar(private) or 0
 
 
 async def shares_every_habit(db: AsyncSession, user_id: str) -> bool:

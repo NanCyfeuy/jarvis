@@ -15,6 +15,7 @@ from app.models.workout import (
     WorkoutSession,
 )
 from app.schemas.workout import (
+    Best,
     EntryIn,
     EntryOut,
     ExerciseCreate,
@@ -40,6 +41,14 @@ from app.services.audit import record_audit_log
 from app.services.common import store
 from app.services.habit import today_for
 from app.services.reminder import get_user_zone
+from app.services.workout_sets import (
+    bests,
+    compare,
+    keep_sets,
+    result_of,
+    sets_of,
+    stored_sets,
+)
 
 
 def _error(code: str, message: str, status_code: int) -> HTTPException:
@@ -110,18 +119,6 @@ async def exercises_by_id(
     return found
 
 
-def _result(entry: WorkoutEntry, session: WorkoutSession) -> ExerciseResult:
-    return ExerciseResult(
-        day=session.day,
-        workout_name=session.workout_name,
-        unit=entry.unit,
-        per_side=entry.per_side,
-        sets=entry.sets,
-        amount=entry.amount,
-        note=entry.note,
-    )
-
-
 async def _last_results(
     db: AsyncSession, user_id: str, exercise_id: str | None = None
 ) -> dict[str, ExerciseResult]:
@@ -147,10 +144,12 @@ async def _last_results(
         .join(places, places.c.id == WorkoutEntry.id)
         .where(places.c.place == 1)
     )
-    return {entry.exercise_id: _result(entry, session) for entry, session in rows}
+    return {entry.exercise_id: result_of(entry, session) for entry, session in rows}
 
 
-def _exercise_out(exercise: Exercise, last: ExerciseResult | None) -> ExerciseOut:
+def _exercise_out(
+    exercise: Exercise, last: ExerciseResult | None, best: Best | None = None
+) -> ExerciseOut:
     target = target_of(exercise)
     assert target is not None
     return ExerciseOut(
@@ -158,10 +157,13 @@ def _exercise_out(exercise: Exercise, last: ExerciseResult | None) -> ExerciseOu
         name=exercise.name,
         muscles=exercise.muscles,
         unit=exercise.unit,
+        load=exercise.load,
         per_side=exercise.per_side,
         target=target,
         note=exercise.note,
+        rest_seconds=exercise.rest_seconds,
         last_result=last,
+        best=best,
     )
 
 
@@ -174,8 +176,12 @@ async def list_exercises(db: AsyncSession, user_id: str) -> ExerciseListResponse
         )
     ).scalars()
     last = await _last_results(db, user_id)
+    best = await bests(db, user_id)
     return ExerciseListResponse(
-        items=[_exercise_out(exercise, last.get(exercise.id)) for exercise in exercises]
+        items=[
+            _exercise_out(exercise, last.get(exercise.id), best.get(exercise.id))
+            for exercise in exercises
+        ]
     )
 
 
@@ -204,7 +210,7 @@ async def update_exercise(
     changes: dict[str, Any] = {
         field: getattr(req, field)
         for field in req.model_fields_set - {"target"}
-        if getattr(req, field) is not None or field == "note"
+        if getattr(req, field) is not None or field in ("note", "rest_seconds")
     }
     if req.target is not None:
         changes.update(_columns_of(req.target))
@@ -219,7 +225,8 @@ async def update_exercise(
     await _audit(db, user_id, "update", "exercise", exercise.id, exercise.name)
     await db.commit()
     last = await _last_results(db, user_id, exercise.id)
-    return _exercise_out(exercise, last.get(exercise.id))
+    best = await bests(db, user_id, exercise.id)
+    return _exercise_out(exercise, last.get(exercise.id), best.get(exercise.id))
 
 
 async def delete_exercise(db: AsyncSession, user_id: str, exercise_id: str) -> None:
@@ -241,7 +248,7 @@ async def list_results(
         .order_by(WorkoutSession.day.desc(), WorkoutSession.created_at.desc())
         .limit(limit)
     )
-    return ExerciseResultsResponse(items=[_result(entry, session) for entry, session in rows])
+    return ExerciseResultsResponse(items=[result_of(entry, session) for entry, session in rows])
 
 
 # Workouts
@@ -285,6 +292,8 @@ async def _workouts_out(db: AsyncSession, workouts: Sequence[Workout]) -> list[W
             weekdays=workout.weekdays,
             remind_time=workout.remind_time,
             exercises=exercises[workout.id],
+            warm_up=workout.warm_up,
+            cool_down=workout.cool_down,
         )
         for workout in workouts
     ]
@@ -352,7 +361,9 @@ async def update_workout(
     workout = await find_workout(db, user_id, workout_id)
     for field in req.model_fields_set - {"exercises"}:
         value = getattr(req, field)
-        if value is not None or field == "remind_time":
+        if field in ("warm_up", "cool_down"):
+            setattr(workout, field, None if value is None else [m.model_dump() for m in value])
+        elif value is not None or field == "remind_time":
             setattr(workout, field, value)
     if req.name is not None:
         await name_sessions(db, workout)
@@ -399,7 +410,11 @@ async def add_plan(db: AsyncSession, user_id: str, req: WorkoutPlan) -> WorkoutL
         exercises.append(exercise)
     first = await _next_position(db, user_id)
     workouts = [
-        Workout(user_id=user_id, name=plan.name, weekdays=plan.weekdays, position=first + index)
+        Workout(
+            user_id=user_id,
+            position=first + index,
+            **plan.model_dump(exclude={"exercises"}),
+        )
         for index, plan in enumerate(req.workouts)
     ]
     db.add_all(workouts)
@@ -429,10 +444,21 @@ async def _sessions_out(
         .where(WorkoutEntry.session_id.in_(entries))
         .order_by(WorkoutEntry.position)
     )
+    shown: dict[str, EntryOut] = {}
     for entry in rows.scalars():
-        entries[entry.session_id].append(
-            EntryOut.model_validate(entry, from_attributes=True)
+        shown[entry.id] = EntryOut(
+            exercise_id=entry.exercise_id,
+            name=entry.name,
+            unit=entry.unit,
+            per_side=entry.per_side,
+            sets=entry.sets,
+            amount=entry.amount,
+            note=entry.note,
+            set_results=sets_of(entry),
         )
+        entries[entry.session_id].append(shown[entry.id])
+    if sessions:
+        await compare(db, sessions[0].user_id, shown)
     return [
         SessionOut(
             id=session.id,
@@ -440,7 +466,10 @@ async def _sessions_out(
             workout_name=session.workout_name,
             day=session.day,
             note=session.note,
+            duration_seconds=session.duration_seconds,
             entries=entries[session.id],
+            warm_up_done=session.warm_up_done,
+            cool_down_done=session.cool_down_done,
         )
         for session in sessions
     ]
@@ -486,6 +515,7 @@ def new_entry(
         position=position,
         sets=item.sets,
         amount=item.amount,
+        set_results=stored_sets(item),
         note=item.note,
     )
 
@@ -513,11 +543,25 @@ async def _store_session(db: AsyncSession, user_id: str, req: SessionSave) -> Wo
         session.day = req.day
     session.workout_name = workout.name
     session.note = req.note
+    for field in ("warm_up_done", "cool_down_done"):
+        value = getattr(req, field)
+        if value is not None:
+            setattr(session, field, value)
+    if "duration_seconds" in req.model_fields_set:
+        session.duration_seconds = req.duration_seconds
     await db.flush()
+    stored_entries = await db.scalars(
+        select(WorkoutEntry)
+        .where(WorkoutEntry.session_id == session.id)
+        .order_by(WorkoutEntry.position)
+    )
+    # Copies, so that a second try starts from what the client sent.
+    items = [item.model_copy() for item in req.entries]
+    keep_sets(items, stored_entries.all())
     await db.execute(delete(WorkoutEntry).where(WorkoutEntry.session_id == session.id))
     db.add_all(
         new_entry(session.id, position, item, exercises)
-        for position, item in enumerate(req.entries)
+        for position, item in enumerate(items)
     )
     await db.commit()
     return session

@@ -42,7 +42,7 @@ from app.services.gmail import (
     summarize_gmail_messages,
 )
 from app.services.grade import get_grades
-from app.services.habit import list_habits
+from app.services.habit import count_private_habits, list_habits
 from app.services.health_tools import HEALTH_TOOLS, HEALTH_WRITE_TOOLS, read_health
 from app.services.journal_tools import (
     JOURNAL_TOOLS,
@@ -295,21 +295,25 @@ ASSISTANT_TOOLS: list[dict[str, Any]] = [
         "name": "list_habits",
         "description": (
             "List the habits the user shares with the assistant, with their streaks and the days "
-            "done this week. Other habits exist only in the app."
+            "done this week. not_shared counts the habits that the user hides from the assistant. "
+            "In the app, the page Habits (Kebiasaan) has two parts: habits and workouts."
         ),
         "parameters": {"type": "object", "properties": {}},
     },
     {
         "name": "mark_habit",
-        "description": "Mark a habit from list_habits as done or not done on a day.",
+        "description": (
+            "Tick a habit as done, or not done, on a day. Always this when the user says that they "
+            "did a habit or asks to tick one, never a new habit, task or reminder."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "habit_id": {"type": "string", "description": "ID of the habit"},
+                "habit": {"type": "string", "description": "Name or ID"},
                 "day": {"type": "string", "description": "Date (YYYY-MM-DD), today if left out"},
                 "done": {"type": "boolean", "description": "False to take the mark away"},
             },
-            "required": ["habit_id"],
+            "required": ["habit"],
         },
     },
     {
@@ -1539,7 +1543,10 @@ async def dispatch_tool_call(
                 tool_name=tool_name,
                 state="completed",
                 summary=f"Found {len(habits.items)} habit(s)",
-                output=habits.model_dump(mode="json"),
+                output={
+                    **habits.model_dump(mode="json"),
+                    "not_shared": await count_private_habits(db, user_id),
+                },
                 proposal=None,
             )
 

@@ -210,7 +210,6 @@ void main() {
     await tap(tester, 'habit_color_red');
     await tap(tester, 'habit_weekday_6');
     await tap(tester, 'habit_weekday_7');
-    await tap(tester, 'habit_share_switch');
     habits([habitJson('new', 'Read')]);
     await tap(tester, 'habit_save');
 
@@ -222,6 +221,27 @@ void main() {
     expect(sent.body, containsPair('weekdays', [1, 2, 3, 4, 5]));
     expect(sent.body, containsPair('share_with_ai', true));
     expect(find.byKey(const Key('habit_new')), findsOneWidget);
+  });
+
+  testWidgets('hidden habits are named and can be shared at once', (
+    tester,
+  ) async {
+    Map<String, dynamic> shared(String id, String name) => {
+      ...habitJson(id, name),
+      'share_with_ai': true,
+    };
+    habits([habitJson('a', 'Read'), shared('b', 'Run'), habitJson('c', 'Pray')]);
+    await open(tester);
+    expect(find.text('2 habits are hidden from JARVIS'), findsOneWidget);
+
+    habits([shared('a', 'Read'), shared('b', 'Run'), shared('c', 'Pray')]);
+    await tap(tester, 'habits_share_all');
+    expect(server.changes.map((change) => change.call), [
+      'PATCH /habits/a',
+      'PATCH /habits/c',
+    ]);
+    expect(server.changes.last.body, {'share_with_ai': true});
+    expect(find.byKey(const Key('habits_share_all')), findsNothing);
   });
 
   testWidgets('a habit shows the colour the user gave it', (tester) async {

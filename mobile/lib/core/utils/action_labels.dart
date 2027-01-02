@@ -183,6 +183,10 @@ String actionName(String action) => switch (action) {
   'create_exercise' => tr('Add an exercise', 'Menambah gerakan'),
   'update_exercise' => tr('Change an exercise', 'Mengubah gerakan'),
   'delete_exercise' => tr('Delete an exercise', 'Menghapus gerakan'),
+  'set_exercise_load' => tr(
+    'Change the load of an exercise',
+    'Mengubah jenis beban gerakan',
+  ),
   'delete_workout_session' => tr(
     'Delete a training from the history',
     'Menghapus catatan latihan',

@@ -8,6 +8,8 @@ import '../../shared/widgets/app_ui.dart';
 import '../../shared/widgets/weekday_picker.dart';
 import '../habits/habit_labels.dart';
 import 'exercise_picker_screen.dart';
+import 'moves_card.dart';
+import 'warm_up_lists.dart';
 import 'workout_labels.dart';
 import 'workout_widgets.dart';
 import 'workouts_controller.dart';
@@ -32,6 +34,8 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
   late final Set<int> _weekdays = {...?widget.workout?.weekdays};
   late String? _remindTime = widget.workout?.remindTime;
   late List<PlannedExercise> _exercises = [...?widget.workout?.exercises];
+  late List<WorkoutMove> _warmUp = [...?widget.workout?.warmUp];
+  late List<WorkoutMove> _coolDown = [...?widget.workout?.coolDown];
   String? _problem;
 
   WorkoutsController get _controller => widget.controller;
@@ -81,6 +85,18 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
     );
   }
 
+  /// Ready lists for the muscles of the chosen exercises.
+  void _fillParts() {
+    final ready = readyMoves([
+      for (final item in _exercises)
+        ...?_controller.exerciseById(item.exerciseId)?.muscles,
+    ]);
+    setState(() {
+      _warmUp = ready.warmUp;
+      _coolDown = ready.coolDown;
+    });
+  }
+
   Future<void> _changeTarget(int index, Exercise exercise) async {
     final item = _exercises[index];
     final choice = await showModalBottomSheet<({WorkoutTarget? target})>(
@@ -121,6 +137,8 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
               'target': item.target?.toJson(),
             },
       ],
+      'warm_up': [for (final move in _warmUp) move.toJson()],
+      'cool_down': [for (final move in _coolDown) move.toJson()],
     }, id: widget.workout?.id);
     _finish(isStored);
   }
@@ -258,6 +276,31 @@ class _WorkoutFormScreenState extends State<WorkoutFormScreen> {
                 onTap: _pickExercises,
               ),
             ],
+          ),
+          if (_warmUp.isEmpty && _coolDown.isEmpty)
+            OutlinedButton(
+              key: const Key('workout_fill_parts'),
+              onPressed: _fillParts,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              child: Text(
+                tr(
+                  'Add warm-up and cool-down',
+                  'Tambah pemanasan dan pendinginan',
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          MovesCard(
+            part: WorkoutPart.warmUp,
+            moves: _warmUp,
+            onChanged: (moves) => setState(() => _warmUp = moves),
+          ),
+          MovesCard(
+            part: WorkoutPart.coolDown,
+            moves: _coolDown,
+            onChanged: (moves) => setState(() => _coolDown = moves),
           ),
           if (problem != null)
             ProblemText(problem, key: const Key('workout_problem')),

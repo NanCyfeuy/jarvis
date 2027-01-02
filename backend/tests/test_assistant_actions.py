@@ -197,6 +197,26 @@ async def test_a_deleted_workout_comes_back_with_its_trainings(tmp_path: Path) -
         assert (await ai.get("/workout-sessions"))["items"][0]["workout_id"] == workout_id
 
 
+async def test_the_warm_up_of_a_workout_is_set_read_and_taken_back(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        move = {"name": "Arm circles", "seconds": 30}
+        stored = [{**move, "per_side": False, "note": None}]
+        made = await ai.runs("create_workout", name="Push day", warm_up=[move])
+        assert (await ai.get("/workouts"))["items"][0]["warm_up"] == stored
+        changed = await ai.runs(
+            "update_workout", workout="Push day", warm_up=[], cool_down=[move]
+        )
+        after = (await ai.get("/workouts"))["items"][0]
+        assert (after["warm_up"], after["cool_down"]) == (None, stored)
+        found = (await ai.call("list_workouts")).output["workouts"][0]
+        assert found["cool_down"] == [{**move, "per_side": False}] and "warm_up" not in found
+        await ai.undo(changed)
+        before = (await ai.get("/workouts"))["items"][0]
+        assert (before["warm_up"], before["cool_down"]) == (stored, None)
+        await ai.undo(made)
+        assert (await ai.get("/workouts"))["items"] == []
+
+
 async def test_workouts_are_read_with_what_was_done(tmp_path: Path) -> None:
     async with assistant(tmp_path) as ai:
         await _workout(ai, "Push day", await _exercise(ai, "Push-up"))
@@ -251,6 +271,37 @@ async def test_a_habit_that_is_not_shared_stays_unknown(tmp_path: Path) -> None:
                 await ai.fails("delete_item", kind="habit", item=ref),
             ):
                 assert "There is: none" in error
+
+
+async def test_a_habit_is_ticked_by_its_name_and_never_made_twice(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        fields = {"name": "Sholat Maghrib", "share_with_ai": True}
+        habit = await ai.send("POST", "/habits", fields)
+        await ai.send("POST", "/habits", {**fields, "name": "Sholat Isya"})
+
+        marked = await ai.runs("mark_habit", habit="sholat maghrib")
+        assert marked.payload["habit_name"] == "Sholat Maghrib"
+        done = {item["name"]: item["done_days"] for item in (await ai.get("/habits"))["items"]}
+        assert done == {"Sholat Maghrib": [_day()], "Sholat Isya": []}
+        await ai.undo(marked)
+        # An ID still works, and a name that fits two asks which one.
+        await ai.runs("mark_habit", habit_id=habit["id"])
+        assert "More than one habit" in await ai.fails("mark_habit", habit="sholat")
+
+        assert "mark_habit" in await ai.fails("create_habit", name="sholat  maghrib")
+        assert len((await ai.get("/habits"))["items"]) == 2
+
+
+async def test_a_hidden_habit_is_not_made_again(tmp_path: Path) -> None:
+    async with assistant(tmp_path) as ai:
+        await ai.send("POST", "/habits", {"name": "Sholat Maghrib"})
+        for error in (
+            await ai.fails("mark_habit", habit="sholat maghrib"),
+            await ai.fails("create_habit", name="Sholat Maghrib"),
+        ):
+            assert "Dipakai di chat" in error
+        items = (await ai.get("/habits"))["items"]
+        assert [(item["name"], item["done_days"]) for item in items] == [("Sholat Maghrib", [])]
 
 
 # Classes
@@ -868,6 +919,7 @@ async def _example(ai: Assistant, tool: str) -> dict[str, Any]:
     lesson = {"course": "Kimia", "weekdays": [1], "start_time": "08:00", "end_time": "09:00"}
     return {
         "record_workout": {"workout": "Kaki"},
+        "set_exercise_load": {"exercise": "Squat", "load": "weight"},
         "create_workout": {"name": "Dada"},
         "update_workout": {"workout": "Kaki", "weekdays": [2]},
         "create_habit": {"name": "Tidur awal"},

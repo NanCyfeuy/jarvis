@@ -3,6 +3,7 @@
 import re
 from typing import Any
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +12,14 @@ from app.models.habit import Habit, HabitCheck
 from app.schemas.habit import HabitCreate, HabitUpdate
 from app.services import habit as habits
 from app.services.kept_rows import changed, deleted, made, undo_rows
-from app.services.tool_targets import given_fields, new_values, only_changes, pick
+from app.services.tool_targets import (
+    given_fields,
+    new_values,
+    only_changes,
+    pick,
+    same_name,
+    tool_error,
+)
 
 _NAME = {"type": "string"}
 WEEKDAYS = {
@@ -29,11 +37,17 @@ COLOR = {
     ),
 }
 
+_HIDDEN = (
+    "The user has habits that are hidden from you. Tell them that you can tick one after they "
+    "turn on 'Used in chat' ('Dipakai di chat') in its form, and make nothing in its place."
+)
+
 HABIT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "create_habit",
         "description": (
-            "Add a habit to repeat, such as reading. Trainings with exercises are workouts."
+            "Add a habit to repeat, such as reading. Trainings with exercises are workouts. "
+            "Only when the user asks for a new one: to tick a habit, use mark_habit."
         ),
         "parameters": {
             "type": "object",
@@ -72,7 +86,43 @@ async def _find(db: AsyncSession, user_id: str, ref: Any) -> Habit:
         .where(Habit.user_id == user_id, Habit.share_with_ai.is_(True))
         .order_by(Habit.created_at, Habit.id)
     )
-    return pick(ref, rows.all(), "habit", name_of=lambda habit: habit.name)
+    try:
+        return pick(ref, rows.all(), "habit", name_of=lambda habit: habit.name)
+    except HTTPException as error:
+        if error.status_code != status.HTTP_404_NOT_FOUND:
+            raise
+        if not await habits.count_private_habits(db, user_id):
+            raise
+        raise tool_error(
+            "HABIT_NOT_FOUND", f"{error.detail['message']} {_HIDDEN}", error.status_code
+        ) from None
+
+
+async def _refuse_second(db: AsyncSession, user_id: str, name: str) -> None:
+    """One habit of a name is enough: a second one is a habit to tick that was not found."""
+    rows = await db.scalars(select(Habit).where(Habit.user_id == user_id))
+    found = next((row for row in rows if same_name(row.name, name)), None)
+    if found is None:
+        return
+    raise tool_error(
+        "HABIT_EXISTS",
+        f"There is a habit '{name}' already. "
+        + (
+            f"Its ID is {found.id}. Use mark_habit to tick it, update_habit to change it."
+            if found.share_with_ai
+            else _HIDDEN
+        ),
+        status.HTTP_409_CONFLICT,
+    )
+
+
+async def describe_mark(
+    db: AsyncSession, user_id: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """The habit that a name or an ID means, with its name for the card."""
+    found = await _find(db, user_id, payload.get("habit") or payload.get("habit_id"))
+    rest = {key: value for key, value in payload.items() if key not in ("habit", "habit_id")}
+    return {**rest, "habit_id": found.id, "habit_name": found.name}
 
 
 def _known(payload: dict[str, Any]) -> dict[str, Any]:
@@ -95,6 +145,7 @@ async def describe_habit(
         given = {key: value for key, value in payload.items() if value not in (None, "")}
         # What the user told the assistant is no secret from it.
         habit = HabitCreate.model_validate({**given, "share_with_ai": True})
+        await _refuse_second(db, user_id, habit.name)
         return habit.model_dump()
     found = await _find(db, user_id, payload.get("habit"))
     shown = {"habit_id": found.id, "habit_name": found.name}
