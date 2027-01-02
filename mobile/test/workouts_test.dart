@@ -11,6 +11,7 @@ import 'package:jarvis_mobile/features/habits/habits_screen.dart';
 import 'package:jarvis_mobile/features/workouts/example_plan.dart';
 import 'package:jarvis_mobile/features/workouts/exercise_detail_screen.dart';
 import 'package:jarvis_mobile/features/workouts/workout_labels.dart';
+import 'package:jarvis_mobile/features/workouts/workout_timer.dart';
 import 'package:jarvis_mobile/features/workouts/workouts_controller.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 
@@ -29,8 +30,13 @@ void main() {
     server = FakeServer();
     api = server.client();
     alarms = InMemoryReminderNotificationScheduler();
+    // The page of a training as it always was.
+    timerSettings.value = const TimerSettings(layout: TrainingLayout.classic);
   });
-  tearDown(() => appLanguage.value = AppLanguage.en);
+  tearDown(() {
+    appLanguage.value = AppLanguage.en;
+    timerSettings.value = const TimerSettings();
+  });
 
   void serve({
     List<Map<String, dynamic>> workouts = const [],
@@ -615,6 +621,7 @@ void main() {
       'per_side': true,
       'target': {'sets': 3, 'min': 90, 'max': null},
       'note': null,
+      'rest_seconds': null,
     });
   });
 

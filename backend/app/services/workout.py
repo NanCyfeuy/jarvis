@@ -161,6 +161,7 @@ def _exercise_out(exercise: Exercise, last: ExerciseResult | None) -> ExerciseOu
         per_side=exercise.per_side,
         target=target,
         note=exercise.note,
+        rest_seconds=exercise.rest_seconds,
         last_result=last,
     )
 
@@ -204,7 +205,7 @@ async def update_exercise(
     changes: dict[str, Any] = {
         field: getattr(req, field)
         for field in req.model_fields_set - {"target"}
-        if getattr(req, field) is not None or field == "note"
+        if getattr(req, field) is not None or field in ("note", "rest_seconds")
     }
     if req.target is not None:
         changes.update(_columns_of(req.target))

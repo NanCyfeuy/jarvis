@@ -8,7 +8,7 @@ import '../l10n.dart';
 import '../storage/token_storage.dart';
 
 /// Kinds of notifications that share one sound. The names are stored.
-enum SoundGroup { tasks, habits, classes, focus, money, summary }
+enum SoundGroup { tasks, habits, rest, classes, focus, money, summary }
 
 /// The notification channels of the app. Android fixes the sound of a channel
 /// when it is made, so every other sound gets a channel of its own, whose id
@@ -18,6 +18,7 @@ enum AlertChannel {
   cards('jarvis_cards', SoundGroup.tasks, Importance.defaultImportance),
   habits('jarvis_habits', SoundGroup.habits, Importance.high),
   workouts('jarvis_workouts', SoundGroup.habits, Importance.high),
+  rest('jarvis_rest_end', SoundGroup.rest, Importance.high),
   classes('jarvis_classes', SoundGroup.classes, Importance.high),
   focus('jarvis_focus', SoundGroup.focus, Importance.high),
 
@@ -65,6 +66,7 @@ enum AlertChannel {
     cards => tr('Flash cards', 'Kartu hafalan'),
     habits => tr('Habits', 'Kebiasaan'),
     workouts => tr('Workouts', 'Olahraga'),
+    rest => tr('End of a rest', 'Istirahat selesai'),
     classes => tr('Classes', 'Kelas'),
     focus => tr('Focus', 'Fokus'),
     money => tr('Debts and subscriptions', 'Utang dan langganan'),
@@ -86,6 +88,10 @@ enum AlertChannel {
     workouts => tr(
       'Reminds you of your workouts',
       'Mengingatkan jadwal olahraga Anda',
+    ),
+    rest => tr(
+      'Rings when a rest in a training is over',
+      'Berbunyi saat istirahat latihan selesai',
     ),
     classes => tr(
       'Reminds you of your classes',

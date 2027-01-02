@@ -4,7 +4,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
 import '../../shared/widgets/app_ui.dart';
+import 'rest_choice.dart';
 import 'workout_labels.dart';
+import 'workout_timer.dart';
 import 'workout_widgets.dart';
 import 'workouts_controller.dart';
 
@@ -36,6 +38,7 @@ class _ExerciseFormScreenState extends State<ExerciseFormScreen> {
   late ExerciseUnit _unit = widget.exercise?.unit ?? ExerciseUnit.reps;
   late bool _perSide = widget.exercise?.perSide ?? false;
   late WorkoutTarget _target = widget.exercise?.target ?? WorkoutTarget.usual;
+  late int? _rest = widget.exercise?.restSeconds;
   bool _targetIsChosen = false;
   String? _problem;
 
@@ -75,6 +78,7 @@ class _ExerciseFormScreenState extends State<ExerciseFormScreen> {
       'per_side': _perSide,
       'target': _target.toJson(),
       'note': technique.isEmpty ? null : technique,
+      'rest_seconds': _rest,
     }, id: widget.exercise?.id);
     if (!mounted) {
       return;
@@ -197,6 +201,19 @@ class _ExerciseFormScreenState extends State<ExerciseFormScreen> {
                 key: const Key('exercise_per_side'),
                 value: _perSide,
                 onChanged: (isOn) => setState(() => _perSide = isOn),
+              ),
+            ),
+          ],
+        ),
+        AppCard(
+          title: tr('Rest', 'Istirahat'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: RestChoice(
+                value: _rest,
+                usual: timerSettings.value.restSeconds,
+                onChanged: (seconds) => setState(() => _rest = seconds),
               ),
             ),
           ],

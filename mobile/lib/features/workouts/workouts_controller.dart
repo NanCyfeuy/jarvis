@@ -6,6 +6,7 @@ import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
 import '../../core/network/api_models.dart';
 import '../../core/network/jarvis_api_client.dart';
+import '../../core/notifications/focus_status.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/notifications/routine_alerts.dart';
 import 'session_draft.dart';
@@ -71,6 +72,18 @@ class WorkoutsController extends ChangeNotifier {
   /// Why the last change was not stored.
   String? get writeError => _writeError;
   DateTime get today => dayOf(_clock());
+
+  /// By which a training is timed.
+  DateTime now() => _clock();
+
+  /// The quiet notification of a running rest. Null takes it away.
+  Future<void> showRest(FocusStatus? status) =>
+      _notificationScheduler.setRestStatus(status);
+
+  /// The alarm at the end of a rest while the app is not in front.
+  Future<void> setRestAlert(
+    ({String workoutId, DateTime endsAt, String body})? rest,
+  ) => _notificationScheduler.setRestAlerts(planRestAlerts(rest, _clock()));
 
   bool get remindersAreBlocked =>
       _notificationScheduler.permissionStatus ==

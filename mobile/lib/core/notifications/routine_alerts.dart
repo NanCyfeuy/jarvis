@@ -26,6 +26,7 @@ const String kWeeklyAlertPayloadPrefix = 'week:';
 
 /// Marks the alarm for the end of a focus session or a break.
 const String kFocusAlertPayloadPrefix = 'focus:';
+const String kRestAlertPayloadPrefix = 'rest:';
 
 /// Marks the alarms for flash cards that wait.
 const String kCardAlertPayloadPrefix = 'cards:';
@@ -370,3 +371,20 @@ Iterable<RepeatingAlert> _alertsAt(
     }
   }
 }
+
+/// The alarm at the end of [rest] in a training, none without one or when it is
+/// about to end.
+List<RepeatingAlert> planRestAlerts(
+  ({String workoutId, DateTime endsAt, String body})? rest,
+  DateTime now,
+) => [
+  if (rest != null && rest.endsAt.isAfter(now.add(const Duration(seconds: 1))))
+    RepeatingAlert(
+      payload: '$kRestAlertPayloadPrefix${rest.workoutId}',
+      name: tr('Rest is over', 'Istirahat selesai'),
+      weekday: null,
+      firstTime: tz.TZDateTime.from(rest.endsAt, tz.UTC),
+      repeats: false,
+      body: rest.body,
+    ),
+];

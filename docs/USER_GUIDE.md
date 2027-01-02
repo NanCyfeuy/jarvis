@@ -155,8 +155,11 @@ This needs a Google OAuth client of your own.
 
 1. Open **Habits**, tab **Workouts**.
 2. At the start, press **See an example plan** and **Use this plan**, or **Make my own**.
-3. Press **Start training** and mark what you did.
-4. Press **Save training**.
+3. Press **Start training** and mark each set you did. After a set, the rest counts down.
+4. For an exercise in seconds, such as a plank, touch an open set to run its timer. Hold it to mark it without the timer.
+5. Press **Save training**.
+
+The timer icon on the training page opens its settings: four **Layouts** (List, Full screen, Active card and Classic), the length of the rest, vibration, sound and the 3-2-1 count. Classic has one mark for each exercise and no rest. Each exercise can have a rest of its own on its edit page.
 
 ### Health, journal and achievements
 

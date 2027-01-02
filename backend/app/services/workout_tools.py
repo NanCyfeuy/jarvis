@@ -23,6 +23,7 @@ from app.schemas.workout import (
     ExerciseCreate,
     ExerciseName,
     Note,
+    RestSeconds,
     Sets,
     Target,
     Unit,
@@ -69,6 +70,10 @@ def _exercises(description: str, *, is_done: bool) -> dict[str, Any]:
         fields["note"] = {"type": "string", "description": "Weight, distance and the like"}
     else:
         fields["amount_max"] = {"type": "integer", "description": "For a range such as 8 to 12"}
+        fields["rest_seconds"] = {
+            "type": "integer",
+            "description": "Rest after a set of a new exercise, 0 to 900",
+        }
     return {
         "type": "array",
         "description": description,
@@ -164,6 +169,7 @@ class _Planned(_Spoken):
     sets: Sets | None = None
     amount: Amount | None = None
     amount_max: Amount | None = None
+    rest_seconds: RestSeconds | None = None
 
     @model_validator(mode="after")
     def check_target(self) -> Self:
@@ -191,6 +197,7 @@ class _ShownEntry(_ShownExercise):
 
 class _ShownPlan(_ShownExercise):
     target: Target | None = None
+    rest_seconds: RestSeconds | None = None
 
 
 class _RecordPayload(BaseModel):
@@ -269,6 +276,9 @@ def _shown_plan(
     spoken: _Planned, found: Exercise | None, present: Target | None
 ) -> dict[str, Any]:
     shown = _shown(spoken, found)
+    # The rest of an exercise that exists is changed in the app.
+    if found is None and spoken.rest_seconds is not None:
+        shown["rest_seconds"] = spoken.rest_seconds
     if found is not None and spoken.sets is None and spoken.amount is None:
         # The target of the exercise itself counts.
         return shown
@@ -338,6 +348,7 @@ async def read_workouts(db: AsyncSession, user_id: str) -> dict[str, Any]:
             {
                 "name": item.name,
                 "unit": item.unit,
+                "rest_seconds": item.rest_seconds,
                 "last_result": item.last_result.model_dump(
                     mode="json", include={"day", "sets", "amount", "note"}, exclude_none=True
                 )
@@ -544,7 +555,12 @@ async def _made_exercises(
             (other for other in present.values() if same_name(other.name, item.name)), None
         )
         if found is None:
-            new = ExerciseCreate(name=item.name, unit=item.unit, target=target)
+            new = ExerciseCreate(
+                name=item.name,
+                unit=item.unit,
+                target=target,
+                rest_seconds=getattr(item, "rest_seconds", None),
+            )
             out = await workouts.create_exercise(db, user_id, new, is_tool=True)
             found = (await workouts.exercises_by_id(db, user_id, [out.id]))[out.id]
             present[found.id] = found

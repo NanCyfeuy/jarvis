@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -5,6 +6,7 @@ import pytest
 from httpx import AsyncClient
 
 from tests.test_core_crud import _make_client, _register_user, _setup_owner
+from tests.test_finance_wallet_budgets import _run_alembic
 
 PUSH_UP = {"name": "Push-up", "muscles": ["chest"], "target": {"sets": 3, "min": 8, "max": 12}}
 PLANK = {
@@ -299,3 +301,46 @@ async def test_workouts_of_another_user_stay_hidden(tmp_path: Path) -> None:
             (f"DELETE /workout-sessions/{session['id']}", None),
         ]:
             await _send(client, other, call, body, 404)
+
+
+async def test_the_rest_of_an_exercise_is_kept_for_a_client_that_does_not_know_it(
+    tmp_path: Path,
+) -> None:
+    async for client, _ in _make_client(tmp_path / "workouts.db"):
+        headers, _ = await _setup_owner(client)
+        body = {"name": "Squat", "target": {"sets": 3, "min": 10}, "rest_seconds": 120}
+        squat = await _send(client, headers, "POST /exercises", body, 201)
+        assert squat["rest_seconds"] == 120
+        path = f"/exercises/{squat['id']}"
+        changed = await _send(client, headers, f"PATCH {path}", {"name": "Deep squat"})
+        assert changed["rest_seconds"] == 120
+        changed = await _send(client, headers, f"PATCH {path}", {"rest_seconds": 0})
+        assert changed["rest_seconds"] == 0
+        changed = await _send(client, headers, f"PATCH {path}", {"rest_seconds": None})
+        assert changed["rest_seconds"] is None
+        for seconds in (-1, 901):
+            wrong = {"rest_seconds": seconds}
+            await _send(client, headers, f"PATCH {path}", wrong, 422)
+            await _send(client, headers, "POST /exercises", {**body, **wrong}, 422)
+
+
+def test_migration_0030_adds_the_rest_and_takes_it_back(tmp_path: Path) -> None:
+    path = tmp_path / "migration.db"
+
+    def run(*args: str) -> None:
+        result = _run_alembic(path, *args)
+        assert result.returncode == 0, result.stderr
+
+    def columns() -> set[str]:
+        db = sqlite3.connect(path)
+        try:
+            return {row[1] for row in db.execute("PRAGMA table_info(exercises)")}
+        finally:
+            db.close()
+
+    run("upgrade", "0030")
+    assert "rest_seconds" in columns()
+    run("downgrade", "0029")
+    assert "rest_seconds" not in columns()
+    run("upgrade", "head")
+    assert "rest_seconds" in columns()

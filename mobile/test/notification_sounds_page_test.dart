@@ -78,7 +78,7 @@ void main() {
 
   testWidgets('a sound can be heard and chosen', (tester) async {
     await open(tester);
-    expect(find.text("The phone's default"), findsNWidgets(6));
+    expect(find.text("The phone's default"), findsNWidgets(7));
     await tap(tester, 'sounds_focus');
     expect(isSelected(tester, 'sound_default'), isTrue);
 

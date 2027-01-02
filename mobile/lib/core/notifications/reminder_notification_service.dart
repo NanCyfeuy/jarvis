@@ -184,6 +184,13 @@ abstract class ReminderNotificationScheduler {
   /// Null takes it away. It never asks for permission.
   Future<void> setFocusStatus(FocusStatus? status);
 
+  /// Shows the rest of a training that runs, without a sound. Null takes it
+  /// away. It never asks for permission.
+  Future<void> setRestStatus(FocusStatus? status);
+
+  /// Replaces the alarm for the end of a rest. It never asks for permission.
+  Future<void> setRestAlerts(List<RepeatingAlert> alerts);
+
   /// Replaces the alarms for flash cards that wait, and asks for permission to
   /// ring.
   Future<void> setCardAlerts(List<RepeatingAlert> alerts);
@@ -811,6 +818,7 @@ class LocalReminderNotificationService
       _belongsTo(request, kWorkoutAlertPayloadPrefix) ||
       _belongsTo(request, kWeeklyAlertPayloadPrefix) ||
       _belongsTo(request, kFocusAlertPayloadPrefix) ||
+      _belongsTo(request, kRestAlertPayloadPrefix) ||
       _belongsTo(request, kCardAlertPayloadPrefix) ||
       (ReminderPayload.parse(request.payload)?.isSnoozed ?? false);
 
@@ -885,6 +893,16 @@ class LocalReminderNotificationService
     icon: 'ic_notify_focus',
     category: AndroidNotificationCategory.alarm,
     askPermission: true,
+  );
+
+  @override
+  Future<void> setRestAlerts(List<RepeatingAlert> alerts) => _replaceAlerts(
+    alerts,
+    prefix: kRestAlertPayloadPrefix,
+    body: tr('Time for the next set', 'Waktunya set berikutnya'),
+    channel: AlertChannel.rest,
+    icon: 'ic_workout',
+    category: AndroidNotificationCategory.alarm,
   );
 
   @override
@@ -972,7 +990,8 @@ class LocalReminderNotificationService
         }
         // The end of a session takes the place of the one before.
         final id = reminderNotificationId(
-          prefix == kFocusAlertPayloadPrefix
+          prefix == kFocusAlertPayloadPrefix ||
+                  prefix == kRestAlertPayloadPrefix
               ? prefix
               : '${alert.payload}:'
                     '${alert.repeats ? alert.weekday : alert.firstTime.toIso8601String()}',
@@ -1125,6 +1144,35 @@ class LocalReminderNotificationService
 
   Future<void> _hideFocusStatus() => _callFocusStatus('cancel');
 
+  static const _restKind = {'kind': 'rest'};
+
+  @override
+  Future<void> setRestStatus(FocusStatus? status) async {
+    final startEpoch = _cancelEpoch;
+    await initialize();
+    if (status == null) {
+      await _callFocusStatus('cancel', _restKind);
+      return;
+    }
+    if (await refreshPermissionStatus() !=
+            ReminderNotificationPermissionStatus.granted ||
+        _cancelEpoch != startEpoch) {
+      return;
+    }
+    await _callFocusStatus('show', {
+      ..._restKind,
+      'title': _shownTitle(status.title),
+      'text': hidesNotificationContents.value ? _hint : status.text,
+      'endsAt': status.endsAt?.millisecondsSinceEpoch,
+      'payload': '$kRestAlertPayloadPrefix${status.sessionId}',
+      'channelName': tr('Running rest', 'Istirahat berjalan'),
+      'channelDescription': tr(
+        'Shows the time left, without a sound',
+        'Menampilkan sisa waktu, tanpa bunyi',
+      ),
+    });
+  }
+
   Future<void> _callFocusStatus(String method, [Object? arguments]) async {
     if (_androidPlugin == null) {
       return;
@@ -1146,6 +1194,7 @@ class LocalReminderNotificationService
     await initialize();
     await _cancelEverything();
     await _hideFocusStatus();
+    await _callFocusStatus('cancel', _restKind);
   }
 
   @override
@@ -1335,6 +1384,8 @@ class InMemoryReminderNotificationScheduler
   List<RepeatingAlert> focusAlerts = const <RepeatingAlert>[];
   List<RepeatingAlert> cardAlerts = const <RepeatingAlert>[];
   FocusStatus? focusStatus;
+  FocusStatus? restStatus;
+  List<RepeatingAlert> restAlerts = const <RepeatingAlert>[];
   int _cancelEpoch = 0;
   ReminderNotificationPermissionStatus _permissionStatus =
       ReminderNotificationPermissionStatus.granted;
@@ -1391,6 +1442,13 @@ class InMemoryReminderNotificationScheduler
       focusStatus = status;
 
   @override
+  Future<void> setRestStatus(FocusStatus? status) async => restStatus = status;
+
+  @override
+  Future<void> setRestAlerts(List<RepeatingAlert> alerts) async =>
+      restAlerts = alerts;
+
+  @override
   Future<void> setCardAlerts(List<RepeatingAlert> alerts) async =>
       cardAlerts = alerts;
 
@@ -1429,6 +1487,7 @@ class InMemoryReminderNotificationScheduler
         ...workoutAlerts,
         ...weeklyAlerts,
         ...focusAlerts,
+        ...restAlerts,
         ...cardAlerts,
       ])
         PlannedAlarm(
@@ -1475,6 +1534,8 @@ class InMemoryReminderNotificationScheduler
   Future<void> cancelAllReminders() async {
     _cancelEpoch++;
     focusStatus = null;
+    restStatus = null;
+    restAlerts = const <RepeatingAlert>[];
     final existingIds = _scheduled.keys.toList(growable: false);
     for (final id in existingIds) {
       await cancelReminder(id);

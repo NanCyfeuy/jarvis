@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../core/l10n.dart';
 import '../../core/models/workout_models.dart';
+import 'workout_timer.dart';
 
 /// One exercise while a training is written down.
 class DraftRow {
@@ -13,8 +14,10 @@ class DraftRow {
     required this.sets,
     required this.amount,
     this.note = '',
-    this.isDone = false,
-  });
+    bool isDone = false,
+  }) {
+    this.isDone = isDone;
+  }
 
   factory DraftRow.done(WorkoutEntry entry) => DraftRow(
     exerciseId: entry.exerciseId,
@@ -36,8 +39,45 @@ class DraftRow {
   int amount;
   String note;
 
-  /// Only these are stored.
-  bool isDone;
+  /// The sets that were marked, counted from 0. Only these are stored.
+  final Set<int> doneSets = {};
+
+  /// Seconds of the sets that were held with the timer.
+  final Map<int, int> held = {};
+
+  String get key => exerciseId ?? name;
+
+  bool get isDone => doneSets.length >= sets;
+
+  /// Marks or clears all sets.
+  set isDone(bool value) {
+    if (value) {
+      doneSets.addAll([for (var set = 0; set < sets; set++) set]);
+      doneSets.removeWhere((set) => set >= sets);
+    } else {
+      doneSets.clear();
+      held.clear();
+    }
+  }
+
+  /// The first set from [after] that is not marked, else the first of all.
+  int? openSet([int after = -1]) {
+    final open = [
+      for (var set = 0; set < sets; set++)
+        if (!doneSets.contains(set)) set,
+    ];
+    return open.where((set) => set > after).firstOrNull ?? open.firstOrNull;
+  }
+
+  /// What is stored as the amount: the shortest set held with the timer, else
+  /// the number that was entered.
+  int get doneAmount {
+    final times = [
+      for (final MapEntry(:key, :value) in held.entries)
+        if (doneSets.contains(key)) value,
+    ]..sort();
+    return times.firstOrNull ?? amount;
+  }
 
   WorkoutEntry toEntry() => WorkoutEntry(
     exerciseId: exerciseId,
@@ -53,6 +93,11 @@ class DraftRow {
     ...toEntry().toJson(),
     'note': note,
     'done': isDone,
+    'done_sets': doneSets.toList()..sort(),
+    if (held.isNotEmpty)
+      'held': {
+        for (final MapEntry(:key, :value) in held.entries) '$key': value,
+      },
   };
 }
 
@@ -97,7 +142,10 @@ class SessionDraft {
           unit: known.unit,
           perSide: known.perSide,
           sets: isAlike ? last.sets : target.sets,
-          amount: isAlike ? last.amount : target.min,
+          // A hold starts from its target, which is how long the timer runs.
+          amount: isAlike && known.unit == ExerciseUnit.reps
+              ? last.amount
+              : target.min,
         ),
       );
     }
@@ -118,7 +166,31 @@ class SessionDraft {
   String note;
   final List<DraftRow> rows;
 
+  /// The rest or hold that runs.
+  SetTimer? timer;
+
+  /// Exercises of which all sets are done.
   int get doneCount => rows.where((row) => row.isDone).length;
+  int get setCount => rows.fold(0, (sum, row) => sum + row.sets);
+  int get doneSetCount =>
+      rows.fold(0, (sum, row) => sum + row.doneSets.length);
+
+  DraftRow? rowOf(String? key) =>
+      rows.where((row) => row.key == key).firstOrNull;
+
+  /// The set to do after the set [set] of [row]: of the same exercise, else of
+  /// the next one with an open set. Without [row] the first of the training.
+  ({DraftRow row, int set})? nextOpen([DraftRow? row, int set = -1]) {
+    final start = row == null ? 0 : rows.indexOf(row);
+    for (var ahead = 0; ahead < rows.length; ahead++) {
+      final other = rows[(start + ahead) % rows.length];
+      final open = other.openSet(identical(other, row) ? set : -1);
+      if (open != null) {
+        return (row: other, set: open);
+      }
+    }
+    return null;
+  }
 
   Map<String, dynamic> toJson() => {
     'workout_id': workoutId,
@@ -126,6 +198,7 @@ class SessionDraft {
     'day': dateOnly(day),
     'note': note,
     'rows': [for (final row in rows) row.toJson()],
+    if (timer != null) 'timer': timer!.toJson(),
   };
 
   String encode() => jsonEncode(toJson());
@@ -144,7 +217,14 @@ class SessionDraft {
     final rows = [...base.rows];
     for (final item in (json['rows'] as List).whereType<Map>()) {
       final entry = WorkoutEntry.fromJson(item.cast());
-      final isDone = item['done'] == true;
+      // A draft of before the set marks only tells the whole exercise.
+      final marked = switch (item['done_sets']) {
+        final List<dynamic> sets => sets.whereType<int>(),
+        _ => [
+          if (item['done'] == true)
+            for (var set = 0; set < entry.sets; set++) set,
+        ],
+      }.where((set) => set >= 0 && set < entry.sets).toList();
       final row = rows
           .where(
             (row) => entry.exerciseId == null
@@ -157,9 +237,13 @@ class SessionDraft {
           ..sets = entry.sets
           ..amount = entry.amount
           ..note = '${item['note'] ?? ''}'
-          ..isDone = isDone;
-      } else if (isDone) {
-        rows.add(DraftRow.done(entry));
+          ..doneSets.clear()
+          ..held.clear();
+        _mark(row, marked, item['held']);
+      } else if (marked.isNotEmpty) {
+        final added = DraftRow.done(entry)..doneSets.clear();
+        _mark(added, marked, item['held']);
+        rows.add(added);
       }
     }
     return SessionDraft(
@@ -168,7 +252,19 @@ class SessionDraft {
       day: DateTime.parse('${json['day']}'),
       note: '${json['note'] ?? ''}',
       rows: rows,
-    );
+    )..timer = SetTimer.fromJson(json['timer']);
+  }
+
+  static void _mark(DraftRow row, List<int> sets, Object? held) {
+    row.doneSets.addAll(sets);
+    if (held is Map) {
+      for (final MapEntry(:key, :value) in held.entries) {
+        final set = int.tryParse('$key');
+        if (set != null && value is int) {
+          row.held[set] = value;
+        }
+      }
+    }
   }
 
   /// What the server stores. An exercise that does not exist any more is told
@@ -180,9 +276,11 @@ class SessionDraft {
     'note': note.trim().isEmpty ? null : note.trim(),
     'entries': [
       for (final row in rows)
-        if (row.isDone)
+        if (row.doneSets.isNotEmpty)
           {
             ...row.toEntry().toJson(),
+            'sets': row.doneSets.length,
+            'amount': row.doneAmount,
             'exercise_id': switch (row.exerciseId) {
               final id? when exists(id) => id,
               _ => null,

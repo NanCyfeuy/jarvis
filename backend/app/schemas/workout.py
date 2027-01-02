@@ -44,6 +44,8 @@ Muscles = Annotated[list[Muscle], AfterValidator(_unique)]
 Sets = Annotated[int, Field(ge=1, le=50)]
 # Repetitions or seconds.
 Amount = Annotated[int, Field(ge=1, le=3600)]
+# Seconds of rest after a set. 0 is none, and null is the usual rest of the app.
+RestSeconds = Annotated[int, Field(ge=0, le=900)]
 
 
 class Target(BaseModel):
@@ -67,6 +69,7 @@ class ExerciseCreate(BaseModel):
     per_side: bool = False
     target: Target
     note: Note = None
+    rest_seconds: RestSeconds | None = None
 
 
 class ExerciseUpdate(BaseModel):
@@ -76,6 +79,7 @@ class ExerciseUpdate(BaseModel):
     per_side: bool | None = None
     target: Target | None = None
     note: Note = None
+    rest_seconds: RestSeconds | None = None
 
 
 class ExerciseResult(BaseModel):
@@ -98,6 +102,7 @@ class ExerciseOut(BaseModel):
     per_side: bool
     target: Target
     note: str | None
+    rest_seconds: int | None
     last_result: ExerciseResult | None
 
 

@@ -8,6 +8,7 @@ import '../../core/background/proactive_sync_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/l10n.dart';
 import '../../core/motion.dart';
+import '../workouts/workout_timer.dart';
 import '../../core/device/device_time_zone.dart';
 import '../../core/device/home_widgets.dart';
 import '../../core/device/launcher_icon.dart';
@@ -66,6 +67,8 @@ class AuthController extends ChangeNotifier {
     _look.addListener(_safeNotify);
     _look.addListener(_showIcon);
     _look.addListener(_applyMotion);
+    _look.addListener(_applyTimer);
+    timerSettings.addListener(_keepTimer);
   }
 
   /// The panel for the voice is there only for a moment. It leaves the
@@ -176,6 +179,7 @@ class AuthController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     autoBackup.dispose();
+    timerSettings.removeListener(_keepTimer);
     _look.dispose();
     super.dispose();
   }
@@ -197,6 +201,7 @@ class AuthController extends ChangeNotifier {
     await _look.load();
     _showIcon();
     _applyMotion();
+    _applyTimer();
     _displaySize =
         DisplaySize.values.asNameMap()[await _storage.readDisplaySize()] ??
         _displaySize;
@@ -648,6 +653,19 @@ class AuthController extends ChangeNotifier {
   void setMotion(MotionLevel level) => _look.choose(_motion, level.name);
 
   void _applyMotion() => appMotion.value = motion;
+
+  static const String _trainingTimer = 'training_timer';
+
+  void _applyTimer() =>
+      timerSettings.value = TimerSettings.read(_look[_trainingTimer]);
+
+  /// What the user changes on the page of a training is a choice of this phone.
+  void _keepTimer() {
+    final chosen = timerSettings.value;
+    if (chosen != TimerSettings.read(_look[_trainingTimer])) {
+      _look.choose(_trainingTimer, chosen.encode());
+    }
+  }
 
   void resetTodayPage() {
     _look.choose(_todayOrder, '');

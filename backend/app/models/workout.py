@@ -37,6 +37,8 @@ class Exercise(Base, TimestampMixin):
     target_min: Mapped[int] = mapped_column(Integer, nullable=False)
     target_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
     note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    # Seconds of rest after a set, 0 for none. Null for the usual rest of the app.
+    rest_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Workout(Base, TimestampMixin):

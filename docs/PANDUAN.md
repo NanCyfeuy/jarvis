@@ -155,8 +155,11 @@ Ini memerlukan Google OAuth client milik Anda sendiri.
 
 1. Buka **Kebiasaan**, tab **Olahraga**.
 2. Saat baru mulai, tekan **Lihat contoh rencana** lalu **Pakai rencana ini**, atau **Buat sendiri**.
-3. Tekan **Mulai latihan** dan tandai yang sudah dikerjakan.
-4. Tekan **Simpan latihan**.
+3. Tekan **Mulai latihan** dan tandai tiap set yang sudah dikerjakan. Setelah satu set, waktu istirahat dihitung mundur.
+4. Untuk gerakan dalam detik, seperti plank, sentuh set yang masih kosong untuk menjalankan timernya. Tekan lama untuk menandainya tanpa timer.
+5. Tekan **Simpan latihan**.
+
+Ikon jam di halaman latihan membuka pengaturannya: empat **Tampilan** (Daftar, Layar penuh, Kartu aktif, dan Klasik), lama istirahat, getar, bunyi, dan aba-aba 3-2-1. Tampilan Klasik memakai satu tanda per gerakan tanpa istirahat. Tiap gerakan bisa punya waktu istirahat sendiri di halaman ubahnya.
 
 ### Kesehatan, jurnal, dan pencapaian
 

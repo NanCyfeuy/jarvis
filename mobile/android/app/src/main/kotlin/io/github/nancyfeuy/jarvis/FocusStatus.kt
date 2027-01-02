@@ -21,6 +21,11 @@ object FocusStatus {
     private const val CHANNEL = "jarvis_session"
     private const val ID = 1
 
+    /** The rest of a training, which can run next to a focus session. */
+    private const val REST_TAG = "jarvis_rest"
+    private const val REST_CHANNEL = "jarvis_training"
+    private const val REST_ID = 2
+
     fun listen(context: Context, messenger: BinaryMessenger) {
         MethodChannel(messenger, "jarvis/focus_status").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -29,7 +34,11 @@ object FocusStatus {
                     result.success(null)
                 }
                 "cancel" -> {
-                    manager(context).cancel(TAG, ID)
+                    if (call.argument<String>("kind") == "rest") {
+                        manager(context).cancel(REST_TAG, REST_ID)
+                    } else {
+                        manager(context).cancel(TAG, ID)
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -41,15 +50,19 @@ object FocusStatus {
         context.getSystemService(NotificationManager::class.java)
 
     private fun show(context: Context, call: MethodCall) {
+        val isRest = call.argument<String>("kind") == "rest"
+        val tag = if (isRest) REST_TAG else TAG
+        val id = if (isRest) REST_ID else ID
+        val channelId = if (isRest) REST_CHANNEL else CHANNEL
         val endsAt = call.argument<Number>("endsAt")?.toLong()
         val left = endsAt?.minus(System.currentTimeMillis())
         if (left != null && left <= 0) {
-            manager(context).cancel(TAG, ID)
+            manager(context).cancel(tag, id)
             return
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL,
+                channelId,
                 call.argument<String>("channelName"),
                 NotificationManager.IMPORTANCE_LOW,
             )
@@ -58,21 +71,21 @@ object FocusStatus {
             channel.enableVibration(false)
             channel.setShowBadge(false)
             manager(context).createNotificationChannel(channel)
-            Notification.Builder(context, CHANNEL)
+            Notification.Builder(context, channelId)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setPriority(Notification.PRIORITY_LOW)
         }
         builder
-            .setSmallIcon(R.drawable.ic_notify_focus)
+            .setSmallIcon(if (isRest) R.drawable.ic_workout else R.drawable.ic_notify_focus)
             .setColor(0xFF2456E6.toInt())
             .setContentTitle(call.argument<String>("title"))
             .setContentText(call.argument<String>("text"))
             .setCategory(Notification.CATEGORY_PROGRESS)
-            .setContentIntent(opening(context, call.argument<String>("payload")!!))
+            .setContentIntent(opening(context, call.argument<String>("payload")!!, id))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setGroup(TAG)
+            .setGroup(tag)
             .setShowWhen(endsAt != null)
         if (endsAt != null) {
             builder
@@ -89,18 +102,18 @@ object FocusStatus {
             // Replaces the countdown in the chip, so only while it stands still.
             call.argument<String>("shortText")?.let { builder.setShortCriticalText(it) }
         }
-        manager(context).notify(TAG, ID, builder.build())
+        manager(context).notify(tag, id, builder.build())
     }
 
     /** As a touch on a notification of the plugin, which then reports the [payload]. */
-    private fun opening(context: Context, payload: String): PendingIntent {
+    private fun opening(context: Context, payload: String, id: Int): PendingIntent {
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
             .setAction("SELECT_NOTIFICATION")
-            .putExtra("notificationId", ID)
+            .putExtra("notificationId", id)
             .putExtra("payload", payload)
         return PendingIntent.getActivity(
             context,
-            ID,
+            id,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -109,13 +122,13 @@ object FocusStatus {
     /** Before Android 8 nothing removes it at its end, and the app may be closed then. */
     fun removeIfOver(context: Context) {
         val now = System.currentTimeMillis()
-        val isOver = manager(context).activeNotifications.any {
-            it.tag == TAG &&
-                it.notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) &&
-                it.notification.`when` <= now
-        }
-        if (isOver) {
-            manager(context).cancel(TAG, ID)
-        }
+        val manager = manager(context)
+        manager.activeNotifications
+            .filter {
+                (it.tag == TAG || it.tag == REST_TAG) &&
+                    it.notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) &&
+                    it.notification.`when` <= now
+            }
+            .forEach { manager.cancel(it.tag, it.id) }
     }
 }

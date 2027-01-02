@@ -2,6 +2,21 @@
 
 All notable changes to JARVIS are documented in this file.
 
+## [Unreleased]
+
+### Upgrading from 0.12.1
+- **Server:** run the migration `0030`. The app on the phone alone does this by itself.
+
+### Added
+- **Set marks and rest:** each set of a training has its own mark, and marking one starts a countdown with -15 s, +15 s and skip. The rest is 90 seconds unless you choose another, for all or for one exercise. **API:** `rest_seconds` on `/api/v1/exercises` (0 to 900, `null` for the usual rest).
+- **Timer for holds:** every exercise counted in seconds has a timer with 3-2-1, pause, both sides, and an own length from its target.
+- **Away from the app:** a running rest shows a quiet notification and rings at its end, with a sound of its own under "Workout".
+- **Four layouts of a training:** List, Full screen, Active card and Classic, chosen with the timer icon.
+
+### Changed
+- A training starts in the layout "Active card". "Classic" is the page as it was.
+- An exercise in seconds starts with the number of its target, no longer with the time of last time.
+
 ## [0.12.1] - 2027-01-02
 
 ### Added

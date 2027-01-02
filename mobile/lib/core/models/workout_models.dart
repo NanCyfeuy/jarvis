@@ -98,6 +98,7 @@ class Exercise {
     required this.perSide,
     required this.target,
     this.note,
+    this.restSeconds,
     this.lastResult,
   });
 
@@ -113,6 +114,9 @@ class Exercise {
     perSide: json['per_side'] == true,
     target: WorkoutTarget.fromJson(json['target']) ?? WorkoutTarget.usual,
     note: _text(json['note']),
+    restSeconds: json['rest_seconds'] is num
+        ? _int(json['rest_seconds'])
+        : null,
     lastResult: json['last_result'] is Map
         ? ExerciseResult.fromJson((json['last_result'] as Map).cast())
         : null,
@@ -129,6 +133,9 @@ class Exercise {
 
   /// How to do it.
   final String? note;
+
+  /// Seconds of rest after a set, 0 for none. Null for the usual rest.
+  final int? restSeconds;
   final ExerciseResult? lastResult;
 }
 
