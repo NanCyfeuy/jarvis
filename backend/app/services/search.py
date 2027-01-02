@@ -207,7 +207,10 @@ async def search_everything(
         ),
         habits=SearchGroup(
             items=[
-                HabitHit(id=h.id, name=h.name, icon=h.icon, weekdays=h.weekdays) for h in habits
+                HabitHit(
+                    id=h.id, name=h.name, icon=h.icon, color=h.color, weekdays=h.weekdays
+                )
+                for h in habits
             ],
             total=habit_total,
         ),

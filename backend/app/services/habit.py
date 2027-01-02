@@ -50,6 +50,7 @@ def _to_out(habit: Habit, done: set[date], today: date, start: date, end: date) 
         id=habit.id,
         name=habit.name,
         icon=habit.icon,
+        color=habit.color,
         weekdays=habit.weekdays,
         remind_time=habit.remind_time,
         share_with_ai=habit.share_with_ai,
@@ -137,7 +138,7 @@ async def update_habit(
     habit = await find_habit(db, user_id, habit_id)
     for field in req.model_fields_set:
         value = getattr(req, field)
-        if value is not None or field == "remind_time":
+        if value is not None or field in ("remind_time", "color"):
             setattr(habit, field, value)
     if not is_tool:
         await _audit(db, user_id, "update_habit", habit)

@@ -7,7 +7,7 @@ All notable changes to JARVIS are documented in this file.
 ## [0.12.0] - 2027-01-02
 
 ### Upgrading from 0.11.0
-- **Server:** run the migrations `0026`, `0027` and `0028`. The app on the phone alone does this by itself.
+- **Server:** run the migrations `0026` to `0029`. The app on the phone alone does this by itself.
 
 ### Added
 - **Share to JARVIS** (Android): text, links and up to five pictures from other apps can go into the chat field, a new note, a task or a to-do. Nothing is stored or sent before you choose.
@@ -15,12 +15,14 @@ All notable changes to JARVIS are documented in this file.
 - **Notes, lists:** `1. ` and `- ` start a list that goes on with Enter and counts by itself. Lines go one level in by a drag on their mark. Ticked lines gather in a group that folds, or stay in their place if you prefer.
 - **Notes, parts:** lines, headings and photos are moved by their grip, Backspace at the start of a line joins it to the one above, a removed line can be brought back, and photos have a place in the text with room to write around them.
 - **Notes, look and order:** bold, italic and struck through words, a colour for a note, an archive, and a long press that selects several notes. **API:** `color`, `is_archived` and `archived` on `/api/v1/notes` (migration 0028).
-- **Today:** a ring shows how much of the day is done, and small bars what was spent in seven days. *Settings → Today page* puts the sections in your order, hides some of them, and chooses how much the app moves.
+- **Today:** a ring shows how much of the day is done, and small bars what was spent in seven days. *Settings → Today page* puts the sections in your order, hides some of them, and chooses how much the app moves. Besides the list, the page can show tiles, or everything on one line in the order of the clock.
+- **Symbols and colours:** habits, wallets and categories choose from 79 symbols in groups, with a search. A habit can have a colour of its own, and wallets and categories have six more. The assistant can choose them too. **API:** `color` on `/api/v1/habits` (migration 0029).
 - **Your own goals:** *Achievements* takes goals such as 25 workouts or a habit on 30 days, counted from a date or from the beginning, with an optional deadline. They give no points. The assistant adds, changes and deletes them. **API:** `/api/v1/achievements/goals` (migration 0027).
 - **Calendar of this phone** (Android): *Connected apps → Google Calendar* connects a calendar of the phone without a Google sign-in. Activities are written to it and changes made there come back. Android syncs it with Google, JARVIS asks for it while it is used once you allow the account, and the page says so when something keeps changes from arriving. The calendar page shows its other events and can change or delete them. **API:** `/api/v1/calendar/device` (migration 0026).
 
 ### Fixed
 - **Bars with *Undo*** at the bottom go by themselves again instead of staying until they are touched.
+- **Requests for permission** that were never answered close by themselves after three days, or as soon as they no longer matter: their time is over, a newer one took their place, or what they are about is gone or already done. Nothing is carried out, and the card says why.
 - **Opening the app right after an update** no longer fails when Android ended the work in the background that had begun to unpack the server.
 - **Notes:** Enter in a line to tick is a real Enter on the keyboard, letters typed right after it are kept, and a note that the assistant changed while the app was away is read again before you write on.
 - **Focus by the assistant** takes the length you say, and its card says how long and for what.

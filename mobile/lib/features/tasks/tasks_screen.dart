@@ -574,7 +574,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     return AppRow(
       key: Key('reminder_habit_${habit.id}'),
       minHeight: 60,
-      leading: IconBubble(icon.icon, icon.hue),
+      leading: IconBubble(icon.icon, habitHue(habit)),
       title: habit.name,
       subtitle:
           '${tr('Habit', 'Kebiasaan')}, '

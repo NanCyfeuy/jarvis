@@ -450,7 +450,7 @@ class _SearchScreenState extends State<SearchScreen> {
         return (
           id: habit.id,
           icon: icon.icon,
-          hue: icon.hue,
+          hue: habitHue(habit),
           title: habit.name,
           subtitle: formatWeekdays(habit.weekdays),
           amount: null,

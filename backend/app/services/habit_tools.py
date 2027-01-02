@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.symbols import HABIT_COLORS, SYMBOL_NAMES
 from app.models.habit import Habit, HabitCheck
 from app.schemas.habit import HabitCreate, HabitUpdate
 from app.services import habit as habits
@@ -18,6 +19,11 @@ WEEKDAYS = {
     "description": "1 (Monday) to 7 (Sunday)",
 }
 REMIND_TIME = {"type": "string", "description": "Reminder, local HH:MM; empty for none"}
+SYMBOL = {"type": "string", "description": f"One of: {', '.join(SYMBOL_NAMES)}"}
+COLOR = {
+    "type": "string",
+    "description": f"One of: {', '.join(HABIT_COLORS)}; empty for the colour of the symbol",
+}
 
 HABIT_TOOLS: list[dict[str, Any]] = [
     {
@@ -29,6 +35,8 @@ HABIT_TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "name": _NAME,
+                "icon": SYMBOL,
+                "color": COLOR,
                 "weekdays": {**WEEKDAYS, "description": "1 (Monday) to 7; every day if left out"},
                 "remind_time": REMIND_TIME,
             },
@@ -37,12 +45,14 @@ HABIT_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "update_habit",
-        "description": "Change the name, days or reminder of a habit.",
+        "description": "Change the name, symbol, colour, days or reminder of a habit.",
         "parameters": {
             "type": "object",
             "properties": {
                 "habit": {"type": "string", "description": "Name or ID"},
                 "name": {"type": "string", "description": "New name"},
+                "icon": SYMBOL,
+                "color": COLOR,
                 "weekdays": WEEKDAYS,
                 "remind_time": REMIND_TIME,
             },
@@ -61,9 +71,18 @@ async def _find(db: AsyncSession, user_id: str, ref: Any) -> Habit:
     return pick(ref, rows.all(), "habit", name_of=lambda habit: habit.name)
 
 
+def _known(payload: dict[str, Any]) -> dict[str, Any]:
+    """A symbol or colour the app does not have is as good as none."""
+    allowed = {"icon": SYMBOL_NAMES, "color": ("", *HABIT_COLORS)}
+    return {
+        key: value for key, value in payload.items() if key not in allowed or value in allowed[key]
+    }
+
+
 async def describe_habit(
     db: AsyncSession, user_id: str, action_type: str, payload: dict[str, Any]
 ) -> dict[str, Any]:
+    payload = _known(payload)
     if action_type == "create_habit":
         given = {key: value for key, value in payload.items() if value not in (None, "")}
         # What the user told the assistant is no secret from it.
@@ -74,8 +93,9 @@ async def describe_habit(
     if action_type == "delete_habit":
         days = select(func.count()).where(HabitCheck.habit_id == found.id)
         return {**shown, "done_days": await db.scalar(days)}
-    allowed = {key: payload.get(key) for key in ("name", "weekdays", "remind_time")}
-    given = given_fields(allowed, HabitUpdate, can_be_emptied={"remind_time"})
+    fields = ("name", "icon", "color", "weekdays", "remind_time")
+    allowed = {key: payload.get(key) for key in fields}
+    given = given_fields(allowed, HabitUpdate, can_be_emptied={"color", "remind_time"})
     return {**shown, **only_changes(given, {field: getattr(found, field) for field in given})}
 
 

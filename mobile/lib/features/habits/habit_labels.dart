@@ -1,89 +1,13 @@
-import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-
 import '../../core/l10n.dart';
 import '../../core/models/habit_item.dart';
 import '../../core/theme.dart';
+import '../../shared/symbols.dart';
 
-typedef HabitIcon = ({IconData icon, JarvisHue hue, String en, String id});
+AppSymbol habitIconOf(String name) => symbolOf(name, SymbolKind.habit);
 
-/// The icons a habit can have, by the name that is stored.
-const Map<String, HabitIcon> habitIcons = {
-  'run': (
-    icon: LucideIcons.footprints,
-    hue: JarvisHue.orange,
-    en: 'Running',
-    id: 'Lari',
-  ),
-  'book': (
-    icon: LucideIcons.bookOpen,
-    hue: JarvisHue.blue,
-    en: 'Reading',
-    id: 'Membaca',
-  ),
-  'water': (
-    icon: LucideIcons.droplet,
-    hue: JarvisHue.cyan,
-    en: 'Water',
-    id: 'Air',
-  ),
-  'sleep': (
-    icon: LucideIcons.moon,
-    hue: JarvisHue.violet,
-    en: 'Sleep',
-    id: 'Tidur',
-  ),
-  'notes': (
-    icon: LucideIcons.notebookPen,
-    hue: JarvisHue.green,
-    en: 'Notes',
-    id: 'Catatan',
-  ),
-  'gym': (
-    icon: LucideIcons.dumbbell,
-    hue: JarvisHue.violet,
-    en: 'Training',
-    id: 'Latihan',
-  ),
-  'morning': (
-    icon: LucideIcons.sunrise,
-    hue: JarvisHue.orange,
-    en: 'Morning',
-    id: 'Pagi',
-  ),
-  'pray': (
-    icon: LucideIcons.sparkles,
-    hue: JarvisHue.blue,
-    en: 'Prayer',
-    id: 'Ibadah',
-  ),
-  'health': (
-    icon: LucideIcons.pill,
-    hue: JarvisHue.green,
-    en: 'Health',
-    id: 'Kesehatan',
-  ),
-  'language': (
-    icon: LucideIcons.languages,
-    hue: JarvisHue.cyan,
-    en: 'Language',
-    id: 'Bahasa',
-  ),
-  'music': (
-    icon: LucideIcons.music,
-    hue: JarvisHue.violet,
-    en: 'Music',
-    id: 'Musik',
-  ),
-  'check': (
-    icon: LucideIcons.check,
-    hue: JarvisHue.grey,
-    en: 'Other',
-    id: 'Lainnya',
-  ),
-};
-
-HabitIcon habitIconOf(String name) => habitIcons[name] ?? habitIcons['check']!;
+/// The colour the user gave [habit], or that of its symbol.
+JarvisHue habitHue(HabitItem habit) =>
+    JarvisHue.values.asNameMap()[habit.color] ?? habitIconOf(habit.icon).hue;
 
 /// Such as `Every day`, `Monday to Thursday` or `Mon, Wed, Fri`.
 String formatWeekdays(List<int> weekdays) {

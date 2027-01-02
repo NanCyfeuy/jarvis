@@ -8,6 +8,7 @@ import '../../core/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../shared/symbols.dart';
 import '../../shared/widgets/app_ui.dart';
 
 Map<String, String> get walletTypes => <String, String>{
@@ -19,17 +20,6 @@ Map<String, String> get walletTypes => <String, String>{
   'other': tr('Other', 'Lainnya'),
 };
 
-const walletIcons = <String, IconData>{
-  'wallet': LucideIcons.wallet,
-  'cash': LucideIcons.banknote,
-  'bank': LucideIcons.landmark,
-  'card': LucideIcons.creditCard,
-  'phone': LucideIcons.smartphone,
-  'savings': LucideIcons.piggyBank,
-  'investment': LucideIcons.trendingUp,
-  'business': LucideIcons.store,
-};
-
 const walletColors = <String>[
   '#2563EB',
   '#0D9488',
@@ -39,45 +29,19 @@ const walletColors = <String>[
   '#DC2626',
   '#DB2777',
   '#7C3AED',
+  '#0284C7',
+  '#4F46E5',
+  '#65A30D',
+  '#92400E',
+  '#C026D3',
+  '#64748B',
 ];
 
-const categoryPickerIcons = <String, IconData>{
-  'category': LucideIcons.shapes,
-  'restaurant': LucideIcons.utensils,
-  'transport': LucideIcons.bus,
-  'bills': LucideIcons.receipt,
-  'shopping': LucideIcons.shoppingBag,
-  'health': LucideIcons.heartPulse,
-  'entertainment': LucideIcons.clapperboard,
-  'salary': LucideIcons.banknote,
-  'pets': LucideIcons.pawPrint,
-  'home': LucideIcons.house,
-  'coffee': LucideIcons.coffee,
-  'travel': LucideIcons.plane,
-  'education': LucideIcons.graduationCap,
-  'gift': LucideIcons.gift,
-  'fitness': LucideIcons.dumbbell,
-  'subscriptions': LucideIcons.tvMinimalPlay,
-  'work': LucideIcons.briefcase,
-  'savings': LucideIcons.piggyBank,
-};
-
-const _categoryIcons = <String, IconData>{
-  ...categoryPickerIcons,
-  'food': LucideIcons.utensils,
-  // Names the server gives its built-in categories.
-  'directions_car': LucideIcons.bus,
-  'receipt_long': LucideIcons.receipt,
-  'shopping_bag': LucideIcons.shoppingBag,
-  'medical_services': LucideIcons.heartPulse,
-  'movie': LucideIcons.clapperboard,
-  'payments': LucideIcons.banknote,
-};
-
-IconData walletIconData(String name) => walletIcons[name] ?? LucideIcons.wallet;
+IconData walletIconData(String name) =>
+    symbolOf(name, SymbolKind.wallet).icon;
 
 IconData categoryIconData(String name) =>
-    _categoryIcons[name] ?? LucideIcons.shapes;
+    symbolOf(name, SymbolKind.category).icon;
 
 Color apiColor(String hex, Color fallback) {
   if (hex.length != 7 || !hex.startsWith('#')) {
@@ -648,55 +612,6 @@ class OptionChip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Icons to choose one from.
-class IconChoice extends StatelessWidget {
-  const IconChoice({
-    super.key,
-    this.keyPrefix,
-    required this.icons,
-    required this.selected,
-    required this.color,
-    required this.onSelected,
-  });
-
-  final String? keyPrefix;
-  final Map<String, IconData> icons;
-  final String selected;
-
-  /// The chosen colour, which the chosen icon has.
-  final String color;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.jarvis;
-    return Wrap(
-      children: [
-        for (final entry in icons.entries)
-          IconButton(
-            key: keyPrefix == null ? null : Key('$keyPrefix${entry.key}'),
-            tooltip: entry.key,
-            isSelected: selected == entry.key,
-            onPressed: () => onSelected(entry.key),
-            style: IconButton.styleFrom(
-              minimumSize: const Size.square(JarvisSpacing.minTouchTarget),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(JarvisRadii.input),
-              ),
-              backgroundColor: selected == entry.key
-                  ? tokens.bgSurfaceRaised
-                  : null,
-              foregroundColor: selected == entry.key
-                  ? apiInk(context, color)
-                  : tokens.textSecondary,
-            ),
-            icon: Icon(entry.value, size: 22),
-          ),
-      ],
     );
   }
 }

@@ -207,6 +207,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('habit_name')), ' Read ');
     await tester.pump();
     await tap(tester, 'habit_icon_book');
+    await tap(tester, 'habit_color_red');
     await tap(tester, 'habit_weekday_6');
     await tap(tester, 'habit_weekday_7');
     await tap(tester, 'habit_share_switch');
@@ -217,9 +218,29 @@ void main() {
     expect(sent.call, 'POST /habits');
     expect(sent.body, containsPair('name', 'Read'));
     expect(sent.body, containsPair('icon', 'book'));
+    expect(sent.body, containsPair('color', 'red'));
     expect(sent.body, containsPair('weekdays', [1, 2, 3, 4, 5]));
     expect(sent.body, containsPair('share_with_ai', true));
     expect(find.byKey(const Key('habit_new')), findsOneWidget);
+  });
+
+  testWidgets('a habit shows the colour the user gave it', (tester) async {
+    habits([
+      {...habitJson('run', 'Run'), 'color': 'cyan'},
+      habitJson('read', 'Read'),
+    ]);
+    await open(tester);
+    Color? colorIn(String key) => tester
+        .widget<Icon>(
+          find.descendant(
+            of: find.byKey(Key(key)),
+            matching: find.byIcon(habitIconOf('run').icon),
+          ),
+        )
+        .color;
+    final context = tester.element(find.byKey(const Key('habit_run')));
+    expect(colorIn('habit_run'), JarvisHue.cyan.foreground(context));
+    expect(colorIn('habit_read'), JarvisHue.orange.foreground(context));
   });
 
   testWidgets('a refused habit keeps the form and says why', (tester) async {

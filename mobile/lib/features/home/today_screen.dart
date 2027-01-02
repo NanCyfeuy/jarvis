@@ -1485,7 +1485,7 @@ class _HabitButton extends StatelessWidget {
                   size: isCompact ? 20 : 24,
                   color: isDone
                       ? tokens.brandOnAccent
-                      : icon.hue.foreground(context),
+                      : habitHue(habit).foreground(context),
                 ),
               ),
               if (!isCompact) ...[

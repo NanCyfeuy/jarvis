@@ -1281,6 +1281,7 @@ class AssistantMessageBlock extends StatelessWidget {
               onApprove: () => onApprove(action.proposalId),
               onEditApprove: (overridePayload) =>
                   onEditApprove(action.proposalId, overridePayload),
+              result: action.result,
               onReject: () => onReject(action.proposalId),
               onEditResult: _editCallback(action),
               newFinance: newFinance,

@@ -78,4 +78,47 @@ void main() {
     expect(find.text('INCOME'), findsNothing);
     expect(find.text('other'), findsNothing);
   });
+
+  testWidgets('a card that the app closed says why', (tester) async {
+    Future<void> show(Map<String, dynamic>? result) => tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.light(),
+        home: Scaffold(
+          body: ApprovalActionCard(
+            proposalId: 'p1',
+            actionType: 'create_task',
+            title: 'Buy milk',
+            payload: const {'title': 'Buy milk'},
+            status: 'rejected',
+            result: result,
+            onApprove: () async {},
+            onEditApprove: (_) async {},
+            onReject: () async {},
+          ),
+        ),
+      ),
+    );
+
+    const labels = {
+      'expired': ('Expired', 'Kedaluwarsa'),
+      'replaced': ('Replaced by a newer one', 'Diganti yang lebih baru'),
+      'gone': ('No longer there', 'Sudah tidak ada'),
+      'done': ('Already done', 'Sudah beres'),
+    };
+    for (final MapEntry(:key, :value) in labels.entries) {
+      for (final (language, label) in [
+        (AppLanguage.en, value.$1),
+        (AppLanguage.id, value.$2),
+      ]) {
+        appLanguage.value = language;
+        await tester.pumpWidget(const SizedBox());
+        await show({'reason': key});
+        expect(find.text(label), findsOneWidget);
+      }
+    }
+    appLanguage.value = AppLanguage.en;
+    await tester.pumpWidget(const SizedBox());
+    await show(null);
+    expect(find.text('Rejected'), findsOneWidget);
+  });
 }

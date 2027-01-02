@@ -235,7 +235,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
       key: Key('habit_${habit.id}'),
       minHeight: 64,
       padding: EdgeInsets.fromLTRB(16, 6, isDue ? 5 : 16, 6),
-      leading: IconBubble(icon.icon, icon.hue),
+      leading: IconBubble(icon.icon, habitHue(habit)),
       title: habit.name,
       titleStyle: isDue ? null : TextStyle(color: context.jarvis.textSecondary),
       subtitle: isDue && streak > 0

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../../core/l10n.dart';
 import '../../core/models/finance_models.dart';
 import '../../core/theme.dart';
+import '../../shared/symbols.dart';
+import '../../shared/widgets/symbol_picker.dart';
 import 'finance_controller.dart';
 import 'finance_ui.dart';
 
@@ -242,10 +244,11 @@ class _WalletFormSheetState extends State<WalletFormSheet> {
           ],
         ),
         FieldLabel(tr('Icon', 'Ikon')),
-        IconChoice(
-          icons: walletIcons,
+        SymbolField(
+          keyPrefix: 'wallet_form_icon_',
+          kind: SymbolKind.wallet,
           selected: _icon,
-          color: _color,
+          color: apiInk(context, _color),
           onSelected: (icon) => setState(() => _icon = icon),
         ),
         FieldLabel(tr('Color', 'Warna')),

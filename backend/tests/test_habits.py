@@ -1,3 +1,5 @@
+import sqlite3
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -8,6 +10,7 @@ from app.core.database import build_engine, build_session_factory
 from app.services.habit import streaks
 from app.services.tools import dispatch_tool_call
 from tests.test_core_crud import _make_client, _register_user, _setup_owner
+from tests.test_finance_wallet_budgets import _run_alembic
 
 EVERY_DAY = [1, 2, 3, 4, 5, 6, 7]
 MONDAY = date(2026, 12, 21)
@@ -158,3 +161,54 @@ async def test_assistant_sees_and_marks_only_shared_habits(tmp_path: Path) -> No
         assert undone.status_code == 200
         listing = (await client.get("/api/v1/habits", headers=headers)).json()
         assert streak_of(listing) == {"Private": 0, "Run": 0}
+
+
+async def test_a_habit_keeps_its_own_colour(tmp_path: Path) -> None:
+    async for client, settings in _make_client(tmp_path / "habits.db"):
+        headers, user_id = await _setup_owner(client)
+        habit = await _create(client, headers, icon="bike", color="red")
+        url = f"/api/v1/habits/{habit['id']}"
+        assert habit["color"] == "red"
+        assert (await _create(client, headers, name="Plain"))["color"] is None
+        bad = await client.post(
+            "/api/v1/habits", json={"name": "Bad", "color": "#ff0000"}, headers=headers
+        )
+        assert bad.status_code == 422
+        # Other changes leave it; null gives the colour of the symbol back.
+        renamed = await client.patch(url, json={"name": "Ride"}, headers=headers)
+        assert renamed.json()["color"] == "red"
+        cleared = await client.patch(url, json={"color": None}, headers=headers)
+        assert cleared.json()["color"] is None
+
+        engine = build_engine(settings)
+        try:
+            async with build_session_factory(engine)() as db:
+                for arguments in (
+                    {"name": "Swim", "icon": "swim", "color": "cyan"},
+                    {"name": "Odd", "icon": "unicorn", "color": "pink"},
+                ):
+                    made = await dispatch_tool_call(
+                        db, user_id, tool_name="create_habit", arguments=arguments
+                    )
+                    assert made.proposal is not None, made
+        finally:
+            await engine.dispose()
+
+        listing = (await client.get("/api/v1/habits", headers=headers)).json()
+        looks = {item["name"]: (item["icon"], item["color"]) for item in listing["items"]}
+        assert looks["Swim"] == ("swim", "cyan")
+        assert looks["Odd"] == ("check", None)
+
+
+def test_the_migration_adds_the_colour_and_takes_it_back(tmp_path: Path) -> None:
+    path = tmp_path / "migration.db"
+
+    def columns(*args: str) -> set[str]:
+        result = _run_alembic(path, *args)
+        assert result.returncode == 0, result.stderr
+        with closing(sqlite3.connect(path)) as db:
+            return {row[1] for row in db.execute("PRAGMA table_info(habits)")}
+
+    assert "color" in columns("upgrade", "head")
+    assert "color" not in columns("downgrade", "0028")
+    assert "color" in columns("upgrade", "head")

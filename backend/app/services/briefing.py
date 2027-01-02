@@ -22,6 +22,7 @@ from app.schemas.calendar import CalendarConflictItem, CalendarEventOut
 from app.schemas.class_schedule import ClassOut
 from app.schemas.finance import BudgetStatusOut
 from app.schemas.preference import ProactivityLevel, UserPreferenceOut
+from app.services.autonomy import close_stale_proposals
 from app.services.calendar import detect_calendar_conflicts
 from app.services.class_schedule import list_classes
 from app.services.common import resolve_timezone
@@ -120,6 +121,7 @@ async def _collect_briefing_context(
     now_utc: datetime | None = None,
     settings: Settings | None = None,
 ) -> _BriefingContext:
+    await close_stale_proposals(db, user_id)
     pref = await get_or_create_preference(db, user_id)
     zone, timezone_label = resolve_timezone(pref.timezone)
     language = (pref.language or "en").strip() or "en"

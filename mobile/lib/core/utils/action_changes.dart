@@ -1,3 +1,5 @@
+import '../../shared/symbols.dart';
+import '../theme.dart';
 import '../../features/classes/class_labels.dart';
 import '../../features/habits/habit_labels.dart';
 import '../../features/subscriptions/subscription_labels.dart';
@@ -52,6 +54,8 @@ String exerciseText(Map<dynamic, dynamic> item) {
 
 String _fieldName(String field) => switch (field) {
   'name' || 'course' => tr('Name', 'Nama'),
+  'icon' => tr('Icon', 'Ikon'),
+  'color' => tr('Color', 'Warna'),
   'weekdays' || 'weekday' => tr('Day', 'Hari'),
   'remind_time' || 'remind_minutes' => tr('Reminder', 'Pengingat'),
   'start_time' => tr('Start', 'Mulai'),
@@ -84,6 +88,12 @@ String _fieldName(String field) => switch (field) {
   _ => field,
 };
 
+/// Only habits have a symbol that the assistant chooses.
+String _symbolName(String name) {
+  final symbol = symbolOf(name, SymbolKind.habit);
+  return tr(symbol.en, symbol.id);
+}
+
 String _shownValue(String field, Object? value, String currency) {
   final text = _text(value);
   if (field == 'weekdays') {
@@ -102,6 +112,11 @@ String _shownValue(String field, Object? value, String currency) {
     return tr('none', 'tidak ada');
   }
   return switch (field) {
+    'icon' => _symbolName(text),
+    'color' => switch (JarvisHue.values.asNameMap()[text]) {
+      final hue? => hueName(hue),
+      null => text,
+    },
     'weekday' => weekdayName((value as num).toInt()),
     'remind_time' || 'start_time' || 'end_time' => formatRemindTime(text),
     'amount' => formatFinanceNumber(value, currency),

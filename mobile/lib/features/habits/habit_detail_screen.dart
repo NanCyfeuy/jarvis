@@ -161,7 +161,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               ),
             ),
             const SizedBox(width: 16),
-            IconBubble(icon.icon, icon.hue, size: 64),
+            IconBubble(icon.icon, habitHue(habit), size: 64),
           ],
         ),
         const SizedBox(height: 20),
