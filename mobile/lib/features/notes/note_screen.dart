@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -67,6 +68,9 @@ class _Part {
 
   bool get isBlank => text.text.trim().isEmpty;
 
+  /// A photo has no field: its text is the id.
+  bool get isPhoto => kind == NoteLine.photo;
+
   void dispose() {
     text.dispose();
     focus.dispose();
@@ -107,6 +111,9 @@ class _NoteScreenState extends State<NoteScreen> {
   bool _isUnsaved = false;
   String? _problem;
   bool _isAddingPhoto = false;
+
+  /// The photo whose grip is held.
+  _Part? _held;
   bool _isGone = false;
 
   NotesController get _controller => widget.controller;
@@ -144,8 +151,9 @@ class _NoteScreenState extends State<NoteScreen> {
     super.dispose();
   }
 
+  /// The parts of what is typed or pasted into a field, where nothing is a photo.
   List<_Part> _partsOf(String body) => [
-    for (final part in splitNote(body)) _Part(part),
+    for (final part in splitNote(body, photos: false)) _Part(part),
   ];
 
   Future<void> _load() async {
@@ -165,7 +173,10 @@ class _NoteScreenState extends State<NoteScreen> {
 
   void _show(NoteItem note) {
     _title.text = note.title;
-    _parts = _partsOf(note.body);
+    _parts = [
+      for (final part in splitNoteWithPhotos(note.body, note.photoIds))
+        _Part(part),
+    ];
     _course = note.course;
     _isPinned = note.isPinned;
     _photoIds = note.photoIds;
@@ -189,7 +200,8 @@ class _NoteScreenState extends State<NoteScreen> {
       final note = await _controller.fetch(id);
       if (isBusy() ||
           (note.title.trim() == _stored['title'] &&
-              _sameText(note.body, '${_stored['body']}') &&
+              _sameText(note, '${_stored['body']}') &&
+              listEquals(note.photoIds, _photoIds) &&
               note.course == _stored['course'] &&
               note.isPinned == _stored['is_pinned'])) {
         return;
@@ -206,9 +218,13 @@ class _NoteScreenState extends State<NoteScreen> {
     }
   }
 
+  /// Whether the server has the [stored] text, read as this page reads it.
   /// Spaces at the end are not kept everywhere.
-  static bool _sameText(String a, String b) =>
-      joinNote(splitNote(a)).trimRight() == joinNote(splitNote(b)).trimRight();
+  static bool _sameText(NoteItem note, String stored) =>
+      joinNote(
+        splitNoteWithPhotos(note.body, note.photoIds),
+      ).trimRight() ==
+      joinNote(splitNote(stored)).trimRight();
 
   Map<String, Object?> _fields() =>
       _last ??
@@ -373,7 +389,7 @@ class _NoteScreenState extends State<NoteScreen> {
     final line = (text: part.text.text, kind: part.kind);
     final isBlank = part.isBlank;
     _change(() => _drop(part));
-    _parts[index == 0 ? 0 : index - 1].focus.requestFocus();
+    _focusNear(index);
     if (!isBlank) {
       showUndoBar(
         ScaffoldMessenger.of(context),
@@ -384,6 +400,22 @@ class _NoteScreenState extends State<NoteScreen> {
           }
         },
       );
+    }
+  }
+
+  /// Writes on at the nearest text above the place [index], or else below it.
+  void _focusNear(int index) {
+    var at = _parts.lastIndexWhere(
+      (part) => !part.isPhoto,
+      (index - 1).clamp(0, _parts.length - 1),
+    );
+    if (at < 0) {
+      at = _parts.indexWhere((part) => !part.isPhoto);
+    }
+    if (at < 0) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else {
+      _parts[at].focus.requestFocus();
     }
   }
 
@@ -402,12 +434,18 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 
   /// Writes the line at the start of [part] behind the one above it. The first
-  /// line of the note becomes text. False when there is nothing to do.
+  /// line of the note, and one below a photo, becomes text. An empty text below
+  /// a photo goes. False when there is nothing to do.
   bool _joinPrevious(_Part part) {
     final index = _parts.indexOf(part);
-    if (index == 0) {
+    if (index == 0 || _parts[index - 1].isPhoto) {
       if (part.kind == NoteLine.text) {
-        return false;
+        if (index == 0 || !part.isBlank) {
+          return false;
+        }
+        _change(() => _drop(part));
+        _focusNear(index);
+        return true;
       }
       _change(() => part.kind = NoteLine.text);
       part.focus.requestFocus();
@@ -620,6 +658,20 @@ class _NoteScreenState extends State<NoteScreen> {
     return kind.isTick && part.kind.isTick ? part : (text: line, kind: kind);
   }
 
+  /// A touch right below a photo writes between it and what follows.
+  void _writeBelow(_Part photo) {
+    final index = _parts.indexOf(photo) + 1;
+    if (index < _parts.length && _parts[index].kind == NoteLine.text) {
+      final next = _parts[index];
+      next.text.selection = const TextSelection.collapsed(offset: 0);
+      next.focus.requestFocus();
+      return;
+    }
+    final part = _Part((text: '', kind: NoteLine.text));
+    setState(() => _parts.insert(index, part));
+    part.focus.requestFocus();
+  }
+
   /// A touch below the text goes on writing at its end.
   void _writeAtEnd() {
     if (_parts.last.kind != NoteLine.text) {
@@ -650,7 +702,11 @@ class _NoteScreenState extends State<NoteScreen> {
   String get _name {
     final fields = _fields();
     final title = '${fields['title']}';
-    final lines = [title, for (final part in _parts) part.text.text];
+    final lines = [
+      title,
+      for (final part in _parts)
+        if (!part.isPhoto) part.text.text,
+    ];
     final name = lines
         .expand((text) => text.split('\n'))
         .map((line) => line.trim())
@@ -719,6 +775,9 @@ class _NoteScreenState extends State<NoteScreen> {
   }
 
   Future<void> _addPhoto() async {
+    // The sheet takes the focus, so the place is noted before it opens.
+    final at = _parts.indexWhere((part) => part.focus.hasFocus);
+    final writtenIn = at < 0 ? null : _parts[at];
     final source = await showModalBottomSheet<VisionImageSource>(
       context: context,
       useSafeArea: true,
@@ -766,12 +825,46 @@ class _NoteScreenState extends State<NoteScreen> {
       }
       final photoId = await _controller.addPhoto(_id!, picture);
       _photoIds = [..._photoIds, photoId];
+      if (mounted) {
+        _placePhoto(photoId, writtenIn);
+      }
     } catch (error) {
       _say(describeError(error));
     } finally {
       if (mounted) {
         setState(() => _isAddingPhoto = false);
       }
+    }
+  }
+
+  /// Puts a new photo after the part that was written in, or else at the end,
+  /// with an empty text after it to write on. An empty text becomes the photo.
+  void _placePhoto(String photoId, _Part? writtenIn) {
+    var index = writtenIn == null ? -1 : _parts.indexOf(writtenIn);
+    if (index < 0) {
+      index = _parts.length - 1;
+    }
+    final at = _parts[index];
+    final goesOn = writtenIn?.focus.hasFocus ?? false;
+    final photo = _Part((text: photoId, kind: NoteLine.photo));
+    late final _Part next;
+    _change(() {
+      if (at.kind == NoteLine.text && at.isBlank) {
+        _parts[index] = photo;
+        WidgetsBinding.instance.addPostFrameCallback((_) => at.dispose());
+      } else {
+        _parts.insert(++index, photo);
+      }
+      final after = index + 1 < _parts.length ? _parts[index + 1] : null;
+      if (after != null && after.kind == NoteLine.text && after.isBlank) {
+        next = after;
+      } else {
+        next = _Part((text: '', kind: NoteLine.text));
+        _parts.insert(index + 1, next);
+      }
+    });
+    if (goesOn) {
+      next.focus.requestFocus();
     }
   }
 
@@ -787,19 +880,24 @@ class _NoteScreenState extends State<NoteScreen> {
       ),
     );
     if (isDeleted == true && mounted) {
-      setState(
-        () => _photoIds = [
+      _change(() {
+        _photoIds = [
           for (final id in _photoIds)
             if (id != photoId) id,
-        ],
-      );
+        ];
+        for (final part in [..._parts]) {
+          if (part.isPhoto && part.text.text == photoId) {
+            _drop(part);
+          }
+        }
+      });
     }
   }
 
   /// Stores the note, so that the AI model gets what is on the screen. False
   /// when there is nothing to read.
   Future<bool> _isReadyForAi() async {
-    if (_parts.every((part) => part.isBlank)) {
+    if (_parts.every((part) => part.isPhoto || part.isBlank)) {
       _say(tr('There is no text yet', 'Belum ada teksnya'));
       return false;
     }
@@ -983,7 +1081,14 @@ class _NoteScreenState extends State<NoteScreen> {
                   style: textTheme.headlineSmall?.copyWith(fontSize: 27),
                   isOneLine: true,
                   maxLength: 255,
-                  onSubmitted: () => _parts.first.focus.requestFocus(),
+                  onSubmitted: () {
+                    final first = _parts.indexWhere((part) => !part.isPhoto);
+                    if (first < 0) {
+                      _writeAtEnd();
+                    } else {
+                      _parts[first].focus.requestFocus();
+                    }
+                  },
                 ),
               ),
               const SizedBox(height: 4),
@@ -996,6 +1101,7 @@ class _NoteScreenState extends State<NoteScreen> {
             itemCount: _parts.length,
             onReorderStart: (_) =>
                 FocusManager.instance.primaryFocus?.unfocus(),
+            onReorderEnd: (_) => _hold(null),
             onReorder: (from, to) => _move(from, to > from ? to - 1 : to),
             proxyDecorator: (child, _, _) =>
                 Material(color: tokens.bgSurfaceRaised, child: child),
@@ -1010,6 +1116,7 @@ class _NoteScreenState extends State<NoteScreen> {
                 child: switch (part.kind) {
                   NoteLine.text => _buildText(context, part, index),
                   NoteLine.heading => _buildHeading(context, part, index),
+                  NoteLine.photo => _buildPhoto(context, part, index),
                   _ => _buildTick(context, part, index),
                 },
               );
@@ -1020,7 +1127,6 @@ class _NoteScreenState extends State<NoteScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverList.list(
             children: [
-              for (final photoId in _photoIds) _buildPhoto(photoId),
               if (_isAddingPhoto)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
@@ -1224,37 +1330,76 @@ class _NoteScreenState extends State<NoteScreen> {
         ),
       );
 
-  Widget _buildPhoto(String photoId) => Padding(
-    padding: const EdgeInsets.only(top: 16),
-    child: Semantics(
-      button: true,
-      image: true,
-      label: tr('Photo of the note', 'Foto catatan'),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(JarvisRadii.button),
-        child: SizedBox(
-          height: 170,
-          child: Stack(
-            fit: StackFit.expand,
+  void _hold(_Part? part) {
+    if (mounted && _held != part) {
+      setState(() => _held = part);
+    }
+  }
+
+  /// A photo in its place, with a strip below it to touch for writing there.
+  Widget _buildPhoto(BuildContext context, _Part part, int index) {
+    final photoId = part.text.text;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              NotePhoto(
-                controller: _controller,
-                noteId: _id!,
-                photoId: photoId,
-              ),
-              Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  key: Key('note_photo_$photoId'),
-                  onTap: () => _showPhoto(photoId),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Semantics(
+                  button: true,
+                  image: true,
+                  label: tr('Photo of the note', 'Foto catatan'),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(JarvisRadii.button),
+                    child: SizedBox(
+                      // Low while it is moved: the list can not take a tall
+                      // part up past a line much lower than it is.
+                      height: _held == part ? 40 : 170,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          NotePhoto(
+                            controller: _controller,
+                            noteId: _id!,
+                            photoId: photoId,
+                          ),
+                          Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              key: Key('note_photo_$photoId'),
+                              onTap: () => _showPhoto(photoId),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
+              ),
+              GestureDetector(
+                key: Key('note_below_photo_$photoId'),
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: () => _writeBelow(part),
+                child: const SizedBox(height: 24),
               ),
             ],
           ),
         ),
-      ),
-    ),
-  );
+        if (_parts.length > 1)
+          // The height counts when the move starts, so it changes at the touch.
+          Listener(
+            onPointerDown: (_) => _hold(part),
+            onPointerUp: (_) => _hold(null),
+            onPointerCancel: (_) => _hold(null),
+            child: _buildGrip(context, index),
+          ),
+      ],
+    );
+  }
 
   Widget _buildProblem(BuildContext context, String problem) => Semantics(
     liveRegion: true,

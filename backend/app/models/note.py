@@ -18,7 +18,8 @@ class Note(Base, TimestampMixin):
         index=True,
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
-    # Plain text. A line "- [ ] ..." or "- [x] ..." is a line to tick, "# ..." a heading.
+    # Plain text. A line "- [ ] ..." or "- [x] ..." is a line to tick, "# ..." a heading,
+    # "![photo](<id>)" the place of a photo.
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
     course: Mapped[str | None] = mapped_column(String(100), nullable=True)
     is_pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

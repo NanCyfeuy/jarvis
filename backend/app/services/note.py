@@ -8,6 +8,7 @@ from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.note_lines import photo_line, sql_without_photo_lines, without_photo_lines
 from app.models.base import utcnow
 from app.models.note import Note, NotePhoto
 from app.schemas.note import (
@@ -52,15 +53,15 @@ def _plain_line(line: str) -> str:
 
 
 def plain_text(body: str) -> str:
-    """The text without the marks of the lines to tick and of the headings."""
-    return "\n".join(_plain_line(line) for line in body.split("\n"))
+    """The text without photos and the marks of the lines to tick and of the headings."""
+    return "\n".join(_plain_line(line) for line in without_photo_lines(body).split("\n"))
 
 
 def _to_summary(note: Note, photo_ids: list[str], words: list[str] | None = None) -> NoteSummary:
     done = total = 0
     texts: list[str] = []
     first_line = ""
-    for line in note.body.split("\n"):
+    for line in without_photo_lines(note.body).split("\n"):
         tick = _TICK.match(line)
         content = _plain_line(line).strip()
         if tick:
@@ -131,8 +132,8 @@ async def list_notes(
     conditions = [Note.user_id == user_id]
     words = split_words(q or "")
     if words:
-        # The sign of a heading is not a part of the text.
-        text = func.replace("\n" + Note.body, "\n# ", "\n")
+        # Neither the sign of a heading nor a line of a photo is a part of the text.
+        text = func.replace("\n" + sql_without_photo_lines(Note.body), "\n# ", "\n")
         conditions.append(holds_words(words, Note.title, text, Note.course))
     if course is not None and course.strip():
         conditions.append(func.lower(Note.course) == course.strip().lower())
@@ -297,6 +298,8 @@ async def delete_photo(db: AsyncSession, user_id: str, note_id: str, photo_id: s
     )
     if not gone.rowcount:
         raise _error("NOTE_PHOTO_NOT_FOUND", "Photo not found", status.HTTP_404_NOT_FOUND)
+    gone_line = photo_line(photo_id)
+    note.body = "\n".join(line for line in note.body.split("\n") if line != gone_line)
     note.updated_at = utcnow()
     await db.commit()
 
@@ -307,7 +310,7 @@ async def summarize_note(
     """Asks the AI model for the main points. Nothing is stored, and photos are not sent."""
     note = await find_note(db, user_id, note_id)
     # The lines to tick keep their marks: what is done matters in a summary.
-    body = _HEADING.sub("", note.body)
+    body = _HEADING.sub("", without_photo_lines(note.body))
     if not body.strip():
         raise _error(
             "NOTE_WITHOUT_TEXT", "This note has no text to summarize", status.HTTP_400_BAD_REQUEST

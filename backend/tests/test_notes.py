@@ -335,7 +335,10 @@ async def test_a_backup_holds_the_photos(tmp_path: Path) -> None:
     async with _client(path) as (client, cfg):
         headers, _uid = await _setup_owner(client)
         note = await _create(client, headers, title="With a photo", body="- [ ] text")
-        await client.post(f"{BASE}/{note['id']}/photos", headers=headers, json=PHOTO)
+        added = await client.post(f"{BASE}/{note['id']}/photos", headers=headers, json=PHOTO)
+        photo_id = added.json()["id"]
+        body = f"- [ ] text\n![photo]({photo_id})"
+        await client.patch(f"{BASE}/{note['id']}", headers=headers, json={"body": body})
         key = cfg.jarvis_encryption_key
     backup = create_backup(path, key, _PASSWORD)
     phone = tmp_path / "phone" / "jarvis.db"
@@ -343,10 +346,79 @@ async def test_a_backup_holds_the_photos(tmp_path: Path) -> None:
     stage_restore(backup, _PASSWORD, phone, Fernet.generate_key().decode(), _MIGRATIONS)
     with sqlite3.connect(phone.with_name("jarvis.db.restore")) as db:
         rows = db.execute(
-            "SELECT title, body, content FROM notes JOIN note_photos ON note_id = notes.id"
+            "SELECT title, body, note_photos.id, content"
+            " FROM notes JOIN note_photos ON note_id = notes.id"
         ).fetchall()
     db.close()
-    assert rows == [("With a photo", "- [ ] text", JPEG_BYTES)]
+    # The ids stay, so the text still names its photo.
+    assert rows == [("With a photo", body, photo_id, JPEG_BYTES)]
+
+
+async def test_the_line_of_a_photo_is_no_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _client(tmp_path / "notes.db") as (client, cfg):
+        headers, user_id = await _setup_owner(client)
+        note = await _create(client, headers)
+        url = f"{BASE}/{note['id']}"
+        ids = []
+        for _ in range(2):
+            added = await client.post(f"{url}/photos", headers=headers, json=PHOTO)
+            ids.append(added.json()["id"])
+        first, second = (f"![photo]({photo_id})" for photo_id in ids)
+
+        async def write(body: str) -> dict[str, Any]:
+            response = await client.patch(url, headers=headers, json={"body": body})
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        only = await write(f"{first}\n{second}")
+        assert (only["name"], only["preview"]) == ("", "")
+        await _configure_slot(client, headers, "openai")
+        response = await client.post(f"{url}/summary", headers=headers)
+        assert (response.status_code, _code(response)) == (400, "NOTE_WITHOUT_TEXT")
+        response = await client.post(f"/api/v1/cards/from-note/{note['id']}", headers=headers)
+        assert (response.status_code, _code(response)) == (400, "NOTE_WITHOUT_TEXT")
+
+        body = f"{first}\n# Rumus\nsee ![photo](x)\n{second}\nSST"
+        written = await write(body)
+        assert written["body"] == body
+        assert (written["name"], written["preview"]) == ("Rumus", "see ![photo](x)\nSST")
+        # Neither the word in the line nor the id of the photo is found.
+        assert await _names(client, headers, q=ids[0]) == []
+        assert await _names(client, headers, q="rumus sst") == ["Rumus"]
+        found = (await client.get(BASE, headers=headers, params={"q": "sst"})).json()
+        assert found["items"][0]["preview"] == "Rumus see ![photo](x) SST"
+
+        stub = _VisionProviderStub(monkeypatch, "Short")
+        assert (await client.post(f"{url}/summary", headers=headers)).status_code == 200
+        sent = stub.bodies[0]["messages"][-1]["content"]
+        assert sent.endswith("\n\nRumus\nsee ![photo](x)\nSST")
+
+        engine = build_engine(cfg)
+        async with build_session_factory(engine)() as db:
+            read = await dispatch_tool_call(
+                db, user_id, tool_name="read_note", arguments={"note_id": note["id"]}
+            )
+            assert read.output["body"] == "[photo]\n# Rumus\nsee ![photo](x)\n[photo]\nSST"
+            # What the assistant adds goes below the last photo.
+            await write(f"SST\n{first}\n{second}")
+            added = await dispatch_tool_call(
+                db,
+                user_id,
+                tool_name="update_note",
+                arguments={"note_id": note["id"], "add_text": "SSB"},
+            )
+            assert added.proposal.status == "executed"
+        await engine.dispose()
+        assert (await client.get(url, headers=headers)).json()["body"] == (
+            f"SST\n{first}\n{second}\nSSB"
+        )
+
+        # A deleted photo takes its line along.
+        assert (await client.delete(f"{url}/photos/{ids[0]}", headers=headers)).status_code == 204
+        left = (await client.get(url, headers=headers)).json()
+        assert (left["body"], left["photo_ids"]) == (f"SST\n{second}\nSSB", [ids[1]])
 
 
 async def test_the_assistant_reads_and_writes_notes(tmp_path: Path) -> None:

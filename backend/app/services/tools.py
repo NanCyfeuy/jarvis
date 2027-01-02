@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.core.note_lines import mark_photo_lines
 from app.models.productivity import Reminder
 from app.schemas.autonomy import ActionProposalOut
 from app.schemas.calendar import CalendarConflictsResponse
@@ -1681,8 +1682,9 @@ async def dispatch_tool_call(
         elif tool_name == "read_note":
             note = await get_note(db, user_id, str(clean_args.get("note_id") or ""))
             output = note.model_dump(mode="json", exclude={"preview", "name"})
-            output["body"] = note.body[:_NOTE_CHARS]
-            output["is_cut"] = len(note.body) > _NOTE_CHARS
+            body = mark_photo_lines(note.body)
+            output["body"] = body[:_NOTE_CHARS]
+            output["is_cut"] = len(body) > _NOTE_CHARS
             return ToolExecutionResult(
                 tool_name=tool_name,
                 state="completed",

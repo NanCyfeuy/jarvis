@@ -338,6 +338,36 @@ void main() {
       expect(joinNote(splitNote('* [X] a\n- [ ]')), '- [x] a\n- [ ] ');
     });
 
+    test('gives each photo its line', () {
+      const body = 'a\n![photo](p-1)\n![photo](Q2)\n\nb\n![photo](p3)';
+      expect(splitNote(body), [
+        (text: 'a', kind: NoteLine.text),
+        (text: 'p-1', kind: NoteLine.photo),
+        (text: 'Q2', kind: NoteLine.photo),
+        (text: '\nb', kind: NoteLine.text),
+        (text: 'p3', kind: NoteLine.photo),
+      ]);
+      expect(joinNote(splitNote(body)), body);
+      for (final text in [
+        'see ![photo](p)',
+        '![photo](p) ',
+        '![photo](a b)',
+        '![photo]()',
+      ]) {
+        expect(splitNote(text), [(text: text, kind: NoteLine.text)]);
+      }
+      // A line of a photo that is gone or placed already is left out.
+      expect(
+        joinNote(
+          splitNoteWithPhotos(
+            'a\n![photo](gone)\nb\n![photo](p)\n![photo](p)',
+            ['old', 'p'],
+          ),
+        ),
+        'a\nb\n![photo](p)\n![photo](old)',
+      );
+    });
+
     test('has a name also without a title', () {
       appLanguage.value = AppLanguage.id;
       addTearDown(() => appLanguage.value = AppLanguage.en);
@@ -888,6 +918,180 @@ void main() {
       await tap(tester, 'note_add_photo');
       await tap(tester, 'note_photo_camera');
       expect(find.text('NOTE_PHOTOS_FULL'), findsOneWidget);
+    });
+  });
+
+  group('photos in the text', () {
+    Future<void> addPhoto(WidgetTester tester) async {
+      await tap(tester, 'note_add_photo');
+      await tap(tester, 'note_photo_camera');
+    }
+
+    bool hasFocus(WidgetTester tester, String name) =>
+        tester.widget<TextField>(key(name)).focusNode!.hasFocus;
+
+    double top(WidgetTester tester, String name) =>
+        tester.getTopLeft(key(name)).dy;
+
+    testWidgets('can be written below, and it stays there', (tester) async {
+      server.add('a', title: 'A', body: 'top');
+      await openNote(tester, id: 'a');
+      await addPhoto(tester);
+      expect(server.writes.map((write) => write.$1), ['POST /notes/a/photos']);
+      await tester.enterText(key('note_part_2'), 'below');
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'top\n![photo](p1)\nbelow');
+
+      await openNote(tester, id: 'a');
+      expect(textOf(tester, 'note_part_0'), 'top');
+      expect(textOf(tester, 'note_part_2'), 'below');
+      expect(
+        top(tester, 'note_photo_p1'),
+        allOf(
+          greaterThan(top(tester, 'note_part_0')),
+          lessThan(top(tester, 'note_part_2')),
+        ),
+      );
+    });
+
+    testWidgets('go where the text is written', (tester) async {
+      server.add('a', title: 'A', body: 'first\n# End');
+      await openNote(tester, id: 'a');
+      await tester.showKeyboard(key('note_part_0'));
+      await addPhoto(tester);
+      expect(hasFocus(tester, 'note_part_2'), isTrue);
+      await tester.enterText(key('note_part_2'), 'between');
+      await leave(tester);
+      expect(
+        server.notes['a']!['body'],
+        'first\n![photo](p1)\nbetween\n# End',
+      );
+    });
+
+    testWidgets('take the place of an empty text', (tester) async {
+      await openNote(tester);
+      await addPhoto(tester);
+      await leave(tester);
+      expect(server.notes['new1']!['body'], '![photo](p2)');
+    });
+
+    testWidgets('of an older note come at the end, and a look stores nothing', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: 'words', photos: ['p', 'q']);
+      await openNote(tester, id: 'a');
+      expect(
+        top(tester, 'note_photo_p'),
+        greaterThan(top(tester, 'note_part_0')),
+      );
+      expect(
+        top(tester, 'note_photo_q'),
+        greaterThan(top(tester, 'note_photo_p')),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await leave(tester);
+      expect(server.writes, isEmpty);
+    });
+
+    testWidgets('can be written between and after', (tester) async {
+      server.add(
+        'a',
+        title: 'A',
+        body: '![photo](p)\n![photo](q)',
+        photos: ['p', 'q'],
+      );
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_below_photo_p');
+      expect(hasFocus(tester, 'note_part_1'), isTrue);
+      await tester.enterText(key('note_part_1'), 'between');
+      // With text right below, a touch writes at its start.
+      await tap(tester, 'note_below_photo_p');
+      expect(
+        tester
+            .widget<TextField>(key('note_part_1'))
+            .controller!
+            .selection
+            .baseOffset,
+        0,
+      );
+      await tester.tapAt(const Offset(200, 760));
+      await tester.pumpAndSettle();
+      expect(hasFocus(tester, 'note_part_3'), isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.enterText(key('note_part_3'), 'after');
+      await leave(tester);
+      expect(
+        server.notes['a']!['body'],
+        '![photo](p)\nbetween\n![photo](q)\nafter',
+      );
+    });
+
+    testWidgets('are dragged to another place', (tester) async {
+      server.add(
+        'a',
+        title: 'A',
+        body: '# One\n![photo](p)\nend',
+        photos: ['p'],
+      );
+      await openNote(tester, id: 'a');
+      final drag = await tester.startGesture(
+        tester.getCenter(key('note_part_move_1')),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      for (var step = 0; step < 8; step++) {
+        await drag.moveBy(const Offset(0, -10));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      await leave(tester);
+      expect(server.notes['a']!['body'], '![photo](p)\n# One\nend');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('leave no line when they are deleted', (tester) async {
+      server.add('a', title: 'A', body: 'a\n![photo](p)\nb', photos: ['p']);
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_photo_p');
+      await tap(tester, 'photo_delete');
+      await tap(tester, 'confirm_delete_button');
+      expect(key('note_photo_p'), findsNothing);
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'a\nb');
+    });
+
+    testWidgets('are not joined to the text below by Backspace', (
+      tester,
+    ) async {
+      server.add('a', title: 'A', body: 'a\n![photo](p)\nb', photos: ['p']);
+      await openNote(tester, id: 'a');
+      Future<void> backspace() async {
+        await tester.showKeyboard(key('note_part_2'));
+        putCursor(tester, 'note_part_2', 0);
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pumpAndSettle();
+      }
+
+      await backspace();
+      expect(textOf(tester, 'note_part_2'), 'b');
+      expect(key('note_photo_p'), findsOneWidget);
+      await tester.enterText(key('note_part_2'), '');
+      await backspace();
+      expect(key('note_part_2'), findsNothing);
+      expect(hasFocus(tester, 'note_part_0'), isTrue);
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'a\n![photo](p)');
+    });
+
+    testWidgets('are no text to summarize', (tester) async {
+      server.add('a', body: '![photo](p)', photos: ['p']);
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_summarize');
+      expect(find.text('There is no text yet'), findsOneWidget);
+      await tap(tester, 'note_remind');
+      expect(textOf(tester, 'create_reminder_title_field'), '');
     });
   });
 
