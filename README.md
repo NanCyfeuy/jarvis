@@ -8,7 +8,7 @@ A personal assistant for Android that keeps your day in one place: tasks, remind
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/app-dark.png">
-  <img src="docs/screenshots/app-light.png" alt="Six pages of the app: Home, the chat, the voice panel over another app, Tasks, Habits and Money" width="820">
+  <img src="docs/screenshots/app-light.png" alt="Six pages of the app: Home, the chat, the voice panel over another app, Plan, Habits and Money" width="820">
 </picture>
 
 ## Install on Android
@@ -19,6 +19,8 @@ A personal assistant for Android that keeps your day in one place: tasks, remind
 
 The app speaks Indonesian and English. Make a backup in *Settings → Backup* before you change phones; it is one encrypted file.
 
+**User guide:** [Bahasa Indonesia](docs/PANDUAN.md) · [English](docs/USER_GUIDE.md)
+
 ## What it does
 
 **Assistant**
@@ -28,8 +30,9 @@ The app speaks Indonesian and English. Make a backup in *Settings → Backup* be
 - Sees the photos that you send in the chat, reads receipts, notes and documents from them, writes a daily briefing, and runs routines that you put together.
 
 **Day and study**
-- Tasks with steps, to-dos, reminders that ring while the app is closed, and a calendar by month with your own activities, also offline.
-- Habits with streaks, workouts with the progress of each exercise, sleep, water, weight and a journal.
+- A home page that you arrange: a list, tiles or one line by the clock, with your own sections.
+- Tasks with steps, to-dos, reminders that ring while the app is closed, and a calendar by month or week with your own activities, also offline.
+- Habits with streaks, symbols and colours of your own, workouts with the progress of each exercise, sleep, water, weight and a journal.
 - Classes by semester, notes with photos, flash cards on the FSRS schedule, focus sessions, and grades with a target.
 - Search over everything, a look back at the week, statistics that compare your days, and achievements.
 
@@ -38,8 +41,9 @@ The app speaks Indonesian and English. Make a backup in *Settings → Backup* be
 - Debts, split bills, and subscriptions with a reminder before each payment.
 
 **Around the app**
+- Share text, links and pictures from other apps to JARVIS; a receipt or payment screenshot fills a money entry for you to check.
 - Home screen widgets, a quick settings button, a sound for each kind of notification, and an app lock with fingerprint or PIN.
-- Optional connections to Google Calendar (your activities are kept in step with it), Gmail, Google Drive and Notion, with your own credentials.
+- Your activities can be kept in step with a calendar of the phone, which needs no Google sign-in. Optional connections to Google Calendar, Gmail, Google Drive and Notion use your own credentials.
 
 ## Privacy and control
 
