@@ -32,6 +32,7 @@ import '../workouts/workouts_view.dart';
 import 'home_controller.dart';
 import 'home_failure_card.dart';
 import 'today_line.dart';
+import 'today_pages.dart';
 import 'today_sections.dart';
 import 'today_tiles.dart';
 import 'today_widgets.dart';
@@ -107,6 +108,11 @@ class _TodayScreenState extends State<TodayScreen> {
 
   /// Rings at the next full minute, for the layouts that tell the time.
   Timer? _minute;
+
+  /// The order of the habits in their tile: open ones first as they were when
+  /// the page opened, so that a tick moves nothing.
+  final List<String> _habitOrder = [];
+  DateTime? _habitOrderDay;
 
   HomeController get controller => widget.controller;
   TasksController get tasksController => widget.tasksController;
@@ -269,7 +275,10 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   /// The class that is on or comes next, or the event that comes next.
-  ScheduleEntry? _nextEntry() {
+  ScheduleEntry? _nextEntry() => _comingEntries().firstOrNull;
+
+  /// The class that is on, then the classes and events still to come.
+  Iterable<ScheduleEntry> _comingEntries() {
     final now = classesController.now;
     return scheduleOf(
           classesController.today,
@@ -282,8 +291,7 @@ class _TodayScreenState extends State<TodayScreen> {
               (entry.event != null &&
                   !entry.event!.allDay &&
                   entry.event!.start.isAfter(now)),
-        )
-        .firstOrNull;
+        );
   }
 
   /// The next class or event of today, or else the workout.
@@ -326,7 +334,10 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   /// The last seven days, if anything was spent in them.
-  Widget? _buildSpending({required bool isArriving}) {
+  Widget? _buildSpending({
+    required bool isArriving,
+    Widget Function(String sum)? header,
+  }) {
     final spending = controller.weekSpending;
     if (spending == null) {
       return null;
@@ -345,6 +356,7 @@ class _TodayScreenState extends State<TodayScreen> {
     }
     return SpendingSection(
       key: const Key('home_spending'),
+      header: header,
       days: days,
       currency: spending.currency,
       fillsFromZero: isArriving,
@@ -607,6 +619,21 @@ class _TodayScreenState extends State<TodayScreen> {
     ];
   }
 
+  /// A link is long and tells little beyond its host.
+  static String? _placeText(String? place) {
+    final text = place?.trim() ?? '';
+    final link = Uri.tryParse(text);
+    if (link != null &&
+        (link.isScheme('https') || link.isScheme('http')) &&
+        link.host.isNotEmpty) {
+      return link.host;
+    }
+    return text.isEmpty ? null : text;
+  }
+
+  /// Rows without a time share one left edge, that of tasks and to-dos.
+  static const _untimed = EdgeInsets.fromLTRB(3, 6, 16, 6);
+
   Widget _taskRow(TaskItem task) => TaskRow(
     key: Key('home_task_${task.id}'),
     controller: tasksController,
@@ -615,28 +642,54 @@ class _TodayScreenState extends State<TodayScreen> {
     onTap: () => widget.onOpenTask(task),
   );
 
-  Widget _todoRow(TaskItem todo) => TodoRow(
-    key: Key('home_todo_${todo.id}'),
-    controller: tasksController,
-    task: todo,
-  );
+  /// The circle of a to-do starts at the left edge of its tile.
+  static const _tileTodo = EdgeInsets.only(right: 12);
 
-  List<({String id, Widget child})> _todoLines(Iterable<TaskItem> todos) => [
-    for (final todo in todos) (id: todo.id, child: _todoRow(todo)),
-  ];
-
-  Widget? _finishedTodo(String id) {
-    final todo = tasksController.taskById(id);
-    return todo == null || !todo.isDone ? null : _todoRow(todo);
+  Widget _todoRow(TaskItem todo, {EdgeInsets? padding}) {
+    final key = Key('home_todo_${todo.id}');
+    return padding == null
+        ? TodoRow(key: key, controller: tasksController, task: todo)
+        : TodoRow(
+            key: key,
+            controller: tasksController,
+            task: todo,
+            padding: padding,
+          );
   }
 
-  Widget _workoutRow(Workout workout) => AppRow(
+  List<({String id, Widget child})> _todoLines(
+    Iterable<TaskItem> todos, {
+    EdgeInsets? padding,
+  }) => [
+    for (final todo in todos)
+      (id: todo.id, child: _todoRow(todo, padding: padding)),
+  ];
+
+  Widget? _finishedTodo(String id, {EdgeInsets? padding}) {
+    final todo = tasksController.taskById(id);
+    return todo == null || !todo.isDone
+        ? null
+        : _todoRow(todo, padding: padding);
+  }
+
+  Widget _workoutRow(
+    Workout workout, {
+    EdgeInsets padding = const EdgeInsets.symmetric(
+      horizontal: 16,
+      vertical: 6,
+    ),
+    double leadingWidth = 36,
+    double leadingGap = 14,
+  }) => AppRow(
     key: Key('home_workout_${workout.id}'),
     minHeight: 60,
-    leading: const IconBubble(
-      LucideIcons.dumbbell,
-      JarvisHue.violet,
-      size: 36,
+    padding: padding,
+    leadingGap: leadingGap,
+    leading: SizedBox(
+      width: leadingWidth,
+      child: const Center(
+        child: IconBubble(LucideIcons.dumbbell, JarvisHue.violet, size: 36),
+      ),
     ),
     title: workout.name,
     subtitle: formatExerciseCount(workout.exercises.length),
@@ -673,9 +726,9 @@ class _TodayScreenState extends State<TodayScreen> {
     required Widget? scheduleFailure,
   }) {
     final tiles = <TileSpec>[];
-    void add(Object key, Widget? child, {bool isHalf = false}) {
+    void add(Object key, Widget? child, {bool isHalf = false, Widget? wide}) {
       if (child != null) {
-        tiles.add((key: key, isHalf: isHalf, child: child));
+        tiles.add((key: key, isHalf: isHalf, child: child, wide: wide));
       }
     }
 
@@ -690,7 +743,12 @@ class _TodayScreenState extends State<TodayScreen> {
         case TodaySection.tasks:
           add(section, _buildDeadlineTile(context), isHalf: true);
         case TodaySection.habits:
-          add(section, _buildHabitsTile(context), isHalf: true);
+          add(
+            section,
+            _buildHabitsTile(context),
+            isHalf: true,
+            wide: _buildHabitsTile(context, isWide: true),
+          );
         case TodaySection.todos:
           final todos = tasksController.todosOf('todo');
           if (todos.isEmpty) {
@@ -702,6 +760,7 @@ class _TodayScreenState extends State<TodayScreen> {
             LeavingCard(
               frame: (lines) => TodayTile(
                 key: const Key('tile_todos'),
+                isFlush: true,
                 icon: LucideIcons.listChecks,
                 hue: JarvisHue.violet,
                 label: tr('To-do', 'To-do'),
@@ -709,8 +768,24 @@ class _TodayScreenState extends State<TodayScreen> {
                 onTap: widget.onOpenTodos,
                 children: [lines],
               ),
-              finished: _finishedTodo,
-              lines: _todoLines(todos.take(3)),
+              finished: (id) => _finishedTodo(id, padding: _tileTodo),
+              lines: [
+                ..._todoLines(todos.take(3), padding: _tileTodo),
+                if (todos.length > 3)
+                  (
+                    id: 'all',
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        key: const Key('tile_todos_all'),
+                        onPressed: widget.onOpenTodos,
+                        child: Text(
+                          tr('All (${todos.length})', 'Semua (${todos.length})'),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           );
         case TodaySection.workout:
@@ -721,12 +796,29 @@ class _TodayScreenState extends State<TodayScreen> {
                 icon: LucideIcons.dumbbell,
                 hue: JarvisHue.violet,
                 label: tr('Workout', 'Olahraga'),
-                children: [_workoutRow(workout)],
+                isFlush: true,
+                children: [
+                  _workoutRow(
+                    workout,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                  ),
+                ],
               ),
             );
           }
         case TodaySection.spending:
-          final spending = _buildSpending(isArriving: isArriving);
+          final spending = _buildSpending(
+            isArriving: isArriving,
+            header: (sum) => TileHeader(
+              icon: LucideIcons.banknote,
+              hue: JarvisHue.blue,
+              label: tr('Spending', 'Pengeluaran'),
+              figure: sum,
+            ),
+          );
           add(
             section,
             spending == null ? null : TodayTile(children: [spending]),
@@ -751,169 +843,267 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  /// The class or event that is on or comes next, with the time left.
+  /// The classes and events still to come, each with the time left.
   Widget? _buildNextTile(BuildContext context) {
-    final next = _nextEntry();
-    if (next == null) {
+    final coming = _comingEntries().toList();
+    if (coming.isEmpty) {
       return null;
     }
     final now = classesController.now;
-    final (:event, :lesson) = next;
-    final start = lesson == null
-        ? event!.start.toLocal()
-        : DateTime(now.year, now.month, now.day, 0, lesson.start);
-    final isOn = start.isBefore(now);
-    final until = isOn && lesson != null
-        ? DateTime(now.year, now.month, now.day, 0, lesson.end)
-        : start;
-    // Started minutes count, so that the last one does not read as none.
-    final minutes = (until.difference(now).inSeconds / 60).ceil();
-    final span = isOn && lesson != null ? lesson.end - lesson.start : 60;
-    final time = minutes < 60
-        ? tr('$minutes min', '$minutes menit')
-        : tr(
-            '${minutes ~/ 60} h ${minutes % 60} min',
-            '${minutes ~/ 60} jam ${minutes % 60} menit',
-          );
-    final place = (lesson == null ? event!.location : lesson.place)?.trim();
     final textTheme = Theme.of(context).textTheme;
-    return TodayTile(
-      key: const Key('tile_next'),
-      icon: lesson == null
-          ? LucideIcons.calendarDays
-          : LucideIcons.graduationCap,
-      hue: JarvisHue.blue,
-      label: lesson == null
-          ? tr('Next event', 'Acara berikutnya')
-          : isOn
-          ? tr('In class', 'Sedang kelas')
-          : tr('Next class', 'Kelas berikutnya'),
-      figure: formatTime(start),
-      isFigureQuiet: true,
-      onTap: lesson != null
-          ? () => openClassForm(context, classesController, item: lesson)
-          : switch (event!.own) {
-              null => widget.onOpenCalendar,
-              final own => () => widget.onOpenEvent(own),
-            },
-      children: [
-        Text(
-          [
-            lesson?.course ?? event!.summary,
-            if (place != null && place.isNotEmpty) place,
-          ].join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.titleSmall,
-        ),
-        Text(
-          isOn
-              ? tr('$time left', 'selesai $time lagi')
-              : tr('in $time', '$time lagi'),
-          style: textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        QuietBar(
-          part: 1 - minutes / span,
-          height: 4,
-          color: JarvisHue.blue.foreground(context),
-        ),
-      ],
-    );
-  }
-
-  /// The task with the nearest deadline.
-  Widget? _buildDeadlineTile(BuildContext context) {
-    final nearest = tasksController.nearestTasks;
-    final task =
-        nearest.where((task) => task.dueAt != null).firstOrNull ??
-        nearest.firstOrNull;
-    if (task == null) {
-      return null;
+    final isPaged = coming.length > 1;
+    DateTime startOf(ScheduleEntry entry) => entry.lesson == null
+        ? entry.event!.start.toLocal()
+        : DateTime(now.year, now.month, now.day, 0, entry.lesson!.start);
+    void openEntry(int index) {
+      final (:event, :lesson) = coming[index];
+      if (lesson != null) {
+        openClassForm(context, classesController, item: lesson);
+      } else if (event!.own case final own?) {
+        widget.onOpenEvent(own);
+      } else {
+        widget.onOpenCalendar();
+      }
     }
-    final textTheme = Theme.of(context).textTheme;
-    final course = task.projectTag?.trim() ?? '';
-    final steps = tasksController.stepsOf(task.id);
-    final due = task.dueAt;
-    return TodayTile(
-      key: const Key('tile_deadline'),
-      icon: LucideIcons.fileText,
-      hue: JarvisHue.orange,
-      label: tr('Deadline', 'Tenggat'),
-      onTap: () => widget.onOpenTask(task),
-      children: [
-        Text(
-          task.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.titleSmall,
-        ),
-        if (course.isNotEmpty || due != null)
-          Text.rich(
-            TextSpan(
-              children: [
-                if (course.isNotEmpty)
-                  TextSpan(text: due == null ? course : '$course · '),
-                if (due != null)
-                  TextSpan(
-                    text: formatDue(due),
-                    style: TextStyle(
-                      color: JarvisHue.orange.foreground(context),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-              ],
-            ),
-            style: textTheme.bodySmall,
-          ),
-        if (steps.total > 0) ...[
+
+    Widget page(int index) {
+      final (:event, :lesson) = coming[index];
+      final start = startOf(coming[index]);
+      final isOn = start.isBefore(now);
+      final until = isOn && lesson != null
+          ? DateTime(now.year, now.month, now.day, 0, lesson.end)
+          : start;
+      // Started minutes count, so that the last one does not read as none.
+      final minutes = (until.difference(now).inSeconds / 60).ceil();
+      final span = isOn && lesson != null ? lesson.end - lesson.start : 60;
+      final time = minutes < 60
+          ? tr('$minutes min', '$minutes menit')
+          : tr(
+              '${minutes ~/ 60} h ${minutes % 60} min',
+              '${minutes ~/ 60} jam ${minutes % 60} menit',
+            );
+      final place = _placeText(
+        lesson == null ? event!.location : lesson.place,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Text(
-            tr(
-              '${steps.done} of ${steps.total} steps',
-              '${steps.done} dari ${steps.total} langkah',
-            ),
+            [lesson?.course ?? event!.summary, ?place].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.titleSmall,
+          ),
+          Text(
+            isOn
+                ? tr('$time left', 'selesai $time lagi')
+                : tr('in $time', '$time lagi'),
+            maxLines: isPaged ? 1 : null,
+            overflow: isPaged ? TextOverflow.ellipsis : null,
             style: textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
           QuietBar(
-            part: steps.done / steps.total,
+            part: 1 - minutes / span,
             height: 4,
-            color: JarvisHue.orange.foreground(context),
+            color: JarvisHue.blue.foreground(context),
           ),
         ],
-      ],
+      );
+    }
+
+    return TilePages(
+      count: coming.length,
+      height:
+          textHeight(context, textTheme.titleSmall, 2) +
+          textHeight(context, textTheme.bodySmall, 1) +
+          12,
+      page: page,
+      onOpen: openEntry,
+      builder: (shown, pages) {
+        final lesson = coming[shown].lesson;
+        final start = startOf(coming[shown]);
+        return TodayTile(
+          key: const Key('tile_next'),
+          icon: lesson == null
+              ? LucideIcons.calendarDays
+              : LucideIcons.graduationCap,
+          hue: JarvisHue.blue,
+          label: lesson == null
+              ? tr('Next event', 'Acara berikutnya')
+              : start.isBefore(now)
+              ? tr('In class', 'Sedang kelas')
+              : tr('Next class', 'Kelas berikutnya'),
+          figure: formatTime(start),
+          isFigureQuiet: true,
+          onTap: () => openEntry(shown),
+          children: [pages],
+        );
+      },
     );
   }
 
-  Widget? _buildHabitsTile(BuildContext context) {
+  /// The tasks with the nearest deadlines, one to a page.
+  Widget? _buildDeadlineTile(BuildContext context) {
+    final nearest = tasksController.nearestTasks;
+    final tasks = [
+      ...nearest.where((task) => task.dueAt != null),
+      ...nearest.where((task) => task.dueAt == null),
+    ].take(5).toList();
+    if (tasks.isEmpty) {
+      return null;
+    }
+    final textTheme = Theme.of(context).textTheme;
+    final isPaged = tasks.length > 1;
+
+    Widget page(int index) {
+      final task = tasks[index];
+      final course = task.projectTag?.trim() ?? '';
+      final steps = tasksController.stepsOf(task.id);
+      final due = task.dueAt;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            task.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.titleSmall,
+          ),
+          if (course.isNotEmpty || due != null)
+            Text.rich(
+              TextSpan(
+                children: [
+                  if (course.isNotEmpty)
+                    TextSpan(text: due == null ? course : '$course · '),
+                  if (due != null)
+                    TextSpan(
+                      text: formatDue(due),
+                      style: TextStyle(
+                        color: JarvisHue.orange.foreground(context),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+              maxLines: isPaged ? 1 : null,
+              overflow: isPaged ? TextOverflow.ellipsis : null,
+              style: textTheme.bodySmall,
+            ),
+          if (steps.total > 0) ...[
+            Text(
+              tr(
+                '${steps.done} of ${steps.total} steps',
+                '${steps.done} dari ${steps.total} langkah',
+              ),
+              maxLines: isPaged ? 1 : null,
+              overflow: isPaged ? TextOverflow.ellipsis : null,
+              style: textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            QuietBar(
+              part: steps.done / steps.total,
+              height: 4,
+              color: JarvisHue.orange.foreground(context),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return TilePages(
+      count: tasks.length,
+      height:
+          textHeight(context, textTheme.titleSmall, 2) +
+          textHeight(context, textTheme.bodySmall, 2) +
+          12,
+      page: page,
+      onOpen: (index) => widget.onOpenTask(tasks[index]),
+      builder: (shown, pages) => TodayTile(
+        key: const Key('tile_deadline'),
+        icon: LucideIcons.fileText,
+        hue: JarvisHue.orange,
+        label: tr('Deadline', 'Tenggat'),
+        onTap: () => widget.onOpenTask(tasks[shown]),
+        children: [pages],
+      ),
+    );
+  }
+
+  /// A half tile pages through the habits two by two; a wide one shows them all.
+  Widget? _buildHabitsTile(BuildContext context, {bool isWide = false}) {
     final today = habitsController.today;
     final habits = habitsController.dueOn(today);
     if (habits.isEmpty) {
       return null;
     }
     final done = habits.where((habit) => habit.isDoneOn(today)).length;
-    return TodayTile(
+    Widget tile(Widget child) => TodayTile(
       key: const Key('tile_habits'),
       icon: LucideIcons.repeat,
       hue: JarvisHue.green,
       label: tr('Habits', 'Kebiasaan'),
       figure: '$done/${habits.length}',
       onTap: widget.onOpenHabits,
-      children: [
-        for (var first = 0; first < habits.length; first += 2)
-          Row(
-            children: [
-              for (var at = first; at < first + 2; at++)
-                Expanded(
-                  child: at < habits.length
-                      ? _habitButton(habits[at], isCompact: true)
-                      : const SizedBox.shrink(),
-                ),
-            ],
+      children: [child],
+    );
+    if (isWide) {
+      return tile(
+        LayoutBuilder(
+          builder: (context, box) => Column(
+            children: _habitRows(
+              habits,
+              (box.maxWidth ~/ JarvisSpacing.minTouchTarget).clamp(1, 6),
+            ),
           ),
-      ],
+        ),
+      );
+    }
+    final ordered = _inOpeningOrder(habits, today);
+    return TilePages(
+      count: (ordered.length + 3) ~/ 4,
+      // Two rows of round buttons, which do not grow with the text.
+      height: JarvisSpacing.minTouchTarget * 2,
+      page: (index) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: _habitRows(ordered.skip(index * 4).take(4).toList(), 2),
+      ),
+      builder: (_, pages) => tile(pages),
     );
   }
+
+  List<HabitItem> _inOpeningOrder(List<HabitItem> habits, DateTime today) {
+    if (_habitOrderDay != today) {
+      _habitOrderDay = today;
+      _habitOrder.clear();
+    }
+    for (final isDone in [false, true]) {
+      for (final habit in habits) {
+        if (habit.isDoneOn(today) == isDone &&
+            !_habitOrder.contains(habit.id)) {
+          _habitOrder.add(habit.id);
+        }
+      }
+    }
+    final byId = {for (final habit in habits) habit.id: habit};
+    return [for (final id in _habitOrder) ?byId[id]];
+  }
+
+  List<Widget> _habitRows(List<HabitItem> habits, int perRow) => [
+    for (var first = 0; first < habits.length; first += perRow)
+      Row(
+        children: [
+          for (var at = first; at < first + perRow; at++)
+            Expanded(
+              child: at < habits.length
+                  ? _habitButton(habits[at], isCompact: true)
+                  : const SizedBox.shrink(),
+            ),
+        ],
+      ),
+  ];
 
   /// Everything of today along the clock, then what has no time.
   List<Widget> _buildLine(
@@ -966,7 +1156,7 @@ class _TodayScreenState extends State<TodayScreen> {
               id: 'class_${lesson.id}',
               minute: lesson.start,
               title: lesson.course,
-              detail: lesson.place ?? tr('Class', 'Kelas'),
+              detail: _placeText(lesson.place) ?? tr('Class', 'Kelas'),
               mark: const LineMark(
                 LucideIcons.graduationCap,
                 JarvisHue.blue,
@@ -986,6 +1176,8 @@ class _TodayScreenState extends State<TodayScreen> {
             untimed.add(
               AppRow(
                 key: Key('line_allday_${event.id}'),
+                padding: _untimed,
+                leadingGap: 1,
                 leading: const LineMark(
                   LucideIcons.calendarDays,
                   JarvisHue.blue,
@@ -1002,7 +1194,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 id: 'event_${event.id}',
                 minute: isToday(start) ? minuteOf(start) : 0,
                 title: event.summary,
-                detail: event.location?.trim() ?? tr('Event', 'Acara'),
+                detail: _placeText(event.location) ?? tr('Event', 'Acara'),
                 mark: const LineMark(
                   LucideIcons.calendarDays,
                   JarvisHue.blue,
@@ -1077,13 +1269,26 @@ class _TodayScreenState extends State<TodayScreen> {
       final day = habitsController.today;
       for (final habit in habitsController.dueOn(day)) {
         final isDone = habit.isDoneOn(day);
-        final mark = CircleButton(
-          key: Key('home_habit_${habit.id}'),
-          fill: isDone ? CircleFill.full : CircleFill.empty,
-          label: habit.name,
-          onPressed: () =>
-              toggleHabitDay(context, habitsController, habit, day),
-        );
+        final symbol = habitIconOf(habit.icon).icon;
+        final key = Key('home_habit_${habit.id}');
+        void toggle() =>
+            toggleHabitDay(context, habitsController, habit, day);
+        // A habit without a symbol of its own keeps the plain circle.
+        final mark = symbol == LucideIcons.check
+            ? CircleButton(
+                key: key,
+                fill: isDone ? CircleFill.full : CircleFill.empty,
+                label: habit.name,
+                onPressed: toggle,
+              )
+            : HabitLineMark(
+                key: key,
+                icon: symbol,
+                hue: habitHue(habit),
+                label: habit.name,
+                isDone: isDone,
+                onPressed: toggle,
+              );
         final parts = (habit.remindTime ?? '').split(':');
         final hour = int.tryParse(parts.first);
         final minute = parts.length > 1 ? int.tryParse(parts[1]) : null;
@@ -1091,6 +1296,8 @@ class _TodayScreenState extends State<TodayScreen> {
           untimed.add(
             AppRow(
               key: Key('line_habit_${habit.id}'),
+              padding: _untimed,
+              leadingGap: 1,
               leading: mark,
               title: habit.name,
               subtitle: tr('Habit', 'Kebiasaan'),
@@ -1136,7 +1343,15 @@ class _TodayScreenState extends State<TodayScreen> {
     }
 
     if (shows(TodaySection.workout)) {
-      untimed.addAll(workoutsController.openToday.map(_workoutRow));
+      untimed.addAll([
+        for (final workout in workoutsController.openToday)
+          _workoutRow(
+            workout,
+            padding: _untimed,
+            leadingWidth: JarvisSpacing.minTouchTarget,
+            leadingGap: 1,
+          ),
+      ]);
     }
 
     timed.sort((a, b) => a.minute!.compareTo(b.minute!));
@@ -1252,7 +1467,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 size: 36,
               ),
               title: event.summary,
-              subtitle: event.location?.trim(),
+              subtitle: _placeText(event.location),
               trailing: MutedText(
                 event.allDay
                     ? tr('All day', 'Seharian')

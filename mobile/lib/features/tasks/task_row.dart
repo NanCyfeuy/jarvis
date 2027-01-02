@@ -165,11 +165,13 @@ class TodoRow extends StatelessWidget {
     required this.controller,
     required this.task,
     this.onTap,
+    this.padding = const EdgeInsets.fromLTRB(3, 0, 16, 0),
   });
 
   final TasksController controller;
   final TaskItem task;
   final VoidCallback? onTap;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -177,7 +179,7 @@ class TodoRow extends StatelessWidget {
     return AppRow(
       key: ValueKey(('todo', task.id)),
       minHeight: 48,
-      padding: const EdgeInsets.fromLTRB(3, 0, 16, 0),
+      padding: padding,
       leadingGap: 1,
       leading: TodoCircle(controller: controller, task: task),
       title: task.title,

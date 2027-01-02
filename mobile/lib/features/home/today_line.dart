@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
@@ -30,6 +32,61 @@ class LineMark extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A habit on the line: its symbol in its colour, filled with a tick once done.
+class HabitLineMark extends StatelessWidget {
+  const HabitLineMark({
+    super.key,
+    required this.icon,
+    required this.hue,
+    required this.label,
+    required this.isDone,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final JarvisHue hue;
+  final String label;
+  final bool isDone;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.jarvis;
+    final color = hue.foreground(context);
+    return Semantics(
+      label: label,
+      button: true,
+      checked: isDone,
+      child: InkResponse(
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onPressed();
+        },
+        radius: 24,
+        child: SizedBox.square(
+          dimension: _markWidth,
+          child: Center(
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isDone ? color : tokens.bgCanvas,
+                border: Border.all(color: color, width: 1.75),
+              ),
+              child: Icon(
+                isDone ? LucideIcons.check : icon,
+                size: 13,
+                color: isDone ? tokens.bgCanvas : color,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// One thing on the line of the day.
@@ -163,7 +220,8 @@ class NowLine extends StatelessWidget {
           '${tr('Now', 'Sekarang')} ${formatClock(minute ~/ 60, minute % 60)}',
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
+        // Ends at the margin of the page.
+        padding: const EdgeInsets.fromLTRB(0, 2, 16, 2),
         child: Row(
           children: [
             SizedBox(

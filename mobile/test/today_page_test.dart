@@ -294,12 +294,113 @@ void main() {
     expect(find.text('Buy milk'), findsOneWidget);
   });
 
+  /// [count] habits with a symbol of their own, and an online event.
+  FakeServer manyHabits(int count) {
+    final fake = dayServer();
+    fake.bodies['/habits'] = {
+      'timezone': 'UTC',
+      'items': [for (var i = 0; i < count; i++) habitJson('h$i', 'Habit $i')],
+    };
+    return fake;
+  }
+
+  testWidgets('nine habits are three pages in a half tile', (tester) async {
+    Rect rect(String key) => tester.getRect(find.byKey(Key(key)));
+    final fake = manyHabits(9);
+    fake.bodies['/habits'] = {
+      'timezone': 'UTC',
+      'items': [
+        habitJson('done', 'Done', done: [DateTime.now()]),
+        for (var i = 0; i < 8; i++) habitJson('h$i', 'Habit $i'),
+      ],
+    };
+    await open(tester, fake, arrangement: tiles);
+    expect(rect('tile_habits').width, lessThan(200));
+    expect(rect('tile_habits').height, rect('tile_deadline').height);
+    final all = find.byWidgetPredicate(
+      (widget) => '${widget.key}'.contains('home_habit_'),
+      skipOffstage: false,
+    );
+    expect(all, findsNWidgets(9));
+    final height = rect('tile_habits').height;
+    // Open ones come first, so the done one is last.
+    for (var page = 0; page < 2; page++) {
+      await tester.drag(
+        find.byKey(Key('home_habit_h${page * 4}')),
+        const Offset(-150, 0),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('home_habit_done')).hitTestable(), findsOne);
+    expect(rect('tile_habits').height, height);
+
+    await open(tester, fake, arrangement: tiles, scale: 1.5);
+    expect(rect('tile_habits').width, greaterThan(300));
+    expect(rect('home_habit_h0').width, greaterThanOrEqualTo(48));
+    expect(rect('home_habit_done').top, rect('home_habit_h4').top);
+  });
+
+  testWidgets('a tick does not move the habits of a page', (tester) async {
+    final fake = manyHabits(9);
+    fake.bodies['PUT /habits/h0/days/${isoDay(DateTime.now())}'] = habitJson(
+      'h0',
+      'Habit 0',
+      done: [DateTime.now()],
+    );
+    await open(tester, fake, arrangement: tiles);
+    final before = tester.getTopLeft(find.byKey(const Key('home_habit_h0')));
+    await tap(tester, 'home_habit_h0');
+    expect(tester.getTopLeft(find.byKey(const Key('home_habit_h0'))), before);
+  });
+
+  testWidgets('rows without a time share one left edge', (tester) async {
+    final fake = manyHabits(2);
+    fake.bodies['/calendar/events'] = {
+      'connected': true,
+      'items': [
+        {
+          'id': 'fair',
+          'summary': 'Fair',
+          'start': isoDay(DateTime.now()),
+          'end': isoDay(DateTime.now().add(const Duration(days: 1))),
+          'all_day': true,
+        },
+      ],
+    };
+    await open(tester, fake, arrangement: line);
+    final left = tester.getTopLeft(find.text('Buy milk')).dx;
+    expect(tester.getTopLeft(find.text('Habit 0')).dx, left);
+    expect(tester.getTopLeft(find.text('Fair')).dx, left);
+  });
+
+  testWidgets('a place that is a link shows its host', (tester) async {
+    final soon = DateTime.now().add(const Duration(minutes: 5));
+    for (final layout in TodayLayout.values) {
+      final fake = dayServer();
+      fake.bodies['/calendar/events'] = {
+        'connected': true,
+        'items': [
+          {
+            'id': 'call',
+            'summary': 'Call',
+            'start': soon.toIso8601String(),
+            'end': soon.add(const Duration(hours: 1)).toIso8601String(),
+            'location': 'https://meet.example.com/j/abc?x=1',
+          },
+        ],
+      };
+      await open(tester, fake, arrangement: TodayArrangement(layout: layout));
+      expect(find.textContaining('meet.example.com'), findsOneWidget);
+      expect(find.textContaining('https://'), findsNothing);
+    }
+  });
+
   testWidgets('tiles and line fit 320 wide with large text', (tester) async {
     for (final theme in [JarvisTheme.light(), JarvisTheme.dark()]) {
       for (final arrangement in [tiles, line]) {
         await open(
           tester,
-          dayServer(),
+          manyHabits(9),
           arrangement: arrangement,
           theme: theme,
           size: const Size(320, 640),

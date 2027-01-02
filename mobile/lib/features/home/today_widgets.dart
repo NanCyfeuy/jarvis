@@ -106,7 +106,11 @@ class SpendingSection extends StatelessWidget {
     required this.currency,
     required this.fillsFromZero,
     required this.onTap,
+    this.header,
   });
+
+  /// Replaces the heading of the list, given the sum of the week.
+  final Widget Function(String sum)? header;
 
   static const _barHeight = 36.0;
 
@@ -150,25 +154,29 @@ class SpendingSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 32),
-                // Very large text moves the sum to its own line.
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      tr('Spending', 'Pengeluaran'),
-                      style: textTheme.titleSmall,
-                    ),
-                    Text(
-                      tr('7 days: $sum', '7 hari: $sum'),
-                      style: textTheme.bodySmall,
-                    ),
-                  ],
+              if (header case final header?)
+                header(sum)
+              else ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 32),
+                  // Very large text moves the sum to its own line.
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        tr('Spending', 'Pengeluaran'),
+                        style: textTheme.titleSmall,
+                      ),
+                      Text(
+                        tr('7 days: $sum', '7 hari: $sum'),
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
+                const SizedBox(height: 4),
+              ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
