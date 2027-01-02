@@ -6,6 +6,7 @@ import 'package:jarvis_mobile/features/classes/classes_controller.dart';
 import 'package:jarvis_mobile/features/habits/habits_controller.dart';
 import 'package:jarvis_mobile/features/home/home_controller.dart';
 import 'package:jarvis_mobile/features/home/today_screen.dart';
+import 'package:jarvis_mobile/features/home/today_sections.dart';
 import 'package:jarvis_mobile/features/tasks/tasks_controller.dart';
 import 'package:jarvis_mobile/features/workouts/workouts_controller.dart';
 
@@ -20,6 +21,7 @@ class TodayPage extends StatefulWidget {
     this.onSpeak,
     this.onOpen,
     this.clock,
+    this.arrangement = const TodayArrangement(),
   });
 
   final JarvisApiClient api;
@@ -31,6 +33,7 @@ class TodayPage extends StatefulWidget {
   /// Gets `features`, `settings`, `ai`, `calendar`, `todos`, `habits`, `week` or the id of a task.
   final ValueChanged<String>? onOpen;
   final DateTime Function()? clock;
+  final TodayArrangement arrangement;
 
   @override
   State<TodayPage> createState() => _TodayPageState();
@@ -81,6 +84,7 @@ class _TodayPageState extends State<TodayPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: TodayScreen(
+      arrangement: widget.arrangement,
       controller: widget.home,
       tasksController: _tasks,
       habitsController: _habits,

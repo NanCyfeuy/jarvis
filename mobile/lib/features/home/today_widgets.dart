@@ -4,7 +4,6 @@ import '../../core/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/utils/currency_formatter.dart';
-import '../../shared/widgets/app_ui.dart';
 import '../habits/progress_ring.dart';
 
 /// Text with a number that rolls to its next value.
@@ -322,22 +321,18 @@ class _ArriveState extends State<Arrive> with SingleTickerProviderStateMixin {
 class LeavingCard extends StatefulWidget {
   const LeavingCard({
     super.key,
-    required this.title,
-    this.trailing,
     required this.lines,
     required this.finished,
-    required this.wrap,
+    required this.frame,
   });
 
-  final String title;
-  final Widget? trailing;
   final List<({String id, Widget child})> lines;
 
   /// What a line that left shows while it goes, if it left because it is done.
   final Widget? Function(String id) finished;
 
-  /// Around the card, while there is one.
-  final Widget Function(Widget card) wrap;
+  /// The card around the lines, while there are any.
+  final Widget Function(Widget lines) frame;
 
   @override
   State<LeavingCard> createState() => _LeavingCardState();
@@ -431,20 +426,11 @@ class _LeavingCardState extends State<LeavingCard>
     if (lines.isEmpty) {
       return const SizedBox.shrink();
     }
-    return widget.wrap(
-      PageItem(
-        child: AppCard(
-          isPlain: true,
-          title: widget.title,
-          trailing: widget.trailing,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: lines,
-            ),
-          ],
-        ),
+    return widget.frame(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: lines,
       ),
     );
   }

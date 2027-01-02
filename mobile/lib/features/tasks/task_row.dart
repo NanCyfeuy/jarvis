@@ -33,6 +33,53 @@ Future<void> changeTaskStatus(
   );
 }
 
+/// The circle of a task. Touching it moves the task to the next status.
+class TaskCircle extends StatelessWidget {
+  const TaskCircle({super.key, required this.controller, required this.task});
+
+  final TasksController controller;
+  final TaskItem task;
+
+  @override
+  Widget build(BuildContext context) => CircleButton(
+    key: Key('task_status_${task.id}'),
+    fill: taskStatusFill(task.status),
+    label: '${task.title}, ${taskStatusLabel(task.status)}',
+    steps: controller.stepsOf(task.id),
+    onPressed: controller.busyTaskIds.contains(task.id)
+        ? null
+        : () => changeTaskStatus(
+            context,
+            controller,
+            task,
+            nextTaskStatus(task.status),
+          ),
+  );
+}
+
+/// The circle that ticks a to-do and takes the tick back.
+class TodoCircle extends StatelessWidget {
+  const TodoCircle({super.key, required this.controller, required this.task});
+
+  final TasksController controller;
+  final TaskItem task;
+
+  @override
+  Widget build(BuildContext context) => CircleButton(
+    key: Key('todo_check_${task.id}'),
+    fill: task.isDone ? CircleFill.full : CircleFill.empty,
+    label: task.title,
+    onPressed: controller.busyTaskIds.contains(task.id)
+        ? null
+        : () => changeTaskStatus(
+            context,
+            controller,
+            task,
+            task.isDone ? 'todo' : 'done',
+          ),
+  );
+}
+
 /// A task with its course, note, deadline and status. Touching the circle moves
 /// it to the next status.
 class TaskRow extends StatelessWidget {
@@ -71,20 +118,7 @@ class TaskRow extends StatelessWidget {
       minHeight: 60,
       padding: const EdgeInsets.fromLTRB(3, 5, 16, 5),
       leadingGap: 1,
-      leading: CircleButton(
-        key: Key('task_status_${task.id}'),
-        fill: taskStatusFill(task.status),
-        label: '${task.title}, ${taskStatusLabel(task.status)}',
-        steps: steps,
-        onPressed: controller.busyTaskIds.contains(task.id)
-            ? null
-            : () => changeTaskStatus(
-                context,
-                controller,
-                task,
-                nextTaskStatus(task.status),
-              ),
-      ),
+      leading: TaskCircle(controller: controller, task: task),
       title: task.title,
       isFinished: task.isDone,
       subtitleWidget: course.isEmpty && note.isEmpty
@@ -145,19 +179,7 @@ class TodoRow extends StatelessWidget {
       minHeight: 48,
       padding: const EdgeInsets.fromLTRB(3, 0, 16, 0),
       leadingGap: 1,
-      leading: CircleButton(
-        key: Key('todo_check_${task.id}'),
-        fill: task.isDone ? CircleFill.full : CircleFill.empty,
-        label: task.title,
-        onPressed: controller.busyTaskIds.contains(task.id)
-            ? null
-            : () => changeTaskStatus(
-                context,
-                controller,
-                task,
-                task.isDone ? 'todo' : 'done',
-              ),
-      ),
+      leading: TodoCircle(controller: controller, task: task),
       title: task.title,
       isFinished: task.isDone,
       trailing: reminder == null || task.isDone

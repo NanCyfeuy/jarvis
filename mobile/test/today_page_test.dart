@@ -72,6 +72,8 @@ void main() {
     FakeServer server, {
     Size size = const Size(390, 1500),
     double scale = 1,
+    TodayArrangement arrangement = const TodayArrangement(),
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -84,8 +86,14 @@ void main() {
     final opened = <String>[];
     await tester.pumpWidget(
       MaterialApp(
-        theme: JarvisTheme.light(),
-        home: TodayPage(api: api, home: home, onOpen: opened.add),
+        theme: theme ?? JarvisTheme.light(),
+        home: TodayPage(
+          key: UniqueKey(),
+          api: api,
+          home: home,
+          onOpen: opened.add,
+          arrangement: arrangement,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -147,6 +155,162 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  /// A late task, two habits with a time, and a to-do without one.
+  FakeServer dayServer() {
+    final now = DateTime.now();
+    final fake = server();
+    fake.bodies['/tasks'] = {
+      'items': [
+        taskJson(
+          'late',
+          'Quiz',
+          due: DateTime(now.year, now.month, now.day - 1),
+        ),
+        taskJson('milk', 'Buy milk', kind: 'todo'),
+      ],
+    };
+    fake.bodies['/habits'] = {
+      'timezone': 'UTC',
+      'items': [
+        {...habitJson('sleep', 'Sleep'), 'remind_time': '23:59'},
+        {...habitJson('run', 'Run'), 'remind_time': '00:00'},
+      ],
+    };
+    return fake;
+  }
+
+  const tiles = TodayArrangement(layout: TodayLayout.tiles);
+  const line = TodayArrangement(layout: TodayLayout.line);
+
+  Future<void> tap(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the layout is stored, and an unknown one is the list', (
+    tester,
+  ) async {
+    final storage = MemoryTokenStorage();
+    AuthController controller() {
+      final auth = AuthController(
+        apiClient: server().client(),
+        storage: storage,
+      );
+      addTearDown(auth.dispose);
+      return auth;
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JarvisTheme.light(),
+        home: TodayPageSettings(authController: controller()),
+      ),
+    );
+    await tap(tester, 'layout_line');
+    expect(find.text('The order follows the clock.'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
+    final kept = jsonDecode((await storage.readLook())!) as Map;
+    final values = (kept['values'] as Map).cast<String, String>();
+    expect(
+      TodayArrangement.read(null, null, values['today_layout']).layout,
+      TodayLayout.line,
+    );
+    expect(
+      TodayArrangement.read(null, null, 'rings').layout,
+      TodayLayout.list,
+    );
+    await tap(tester, 'today_reset');
+    expect(find.byType(Switch), findsWidgets);
+  });
+
+  testWidgets('half tiles share a row, and are wide when alone or large', (
+    tester,
+  ) async {
+    Rect rect(String key) => tester.getRect(find.byKey(Key(key)));
+    await open(tester, dayServer(), arrangement: tiles);
+    expect(rect('tile_deadline').top, rect('tile_habits').top);
+    expect(rect('tile_deadline').width, lessThan(200));
+
+    await open(tester, dayServer(), arrangement: tiles, scale: 1.5);
+    expect(rect('tile_deadline').width, greaterThan(300));
+
+    await open(
+      tester,
+      dayServer(),
+      arrangement: const TodayArrangement(
+        layout: TodayLayout.tiles,
+        hidden: {TodaySection.habits},
+      ),
+    );
+    expect(find.byKey(const Key('tile_habits')), findsNothing);
+    expect(rect('tile_deadline').width, greaterThan(300));
+  });
+
+  testWidgets('habits and to-dos are ticked in tiles and on the line', (
+    tester,
+  ) async {
+    for (final arrangement in [tiles, line]) {
+      final fake = dayServer();
+      await open(tester, fake, arrangement: arrangement);
+      await tap(tester, 'home_habit_run');
+      expect(fake.changes, hasLength(1));
+      await tap(tester, 'todo_check_milk');
+      expect(fake.changes.last.body, {'status': 'done'});
+    }
+  });
+
+  testWidgets('the line has late, then by the clock, then what has no time', (
+    tester,
+  ) async {
+    await open(tester, dayServer(), arrangement: line);
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
+    final order = [
+      find.text('Quiz'),
+      find.text('Run'),
+      find.byKey(const Key('line_now')),
+      find.text('Sleep'),
+      find.text('No time'),
+      find.text('Buy milk'),
+    ];
+    for (var i = 1; i < order.length; i++) {
+      expect(top(order[i - 1]), lessThan(top(order[i])), reason: '$i');
+    }
+    expect(find.text('Task · late'), findsOneWidget);
+
+    await open(
+      tester,
+      dayServer(),
+      arrangement: const TodayArrangement(
+        layout: TodayLayout.line,
+        hidden: {TodaySection.habits, TodaySection.tasks},
+      ),
+    );
+    expect(find.text('Run'), findsNothing);
+    expect(find.text('Quiz'), findsNothing);
+    expect(find.text('Buy milk'), findsOneWidget);
+  });
+
+  testWidgets('tiles and line fit 320 wide with large text', (tester) async {
+    for (final theme in [JarvisTheme.light(), JarvisTheme.dark()]) {
+      for (final arrangement in [tiles, line]) {
+        await open(
+          tester,
+          dayServer(),
+          arrangement: arrangement,
+          theme: theme,
+          size: const Size(320, 640),
+          scale: 2,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    }
   });
 
   testWidgets('sections are hidden, moved and reset; motion is kept', (

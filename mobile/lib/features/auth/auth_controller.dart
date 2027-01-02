@@ -617,11 +617,18 @@ class AuthController extends ChangeNotifier {
 
   static const String _todayOrder = 'today_order';
   static const String _todayHidden = 'today_hidden';
+  static const String _todayLayout = 'today_layout';
   static const String _motion = 'motion';
 
   /// The sections of the start page.
-  TodayArrangement get todayArrangement =>
-      TodayArrangement.read(_look[_todayOrder], _look[_todayHidden]);
+  TodayArrangement get todayArrangement => TodayArrangement.read(
+    _look[_todayOrder],
+    _look[_todayHidden],
+    _look[_todayLayout],
+  );
+
+  void setTodayLayout(TodayLayout layout) =>
+      _look.choose(_todayLayout, layout.name);
 
   void setTodayOrder(List<TodaySection> order) =>
       _look.choose(_todayOrder, order.map((item) => item.name).join(','));
@@ -646,6 +653,7 @@ class AuthController extends ChangeNotifier {
   void resetTodayPage() {
     _look.choose(_todayOrder, '');
     _look.choose(_todayHidden, '');
+    _look.choose(_todayLayout, '');
     setMotion(MotionLevel.full);
   }
 
