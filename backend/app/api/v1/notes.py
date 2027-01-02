@@ -33,8 +33,18 @@ async def get_notes(
     course: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0, le=1_000_000_000),
+    # True for the archive, false without it. Left out, only a search looks into it.
+    archived: bool | None = None,
 ) -> NoteListResponse:
-    return await list_notes(db, current_user.id, q=q, course=course, limit=limit, offset=offset)
+    return await list_notes(
+        db,
+        current_user.id,
+        q=q,
+        course=course,
+        limit=limit,
+        offset=offset,
+        archive=None if archived is None else "only" if archived else "no",
+    )
 
 
 @router.post("", response_model=NoteOut, status_code=status.HTTP_201_CREATED)

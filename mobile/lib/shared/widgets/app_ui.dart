@@ -122,10 +122,14 @@ class SubPageBar extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     required this.title,
     this.actions = const <Widget>[],
+    this.color,
   });
 
   final String title;
   final List<Widget> actions;
+
+  /// For a page with a colour of its own.
+  final Color? color;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -133,6 +137,7 @@ class SubPageBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
+      backgroundColor: color,
       leading: IconButton(
         tooltip: tr('Back', 'Kembali'),
         onPressed: () => Navigator.of(context).maybePop(),

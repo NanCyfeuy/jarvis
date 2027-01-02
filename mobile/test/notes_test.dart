@@ -15,6 +15,8 @@ import 'package:jarvis_mobile/core/storage/token_storage.dart';
 import 'package:jarvis_mobile/core/theme.dart';
 import 'package:jarvis_mobile/core/vision/vision_image_picker.dart';
 import 'package:jarvis_mobile/features/auth/auth_controller.dart';
+import 'package:jarvis_mobile/features/notes/note_colors.dart';
+import 'package:jarvis_mobile/features/notes/note_marks.dart';
 import 'package:jarvis_mobile/features/notes/note_screen.dart';
 import 'package:jarvis_mobile/features/notes/note_text.dart';
 import 'package:jarvis_mobile/features/notes/notes_controller.dart';
@@ -120,12 +122,13 @@ class NoteServer {
         final id = 'new${_next++}';
         return json(_shown(add(id)..addAll(body!)), 201);
       }
-      return json({
-        'items': [
-          for (final note in notes.values) {..._shown(note)}..remove('body'),
-        ],
-        'total': notes.length,
-      });
+      final archived = request.url.queryParameters['archived'] == 'true';
+      final listed = [
+        for (final note in notes.values)
+          if ((note['is_archived'] == true) == archived)
+            {..._shown(note)}..remove('body'),
+      ];
+      return json({'items': listed, 'total': listed.length});
     }
     final note = notes[parts[1]];
     if (note == null) {
@@ -231,22 +234,25 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: JarvisTheme.dark(),
-        home: Builder(
+        // A page below the note, which shows what the note says on leaving.
+        home: Scaffold(
+          body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => NoteScreen(
-                  controller: notes,
-                  tasksController: tasks,
-                  courses: () => ['Ethics', ...tasks.courseChoices],
-                  onOpenAiSettings: () => opened.add('ai'),
-                  note: notes.notes.where((note) => note.id == id).firstOrNull,
-                  course: course,
-                  picker: picker ?? _Picker(),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => NoteScreen(
+                    controller: notes,
+                    tasksController: tasks,
+                    courses: () => ['Ethics', ...tasks.courseChoices],
+                    onOpenAiSettings: () => opened.add('ai'),
+                    note: notes.notes.where((note) => note.id == id).firstOrNull,
+                    course: course,
+                    picker: picker ?? _Picker(),
+                  ),
                 ),
               ),
+              child: const Text('open'),
             ),
-            child: const Text('open'),
           ),
         ),
       ),
@@ -286,6 +292,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(key(name));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> tapDelete(WidgetTester tester) async {
+    await tap(tester, 'note_menu');
+    await tap(tester, 'note_delete');
   }
 
   Future<void> leave(WidgetTester tester) async {
@@ -577,7 +588,7 @@ void main() {
       server.failures['GET /notes/a'] = (404, 'NOTE_NOT_FOUND');
       await openNote(tester, id: 'a');
       expect(find.text('NOTE_NOT_FOUND'), findsOneWidget);
-      expect(key('note_delete'), findsNothing);
+      expect(key('note_menu'), findsNothing);
       server.failures.clear();
       await tap(tester, 'note_retry');
       expect(textOf(tester, 'note_title'), 'A');
@@ -1263,8 +1274,12 @@ void main() {
       expect(find.text('Done (1)'), findsNothing);
       expect(key('note_part_2'), findsOneWidget);
       expect(await notes.keepsTickedInPlace(), isTrue);
-      // The bar holds the switch while there is no group.
-      expect(key('note_ticked_menu'), findsOneWidget);
+      // The menu of the note holds the switch while there is no group.
+      expect(key('note_ticked_menu'), findsNothing);
+      await tap(tester, 'note_menu');
+      expect(key('note_keep_ticked'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 400));
+      await tester.pumpAndSettle();
       await leave(tester);
     });
 
@@ -1316,10 +1331,10 @@ void main() {
       expect(key('edit_reminder_title_field'), findsOneWidget);
       await leave(tester);
 
-      await tap(tester, 'note_delete');
+      await tapDelete(tester);
       await tap(tester, 'confirm_delete_cancel');
       expect(server.notes, isNotEmpty);
-      await tap(tester, 'note_delete');
+      await tapDelete(tester);
       expect(find.textContaining('Exam topics'), findsWidgets);
       await tap(tester, 'confirm_delete_button');
       expect(find.text('open'), findsOneWidget);
@@ -1332,7 +1347,7 @@ void main() {
       await openNote(tester);
       await tap(tester, 'note_remind');
       expect(find.text('Write something first'), findsOneWidget);
-      await tap(tester, 'note_delete');
+      await tapDelete(tester);
       await tap(tester, 'confirm_delete_button');
       expect(find.text('open'), findsOneWidget);
       expect(server.writes, isEmpty);
@@ -1363,7 +1378,10 @@ void main() {
       expect(server.writes, isEmpty);
 
       await tester.enterText(key('note_part_0'), 'Text');
-      await tap(tester, 'note_summarize');
+      await tester.pumpAndSettle();
+      // While the field is written in, the menu holds the summary.
+      await tap(tester, 'note_menu');
+      await tap(tester, 'note_menu_summarize');
       expect(find.text('LLM_NOT_CONFIGURED'), findsOneWidget);
       await tap(tester, 'summary_button');
       expect(opened, ['ai']);
@@ -1400,6 +1418,256 @@ void main() {
     );
     await tap(tester, 'note_photo_p');
     expect(tester.takeException(), isNull);
+  });
+
+  group('bold, italic and struck through', () {
+    TextEditingValue marked(
+      String text,
+      NoteMark mark, [
+      int? from,
+      int? to,
+    ]) => toggleMark(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection(
+          baseOffset: from ?? text.length,
+          extentOffset: to ?? from ?? text.length,
+        ),
+      ),
+      mark,
+    );
+
+    test('marks count only around words', () {
+      expect(
+        plainMarks('**bold** *italic*, ~~gone~~ ***both*** **🎉 party**.'),
+        'bold italic, gone both 🎉 party.',
+      );
+      for (final plain in [
+        '2*3*4 = 24, 2 * 3 * 4',
+        '*.txt and *.md in src/*.js, lib/*',
+        '**kwargs, **args and a~~b~~c',
+        '*one\ntwo*',
+      ]) {
+        expect(plainMarks(plain), plain);
+      }
+    });
+
+    test('go around the word or the selection, and away again', () {
+      final bold = marked('say hello 🎉', NoteMark.bold, 6);
+      expect(bold.text, 'say **hello** 🎉');
+      expect(bold.selection.baseOffset, 8);
+      final plain = toggleMark(bold, NoteMark.bold);
+      expect(plain.text, 'say hello 🎉');
+      expect(plain.selection.baseOffset, 6);
+
+      final both = toggleMark(bold, NoteMark.italic);
+      expect(both.text, 'say ***hello*** 🎉');
+      expect(toggleMark(both, NoteMark.italic).text, 'say **hello** 🎉');
+      expect(toggleMark(both, NoteMark.bold).text, 'say *hello* 🎉');
+
+      expect(marked('one two', NoteMark.strike, 1, 5).text, '~~one two~~');
+      expect(marked('a\nb c', NoteMark.italic, 0, 5).text, '*a*\n*b c*');
+      expect(marked('a **b** c', NoteMark.bold, 0, 9).text, '**a b c**');
+      final empty = marked('a ', NoteMark.bold);
+      expect(empty.text, 'a ****');
+      expect(toggleMark(empty, NoteMark.bold).text, 'a ');
+    });
+
+    testWidgets('show in the field, with muted marks', (tester) async {
+      final field = MarkedTextController(text: '**big** 🎉 word');
+      addTearDown(field.dispose);
+      field.value = field.value.copyWith(
+        composing: const TextRange(start: 11, end: 15),
+      );
+      late TextSpan span;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.dark(),
+          home: Builder(
+            builder: (context) {
+              span = field.buildTextSpan(
+                context: context,
+                withComposing: true,
+              );
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      expect(span.toPlainText(), field.text);
+      final parts = span.children!.cast<TextSpan>();
+      expect(parts[0].style!.color, JarvisTokens.dark.textMuted);
+      expect(parts[1].text, 'big');
+      expect(parts[1].style!.fontWeight, FontWeight.w700);
+      expect(parts.last.text, 'word');
+      expect(parts.last.style!.decoration, TextDecoration.underline);
+    });
+
+    testWidgets('have buttons while a field is written in', (tester) async {
+      server.add('a', title: 'A', body: 'word\n- [ ] milk');
+      await openNote(tester, id: 'a');
+      expect(key('note_bold'), findsNothing);
+      await tester.showKeyboard(key('note_part_1'));
+      await tester.pumpAndSettle();
+      tester.widget<TextField>(key('note_part_1')).controller!.selection =
+          const TextSelection(baseOffset: 0, extentOffset: 4);
+      // The menu holds what the bar has no room for.
+      expect(key('note_summarize'), findsNothing);
+      await tap(tester, 'note_strike');
+      await leave(tester);
+      expect(server.notes['a']!['body'], 'word\n- [ ] ~~milk~~');
+    });
+  });
+
+  group('colour and archive', () {
+    testWidgets('a note gets a colour and goes to the archive and back', (
+      tester,
+    ) async {
+      server.add('a', title: 'A');
+      await openNote(tester, id: 'a');
+      await tap(tester, 'note_menu');
+      await tap(tester, 'note_color');
+      await tap(tester, 'note_color_green');
+      await tap(tester, 'note_menu');
+      await tap(tester, 'note_archive');
+      expect(find.text('open'), findsOneWidget);
+      expect(server.notes['a']!['color'], 'green');
+      expect(server.notes['a']!['is_archived'], isTrue);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(server.notes['a']!['is_archived'], isFalse);
+      expect(notes.notes, hasLength(1));
+    });
+
+    Future<void> openList(
+      WidgetTester tester, {
+      Size size = const Size(390, 844),
+      double scale = 1,
+      List<String>? deleted,
+    }) async {
+      setView(tester, size, scale);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: JarvisTheme.light(),
+          home: NotesScreen(
+            controller: notes,
+            onOpenNote: (note, {course}) => opened.add('${note?.id}'),
+            onSearch: () {},
+            onDeleted: deleted?.addAll,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> hold(WidgetTester tester, String name) async {
+      await tester.longPress(key(name));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('several notes are picked by a long press', (tester) async {
+      server
+        ..add('a', title: 'One')
+        ..add('b', title: 'Two')
+        ..add('c', title: 'Three');
+      final deleted = <String>[];
+      await openList(tester, deleted: deleted);
+
+      await hold(tester, 'note_a');
+      await tap(tester, 'note_b');
+      expect(opened, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(key('notes_shelve'), findsNothing);
+
+      await hold(tester, 'note_a');
+      await tap(tester, 'note_b');
+      await tap(tester, 'notes_pin');
+      expect(server.notes['a']!['is_pinned'], isTrue);
+      expect(server.notes['b']!['is_pinned'], isTrue);
+
+      await hold(tester, 'note_a');
+      await tap(tester, 'notes_menu');
+      await tap(tester, 'notes_color');
+      await tap(tester, 'note_color_red');
+      expect(server.notes['a']!['color'], 'red');
+
+      await hold(tester, 'note_a');
+      await tap(tester, 'note_b');
+      await tap(tester, 'notes_shelve');
+      expect(key('note_a'), findsNothing);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(key('note_a'), findsOneWidget);
+
+      await hold(tester, 'note_c');
+      await tap(tester, 'notes_shelve');
+      await tap(tester, 'notes_archive');
+      expect(key('note_c'), findsOneWidget);
+      expect(key('note_a'), findsNothing);
+      await hold(tester, 'note_c');
+      await tap(tester, 'notes_shelve');
+      expect(server.notes['c']!['is_archived'], isFalse);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      await hold(tester, 'note_a');
+      await tap(tester, 'note_b');
+      await tap(tester, 'notes_menu');
+      await tap(tester, 'notes_delete');
+      expect(find.text('Delete 2 notes?'), findsOneWidget);
+      await tap(tester, 'confirm_delete_button');
+      expect(server.notes.keys, ['c']);
+      expect(deleted, unorderedEquals(['a', 'b']));
+    });
+
+    testWidgets('fit a small screen with very large text', (tester) async {
+      server.add('a', title: 'A', body: 'word');
+      await openList(tester, size: const Size(320, 640), scale: 2);
+      await hold(tester, 'note_a');
+      await tap(tester, 'notes_menu');
+      await tap(tester, 'notes_color');
+      expect(tester.takeException(), isNull);
+      await tap(tester, 'note_color_blue');
+
+      await openNote(tester, id: 'a', size: const Size(320, 640), scale: 2);
+      await tester.showKeyboard(key('note_part_0'));
+      await tester.pumpAndSettle();
+      expect(key('note_bold'), findsOneWidget);
+      await tap(tester, 'note_menu');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a tint keeps text readable in both themes', (tester) async {
+      for (final theme in [JarvisTheme.light(), JarvisTheme.dark()]) {
+        late BuildContext context;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Builder(
+              builder: (built) {
+                context = built;
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final tokens = context.jarvis;
+        for (final hue in JarvisHue.values) {
+          for (final base in [tokens.bgCanvas, tokens.bgSurface]) {
+            final tint = noteTint(context, base, hue.name).computeLuminance();
+            for (final text in [tokens.textPrimary, tokens.textSecondary]) {
+              final light = text.computeLuminance();
+              final ratio = light > tint
+                  ? (light + 0.05) / (tint + 0.05)
+                  : (tint + 0.05) / (light + 0.05);
+              expect(ratio, greaterThan(4.5), reason: '$hue');
+            }
+          }
+        }
+      }
+    });
   });
 
   testWidgets('Today leads to the notes', (tester) async {

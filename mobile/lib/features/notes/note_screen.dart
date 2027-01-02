@@ -19,6 +19,8 @@ import '../tasks/reminder_form_sheet.dart';
 import '../tasks/task_labels.dart';
 import '../tasks/tasks_controller.dart';
 import '../tasks/tasks_format.dart';
+import 'note_colors.dart';
+import 'note_marks.dart';
 import 'note_photo.dart';
 import 'note_summary_sheet.dart';
 import 'note_text.dart';
@@ -60,7 +62,7 @@ class NoteScreen extends StatefulWidget {
 /// A [NotePart] while it is written.
 class _Part {
   _Part(NotePart part)
-    : text = TextEditingController(text: part.text),
+    : text = MarkedTextController(text: part.text),
       kind = part.kind,
       indent = part.indent,
       number = part.number;
@@ -105,6 +107,8 @@ class _NoteScreenState extends State<NoteScreen> {
   List<_Part> _parts = [];
   late String? _course = widget.course;
   bool _isPinned = false;
+  String? _color;
+  bool _isArchived = false;
   List<String> _photoIds = const [];
   DateTime _createdAt = DateTime.now();
 
@@ -282,6 +286,8 @@ class _NoteScreenState extends State<NoteScreen> {
     _renumber(const {}, const {});
     _course = note.course;
     _isPinned = note.isPinned;
+    _color = note.color;
+    _isArchived = note.isArchived;
     _photoIds = note.photoIds;
     _createdAt = note.createdAt;
     // As this page would write them, so that a look changes nothing.
@@ -306,7 +312,9 @@ class _NoteScreenState extends State<NoteScreen> {
               _sameText(note, '${_stored['body']}') &&
               listEquals(note.photoIds, _photoIds) &&
               note.course == _stored['course'] &&
-              note.isPinned == _stored['is_pinned'])) {
+              note.isPinned == _stored['is_pinned'] &&
+              note.color == _stored['color'] &&
+              note.isArchived == _stored['is_archived'])) {
         return;
       }
       final old = _parts;
@@ -336,6 +344,8 @@ class _NoteScreenState extends State<NoteScreen> {
         'body': joinNote([for (final part in _parts) part.value]),
         'course': _course,
         'is_pinned': _isPinned,
+        'color': _color,
+        'is_archived': _isArchived,
       };
 
   static bool _isBlank(Map<String, Object?> fields) =>
@@ -943,7 +953,7 @@ class _NoteScreenState extends State<NoteScreen> {
     ];
     final name = lines
         .expand((text) => text.split('\n'))
-        .map((line) => line.trim())
+        .map((line) => plainMarks(line).trim())
         .firstWhere((line) => line.isNotEmpty, orElse: () => '');
     return name.length > 100 ? name.substring(0, 100) : name;
   }
@@ -1007,6 +1017,120 @@ class _NoteScreenState extends State<NoteScreen> {
       Navigator.of(context).pop();
     }
   }
+
+  /// The text field of the body that is written in, or null.
+  _Part? get _writtenIn =>
+      _parts.where((part) => part.focus.hasFocus).firstOrNull;
+
+  void _format(NoteMark mark) {
+    final part = _writtenIn;
+    if (part == null) {
+      return;
+    }
+    final next = toggleMark(part.text.value, mark);
+    if (next.text != part.text.text) {
+      _change(() => part.text.value = next);
+    }
+  }
+
+  Future<void> _pickColor() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final picked = await pickNoteColor(context, _color);
+    if (picked != null && mounted) {
+      _change(() => _color = picked.isEmpty ? null : picked);
+    }
+  }
+
+  /// Puts the note away, with a way back, or brings it back.
+  Future<void> _toggleArchive() async {
+    if (_isBlank(_fields())) {
+      _say(tr('Write something first', 'Tulis sesuatu dulu'));
+      return;
+    }
+    final archives = !_isArchived;
+    _change(() => _isArchived = archives);
+    if (!await _save()) {
+      _say(_problem ?? '');
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (!archives) {
+      _say(tr('Note is back in the list', 'Catatan kembali ke daftar'));
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final controller = _controller;
+    final id = _id!;
+    Navigator.of(context).pop();
+    showUndoBar(
+      messenger,
+      tr('Note archived', 'Catatan diarsipkan'),
+      onUndo: () async {
+        try {
+          await controller.save({'is_archived': false}, id: id);
+        } catch (error) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(describeError(error))),
+          );
+        }
+        await controller.load();
+      },
+    );
+  }
+
+  Widget _buildMenu() => PopupMenuButton<VoidCallback>(
+    key: const Key('note_menu'),
+    tooltip: tr('More', 'Lainnya'),
+    icon: const Icon(LucideIcons.ellipsisVertical, size: 22),
+    onSelected: (action) => action(),
+    itemBuilder: (context) => [
+      // The bar holds these while no field is written in.
+      if (_writtenIn != null) ...[
+        PopupMenuItem(
+          key: const Key('note_menu_summarize'),
+          value: _summarize,
+          child: Text(tr('Summarize', 'Ringkas')),
+        ),
+        if (widget.onMakeCards != null)
+          PopupMenuItem(
+            key: const Key('note_menu_cards'),
+            value: _makeCards,
+            child: Text(tr('Make flash cards', 'Buat kartu hafalan')),
+          ),
+      ],
+      PopupMenuItem(
+        key: const Key('note_color'),
+        value: _pickColor,
+        child: Text(tr('Colour', 'Warna')),
+      ),
+      PopupMenuItem(
+        key: const Key('note_archive'),
+        value: _toggleArchive,
+        child: Text(
+          _isArchived
+              ? tr('Bring back from archive', 'Keluarkan dari arsip')
+              : tr('Archive', 'Arsipkan'),
+        ),
+      ),
+      PopupMenuItem(
+        key: const Key('note_delete'),
+        value: _delete,
+        child: Text(tr('Delete', 'Hapus')),
+      ),
+      // Without the group there is no header to hold the switch.
+      if (_keepsTicked)
+        CheckedPopupMenuItem(
+          key: const Key('note_keep_ticked'),
+          value: () => _keepTicked(false),
+          checked: true,
+          child: Text(
+            tr('Keep ticked lines in their place', 'Biarkan di tempatnya'),
+          ),
+        ),
+    ],
+  );
 
   Future<void> _addPhoto() async {
     // The sheet takes the focus, so the place is noted before it opens.
@@ -1186,9 +1310,12 @@ class _NoteScreenState extends State<NoteScreen> {
         final reminder = _id == null
             ? null
             : widget.tasksController.reminderOfNote(_id!);
+        final canvas = noteTint(context, context.jarvis.bgCanvas, _color);
         return Scaffold(
+          backgroundColor: canvas,
           appBar: SubPageBar(
             title: '',
+            color: canvas,
             actions: !_isOpen
                 ? const []
                 : [
@@ -1216,14 +1343,7 @@ class _NoteScreenState extends State<NoteScreen> {
                         size: 22,
                       ),
                     ),
-                    IconButton(
-                      key: const Key('note_delete'),
-                      tooltip: tr('Delete', 'Hapus'),
-                      onPressed: _delete,
-                      icon: const Icon(LucideIcons.trash2, size: 22),
-                    ),
-                    // Without the group there is no header to hold it.
-                    if (_keepsTicked) _buildTickedMenu(),
+                    _buildMenu(),
                     const SizedBox(width: 4),
                   ],
           ),
@@ -1828,52 +1948,85 @@ class _NoteScreenState extends State<NoteScreen> {
   );
 
   Widget _buildBar(BuildContext context) => Material(
-    color: context.jarvis.bgSurface,
+    color: noteTint(context, context.jarvis.bgSurface, _color),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                key: const Key('note_summarize'),
-                onPressed: _summarize,
-                icon: const Icon(LucideIcons.sparkles, size: 20),
-                label: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(tr('Summarize', 'Ringkas')),
-                ),
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          for (final part in _parts)
+            if (!part.isPhoto) part.focus,
+        ]),
+        builder: (context, _) => Row(
+          children: [
+            // While a field is written in, its words get the room of the
+            // actions for the whole note, which the menu then holds.
+            Expanded(
+              child: _writtenIn == null ? _buildSummarize() : _buildFormats(),
+            ),
+            if (widget.onMakeCards != null && _writtenIn == null)
+              IconButton(
+                key: const Key('note_make_cards'),
+                tooltip: tr('Make flash cards', 'Buat kartu hafalan'),
+                onPressed: _makeCards,
+                icon: const Icon(LucideIcons.layers, size: 22),
               ),
-            ),
-          ),
-          if (widget.onMakeCards != null)
             IconButton(
-              key: const Key('note_make_cards'),
-              tooltip: tr('Make flash cards', 'Buat kartu hafalan'),
-              onPressed: _makeCards,
-              icon: const Icon(LucideIcons.layers, size: 22),
+              key: const Key('note_heading'),
+              tooltip: tr('Heading', 'Judul bagian'),
+              onPressed: _toggleHeading,
+              icon: const Icon(LucideIcons.heading, size: 22),
             ),
-          IconButton(
-            key: const Key('note_heading'),
-            tooltip: tr('Heading', 'Judul bagian'),
-            onPressed: _toggleHeading,
-            icon: const Icon(LucideIcons.heading, size: 22),
-          ),
-          IconButton(
-            key: const Key('note_add_tick'),
-            tooltip: tr('Line to tick', 'Baris centang'),
-            onPressed: _toggleTick,
-            icon: const Icon(LucideIcons.listChecks, size: 22),
-          ),
-          IconButton(
-            key: const Key('note_add_photo'),
-            tooltip: tr('Add a photo', 'Tambah foto'),
-            onPressed: _isAddingPhoto ? null : _addPhoto,
-            icon: const Icon(LucideIcons.camera, size: 22),
-          ),
-        ],
+            IconButton(
+              key: const Key('note_add_tick'),
+              tooltip: tr('Line to tick', 'Baris centang'),
+              onPressed: _toggleTick,
+              icon: const Icon(LucideIcons.listChecks, size: 22),
+            ),
+            IconButton(
+              key: const Key('note_add_photo'),
+              tooltip: tr('Add a photo', 'Tambah foto'),
+              onPressed: _isAddingPhoto ? null : _addPhoto,
+              icon: const Icon(LucideIcons.camera, size: 22),
+            ),
+          ],
+        ),
       ),
+    ),
+  );
+
+  Widget _buildSummarize() => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: TextButton.icon(
+      key: const Key('note_summarize'),
+      onPressed: _summarize,
+      icon: const Icon(LucideIcons.sparkles, size: 20),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(tr('Summarize', 'Ringkas')),
+      ),
+    ),
+  );
+
+  /// A touch here is a touch of the field, which keeps the cursor.
+  Widget _buildFormats() => TextFieldTapRegion(
+    child: Row(
+      children: [
+        for (final (mark, icon, label) in [
+          (NoteMark.bold, LucideIcons.bold, tr('Bold', 'Tebal')),
+          (NoteMark.italic, LucideIcons.italic, tr('Italic', 'Miring')),
+          (
+            NoteMark.strike,
+            LucideIcons.strikethrough,
+            tr('Strikethrough', 'Coret'),
+          ),
+        ])
+          IconButton(
+            key: Key('note_${mark.name}'),
+            tooltip: label,
+            onPressed: () => _format(mark),
+            icon: Icon(icon, size: 22),
+          ),
+      ],
     ),
   );
 }

@@ -1,8 +1,11 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 MAX_BODY_LENGTH = 100_000
+# The hues of the app.
+NoteColor = Literal["orange", "blue", "cyan", "violet", "green", "grey", "red"]
 
 
 def _strip(value: str | None) -> str | None:
@@ -22,6 +25,8 @@ class NoteCreate(BaseModel):
     body: str = Field(default="", max_length=MAX_BODY_LENGTH)
     course: str | None = Field(default=None, max_length=100)
     is_pinned: bool = False
+    color: NoteColor | None = None
+    is_archived: bool = False
 
     _title = field_validator("title")(_strip)
     _body = field_validator("body")(_clean_body)
@@ -33,6 +38,9 @@ class NoteUpdate(BaseModel):
     body: str | None = Field(default=None, max_length=MAX_BODY_LENGTH)
     course: str | None = Field(default=None, max_length=100)
     is_pinned: bool | None = None
+    # Sent as null, the colour goes.
+    color: NoteColor | None = None
+    is_archived: bool | None = None
 
     _title = field_validator("title")(_strip)
     _body = field_validator("body")(_clean_body)
@@ -48,6 +56,8 @@ class NoteSummary(BaseModel):
     name: str
     course: str | None
     is_pinned: bool
+    color: str | None
+    is_archived: bool
     # The start of its text without the lines to tick; in a search, the text around the hit.
     preview: str
     ticks_done: int

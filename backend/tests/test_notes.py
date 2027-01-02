@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from app.core.config import Settings
 from app.core.database import build_engine, build_session_factory
+from app.core.note_lines import without_marks
 from app.models.base import utcnow
 from app.services import note as note_service
 from app.services.autonomy import approve_action_proposal, undo_action_proposal
@@ -544,3 +545,90 @@ async def test_the_mark_of_a_list_is_no_part_of_the_name(tmp_path: Path) -> None
         headers, _uid = await _setup_owner(client)
         note = await _create(client, headers, body="- Eggs\n  - Milk\n12. Rice\n-no")
         assert (note["name"], note["preview"]) == ("Eggs", "Milk\nRice\n-no")
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("**bold** and *italic*, ~~gone~~.", "bold and italic, gone."),
+        ("***both*** (~~**x y**~~)", "both (x y)"),
+        ("2*3*4 = 24, 2 * 3 * 4", "2*3*4 = 24, 2 * 3 * 4"),
+        ("*.txt and *.md in src/*.js, lib/*", "*.txt and *.md in src/*.js, lib/*"),
+        ("**kwargs, **args and a~~b~~c", "**kwargs, **args and a~~b~~c"),
+        ("*one\ntwo*", "*one\ntwo*"),
+        ("~5 to ~10 **🎉 party**", "~5 to ~10 🎉 party"),
+    ],
+)
+def test_marks_are_read_only_around_words(written: str, read: str) -> None:
+    assert without_marks(written) == read
+
+
+async def test_marks_are_no_text_in_lists_and_searches(tmp_path: Path) -> None:
+    async with _client(tmp_path / "notes.db") as (client, _):
+        headers, _ = await _setup_owner(client)
+        body = "**Big** plan\n- [ ] ~~old~~ step\nsay *hello*: 2*3*4"
+        note = await _create(client, headers, body=body)
+        assert note["body"] == body
+        assert note["name"] == "Big plan"
+        assert note["preview"] == "say hello: 2*3*4"
+        assert await _names(client, headers, q="hello:") == ["Big plan"]
+
+
+async def test_a_note_has_a_colour_and_an_archive(tmp_path: Path) -> None:
+    async with _client(tmp_path / "notes.db") as (client, cfg):
+        headers, user_id = await _setup_owner(client)
+        kept = await _create(client, headers, title="Kept plan")
+        old = await _create(client, headers, title="Old plan", color="blue")
+        assert (kept["color"], kept["is_archived"]) == (None, False)
+        url = f"{BASE}/{old['id']}"
+
+        wrong = await client.patch(url, headers=headers, json={"color": "pink"})
+        assert wrong.status_code == 422
+        changed = await client.patch(url, headers=headers, json={"is_archived": True})
+        assert (changed.json()["color"], changed.json()["is_archived"]) == ("blue", True)
+
+        assert await _names(client, headers) == ["Kept plan"]
+        assert await _names(client, headers, archived=True) == ["Old plan"]
+        assert await _names(client, headers, q="plan") == ["Kept plan", "Old plan"]
+        assert await _names(client, headers, q="plan", archived=False) == ["Kept plan"]
+
+        engine = build_engine(cfg)
+        async with build_session_factory(engine)() as db:
+            for args, found in (({}, 1), ({"query": "plan"}, 1), ({"include_archived": True}, 2)):
+                result = await dispatch_tool_call(
+                    db, user_id, tool_name="list_notes", arguments=args
+                )
+                assert result.output["total"] == found, args
+        await engine.dispose()
+
+        cleared = await client.patch(url, headers=headers, json={"color": None})
+        assert (cleared.json()["color"], cleared.json()["is_archived"]) == (None, True)
+
+
+def test_old_notes_are_not_archived_by_the_migration(tmp_path: Path) -> None:
+    path = tmp_path / "old.db"
+    now = "2026-12-28 00:00:00"
+
+    def run(*args: str) -> None:
+        result = _run_alembic(path, *args)
+        assert result.returncode == 0, result.stderr
+
+    def query(*statements: str) -> list[tuple[Any, ...]]:
+        with sqlite3.connect(path) as db:
+            for statement in statements:
+                rows = db.execute(statement).fetchall()
+        db.close()
+        return rows
+
+    run("upgrade", "0027")
+    query(
+        "INSERT INTO users (id, username, email, password_hash, role, is_active, created_at,"
+        f" updated_at) VALUES ('u', 'u', 'u@x.test', 'h', 'owner', 1, '{now}', '{now}')",
+        "INSERT INTO notes (id, user_id, title, body, is_pinned, created_at, updated_at)"
+        f" VALUES ('n', 'u', 'Before', 'text', 0, '{now}', '{now}')",
+    )
+    run("upgrade", "head")
+    rows = query("SELECT title, body, color, is_archived FROM notes")
+    assert rows == [("Before", "text", None, 0)]
+    run("downgrade", "0027")
+    assert query("SELECT title, body FROM notes") == [("Before", "text")]

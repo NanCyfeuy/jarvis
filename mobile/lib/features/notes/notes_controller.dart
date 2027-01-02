@@ -23,6 +23,8 @@ class NotesController extends ChangeNotifier {
   final Map<String, Future<Uint8List>> _photos = {};
 
   List<NoteItem> _notes = const [];
+  List<NoteItem> _archived = const [];
+  bool _showsArchive = false;
   int _total = 0;
   bool _hasLoaded = false;
   bool _isLoading = false;
@@ -39,6 +41,19 @@ class NotesController extends ChangeNotifier {
 
   /// Pinned ones first, then the latest changed.
   List<NoteItem> get notes => _notes;
+
+  /// The archive, which is read only while it is shown.
+  List<NoteItem> get archived => _archived;
+  bool get showsArchive => _showsArchive;
+
+  set showsArchive(bool shows) {
+    if (shows != _showsArchive) {
+      _showsArchive = shows;
+      _archived = const [];
+      _hasLoaded = _hasLoaded && !shows;
+      _notify();
+    }
+  }
 
   /// All that there are, also those that the list leaves out.
   int get total => _total;
@@ -71,18 +86,23 @@ class NotesController extends ChangeNotifier {
         _path,
         queryParameters: const {'limit': '$_listLimit'},
       );
+      final shelved = _showsArchive
+          ? await _apiClient.getJson(
+              _path,
+              queryParameters: const {
+                'limit': '$_listLimit',
+                'archived': 'true',
+              },
+            )
+          : null;
       if (loadNumber != _latestLoad) {
         return;
       }
-      final items = decoded is Map ? decoded['items'] : null;
-      if (items is! List) {
-        throw const FormatException('Unexpected notes response');
+      _notes = _items(decoded);
+      if (shelved != null) {
+        _archived = _items(shelved);
       }
-      _notes = [
-        for (final item in items.whereType<Map>())
-          NoteItem.fromJson(item.cast<String, dynamic>()),
-      ];
-      final total = decoded['total'];
+      final total = (decoded as Map)['total'];
       _total = total is int ? total : _notes.length;
       _errorMessage = null;
     } catch (error) {
@@ -96,6 +116,17 @@ class NotesController extends ChangeNotifier {
         _notify();
       }
     }
+  }
+
+  static List<NoteItem> _items(dynamic decoded) {
+    final items = decoded is Map ? decoded['items'] : null;
+    if (items is! List) {
+      throw const FormatException('Unexpected notes response');
+    }
+    return [
+      for (final item in items.whereType<Map>())
+        NoteItem.fromJson(item.cast<String, dynamic>()),
+    ];
   }
 
   NoteItem _parse(dynamic decoded) {
@@ -122,6 +153,7 @@ class NotesController extends ChangeNotifier {
   Future<void> remove(String id) async {
     await _apiClient.delete('$_path/$id');
     _notes = _notes.where((note) => note.id != id).toList();
+    _archived = _archived.where((note) => note.id != id).toList();
     _notify();
   }
 

@@ -900,6 +900,12 @@ class _JarvisShellState extends State<JarvisShell> {
       controller: _notes,
       onOpenNote: _openNote,
       onSearch: () => _push(_buildSearch(SearchKind.notes)),
+      onDeleted: (ids) {
+        // Their reminders went with them, and the alarms have to go too.
+        if (_tasks.reminders.any((item) => ids.contains(item.noteId))) {
+          _tasks.load().ignore();
+        }
+      },
     ),
   );
 

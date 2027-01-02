@@ -36,8 +36,34 @@ class sql_without_photo_lines(FunctionElement[str]):
     inherit_cache = True
 
 
+# A mark starts a word and ends one, so that 2*3*4 and *.txt stay as they are.
+# The app reads the marks by the same rules.
+_BEFORE = r"""(?<![^\s(\[{"'“‘—–\-*~])"""
+_AFTER = r"""(?=$|[\s)\]}"'”’—–\-*~]|[.,;:!?…]+(?:$|[\s)\]}"'”’*~]))"""
+_MARKED = (
+    r"\*\*(?![\s/]|\.\w)(.+?)(?<![\s/])\*\*(?!\*)",
+    r"~~(?![\s/]|\.\w)(.+?)(?<![\s/])~~(?!~)",
+    r"(?<!\*)\*(?![\s*/]|\.\w)(.+?)(?<![\s*/])\*(?!\*)",
+)
+_MARKS = re.compile(f"{_BEFORE}(?:{'|'.join(_MARKED)}){_AFTER}")
+
+
+def without_marks(text: str) -> str:
+    """The text without the marks of bold, italic and struck through words."""
+    return _MARKS.sub(lambda found: without_marks(found[found.lastindex or 0]), text)
+
+
+class sql_without_marks(FunctionElement[str]):
+    """The same inside a query. SQLite gets the function of the same name."""
+
+    name = "without_marks"
+    type = Text()
+    inherit_cache = True
+
+
+@compiles(sql_without_marks)
 @compiles(sql_without_photo_lines)
-def _compile(element: sql_without_photo_lines, compiler: SQLCompiler, **kw: Any) -> str:
+def _compile(element: FunctionElement[str], compiler: SQLCompiler, **kw: Any) -> str:
     return f"{element.name}({compiler.process(element.clauses, **kw)})"
 
 
@@ -47,4 +73,17 @@ def _compile_postgresql(
 ) -> str:
     # "n": "^" and "$" stand for the start and the end of each line.
     replaced = func.regexp_replace(*element.clauses, f"^{_PATTERN}$", "", "gn")
+    return compiler.process(replaced, **kw)
+
+
+@compiles(sql_without_marks, "postgresql")
+def _compile_marks_postgresql(
+    element: sql_without_marks, compiler: SQLCompiler, **kw: Any
+) -> str:
+    # One kind after the other: a choice of several would make the match greedy.
+    [replaced] = element.clauses
+    for marked in _MARKED:
+        replaced = func.regexp_replace(
+            replaced, f"{_BEFORE}{marked}{_AFTER}", "\\1", "gn"
+        )
     return compiler.process(replaced, **kw)

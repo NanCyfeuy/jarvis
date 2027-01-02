@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import Settings, get_settings
-from app.core.note_lines import without_photo_lines
+from app.core.note_lines import without_marks, without_photo_lines
 
 
 class Base(DeclarativeBase):
@@ -91,6 +91,9 @@ def build_engine(settings: Settings | None = None, *, create_dir: bool = True) -
             )
             dbapi_connection.create_function(  # type: ignore[attr-defined]
                 "without_photo_lines", 1, without_photo_lines, deterministic=True
+            )
+            dbapi_connection.create_function(  # type: ignore[attr-defined]
+                "without_marks", 1, without_marks, deterministic=True
             )
 
     return engine

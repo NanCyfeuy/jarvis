@@ -688,7 +688,17 @@ async def _execute_action_inner(
         undo = {
             "undo_action": "recreate_note",
             "note": note.model_dump(
-                mode="json", include={"id", "title", "body", "course", "is_pinned", "created_at"}
+                mode="json",
+                include={
+                    "id",
+                    "title",
+                    "body",
+                    "course",
+                    "is_pinned",
+                    "color",
+                    "is_archived",
+                    "created_at",
+                },
             ),
             "reminders": [
                 ReminderOut.model_validate(reminder).model_dump(mode="json")
